@@ -1,0 +1,32 @@
+[package]
+name = "gpui-radar"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# Zed's UI framework. 0.2.2 (Oct 2025) is the latest crates.io release; Zed is
+# moving GPUI to its own repo with a new release "in the coming weeks".
+gpui = "0.2.2"
+# demoparser2's Rust core. Not on crates.io, so we pin a git rev.
+demoparser = { package = "parser", git = "https://github.com/LaihoE/demoparser", rev = "0f587c692e781d9aa4244660025c62d70e86d045" }
+ahash = "0.8"
+memmap2 = "0.9"
+anyhow = "1"
+env_logger = "0.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+# demoparser relies on wrapping bit-shifts and sets overflow-checks = false in its
+# own Cargo.toml, but dependency profiles are ignored, so we repeat it here or
+# debug builds panic mid-parse.
+[profile.dev.package.parser]
+overflow-checks = false
+
+# gpui 0.2.2 -> gpui_http_client -> zed-async-tar -> xattr 0.2.3, which no longer
+# builds against current libc (ENOATTR was removed on Linux). Local fix.
+[patch.crates-io]
+xattr = { path = "patches/xattr" }
