@@ -55,3 +55,15 @@ pub(crate) const PLAYER_DOT_RADIUS: f32 = 9.0;
 
 /// Ten players, five a side.
 pub(crate) const TEST_SCENE_DOTS: usize = 10;
+
+/// No Source 2 map reaches past this many units from its origin, so a
+/// coordinate beyond it is a decoding error and never a place.
+pub(crate) const WORLD_LIMIT: f32 = 32_768.0;
+
+/// Competitive CS2 is five a side. A sixth account on one team means the
+/// roster was read wrong.
+pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
+
+/// Bumped when a stored table changes in a way an older reader cannot
+/// follow. Columns may be added within a version.
+pub(crate) const SCHEMA_VERSION: u32 = 1;

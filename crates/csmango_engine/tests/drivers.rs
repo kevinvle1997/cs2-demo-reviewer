@@ -1,8 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    Bytes, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild, MachineDriver,
-    MachineFacts, Problem, Reason, check_demo_size, demo_header, demo_outline, read_machine,
+    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild,
+    MachineDriver, MachineFacts, Problem, Reason, check_demo_size, demo_header, demo_outline,
+    read_machine,
 };
 
 struct FailingDemoDriver {
@@ -28,6 +29,12 @@ impl DemoDriver for FailingDemoDriver {
             reason: self.reason.clone(),
         })
     }
+
+    fn decode(&self, _demo: &[u8]) -> Result<DecodedDemo, DriverError> {
+        Err(DriverError {
+            reason: Reason::NotADemo,
+        })
+    }
 }
 
 struct MirageDriver;
@@ -51,6 +58,12 @@ impl DemoDriver for MirageDriver {
         Ok(DemoOutline {
             rounds: 10,
             players: Vec::new(),
+        })
+    }
+
+    fn decode(&self, _demo: &[u8]) -> Result<DecodedDemo, DriverError> {
+        Err(DriverError {
+            reason: Reason::NotADemo,
         })
     }
 }

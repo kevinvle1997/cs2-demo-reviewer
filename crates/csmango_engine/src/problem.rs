@@ -20,6 +20,11 @@ pub enum Problem {
     DiskNotFound,
     #[default]
     Unexpected,
+    DemoFailedChecks,
+    LibraryWriteFailed,
+    LibraryReadFailed,
+    StoredMatchDamaged,
+    StoredMatchDiffers,
 }
 
 /// What to do next about a failure. The job scheduler reads only this.
@@ -44,5 +49,10 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::DataFolderMissing => FailureClass::Bug,
         Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected => FailureClass::Bug,
+        Problem::DemoFailedChecks => FailureClass::Unsupported,
+        Problem::LibraryWriteFailed => FailureClass::NeedsUser,
+        Problem::LibraryReadFailed => FailureClass::NeedsUser,
+        Problem::StoredMatchDamaged => FailureClass::Corrupt,
+        Problem::StoredMatchDiffers => FailureClass::Bug,
     }
 }

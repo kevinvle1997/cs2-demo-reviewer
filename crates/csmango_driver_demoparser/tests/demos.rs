@@ -1,7 +1,10 @@
 use std::fs;
 
 use csmango_driver_demoparser::open_demo_driver;
-use csmango_engine::{DemoDriver, GameBuild, Problem, demo_header, demo_outline};
+use csmango_engine::{
+    DemoDriver, GameBuild, PlayerSlot, Presence, Problem, Side, Team, demo_facts, demo_header,
+    demo_outline,
+};
 
 const VALVE_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -99,4 +102,50 @@ fn a_demo_cut_to_its_first_megabyte_is_reported_as_truncated() {
         cut_after_a_megabyte,
         "the outline pass says the download was cut and does not crash"
     );
+}
+
+#[test]
+#[ignore = "needs fixture demos: run cargo xtask fixtures"]
+fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
+    let driver = driver();
+    let demo = valve_fixture();
+    let mut diagnostics = Vec::new();
+    let facts = demo_facts(&demo, driver.as_ref(), &mut diagnostics)
+        .unwrap_or_else(|problem| panic!("the fixture decodes, got {problem:?} {diagnostics:?}"));
+    assert_eq!(facts.rounds.len(), 13, "the match ended 13-0");
+    let won_as_t = facts.rounds.iter().filter(|round| round.winner == Side::T);
+    assert_eq!(
+        won_as_t.count(),
+        12,
+        "the winners took the first half as T and the thirteenth round as CT"
+    );
+    assert_eq!(facts.players.len(), 10, "five players a side");
+    for team in [Team::A, Team::B] {
+        let on_team = facts.players.iter().filter(|player| player.team == team);
+        assert_eq!(on_team.count(), 5, "five players on team {team:?}");
+    }
+    let named = facts
+        .players
+        .iter()
+        .filter(|player| !player.name.is_empty());
+    assert_eq!(named.count(), 10, "every player has a name");
+    assert!(
+        facts.kills.len() > 60,
+        "thirteen rounds have more than sixty kills, got {}",
+        facts.kills.len()
+    );
+    let first = &facts.ticks[0];
+    let freeze_end = facts.rounds[0].freeze_end;
+    for slot in 0..10 {
+        let row = first
+            .row(PlayerSlot(slot), freeze_end)
+            .expect("round 1 holds its own freeze end");
+        assert_ne!(
+            first.presence[row],
+            Presence::Absent,
+            "player {slot} is in the game when round 1 goes live"
+        );
+        assert!(first.alive[row], "player {slot} is alive at freeze end");
+        assert_eq!(first.health[row], 100, "player {slot} has full health");
+    }
 }

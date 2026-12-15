@@ -15,6 +15,8 @@ const WORKER: &str = "csmango_worker";
 const FEATURES: &str = "csmango_features";
 const DEMO_DRIVER: &str = "csmango_driver_demoparser";
 const OS_DRIVER: &str = "csmango_driver_os";
+const LIBRARY_DRIVER: &str = "csmango_driver_library";
+const PARQUET_DRIVER: &str = "csmango_driver_parquet";
 const DRIVER_PREFIX: &str = "csmango_driver_";
 const TOOLING: &str = "xtask";
 
@@ -54,6 +56,18 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: DEMO_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("blake3"),
+        owner: LIBRARY_DRIVER,
+    },
+    OwnedLibrary {
+        library: Library::Package("zstd"),
+        owner: LIBRARY_DRIVER,
+    },
+    OwnedLibrary {
+        library: Library::Package("parquet"),
+        owner: PARQUET_DRIVER,
+    },
+    OwnedLibrary {
         library: Library::GpuiFamily,
         owner: APP,
     },
@@ -82,7 +96,15 @@ struct Linked<'a> {
 #[test]
 fn the_rules_name_crates_that_exist() {
     let ours = our_crates();
-    for name in [ENGINE, APP, WORKER, OS_DRIVER, DEMO_DRIVER] {
+    for name in [
+        ENGINE,
+        APP,
+        WORKER,
+        OS_DRIVER,
+        DEMO_DRIVER,
+        LIBRARY_DRIVER,
+        PARQUET_DRIVER,
+    ] {
         let exists = ours.iter().any(|krate| krate.name == name);
         assert!(
             exists,

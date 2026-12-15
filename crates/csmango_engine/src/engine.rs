@@ -3,7 +3,9 @@ use std::path::PathBuf;
 use crate::constants::DEMO_SIZE_CAP;
 use crate::demo::{DemoHeader, DemoOutline};
 use crate::driver::{DemoDriver, MachineDriver, problem_from};
+use crate::facts::MatchFacts;
 use crate::machine::MachineFacts;
+use crate::match_facts::match_facts;
 use crate::problem::Problem;
 use crate::resources::{ResourcePlan, plan_resources};
 use crate::types::Bytes;
@@ -41,6 +43,23 @@ pub fn demo_outline(
     driver
         .outline(demo)
         .map_err(|error| problem_from(error, diagnostics))
+}
+
+/// Decodes a demo into its fact tables. A demo that fails a check of the
+/// gate stores nothing, and the check that failed goes to `diagnostics`.
+pub fn demo_facts(
+    demo: &[u8],
+    driver: &dyn DemoDriver,
+    diagnostics: &mut Vec<String>,
+) -> Result<MatchFacts, Problem> {
+    check_demo_size(Bytes(demo.len() as u64))?;
+    let decoded = driver
+        .decode(demo)
+        .map_err(|error| problem_from(error, diagnostics))?;
+    match_facts(decoded).map_err(|check| {
+        diagnostics.push(format!("the gate's check failed: {check:?}"));
+        Problem::DemoFailedChecks
+    })
 }
 
 /// The PC as the app found it at start, and the limits worked out from it.

@@ -10,6 +10,11 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "data_folder_missing",
     "disk_not_found",
     "unexpected",
+    "demo_failed_checks",
+    "library_write_failed",
+    "library_read_failed",
+    "stored_match_damaged",
+    "stored_match_differs",
 ];
 
 #[test]
