@@ -39,7 +39,8 @@ The app is a pipeline, and every feature fits into it rather than beside it.
     `sysinfo` and `dirs` belong to `csmango_driver_os`, demoparser2 to
     `csmango_driver_demoparser`, `zstd` and `blake3` to
     `csmango_driver_library`, `parquet` to `csmango_driver_parquet`,
-    `rusqlite` to `csmango_driver_sqlite`.
+    `rusqlite` to `csmango_driver_sqlite`, `ureq` and `zip` to
+    `csmango_driver_download`.
   - `csmango_feature_<feature>`: one crate per feature, each owning its
     commands, types, errors and constants. A feature depends on the engine
     alone, and only through what its `lib.rs` re-exports. Why: one feature

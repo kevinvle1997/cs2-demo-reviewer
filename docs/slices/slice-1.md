@@ -148,17 +148,19 @@ off the frame-time panel. Open time and memory are measured in part 2.
 
 ![A round of a stored match playing in the window](img/slice-1-window.png)
 
-The picture shows the plain grid the replay draws on when no radar image
-is in the maps folder. Radar images are not in this repository (call 26).
+The picture shows the plain grid the replay draws on until a map's radar
+image has arrived. Radar images are not in this repository: the app
+downloads them the first time one is missing (call 26).
 
 ### Crates added
 
 | Crate | Layer | Holds | Depends on |
 | --- | --- | --- | --- |
 | `csmango_driver_sqlite` | Driver | The index file: the list of matches and the jobs | Engine, `rusqlite` |
+| `csmango_driver_download` | Driver | One zip archive fetched over HTTPS and unpacked in memory | Engine, `ureq`, `zip` |
 | `csmango_feature_import` | Feature | `ImportDemosController`, `ClearFailedImportsController`, and the job `run_import_job` | Engine |
 | `csmango_feature_library` | Feature | `ListMatchesController` and the job `list_match` | Engine |
-| `csmango_feature_replay` | Feature | `OpenMatchController`, the job `load_round`, and `Replay`, the state of a match on show | Engine |
+| `csmango_feature_replay` | Feature | `OpenMatchController`, the job `load_round`, and `Replay`, the state of a match on show, and `FetchRadarImagesController` | Engine |
 
 The engine gained the index stage (`index_match`, `plan_index`,
 `refresh_index`), jobs and worker supervision (`JobRow`, `supervise`),
@@ -270,6 +272,12 @@ Release build, same 4-core cloud machine, software rendering.
   scrubbing, round buttons, and the lead-in before a round goes live.
 - The replay scene: the map numbers, a fitted map, a player between two
   ticks, the dead and the absent.
+- Radar images: which files of the archive are kept, a failed download
+  is one sentence with the network's text kept aside, and a map name
+  that is not a plain word gets no file. The download driver unpacks
+  archives built in its tests, refuses a file over the limit and an
+  address that is not HTTPS, and one test that runs only when asked
+  fetches the real archive.
 - The three feature crates against stores kept in memory.
 - The window has no tests of its own. It was run here on a virtual
   display: three demos imported through the queue, each opened and played.
@@ -357,10 +365,18 @@ Part 2 adds these:
 25. **A replay enters a round three seconds before it goes live**, also
     when it plays on from the round before. The buy time is still there
     to scrub back into.
-26. **No radar image is in the repository.** The app looks for
-    `maps\<map>.png` in its data folder and draws the slice 0 grid when
-    there is none. Where the images should come from is yours to decide:
-    it is asked in the project thread.
+26. **No radar image is in the repository. The app downloads them on
+    first use.** When a match is opened and `maps\<map>.png` is not in the
+    data folder, the app fetches the radar archive of the awpy-data
+    project from GitHub once (3 MB, every map), keeps each image in the
+    maps folder, and shows the one it was waiting for. The match opens on
+    the grid meanwhile. An image you put there yourself is never
+    replaced. A PC that is offline is told once and asked again on the
+    next start. The request carries nothing about you or your matches.
+    This is the option recommended on the card in the project thread and
+    it is easy to change: the choice is still yours. The download uses
+    Windows' own TLS and trusted certificates (`ureq` with `native-tls`),
+    so nothing is compiled in for it on Windows.
 27. **A map with two levels is drawn flat for now**: players on the lower
     level of Nuke, Vertigo or Train are drawn where they stand on the
     upper image.
@@ -386,7 +402,7 @@ Part 2 adds these:
 
 ## Not in this slice
 
-Radar images, compressed demo files (`.dem.bz2`, `.dem.zst`), more than
+Compressed demo files (`.dem.bz2`, `.dem.zst`), more than
 one worker at a time, a date or a name for a match in the list, removing a
 match, keyboard control of the replay, and every table and column that
 slice 2 adds.

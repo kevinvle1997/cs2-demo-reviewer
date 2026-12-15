@@ -1,6 +1,8 @@
-use crate::constants::RADAR_IMAGE_SIDE;
+use crate::constants::{RADAR_ARCHIVE_LIMIT, RADAR_ARCHIVE_URL, RADAR_IMAGE_SIDE};
 use crate::decoded::Presence;
+use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, problem_from};
 use crate::facts::RoundTicks;
+use crate::problem::Problem;
 use crate::scene::RadarPos;
 
 /// How a map's world lies on its square radar image: the world position of
@@ -75,4 +77,61 @@ pub fn projection_fitting(round: &RoundTicks) -> Option<MapProjection> {
         top: (south + north) / 2.0 + half_image,
         units_per_pixel,
     })
+}
+
+/// How every PNG file starts.
+const PNG_SIGNATURE: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+
+/// A map's radar image, as the PNG file it arrived as.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RadarImage {
+    pub map: String,
+    pub png: Vec<u8>,
+}
+
+/// The file a map's radar image is kept in, or `None` for a map name that
+/// is not safe to use as a file name. Map names come out of demos.
+pub fn radar_file_name(map: &str) -> Option<String> {
+    let is_a_plain_name = !map.is_empty()
+        && map
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_');
+    is_a_plain_name.then(|| format!("{map}.png"))
+}
+
+/// Fetches the radar images of every map the source has. The network's own
+/// text goes to `diagnostics`; the user hears one thing, that the images
+/// did not arrive.
+pub fn fetch_radar_images(
+    download: &dyn DownloadDriver,
+    diagnostics: &mut Vec<String>,
+) -> Result<Vec<RadarImage>, Problem> {
+    let request = ArchiveRequest {
+        url: RADAR_ARCHIVE_URL,
+        limit: RADAR_ARCHIVE_LIMIT,
+    };
+    let files = download.archive(request).map_err(|error| {
+        problem_from(error, diagnostics);
+        Problem::RadarImagesNotFetched
+    })?;
+    let images: Vec<RadarImage> = files.into_iter().filter_map(radar_image).collect();
+    if images.is_empty() {
+        diagnostics.push("the radar archive holds no radar image".to_owned());
+        return Err(Problem::RadarImagesNotFetched);
+    }
+    Ok(images)
+}
+
+/// An archive file is a radar image when it is named `<map>.png`, in any
+/// folder, and is a PNG file.
+fn radar_image(file: ArchiveFile) -> Option<RadarImage> {
+    let name = file.name.rsplit('/').next()?;
+    let map = name.strip_suffix(".png")?;
+    radar_file_name(map)?;
+    file.contents
+        .starts_with(PNG_SIGNATURE)
+        .then(|| RadarImage {
+            map: map.to_owned(),
+            png: file.contents,
+        })
 }

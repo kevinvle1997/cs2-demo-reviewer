@@ -55,6 +55,12 @@ pub enum LogEvent {
         ran_ms: u32,
         problem: Option<Problem>,
     },
+    /// The radar images were asked for over the network.
+    RadarImagesFetched {
+        images: u16,
+        took_ms: u32,
+        problem: Option<Problem>,
+    },
     MatchOpened {
         rounds: u16,
         players: u8,
@@ -97,6 +103,10 @@ pub fn outcome(event: &LogEvent) -> Outcome {
             Some(_) => Outcome::Failed,
             None => Outcome::Noted,
         },
+        LogEvent::RadarImagesFetched { problem, .. } => match problem {
+            Some(_) => Outcome::Failed,
+            None => Outcome::Noted,
+        },
         LogEvent::MatchOpened { .. } => Outcome::Noted,
         LogEvent::FramesMeasured { .. } => Outcome::Noted,
     }
@@ -110,6 +120,10 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::DemoImported { .. } => Level::Info,
         LogEvent::DemoAlreadyImported { .. } => Level::Info,
         LogEvent::ImportJobEnded { problem, .. } => match problem {
+            Some(_) => Level::Warn,
+            None => Level::Info,
+        },
+        LogEvent::RadarImagesFetched { problem, .. } => match problem {
             Some(_) => Level::Warn,
             None => Level::Info,
         },

@@ -101,6 +101,27 @@ pub trait IndexDriver {
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;
 }
 
+/// One file out of a fetched archive, under the name the archive gives it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ArchiveFile {
+    pub name: String,
+    pub contents: Vec<u8>,
+}
+
+/// Which archive to fetch, and the most the app will take: of the archive,
+/// and of each file in it.
+#[derive(Clone, Copy, Debug)]
+pub struct ArchiveRequest<'a> {
+    pub url: &'a str,
+    pub limit: Bytes,
+}
+
+/// The seam for the network: one zip archive, fetched whole and unpacked
+/// in memory. It blocks, so it is never called on the UI thread.
+pub trait DownloadDriver {
+    fn archive(&self, request: ArchiveRequest<'_>) -> Result<Vec<ArchiveFile>, DriverError>;
+}
+
 /// The seam for the worker program: started as its own process, heard
 /// through the lines it prints, and stopped from outside if it must be.
 pub trait WorkerDriver {
@@ -160,6 +181,8 @@ pub enum Reason {
     StoredMatchDamaged(String),
     IndexFailed(String),
     WorkerNotStarted(String),
+    /// The network's or the archive's own text, for the diagnostics.
+    DownloadFailed(String),
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -178,6 +201,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::StoredMatchDamaged(text) => noted(text, Problem::StoredMatchDamaged, diagnostics),
         Reason::IndexFailed(text) => noted(text, Problem::IndexFailed, diagnostics),
         Reason::WorkerNotStarted(text) => noted(text, Problem::WorkerNotStarted, diagnostics),
+        Reason::DownloadFailed(text) => noted(text, Problem::DownloadFailed, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

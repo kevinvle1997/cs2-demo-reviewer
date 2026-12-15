@@ -92,15 +92,29 @@ impl ReplayPanel {
 
     /// A match the store thread opened replaces whatever was on show.
     pub(crate) fn show_match(&mut self, opened: OpenedMatch, cx: &mut Context<Self>) {
-        let map_image = opened.radar_png.and_then(|png| {
-            let image = Image::from_bytes(ImageFormat::Png, png);
-            image.to_image_data(cx.svg_renderer()).ok()
-        });
+        let map_image = opened.radar_png.and_then(|png| radar_image(png, cx));
         self.radar = map_image.or_else(|| placeholder_radar(cx));
         self.read_in = opened.read_in;
         self.asked_round = None;
         *self.replay.borrow_mut() = Replay::new(opened.opened);
         cx.notify();
+    }
+
+    /// A radar image that was fetched after its match was opened. By then
+    /// another map may be on show, and then it is not for this replay.
+    pub(crate) fn show_radar(&mut self, map: &str, png: Vec<u8>, cx: &mut Context<Self>) {
+        let is_on_show = self
+            .replay
+            .borrow()
+            .as_ref()
+            .is_some_and(|replay| replay.open().header.map == map);
+        if !is_on_show {
+            return;
+        }
+        if let Some(image) = radar_image(png, cx) {
+            self.radar = Some(image);
+            cx.notify();
+        }
     }
 
     pub(crate) fn show_round(&mut self, ticks: csmango_engine::RoundTicks, cx: &mut Context<Self>) {
@@ -419,4 +433,10 @@ fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixel
         point(origin.x + px(top_left.x), origin.y + px(top_left.y)),
         size(px(side), px(side)),
     )
+}
+
+/// A PNG file's bytes as a texture. A file that is not a picture gives none.
+fn radar_image(png: Vec<u8>, cx: &mut Context<ReplayPanel>) -> Option<Arc<RenderImage>> {
+    let image = Image::from_bytes(ImageFormat::Png, png);
+    image.to_image_data(cx.svg_renderer()).ok()
 }

@@ -14,6 +14,7 @@ csmango_driver_library.workspace = true
 csmango_driver_os.workspace = true
 csmango_driver_parquet.workspace = true
 csmango_driver_sqlite.workspace = true
+csmango_driver_download.workspace = true
 csmango_feature_import.workspace = true
 csmango_feature_library.workspace = true
 csmango_feature_replay.workspace = true

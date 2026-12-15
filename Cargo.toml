@@ -16,6 +16,7 @@ csmango_driver_demoparser = { path = "crates/csmango_driver_demoparser" }
 csmango_driver_library = { path = "crates/csmango_driver_library" }
 csmango_driver_parquet = { path = "crates/csmango_driver_parquet" }
 csmango_driver_sqlite = { path = "crates/csmango_driver_sqlite" }
+csmango_driver_download = { path = "crates/csmango_driver_download" }
 csmango_feature_import = { path = "crates/csmango_feature_import" }
 csmango_feature_library = { path = "crates/csmango_feature_library" }
 csmango_feature_replay = { path = "crates/csmango_feature_replay" }

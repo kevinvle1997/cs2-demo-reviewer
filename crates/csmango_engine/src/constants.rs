@@ -79,3 +79,13 @@ pub(crate) const TICKS_PER_SECOND: f64 = 64.0;
 /// A replay enters a round this long before the round goes live: time to
 /// see where everyone stands, without the buy time before it.
 pub(crate) const ROUND_LEAD_IN: Duration = Duration::from_secs(3);
+
+/// Where radar images come from: the awpy-data release named after the
+/// game build its files were taken from, which is also where the overview
+/// numbers in `maps.rs` come from. A new map means a newer release here.
+pub(crate) const RADAR_ARCHIVE_URL: &str =
+    "https://github.com/pnxenopoulos/awpy-data/releases/download/2000952/images.zip";
+
+/// The radar archive is 3 MB and its largest image 0.3 MB. Ten times the
+/// archive leaves room for more maps; anything larger is not that archive.
+pub(crate) const RADAR_ARCHIVE_LIMIT: Bytes = Bytes(32 * 1024 * 1024);

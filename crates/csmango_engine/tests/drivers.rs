@@ -122,6 +122,10 @@ fn each_driver_failure_means_one_problem() {
             Problem::WorkerNotStarted,
         ),
         (
+            Reason::DownloadFailed("no route to host".to_owned()),
+            Problem::DownloadFailed,
+        ),
+        (
             Reason::Unclaimed("parser said no".to_owned()),
             Problem::Unexpected,
         ),

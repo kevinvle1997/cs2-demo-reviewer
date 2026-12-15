@@ -52,9 +52,9 @@ pub use decoded::{
 };
 pub use demo::{DemoHeader, DemoOutline, DemoPlayer};
 pub use driver::{
-    DemoDriver, DriverBuild, DriverError, FileFacts, Groups, IndexDriver, LibraryDriver,
-    MachineDriver, Reason, RunningWorker, StoredDemo, TableDriver, TableRead, TableWrite,
-    WorkerDriver, WorkerEvent, problem_from,
+    ArchiveFile, ArchiveRequest, DemoDriver, DownloadDriver, DriverBuild, DriverError, FileFacts,
+    Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker, StoredDemo,
+    TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent, problem_from,
 };
 pub use engine::{Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine};
 pub use facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, score};
@@ -77,7 +77,10 @@ pub use jobs::{
 };
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
-pub use maps::{MapProjection, map_projection, projection_fitting, radar_pos};
+pub use maps::{
+    MapProjection, RadarImage, fetch_radar_images, map_projection, projection_fitting,
+    radar_file_name, radar_pos,
+};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,

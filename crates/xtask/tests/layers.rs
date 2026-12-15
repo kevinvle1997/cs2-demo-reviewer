@@ -18,6 +18,7 @@ const OS_DRIVER: &str = "csmango_driver_os";
 const LIBRARY_DRIVER: &str = "csmango_driver_library";
 const PARQUET_DRIVER: &str = "csmango_driver_parquet";
 const SQLITE_DRIVER: &str = "csmango_driver_sqlite";
+const DOWNLOAD_DRIVER: &str = "csmango_driver_download";
 const DRIVER_PREFIX: &str = "csmango_driver_";
 const TOOLING: &str = "xtask";
 
@@ -73,6 +74,14 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: SQLITE_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("ureq"),
+        owner: DOWNLOAD_DRIVER,
+    },
+    OwnedLibrary {
+        library: Library::Package("zip"),
+        owner: DOWNLOAD_DRIVER,
+    },
+    OwnedLibrary {
         library: Library::Package("futures-channel"),
         owner: APP,
     },
@@ -114,6 +123,7 @@ fn the_rules_name_crates_that_exist() {
         LIBRARY_DRIVER,
         PARQUET_DRIVER,
         SQLITE_DRIVER,
+        DOWNLOAD_DRIVER,
     ] {
         let exists = ours.iter().any(|krate| krate.name == name);
         assert!(

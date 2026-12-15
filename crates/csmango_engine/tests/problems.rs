@@ -19,6 +19,8 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "worker_not_started",
     "worker_stopped",
     "worker_timed_out",
+    "download_failed",
+    "radar_images_not_fetched",
 ];
 
 #[test]

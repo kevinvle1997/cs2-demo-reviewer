@@ -19,10 +19,11 @@ csmango.exe
     A demo that cannot be imported stays in the list with the reason.
     "Clear failed imports" removes those lines.
 
-    The radar picture is not shipped. Without one the replay draws on a
-    plain grid. To see a map, put its radar image in the maps folder
-    below as <map name>.png, for example de_mirage.png (1024 x 1024, the
-    layout the game's own overview uses).
+    Radar pictures are not shipped. The first time a match is opened
+    the app downloads them once from the awpy-data project on GitHub
+    (3 MB, all maps) and keeps them in the maps folder below. Until they
+    arrive, or without internet, the replay draws on a plain grid. A
+    picture you put there yourself as <map name>.png is never replaced.
 
 Run Spike A.cmd
     The frame-time check. The window opens with the test scene, measures
@@ -51,7 +52,7 @@ What the app writes, all under %LOCALAPPDATA%\CsMango:
     library\              stored demos and their tables, from the import
     index.sqlite          the list of matches and imports; safe to delete,
                           it is rebuilt from the library
-    maps\                 radar images you put there, one per map
+    maps\                 radar images, one per map
     logs\csmango.log      numbers only: this PC's size, frame times,
                           how long imports and opening a match took
     spike-a-report.txt    the last frame-time report
