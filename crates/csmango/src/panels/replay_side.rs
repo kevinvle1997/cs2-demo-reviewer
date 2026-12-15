@@ -13,6 +13,9 @@ const MARK_WIDTH: f32 = 3.0;
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
 /// A dead player's line stays readable and steps back.
 const DEAD_LINE_OPACITY: f32 = 0.45;
+/// A name longer than this is cut short, so a long one cannot push the
+/// numbers off the line.
+const NAME_WIDTH: f32 = 130.0;
 /// Wide enough for "100" in the roster's type.
 const HEALTH_WIDTH: f32 = 30.0;
 
@@ -72,6 +75,8 @@ pub(crate) fn roster_columns(replay: &Replay, roster: &[RosterLine], cx: &App) -
 fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
     let color = style::side_color(line.side, cx);
     let name = div()
+        .flex_none()
+        .max_w(px(NAME_WIDTH))
         .truncate()
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
@@ -81,14 +86,23 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
         (false, true) => "Kit",
         (false, false) => "",
     };
+    let names = &replay.open().names;
+    let weapon = names.get(usize::from(line.weapon)).cloned();
+    // The weapon's name is the one part that gives way when the line is
+    // too narrow for everything.
+    let weapon = style::note(weapon.unwrap_or_default(), cx)
+        .flex_1()
+        .min_w_0()
+        .truncate()
+        .text_right();
     let top = style::row()
         .w_full()
         .gap_2()
         .text_sm()
         .child(name)
-        .child(style::note(carries, cx))
-        .child(div().flex_1())
-        .child(equipment(line, replay, cx));
+        .child(style::note(carries, cx).flex_none())
+        .child(weapon)
+        .child(numbers(line, cx));
     let opacity = if line.alive { 1.0 } else { DEAD_LINE_OPACITY };
     style::column()
         .w_full()
@@ -97,11 +111,9 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
         .child(health_bar(line, color, cx))
 }
 
-/// The weapon in hand, the armor, the money and the health, right to the
-/// edge so the numbers of a team line up.
-fn equipment(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
-    let names = &replay.open().names;
-    let weapon = names.get(usize::from(line.weapon)).cloned();
+/// The armor, the money and the health, right to the edge so the numbers
+/// of a team line up.
+fn numbers(line: &RosterLine, cx: &App) -> Div {
     let armor = match (line.armor > 0, line.helmet) {
         (true, true) => "Helmet",
         (true, false) => "Vest",
@@ -110,7 +122,6 @@ fn equipment(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
     style::row()
         .flex_none()
         .gap_3()
-        .child(style::note(weapon.unwrap_or_default(), cx))
         .child(style::note(armor, cx))
         .child(style::note(format!("${}", line.money), cx))
         .child(

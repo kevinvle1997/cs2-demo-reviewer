@@ -340,7 +340,7 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | manifest | | The file that lists a bundle's tables and what decoded them. Writing it is the commit |
 | staging | | Where a demo or a bundle is written before it is moved into place |
 | decoded demo | | What the demo driver hands over: the demo's own rows, typed and unjudged |
-| fact table | | A table of what the demo says: players, rounds, kills, ticks |
+| fact table | | A table of what the demo says: players, rounds, kills, ticks, and the event tables |
 | table declaration | | A `TableSpec`: a stored table's file and columns, stated once |
 | row group | | Rows of a table file that are read together. The tick table has one a round |
 | gate | | The checks decoded facts pass before anything is stored |
@@ -357,6 +357,17 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | map projection | | How a map's world lies on its radar image |
 | store thread | | The app's one thread that touches the library and the index |
 | reply | | What a controller returns: the answer and sentences to show beside it |
+| lineup | | Who was in a round when it went live, one bit a slot |
+| event table | | A fact table of things that happen: damages, shots, blinds, grenades, bomb, purchases |
+| grenade path | | Where a thrown grenade was at each tick until it went off |
+| round events | | The rows of the event tables that belong to one round |
+| timeline mark | the marks under the scrub bar | A kill, a bomb moment or a turning point of a round, placed as the bar places it |
+| roster line | roster | One player at one moment: side, health, armor, money, weapon in hand |
+| kill feed | kill feed | The round's latest kills at the moment on show |
+| mark | | One thing the radar canvas draws: a player's dot, a grenade, the bomb |
+| score line | scoreboard | One player's counts over the match. Shares are worked out from the counts |
+| trade | traded | A death whose killer dies to the victim's team within five seconds |
+| KAST | KAST | The share of rounds with a kill, an assist, a survival or a traded death |
 
 ## Keeping these rules
 

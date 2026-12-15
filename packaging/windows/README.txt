@@ -12,7 +12,12 @@ csmango.exe
     its map and score. Click a match to open it. The middle of the
     window replays it from above: one dot per player, play and pause,
     five speeds, a bar to scrub through the round, and buttons for the
-    previous and next round. The right side still shows this PC's
+    previous and next round. Around the radar: marks under the bar for
+    each death and the bomb, the last kills over the corner, smokes,
+    fires, flashes, grenades in the air and the bomb on the map, and
+    under it both teams with weapon, armor, money and health. The
+    Scoreboard button shows kills, deaths, assists, damage a round,
+    headshots and KAST. The right side still shows this PC's
     processor threads, memory and free disk, and what a frame costs next
     to the budget it has to fit in.
 
