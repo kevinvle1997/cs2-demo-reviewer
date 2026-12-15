@@ -33,6 +33,7 @@ mod frames;
 mod maps;
 mod playback;
 mod scene;
+mod scoreboard;
 
 mod check;
 
@@ -99,6 +100,7 @@ pub use scene::{
     DotMark, DrawList, PanelSize, RadarPos, ReplayScene, ScreenPos, ScreenRect, TestScene,
     ViewTransform, fill_draw_list, fill_replay_draw_list, screen_pos, view_fitting,
 };
+pub use scoreboard::{ScoreFacts, ScoreLine, scoreboard};
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };

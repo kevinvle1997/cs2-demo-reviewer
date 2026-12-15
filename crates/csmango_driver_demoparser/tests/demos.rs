@@ -3,7 +3,7 @@ use std::fs;
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
     BombMoment, DemoDriver, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence, Problem,
-    Side, Site, Team, demo_facts, demo_header, demo_outline,
+    ScoreFacts, ScoreLine, Side, Site, Team, demo_facts, demo_header, demo_outline, scoreboard,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -136,6 +136,34 @@ fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
     );
     assert_everyone_is_alive_when_round_one_goes_live(&facts);
     assert_the_events_of_the_match_are_all_there(&facts);
+    assert_the_scoreboard_matches_the_known_one(&facts);
+}
+
+/// The numbers the awpy fixtures list for this match, from csstats.gg.
+fn assert_the_scoreboard_matches_the_known_one(facts: &MatchFacts) {
+    let lines = scoreboard(ScoreFacts {
+        players: &facts.players,
+        rounds: &facts.rounds,
+        kills: &facts.kills,
+        damages: &facts.events.damages,
+    });
+    let line_of = |name: &str| {
+        let player = facts.players.iter().find(|player| player.name == name);
+        let player = player.unwrap_or_else(|| panic!("{name} played the match"));
+        &lines[usize::from(player.slot.0)]
+    };
+    let top = line_of("organner.pl free trial");
+    assert_eq!(counts(top), (27, 1, 2, 11), "the top scorer's line");
+    let adr = format!("{:.1}", top.adr());
+    assert_eq!(adr, "183.2", "the top scorer's damage a round");
+    let bottom = line_of("bargota22");
+    assert_eq!(counts(bottom), (4, 13, 0, 1), "a losing player's line");
+    assert_eq!(bottom.kast_rounds, 3, "three of thirteen rounds: 23.1%");
+}
+
+/// Kills, deaths, assists and headshots.
+fn counts(line: &ScoreLine) -> (u16, u16, u16, u16) {
+    (line.kills, line.deaths, line.assists, line.headshots)
 }
 
 /// Counted once in the demo's own events with a separate reading of it.

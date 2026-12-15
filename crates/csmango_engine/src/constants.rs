@@ -89,3 +89,11 @@ pub(crate) const RADAR_ARCHIVE_URL: &str =
 /// The radar archive is 3 MB and its largest image 0.3 MB. Ten times the
 /// archive leaves room for more maps; anything larger is not that archive.
 pub(crate) const RADAR_ARCHIVE_LIMIT: Bytes = Bytes(32 * 1024 * 1024);
+
+/// Every player starts a round on 100 health, so a round's first hit on a
+/// player can count for no more than that.
+pub(crate) const FULL_HEALTH: u16 = 100;
+
+/// A death is traded when the killer dies inside five seconds, the usual
+/// window on public stats sites (awpy allows 5.25). In ticks, at 64 a second.
+pub(crate) const TRADE_WINDOW_TICKS: i32 = 320;
