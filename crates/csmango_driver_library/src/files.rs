@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
@@ -62,9 +62,12 @@ pub(crate) fn move_into_place(from: &Path, to: &Path) -> Result<(), DriverError>
 
 /// Writes a whole file and waits until the disk has it.
 pub(crate) fn write_file(file: &Path, contents: &[u8]) -> Result<(), DriverError> {
-    let written = fs::write(file, contents)
-        .and_then(|()| File::open(file))
-        .and_then(|written| written.sync_all());
+    // The sync goes through the handle that wrote: Windows refuses to flush
+    // a file opened only for reading.
+    let written = File::create(file).and_then(|mut out| {
+        out.write_all(contents)?;
+        out.sync_all()
+    });
     written.map_err(|error| write_failed(file, &error))
 }
 
