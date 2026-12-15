@@ -109,15 +109,19 @@ fn jobs_are_listed_oldest_first_with_their_state_and_a_job_put_again_is_replaced
     };
     index.put_job(&job(3, running.clone())).expect("written");
     drop(index);
+    let index = open(&file);
     assert_eq!(
-        open(&file).jobs(),
+        index.jobs(),
         Ok(vec![
             job(1, failed),
             job(2, JobState::Queued),
-            job(3, running)
+            job(3, running.clone())
         ]),
         "three jobs by id, each with its last state"
     );
+    index.remove_job(JobId(1)).expect("removed");
+    index.remove_job(JobId(2)).expect("removed");
+    assert_eq!(index.jobs(), Ok(vec![job(3, running)]), "job 3 is left");
 }
 
 #[test]

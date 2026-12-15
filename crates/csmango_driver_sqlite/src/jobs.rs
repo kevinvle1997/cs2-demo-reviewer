@@ -20,6 +20,12 @@ pub(crate) fn put(connection: &Connection, job: &JobRow) -> rusqlite::Result<()>
     Ok(())
 }
 
+pub(crate) fn remove(connection: &Connection, id: JobId) -> rusqlite::Result<()> {
+    let id = i64::try_from(id.0).unwrap_or(i64::MAX);
+    connection.execute("DELETE FROM jobs WHERE id = ?1", [id])?;
+    Ok(())
+}
+
 pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<JobRow>> {
     let mut query = connection.prepare("SELECT id, demo, state FROM jobs ORDER BY id")?;
     query.query_map([], job_row)?.collect()

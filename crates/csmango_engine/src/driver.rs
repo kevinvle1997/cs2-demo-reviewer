@@ -5,7 +5,7 @@ use std::time::Duration;
 use crate::decoded::DecodedDemo;
 use crate::demo::{DemoHeader, DemoOutline};
 use crate::index::MatchRow;
-use crate::jobs::JobRow;
+use crate::jobs::{JobId, JobRow};
 use crate::machine::MachineFacts;
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
@@ -96,6 +96,7 @@ pub trait IndexDriver {
     /// Newest first.
     fn matches(&self) -> Result<Vec<MatchRow>, DriverError>;
     fn put_job(&self, job: &JobRow) -> Result<(), DriverError>;
+    fn remove_job(&self, id: JobId) -> Result<(), DriverError>;
     /// Oldest first.
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;
 }
@@ -106,7 +107,9 @@ pub trait WorkerDriver {
     fn start(&self, arguments: &[OsString]) -> Result<Box<dyn RunningWorker>, DriverError>;
 }
 
-pub trait RunningWorker {
+/// `Send`, so that the thread that waits on a worker need not be the one
+/// that started it.
+pub trait RunningWorker: Send {
     /// Waits up to `wait` for the worker to say something or to end.
     fn next_event(&mut self, wait: Duration) -> WorkerEvent;
     /// Stops the worker now. `Exited` follows.

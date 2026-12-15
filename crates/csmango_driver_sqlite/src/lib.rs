@@ -8,7 +8,7 @@ mod schema;
 
 use std::path::Path;
 
-use csmango_engine::{DriverError, IndexDriver, JobRow, MatchId, MatchRow};
+use csmango_engine::{DriverError, IndexDriver, JobId, JobRow, MatchId, MatchRow};
 use rusqlite::Connection;
 
 use crate::failure::failed;
@@ -40,6 +40,10 @@ impl IndexDriver for SqliteIndex {
 
     fn put_job(&self, job: &JobRow) -> Result<(), DriverError> {
         jobs::put(&self.connection, job).map_err(|error| failed("writing a job", &error))
+    }
+
+    fn remove_job(&self, id: JobId) -> Result<(), DriverError> {
+        jobs::remove(&self.connection, id).map_err(|error| failed("removing a job", &error))
     }
 
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError> {

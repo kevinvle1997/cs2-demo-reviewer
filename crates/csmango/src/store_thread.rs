@@ -1,0 +1,362 @@
+//! The one thread that reads and writes the library and its index. The
+//! window asks it for things and is told what happened, so nothing that
+//! touches the disk runs on the UI thread, and the index has one writer.
+
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use csmango_driver_library::open_library;
+use csmango_driver_os::{open_machine_driver, open_worker_driver};
+use csmango_driver_parquet::open_table_driver;
+use csmango_driver_sqlite::open_index;
+use csmango_engine::{
+    DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Language,
+    LibraryDriver, LogEvent, MatchId, MatchRow, Problem, RoundRequest, RoundTicks, StoreDrivers,
+    TableDriver, UnixMillis, problem_from, problem_message, words_in,
+};
+use csmango_feature_import::{
+    ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
+    run_import_job, start_next_job,
+};
+use csmango_feature_library::{ListMatchesController, list_match};
+use csmango_feature_replay::{OpenMatchController, Opened, load_round};
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+
+use crate::log_file::append_log;
+
+const LIBRARY_FOLDER: &str = "library";
+const INDEX_FILE: &str = "index.sqlite";
+/// Radar images are looked for here, one `<map>.png` per map.
+const MAPS_FOLDER: &str = "maps";
+/// The worker sits beside the app, in the same folder.
+const WORKER_PROGRAM: &str = if cfg!(windows) {
+    "csmango_worker.exe"
+} else {
+    "csmango_worker"
+};
+
+/// What the window asks of the store thread.
+pub(crate) enum Ask {
+    ListMatches,
+    ImportDemos(Vec<PathBuf>),
+    ClearFailedImports,
+    OpenMatch(MatchId),
+    LoadRound(RoundRequest),
+}
+
+/// What the store thread tells the window.
+pub(crate) enum Told {
+    /// Every match in the library, newest first.
+    Matches(Vec<MatchRow>),
+    /// Every import that is not done: waiting, running or failed.
+    Imports(Vec<JobRow>),
+    Opened(Box<OpenedMatch>),
+    Round(RoundTicks),
+    /// Something the user should read, in their language.
+    Said(String),
+}
+
+pub(crate) struct OpenedMatch {
+    pub(crate) opened: Opened,
+    /// The map's radar image as a PNG file's bytes, if the maps folder has one.
+    pub(crate) radar_png: Option<Vec<u8>>,
+    /// How long reading the match from the library took.
+    pub(crate) read_in: Duration,
+}
+
+/// Everything that reaches the store thread: asks from the window, and news
+/// from the thread that runs a job.
+enum Work {
+    Ask(Ask),
+    JobProgressed(JobRow),
+    JobFinished(JobRow),
+}
+
+/// The window's end of the store thread.
+#[derive(Clone)]
+pub(crate) struct StoreHandle {
+    work: Sender<Work>,
+}
+
+impl StoreHandle {
+    pub(crate) fn ask(&self, ask: Ask) {
+        // The thread ends only when the app does, and then nobody waits for an answer.
+        let _ = self.work.send(Work::Ask(ask));
+    }
+}
+
+pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<Told>) {
+    let (work, work_in) = channel();
+    let (told, told_in) = unbounded();
+    let for_jobs = work.clone();
+    thread::spawn(move || match Store::open(for_jobs, told.clone()) {
+        Ok(mut store) => store.run(&work_in),
+        Err(error) => {
+            let problem = problem_from(error, &mut Vec::new());
+            let _ = told.unbounded_send(Told::Said(sentence(&problem)));
+        }
+    });
+    (StoreHandle { work }, told_in)
+}
+
+struct Store {
+    data_folder: PathBuf,
+    library_folder: PathBuf,
+    library: Box<dyn LibraryDriver>,
+    tables: Box<dyn TableDriver>,
+    index: Box<dyn IndexDriver>,
+    job_running: bool,
+    job_started: Instant,
+    started: Instant,
+    work: Sender<Work>,
+    told: UnboundedSender<Told>,
+}
+
+impl Store {
+    fn open(work: Sender<Work>, told: UnboundedSender<Told>) -> Result<Self, DriverError> {
+        let data_folder = open_machine_driver()?.data_folder()?;
+        let library_folder = data_folder.join(LIBRARY_FOLDER);
+        let library = open_library(&library_folder)?;
+        let index = open_index(&data_folder.join(INDEX_FILE))?;
+        Ok(Self {
+            data_folder,
+            library_folder,
+            library,
+            tables: open_table_driver(),
+            index,
+            job_running: false,
+            job_started: Instant::now(),
+            started: Instant::now(),
+            work,
+            told,
+        })
+    }
+
+    fn run(&mut self, work: &Receiver<Work>) {
+        match jobs_at_start(self.index.as_ref()) {
+            Ok(_) => self.tell_imports(),
+            Err(problem) => self.say(&problem),
+        }
+        self.start_a_job_if_none_runs();
+        for work in work {
+            match work {
+                Work::Ask(ask) => self.answer(ask),
+                Work::JobProgressed(job) => self.keep_job(&job),
+                Work::JobFinished(job) => self.job_finished(&job),
+            }
+        }
+    }
+
+    fn answer(&mut self, ask: Ask) {
+        match ask {
+            Ask::ListMatches => self.list_matches(),
+            Ask::ImportDemos(demos) => self.import_demos(demos),
+            Ask::ClearFailedImports => self.clear_failed_imports(),
+            Ask::OpenMatch(match_id) => self.open_match(match_id),
+            Ask::LoadRound(request) => match load_round(request, self.store()) {
+                Ok(ticks) => self.tell(Told::Round(ticks)),
+                Err(problem) => self.say(&problem),
+            },
+        }
+    }
+
+    fn store(&self) -> StoreDrivers<'_> {
+        StoreDrivers {
+            library: self.library.as_ref(),
+            tables: self.tables.as_ref(),
+        }
+    }
+
+    fn index_drivers(&self) -> IndexDrivers<'_> {
+        IndexDrivers {
+            store: self.store(),
+            index: self.index.as_ref(),
+        }
+    }
+
+    fn tell(&self, told: Told) {
+        // The window is gone only when the app is closing.
+        let _ = self.told.unbounded_send(told);
+    }
+
+    fn say(&self, problem: &Problem) {
+        self.tell(Told::Said(sentence(problem)));
+    }
+
+    fn list_matches(&self) {
+        let controller = ListMatchesController {
+            drivers: self.index_drivers(),
+        };
+        match controller.list(now()) {
+            Ok(reply) => {
+                self.tell(Told::Matches(reply.value));
+                for said in reply.sentences {
+                    self.tell(Told::Said(said));
+                }
+            }
+            Err(problem) => self.say(&problem),
+        }
+    }
+
+    fn import_demos(&mut self, demos: Vec<PathBuf>) {
+        let controller = ImportDemosController {
+            index: self.index.as_ref(),
+        };
+        match controller.import(demos) {
+            Ok(_) => self.tell_imports(),
+            Err(problem) => self.say(&problem),
+        }
+        self.start_a_job_if_none_runs();
+    }
+
+    fn clear_failed_imports(&self) {
+        let controller = ClearFailedImportsController {
+            index: self.index.as_ref(),
+        };
+        match controller.clear() {
+            Ok(reply) => self.tell(Told::Imports(reply.value)),
+            Err(problem) => self.say(&problem),
+        }
+    }
+
+    fn open_match(&self, match_id: MatchId) {
+        let controller = OpenMatchController {
+            store: self.store(),
+        };
+        let started = Instant::now();
+        match controller.open(match_id) {
+            Ok(reply) => {
+                let read_in = started.elapsed();
+                self.log_opened(&reply.value, read_in);
+                let radar_png = self.radar_png(&reply.value.open.header.map);
+                self.tell(Told::Opened(Box::new(OpenedMatch {
+                    opened: reply.value,
+                    radar_png,
+                    read_in,
+                })));
+            }
+            Err(problem) => self.say(&problem),
+        }
+    }
+
+    /// A map without an image file is drawn on the stand-in grid.
+    fn radar_png(&self, map: &str) -> Option<Vec<u8>> {
+        let is_a_plain_name = map
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '_');
+        if !is_a_plain_name {
+            return None;
+        }
+        let file = self
+            .data_folder
+            .join(MAPS_FOLDER)
+            .join(format!("{map}.png"));
+        std::fs::read(file).ok()
+    }
+
+    fn log_opened(&self, opened: &Opened, read_in: Duration) {
+        let event = LogEvent::MatchOpened {
+            rounds: u16::try_from(opened.open.rounds.len()).unwrap_or(u16::MAX),
+            players: u8::try_from(opened.open.players.len()).unwrap_or(u8::MAX),
+            read_micros: u32::try_from(read_in.as_micros()).unwrap_or(u32::MAX),
+        };
+        append_log(&self.data_folder, &event);
+    }
+
+    /// The window shows every import the index holds: a done one has left it.
+    fn tell_imports(&self) {
+        match self.index.jobs() {
+            Ok(jobs) => self.tell(Told::Imports(jobs)),
+            Err(error) => self.say(&problem_from(error, &mut Vec::new())),
+        }
+    }
+
+    fn keep_job(&self, job: &JobRow) {
+        if let Err(problem) = record_job(job, self.index.as_ref()) {
+            self.say(&problem);
+        }
+        self.tell_imports();
+    }
+
+    fn job_finished(&mut self, job: &JobRow) {
+        self.job_running = false;
+        self.keep_job(job);
+        self.log_job_ended(job);
+        if let JobState::Done { match_id } = job.state {
+            let request = IndexRequest {
+                match_id,
+                now: now(),
+            };
+            match list_match(request, self.index_drivers()) {
+                Ok(rows) => self.tell(Told::Matches(rows)),
+                Err(problem) => self.say(&problem),
+            }
+        }
+        self.start_a_job_if_none_runs();
+    }
+
+    fn log_job_ended(&self, job: &JobRow) {
+        let problem = match &job.state {
+            JobState::Failed { problem } => Some(problem.clone()),
+            JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => None,
+        };
+        let ran_ms = u32::try_from(self.job_started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        append_log(
+            &self.data_folder,
+            &LogEvent::ImportJobEnded { ran_ms, problem },
+        );
+    }
+
+    /// One worker at a time for now. The job runs on a thread of its own,
+    /// which only waits on the worker process and reports back here.
+    fn start_a_job_if_none_runs(&mut self) {
+        if self.job_running {
+            return;
+        }
+        let job = match start_next_job(self.index.as_ref()) {
+            Ok(Some(job)) => job,
+            Ok(None) => return,
+            Err(problem) => return self.say(&problem),
+        };
+        self.job_running = true;
+        self.job_started = Instant::now();
+        self.tell_imports();
+        let (work, library, started) =
+            (self.work.clone(), self.library_folder.clone(), self.started);
+        thread::spawn(move || run_job_and_report(job, &library, started, &work));
+    }
+}
+
+fn run_job_and_report(job: JobRow, library: &Path, started: Instant, work: &Sender<Work>) {
+    let worker = open_worker_driver(&worker_program());
+    let run = JobRun {
+        worker: worker.as_ref(),
+        library,
+        now: &|| started.elapsed(),
+    };
+    let finished = run_import_job(job, &run, &mut |job| {
+        let _ = work.send(Work::JobProgressed(job.clone()));
+    });
+    let _ = work.send(Work::JobFinished(finished));
+}
+
+fn worker_program() -> PathBuf {
+    let beside_the_app = std::env::current_exe()
+        .ok()
+        .and_then(|app| Some(app.parent()?.join(WORKER_PROGRAM)));
+    // Without a path of its own the app's, the system looks the name up.
+    beside_the_app.unwrap_or_else(|| PathBuf::from(WORKER_PROGRAM))
+}
+
+pub(crate) fn sentence(problem: &Problem) -> String {
+    words_in(Language::English).sentence(&problem_message(problem))
+}
+
+fn now() -> UnixMillis {
+    let since_1970 = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    UnixMillis(u64::try_from(since_1970.as_millis()).unwrap_or(u64::MAX))
+}

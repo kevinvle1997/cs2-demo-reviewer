@@ -28,6 +28,8 @@ mod match_facts;
 mod resources;
 
 mod frames;
+mod maps;
+mod playback;
 mod scene;
 
 mod check;
@@ -75,14 +77,19 @@ pub use jobs::{
 };
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
+pub use maps::{MapProjection, map_projection, projection_fitting, radar_pos};
+pub use playback::{
+    Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
+    speed_factor,
+};
 pub use problem::{FailureClass, Problem, failure_class};
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
 pub use scene::{
-    DotMark, DrawList, PanelSize, RadarPos, ScreenPos, ScreenRect, TestScene, ViewTransform,
-    fill_draw_list, screen_pos, view_fitting,
+    DotMark, DrawList, PanelSize, RadarPos, ReplayScene, ScreenPos, ScreenRect, TestScene,
+    ViewTransform, fill_draw_list, fill_replay_draw_list, screen_pos, view_fitting,
 };
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
-pub use words::{Language, Message, Words, problem_message, words_in};
+pub use words::{Language, Message, Reply, Words, problem_message, words_in};

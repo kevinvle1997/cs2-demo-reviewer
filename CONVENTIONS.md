@@ -38,7 +38,8 @@ The app is a pipeline, and every feature fits into it rather than beside it.
   - `csmango_driver_<lib>`: the only crate that depends on that library.
     `sysinfo` and `dirs` belong to `csmango_driver_os`, demoparser2 to
     `csmango_driver_demoparser`, `zstd` and `blake3` to
-    `csmango_driver_library`, `parquet` to `csmango_driver_parquet`.
+    `csmango_driver_library`, `parquet` to `csmango_driver_parquet`,
+    `rusqlite` to `csmango_driver_sqlite`.
   - `csmango_feature_<feature>`: one crate per feature, each owning its
     commands, types, errors and constants. A feature depends on the engine
     alone, and only through what its `lib.rs` re-exports. Why: one feature
@@ -265,6 +266,9 @@ More:
 | A stored table | Its `TableSpec` in the engine, its two functions under it, one entry where the bundle's tables are listed and one where they are read | The import's read-back: a table that does not read back as it was built is never committed |
 | A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION` if an older reader could not follow | The same read-back, and the driver refuses a table that does not hold its declared columns |
 | A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
+| A user action | An `<Action>Controller` in its feature crate with its job beside it, one `Ask` and what it is `Told` in the app's store thread, and a handler that only sends the ask | The feature's tests against stores kept in memory |
+| A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
+| A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
 
 A new pattern worth following gets a row here.
 
@@ -342,6 +346,16 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | decode stamp | | The driver version, parser commit and game build a bundle was decoded with |
 | slot | | A player's place in the match roster: one byte where a Steam ID is eight |
 | round | round | A scored round. Warm-up and knife rounds are not rounds |
+| index | | The SQLite file that lists matches and imports. It can be rebuilt from the library |
+| match row | a match in the library list | The index's copy of what a bundle says about its match |
+| job | import | One demo on its way into the library: queued, running, done or failed |
+| worker line | | One line of JSON the worker prints for the app: a stage, or how the demo ended |
+| open match | | A stored match in memory: everything but its ticks |
+| playback | | Where a replay is: a round, a moment in it, a speed, playing or paused |
+| replay | replay | An open match with its playback and the ticks of the round on show |
+| map projection | | How a map's world lies on its radar image |
+| store thread | | The app's one thread that touches the library and the index |
+| reply | | What a controller returns: the answer and sentences to show beside it |
 
 ## Keeping these rules
 

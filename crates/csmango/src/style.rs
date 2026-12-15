@@ -6,7 +6,8 @@ use csmango_engine::Side;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry, h_flex, v_flex};
 use gpui_kit::{
-    App, Div, FontWeight, Hsla, ParentElement as _, SharedString, Styled as _, Window, div, px, rgb,
+    App, Div, ElementId, FontWeight, Hsla, InteractiveElement as _, ParentElement as _,
+    SharedString, Stateful, Styled as _, Window, div, px, rgb,
 };
 
 pub(crate) mod dock {
@@ -172,6 +173,35 @@ pub(crate) fn note(text: impl Into<SharedString>, cx: &App) -> Div {
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
+}
+
+pub(crate) fn fact_name(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(cx.theme().foreground)
+        .child(text.into())
+}
+
+pub(crate) fn fact_value(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
+}
+
+/// A row of a list that can be clicked: a name on the left, a value on the
+/// right, and a tint under the pointer.
+pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
+    let under_pointer = cx.theme().muted;
+    h_flex()
+        .id(id)
+        .w_full()
+        .px_2()
+        .py_1()
+        .gap_4()
+        .justify_between()
+        .rounded_md()
+        .cursor_pointer()
+        .hover(move |row| row.bg(under_pointer))
 }
 
 /// A name on the left and its value on the right.

@@ -73,6 +73,10 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: SQLITE_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("futures-channel"),
+        owner: APP,
+    },
+    OwnedLibrary {
         library: Library::GpuiFamily,
         owner: APP,
     },
@@ -109,6 +113,7 @@ fn the_rules_name_crates_that_exist() {
         DEMO_DRIVER,
         LIBRARY_DRIVER,
         PARQUET_DRIVER,
+        SQLITE_DRIVER,
     ] {
         let exists = ours.iter().any(|krate| krate.name == name);
         assert!(

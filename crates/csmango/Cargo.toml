@@ -10,7 +10,16 @@ workspace = true
 
 [dependencies]
 csmango_engine.workspace = true
+csmango_driver_library.workspace = true
 csmango_driver_os.workspace = true
+csmango_driver_parquet.workspace = true
+csmango_driver_sqlite.workspace = true
+csmango_feature_import.workspace = true
+csmango_feature_library.workspace = true
+csmango_feature_replay.workspace = true
+# The store thread tells the window what happened through this channel, which
+# GPUI's own executor can wait on. It is a channel, not a runtime.
+futures-channel = "0.3"
 # The Kit re-exports the GPUI it pins (gpui =0.3.0, gpui_platform =0.3.0), so
 # the app names GPUI only as `gpui_kit`. `profiler` turns on GPUI's frame
 # trace, which is where the frame-time panel gets its numbers.

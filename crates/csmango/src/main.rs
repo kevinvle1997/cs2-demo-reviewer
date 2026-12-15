@@ -7,8 +7,12 @@ mod log_file;
 mod machine_reading;
 mod panels;
 mod radar_image;
+mod store_thread;
 mod style;
 mod workspace;
+
+use std::ffi::OsString;
+use std::path::PathBuf;
 
 use gpui_kit::{
     App, AppContext as _, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, px, size,
@@ -20,8 +24,30 @@ use crate::workspace::Workspace;
 /// and quits.
 const SPIKE_A_FLAG: &str = "--spike-a";
 
+/// What the command line asks of the window.
+#[derive(Clone)]
+pub(crate) struct Launch {
+    pub(crate) check_and_quit: bool,
+    /// Demo files named on the command line, as when demos are dropped on
+    /// the program's icon. They are imported as the window opens.
+    pub(crate) demos: Vec<PathBuf>,
+}
+
+fn launch() -> Launch {
+    let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let is_flag = |argument: &&OsString| argument.to_string_lossy().starts_with("--");
+    Launch {
+        check_and_quit: arguments.iter().any(|flag| flag == SPIKE_A_FLAG),
+        demos: arguments
+            .iter()
+            .filter(|argument| !is_flag(argument))
+            .map(PathBuf::from)
+            .collect(),
+    }
+}
+
 fn main() {
-    let check_and_quit = std::env::args().skip(1).any(|flag| flag == SPIKE_A_FLAG);
+    let launch = launch();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -34,11 +60,11 @@ fn main() {
                 }
             })
             .detach();
-            open_main_window(check_and_quit, cx);
+            open_main_window(launch, cx);
         });
 }
 
-fn open_main_window(check_and_quit: bool, cx: &mut App) {
+fn open_main_window(launch: Launch, cx: &mut App) {
     let options = WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some("CsMango".into()),
@@ -48,7 +74,7 @@ fn open_main_window(check_and_quit: bool, cx: &mut App) {
         ..WindowOptions::default()
     };
     gpui_kit::open_window(options, cx, move |window, cx| {
-        cx.new(|cx| Workspace::new(check_and_quit, window, cx))
+        cx.new(|cx| Workspace::new(&launch, window, cx))
     })
     .detach_and_log_err(cx);
 }

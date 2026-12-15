@@ -2,7 +2,10 @@ use std::f32::consts::TAU;
 use std::time::Duration;
 
 use crate::constants::{PLAYER_DOT_RADIUS, RADAR_IMAGE_SIDE, TEST_SCENE_DOTS};
-use crate::types::Side;
+use crate::decoded::Presence;
+use crate::facts::RoundTicks;
+use crate::maps::{MapProjection, radar_pos};
+use crate::types::{PlayerSlot, Side, Tick};
 
 /// A position in pixels of the map image.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -70,6 +73,10 @@ pub struct DotMark {
     pub center: ScreenPos,
     pub radius: f32,
     pub side: Side,
+    pub alive: bool,
+    /// Where the player looks, as a direction on screen: x to the right and
+    /// y downward, of length 1.
+    pub facing: ScreenPos,
 }
 
 /// What the canvas draws, in order: the radar image, then the dots.
@@ -95,6 +102,8 @@ fn dot_mark(dot: usize, scene: &TestScene<'_>) -> DotMark {
         center: screen_pos(test_dot_pos(dot, scene.at), scene.view),
         radius: PLAYER_DOT_RADIUS * scene.view.scale,
         side: test_dot_side(dot),
+        alive: true,
+        facing: ScreenPos { x: 1.0, y: 0.0 },
     }
 }
 
@@ -116,4 +125,62 @@ fn test_dot_pos(dot: usize, at: Duration) -> RadarPos {
         x: 192.0 + column * 160.0 + ORBIT_RADIUS * angle.cos(),
         y: 352.0 + row * 320.0 + ORBIT_RADIUS * angle.sin(),
     }
+}
+
+/// One moment of a stored round: where every player is at `tick`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ReplayScene<'a> {
+    pub ticks: &'a RoundTicks,
+    /// The moment shown, with a fraction between two ticks.
+    pub tick: f64,
+    pub projection: &'a MapProjection,
+    pub view: &'a ViewTransform,
+}
+
+/// Refills `out` with the players of one moment, the dead before the living
+/// so that the living are drawn on top.
+pub fn fill_replay_draw_list(scene: &ReplayScene<'_>, out: &mut DrawList) {
+    out.radar = ScreenRect {
+        top_left: screen_pos(RadarPos::default(), scene.view),
+        side: RADAR_IMAGE_SIDE * scene.view.scale,
+    };
+    out.dots.clear();
+    let slots = || (0..scene.ticks.players).map(PlayerSlot);
+    for alive in [false, true] {
+        let marks = slots().filter_map(|slot| replay_dot(slot, scene));
+        out.dots.extend(marks.filter(|dot| dot.alive == alive));
+    }
+}
+
+/// A player's mark at the scene's moment: between two ticks it stands part
+/// of the way from one to the other, so motion is smooth at any refresh rate.
+fn replay_dot(slot: PlayerSlot, scene: &ReplayScene<'_>) -> Option<DotMark> {
+    let ticks = scene.ticks;
+    let whole = scene.tick.floor();
+    let past = (scene.tick - whole) as f32;
+    let row = ticks.row(slot, Tick(whole as i32))?;
+    let side = match ticks.presence[row] {
+        Presence::Absent => return None,
+        Presence::T => Side::T,
+        Presence::Ct => Side::Ct,
+    };
+    // A player who dies or leaves on the next tick does not slide toward it.
+    let next = ticks
+        .row(slot, Tick(whole as i32 + 1))
+        .filter(|next| ticks.alive[*next] && ticks.presence[*next] == ticks.presence[row])
+        .unwrap_or(row);
+    let between = |column: &[f32]| column[row] + (column[next] - column[row]) * past;
+    let at = radar_pos(between(&ticks.x), between(&ticks.y), scene.projection);
+    let yaw = ticks.yaw[row].to_radians();
+    Some(DotMark {
+        center: screen_pos(at, scene.view),
+        radius: PLAYER_DOT_RADIUS * scene.view.scale,
+        side,
+        alive: ticks.alive[row],
+        // Yaw turns counter-clockwise from east, and screen y points down.
+        facing: ScreenPos {
+            x: yaw.cos(),
+            y: -yaw.sin(),
+        },
+    })
 }

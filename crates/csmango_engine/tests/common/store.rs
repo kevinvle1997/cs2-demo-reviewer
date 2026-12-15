@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
-    FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobRow, LibraryDriver, MatchId,
-    MatchRow, Problem, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite,
-    import_demo,
+    FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
+    MatchId, MatchRow, Problem, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
+    TableWrite, import_demo,
 };
 
 use super::{Scripted, two_round_demo};
@@ -221,6 +221,11 @@ impl IndexDriver for MemoryIndex {
         jobs.retain(|held| held.id != job.id);
         jobs.push(job.clone());
         jobs.sort_by_key(|held| held.id);
+        Ok(())
+    }
+
+    fn remove_job(&self, id: JobId) -> Result<(), DriverError> {
+        self.jobs.borrow_mut().retain(|held| held.id != id);
         Ok(())
     }
 

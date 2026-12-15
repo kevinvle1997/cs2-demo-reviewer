@@ -72,3 +72,10 @@ pub(crate) const SCHEMA_VERSION: u32 = 1;
 /// of the largest demo measured took 13 s on four cores, so five minutes of
 /// silence is a worker that hangs, even on a slow disk.
 pub(crate) const WORKER_QUIET_LIMIT: Duration = Duration::from_secs(300);
+
+/// CS2 runs and records 64 ticks a second, on every server.
+pub(crate) const TICKS_PER_SECOND: f64 = 64.0;
+
+/// A replay enters a round this long before the round goes live: time to
+/// see where everyone stands, without the buy time before it.
+pub(crate) const ROUND_LEAD_IN: Duration = Duration::from_secs(3);
