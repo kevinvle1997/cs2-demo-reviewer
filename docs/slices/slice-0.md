@@ -12,6 +12,12 @@ It says what this slice adds and which calls it makes that the spec left open.
   rounds, players and timings.
 - Run the Spike A frame-time check on the Windows PC and paste its report back.
 
+![The slice 0 window in Mango Cream](img/slice-0-window.png)
+
+The window on a cloud machine with no graphics card, drawn in software, so
+its frame numbers say nothing about a real PC. Mango Night is
+[here](img/slice-0-window-night.png).
+
 ## Crates
 
 Five crates, each with real code, under the `csmango_` prefix.
