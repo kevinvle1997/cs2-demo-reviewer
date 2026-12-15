@@ -30,6 +30,7 @@ fn a_manifest_reads_back_as_it_was_written() {
     let mut manifest = new_manifest(MatchId([7; 32]), "de_mirage", stamp);
     manifest.tables.push(TableEntry {
         file: "ticks.parquet".to_owned(),
+        columns: vec!["tick".to_owned(), "x".to_owned()],
         rows: 413_690,
         bytes: 2_700_000,
         digest: "00ff".to_owned(),

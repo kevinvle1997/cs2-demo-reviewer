@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use crate::decoded::DecodedDemo;
 use crate::demo::{DemoHeader, DemoOutline};
-use crate::facts::{DecodedDemo, MatchFacts, RoundTicks};
 use crate::machine::MachineFacts;
 use crate::problem::Problem;
+use crate::table::{RowGroup, StoredTable, TableSpec};
 use crate::types::{Bytes, MatchId};
 
 /// The seam for demo files. A driver reports what the file says and fails one
@@ -16,25 +17,34 @@ pub trait DemoDriver {
     fn decode(&self, demo: &[u8]) -> Result<DecodedDemo, DriverError>;
 }
 
-/// The seam for a match's table files.
+/// The seam for table files. The driver knows columns and row groups and
+/// nothing of what a table means.
 pub trait TableDriver {
-    /// Writes every fact table into a folder that exists and is empty.
-    fn write_facts(&self, bundle: &BundleWrite<'_>) -> Result<Vec<TableRows>, DriverError>;
-    fn read_facts(&self, folder: &Path) -> Result<MatchFacts, DriverError>;
-    /// One round's ticks, without reading the rest of the match.
-    fn read_round(&self, folder: &Path, round: u16) -> Result<RoundTicks, DriverError>;
+    /// Writes one table as one file, a row group for each of its groups, and
+    /// a column naming the match in front of the declared ones.
+    fn write_table(&self, write: &TableWrite<'_>) -> Result<(), DriverError>;
+    /// The groups asked for, each with the declared columns in order and
+    /// every column as long as the group.
+    fn read_table(&self, read: &TableRead<'_>) -> Result<Vec<RowGroup>, DriverError>;
 }
 
-pub struct BundleWrite<'a> {
+pub struct TableWrite<'a> {
+    pub file: &'a Path,
     pub match_id: MatchId,
-    pub facts: &'a MatchFacts,
-    pub folder: &'a Path,
+    pub table: &'a StoredTable,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct TableRows {
-    pub file: &'static str,
-    pub rows: u64,
+pub struct TableRead<'a> {
+    pub file: &'a Path,
+    pub spec: &'a TableSpec,
+    pub groups: Groups,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Groups {
+    All,
+    /// One group by its place in the file, counted from 0.
+    One(usize),
 }
 
 /// The seam for the library folder: stored demos and the bundles beside them.

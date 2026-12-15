@@ -2,7 +2,8 @@ use serde::Serialize;
 use strum::EnumIter;
 
 use crate::constants::{TEAM_SIZE_LIMIT, WORLD_LIMIT};
-use crate::facts::{MatchFacts, Presence, RoundFact, RoundTicks};
+use crate::decoded::Presence;
+use crate::facts::{MatchFacts, RoundFact, RoundTicks};
 use crate::types::Team;
 
 /// A check the gate runs on decoded facts. A demo that fails one is stored

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
-use crate::facts::{
-    DecodedDemo, DecodedKill, KillFact, MatchFacts, PlayerFact, Presence, RoundEvent,
-    RoundEventKind, RoundFact, RoundTicks, SampleAt, TickSamples,
+use crate::decoded::{
+    DecodedDemo, DecodedKill, Presence, RoundEvent, RoundEventKind, SampleAt, TickSamples,
 };
+use crate::facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks};
 use crate::gate::{GateCheck, check_facts};
 use crate::types::{PlayerSlot, SteamId, Team, Tick};
 

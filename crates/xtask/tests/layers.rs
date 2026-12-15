@@ -12,7 +12,7 @@ use cargo_metadata::{DependencyKind, Metadata, MetadataCommand, NodeDep, Package
 const ENGINE: &str = "csmango_engine";
 const APP: &str = "csmango";
 const WORKER: &str = "csmango_worker";
-const FEATURES: &str = "csmango_features";
+const FEATURE_PREFIX: &str = "csmango_feature_";
 const DEMO_DRIVER: &str = "csmango_driver_demoparser";
 const OS_DRIVER: &str = "csmango_driver_os";
 const LIBRARY_DRIVER: &str = "csmango_driver_library";
@@ -125,14 +125,14 @@ fn the_engine_depends_on_no_other_crate_of_ours() {
 }
 
 #[test]
-fn a_driver_and_the_features_depend_on_the_engine_alone() {
+fn a_driver_and_a_feature_depend_on_the_engine_alone() {
     let broken = broken_names(
         |named| {
-            let is_below_the_shells = is_driver(named.krate) || named.krate == FEATURES;
+            let is_below_the_shells = is_driver(named.krate) || is_feature(named.krate);
             is_below_the_shells && is_ours(named.dependency) && named.dependency != ENGINE
         },
-        "A driver and the features crate depend on the engine and on no other crate of ours: \
-         what two of them share belongs in the engine.",
+        "A driver and a feature crate depend on the engine and on no other crate of ours, so \
+         one feature never reaches into another: what two of them share belongs in the engine.",
     );
     assert_holds(&broken);
 }
@@ -200,7 +200,7 @@ fn no_async_runtime_is_linked_below_the_app() {
     let broken = broken_links(
         |krate| krate != APP,
         |package| ASYNC_RUNTIMES.contains(&package),
-        "The engine, the drivers, the features and the worker link no async runtime: they are \
+        "The engine, the drivers, the feature crates and the worker link no async runtime: they are \
          plain blocking code. Find a blocking library, or turn off the feature that brings it.",
     );
     assert_holds(&broken);
@@ -279,6 +279,11 @@ fn is_ours(package: &str) -> bool {
 
 fn is_driver(package: &str) -> bool {
     package.starts_with(DRIVER_PREFIX)
+}
+
+/// One crate per feature, each named `csmango_feature_<feature>`.
+fn is_feature(package: &str) -> bool {
+    package.starts_with(FEATURE_PREFIX)
 }
 
 fn is_shell(package: &str) -> bool {

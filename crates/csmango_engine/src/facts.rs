@@ -1,82 +1,9 @@
+use crate::decoded::{Presence, SampleAt};
 use crate::demo::DemoHeader;
+use crate::table::{
+    Column, ColumnKind, ColumnSpec, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec,
+};
 use crate::types::{PlayerSlot, Side, SteamId, Team, Tick};
-
-/// What the demo driver hands over: the demo's own rows, typed and unjudged.
-#[derive(Clone, Debug, PartialEq)]
-pub struct DecodedDemo {
-    pub header: DemoHeader,
-    pub players: Vec<DecodedPlayer>,
-    /// In tick order.
-    pub round_events: Vec<RoundEvent>,
-    pub kills: Vec<DecodedKill>,
-    pub samples: TickSamples,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DecodedPlayer {
-    pub steam_id: SteamId,
-    pub name: String,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct RoundEvent {
-    pub tick: Tick,
-    /// The game's own count of scored rounds when the event fired.
-    pub rounds_played: u16,
-    pub kind: RoundEventKind,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub enum RoundEventKind {
-    Start,
-    FreezeEnd,
-    End {
-        winner: Option<Side>,
-        reason: String,
-    },
-    OfficiallyEnded,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct DecodedKill {
-    pub tick: Tick,
-    pub victim: SteamId,
-    pub attacker: Option<SteamId>,
-    pub assister: Option<SteamId>,
-    pub weapon: String,
-    pub headshot: bool,
-}
-
-/// Whether a player was in the game at a tick, and on which side.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Presence {
-    /// Not connected, or watching.
-    #[default]
-    Absent,
-    T,
-    Ct,
-}
-
-/// One row per player per tick the demo recorded, as columns, in tick order.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TickSamples {
-    pub tick: Vec<Tick>,
-    pub steam_id: Vec<SteamId>,
-    pub x: Vec<f32>,
-    pub y: Vec<f32>,
-    pub z: Vec<f32>,
-    pub yaw: Vec<f32>,
-    pub health: Vec<u8>,
-    pub alive: Vec<bool>,
-    pub presence: Vec<Presence>,
-}
-
-/// One row of the decoded samples.
-#[derive(Clone, Copy)]
-pub struct SampleAt<'a> {
-    pub samples: &'a TickSamples,
-    pub index: usize,
-}
 
 /// The fact tables of one match: what the demo says, shaped for storage.
 #[derive(Clone, Debug, PartialEq)]
@@ -183,4 +110,328 @@ impl RoundTicks {
         let inside = offset < self.ticks && slot.0 < self.players;
         inside.then(|| usize::from(slot.0) * self.ticks as usize + offset as usize)
     }
+}
+
+// How each fact table is kept on disk: its declaration, then both
+// directions, with the columns in declared order in all three.
+
+const fn column(name: &'static str, kind: ColumnKind, packing: Packing) -> ColumnSpec {
+    ColumnSpec {
+        name,
+        kind,
+        packing,
+    }
+}
+
+pub(crate) static PLAYERS: TableSpec = TableSpec {
+    file: "players.parquet",
+    columns: &[
+        column("slot", ColumnKind::Ints, Packing::Plain),
+        column("steam_id", ColumnKind::Longs, Packing::Plain),
+        column("name", ColumnKind::Texts, Packing::Plain),
+        column("team", ColumnKind::Texts, Packing::Dictionary),
+    ],
+};
+
+pub(crate) static ROUNDS: TableSpec = TableSpec {
+    file: "rounds.parquet",
+    columns: &[
+        column("number", ColumnKind::Ints, Packing::Plain),
+        column("start", ColumnKind::Ints, Packing::Plain),
+        column("freeze_end", ColumnKind::Ints, Packing::Plain),
+        column("end", ColumnKind::Ints, Packing::Plain),
+        column("last", ColumnKind::Ints, Packing::Plain),
+        column("winner", ColumnKind::Texts, Packing::Dictionary),
+        column("reason", ColumnKind::Texts, Packing::Dictionary),
+    ],
+};
+
+pub(crate) static KILLS: TableSpec = TableSpec {
+    file: "kills.parquet",
+    columns: &[
+        column("round", ColumnKind::Ints, Packing::Deltas),
+        column("tick", ColumnKind::Ints, Packing::Deltas),
+        column("victim", ColumnKind::Ints, Packing::Plain),
+        column("attacker", ColumnKind::Ints, Packing::Plain),
+        column("assister", ColumnKind::Ints, Packing::Plain),
+        column("weapon", ColumnKind::Texts, Packing::Dictionary),
+        column("headshot", ColumnKind::Flags, Packing::Plain),
+    ],
+};
+
+/// One row group per round, sorted by player then tick, with a row for every
+/// player at every tick, so a sample's row follows from its slot and tick.
+pub(crate) static TICKS: TableSpec = TableSpec {
+    file: "ticks.parquet",
+    columns: &[
+        column("round", ColumnKind::Ints, Packing::Dictionary),
+        column("player", ColumnKind::Ints, Packing::Dictionary),
+        column("tick", ColumnKind::Ints, Packing::Deltas),
+        column("x", ColumnKind::Floats, Packing::SplitBytes),
+        column("y", ColumnKind::Floats, Packing::SplitBytes),
+        column("z", ColumnKind::Floats, Packing::SplitBytes),
+        column("yaw", ColumnKind::Floats, Packing::SplitBytes),
+        column("health", ColumnKind::Ints, Packing::Dictionary),
+        column("alive", ColumnKind::Flags, Packing::Plain),
+        column("presence", ColumnKind::Ints, Packing::Dictionary),
+    ],
+};
+
+/// In a column that names a player, the world.
+const NO_PLAYER: i32 = -1;
+
+pub(crate) fn player_rows(players: &[PlayerFact]) -> RowGroup {
+    let column = |value: fn(&PlayerFact) -> i32| players.iter().map(value).collect();
+    vec![
+        Column::Ints(column(|player| i32::from(player.slot.0))),
+        Column::Longs(
+            players
+                .iter()
+                .map(|player| player.steam_id.0.cast_signed())
+                .collect(),
+        ),
+        Column::Texts(players.iter().map(|player| player.name.clone()).collect()),
+        Column::Texts(
+            players
+                .iter()
+                .map(|player| team_name(player.team))
+                .collect(),
+        ),
+    ]
+}
+
+pub(crate) fn players_from(group: RowGroup) -> Result<Vec<PlayerFact>, Damage> {
+    let mut read = Reading::of(group);
+    let (slot, steam_id) = (read.ints()?, read.longs()?);
+    let (name, team) = (read.texts()?, read.texts()?);
+    let player = |row: usize| {
+        Ok(PlayerFact {
+            slot: slot_from(slot[row])?.ok_or(Damage("a player has no slot"))?,
+            steam_id: SteamId(steam_id[row].cast_unsigned()),
+            name: name[row].clone(),
+            team: team_named(&team[row])?,
+        })
+    };
+    (0..slot.len()).map(player).collect()
+}
+
+pub(crate) fn round_rows(rounds: &[RoundFact]) -> RowGroup {
+    let column = |value: fn(&RoundFact) -> i32| rounds.iter().map(value).collect();
+    vec![
+        Column::Ints(column(|round| i32::from(round.number))),
+        Column::Ints(column(|round| round.start.0)),
+        Column::Ints(column(|round| round.freeze_end.0)),
+        Column::Ints(column(|round| round.end.0)),
+        Column::Ints(column(|round| round.last.0)),
+        Column::Texts(rounds.iter().map(|round| side_name(round.winner)).collect()),
+        Column::Texts(rounds.iter().map(|round| round.reason.clone()).collect()),
+    ]
+}
+
+pub(crate) fn rounds_from(group: RowGroup) -> Result<Vec<RoundFact>, Damage> {
+    let mut read = Reading::of(group);
+    let (number, start, freeze_end) = (read.ints()?, read.ints()?, read.ints()?);
+    let (end, last) = (read.ints()?, read.ints()?);
+    let (winner, reason) = (read.texts()?, read.texts()?);
+    let round = |row: usize| {
+        Ok(RoundFact {
+            number: round_number(number[row])?,
+            start: Tick(start[row]),
+            freeze_end: Tick(freeze_end[row]),
+            end: Tick(end[row]),
+            last: Tick(last[row]),
+            winner: side_named(&winner[row])?,
+            reason: reason[row].clone(),
+        })
+    };
+    (0..number.len()).map(round).collect()
+}
+
+pub(crate) fn kill_rows(kills: &[KillFact]) -> RowGroup {
+    let column = |value: fn(&KillFact) -> i32| kills.iter().map(value).collect();
+    vec![
+        Column::Ints(column(|kill| i32::from(kill.round))),
+        Column::Ints(column(|kill| kill.tick.0)),
+        Column::Ints(column(|kill| i32::from(kill.victim.0))),
+        Column::Ints(column(|kill| slot_number(kill.attacker))),
+        Column::Ints(column(|kill| slot_number(kill.assister))),
+        Column::Texts(kills.iter().map(|kill| kill.weapon.clone()).collect()),
+        Column::Flags(kills.iter().map(|kill| kill.headshot).collect()),
+    ]
+}
+
+pub(crate) fn kills_from(group: RowGroup) -> Result<Vec<KillFact>, Damage> {
+    let mut read = Reading::of(group);
+    let (round, tick, victim) = (read.ints()?, read.ints()?, read.ints()?);
+    let (attacker, assister) = (read.ints()?, read.ints()?);
+    let (weapon, headshot) = (read.texts()?, read.flags()?);
+    let kill = |row: usize| {
+        Ok(KillFact {
+            round: round_number(round[row])?,
+            tick: Tick(tick[row]),
+            victim: slot_from(victim[row])?.ok_or(Damage("a kill has no victim"))?,
+            attacker: slot_from(attacker[row])?,
+            assister: slot_from(assister[row])?,
+            weapon: weapon[row].clone(),
+            headshot: headshot[row],
+        })
+    };
+    (0..round.len()).map(kill).collect()
+}
+
+pub(crate) fn round_tick_rows(round: &RoundTicks) -> RowGroup {
+    let rows = round.x.len();
+    let ticks = round.ticks as usize;
+    vec![
+        Column::Ints(vec![i32::from(round.round); rows]),
+        Column::Ints((0..rows).map(|row| (row / ticks) as i32).collect()),
+        Column::Ints(
+            (0..rows)
+                .map(|row| round.first.0 + (row % ticks) as i32)
+                .collect(),
+        ),
+        Column::Floats(round.x.clone()),
+        Column::Floats(round.y.clone()),
+        Column::Floats(round.z.clone()),
+        Column::Floats(round.yaw.clone()),
+        Column::Ints(
+            round
+                .health
+                .iter()
+                .map(|health| i32::from(*health))
+                .collect(),
+        ),
+        Column::Flags(round.alive.clone()),
+        Column::Ints(round.presence.iter().map(presence_number).collect()),
+    ]
+}
+
+pub(crate) fn round_ticks_from(group: RowGroup) -> Result<RoundTicks, Damage> {
+    let mut read = Reading::of(group);
+    let (round, player, tick) = (read.ints()?, read.ints()?, read.ints()?);
+    let (x, y, z, yaw) = (
+        read.floats()?,
+        read.floats()?,
+        read.floats()?,
+        read.floats()?,
+    );
+    let (health, alive, presence) = (read.ints()?, read.flags()?, read.ints()?);
+    let (Some(round), Some(first), Some(last_player)) =
+        (round.first(), tick.first(), player.last())
+    else {
+        return Err(Damage("a round has no ticks"));
+    };
+    let players = u8::try_from(last_player + 1).map_err(|_| Damage("a round has no players"))?;
+    let ticks = tick.len() / usize::from(players).max(1);
+    let every_player_has_every_tick = ticks * usize::from(players) == tick.len();
+    if !every_player_has_every_tick {
+        return Err(Damage("a round lacks a row for some player at some tick"));
+    }
+    Ok(RoundTicks {
+        round: round_number(*round)?,
+        first: Tick(*first),
+        ticks: u32::try_from(ticks).map_err(|_| Damage("a round is too long"))?,
+        players,
+        x,
+        y,
+        z,
+        yaw,
+        health: health
+            .into_iter()
+            .map(health_from)
+            .collect::<Result<_, _>>()?,
+        alive,
+        presence: presence
+            .into_iter()
+            .map(presence_from)
+            .collect::<Result<_, _>>()?,
+    })
+}
+
+fn round_number(number: i32) -> Result<u16, Damage> {
+    u16::try_from(number).map_err(|_| Damage("a round number is out of range"))
+}
+
+fn slot_number(slot: Option<PlayerSlot>) -> i32 {
+    slot.map_or(NO_PLAYER, |slot| i32::from(slot.0))
+}
+
+fn slot_from(number: i32) -> Result<Option<PlayerSlot>, Damage> {
+    if number == NO_PLAYER {
+        return Ok(None);
+    }
+    let slot = u8::try_from(number).map_err(|_| Damage("a player slot is out of range"))?;
+    Ok(Some(PlayerSlot(slot)))
+}
+
+fn health_from(number: i32) -> Result<u8, Damage> {
+    u8::try_from(number).map_err(|_| Damage("a health is out of range"))
+}
+
+fn team_name(team: Team) -> String {
+    match team {
+        Team::A => "a".to_owned(),
+        Team::B => "b".to_owned(),
+    }
+}
+
+fn team_named(name: &str) -> Result<Team, Damage> {
+    match name {
+        "a" => Ok(Team::A),
+        "b" => Ok(Team::B),
+        _ => Err(Damage("a team is neither a nor b")),
+    }
+}
+
+fn side_name(side: Side) -> String {
+    match side {
+        Side::T => "t".to_owned(),
+        Side::Ct => "ct".to_owned(),
+    }
+}
+
+fn side_named(name: &str) -> Result<Side, Damage> {
+    match name {
+        "t" => Ok(Side::T),
+        "ct" => Ok(Side::Ct),
+        _ => Err(Damage("a side is neither t nor ct")),
+    }
+}
+
+fn presence_number(presence: &Presence) -> i32 {
+    match presence {
+        Presence::Absent => 0,
+        Presence::T => 1,
+        Presence::Ct => 2,
+    }
+}
+
+fn presence_from(number: i32) -> Result<Presence, Damage> {
+    match number {
+        0 => Ok(Presence::Absent),
+        1 => Ok(Presence::T),
+        2 => Ok(Presence::Ct),
+        _ => Err(Damage("a presence is none of absent, T and CT")),
+    }
+}
+
+pub(crate) fn fact_tables(facts: &MatchFacts) -> Vec<StoredTable> {
+    vec![
+        StoredTable {
+            spec: &PLAYERS,
+            groups: vec![player_rows(&facts.players)],
+        },
+        StoredTable {
+            spec: &ROUNDS,
+            groups: vec![round_rows(&facts.rounds)],
+        },
+        StoredTable {
+            spec: &KILLS,
+            groups: vec![kill_rows(&facts.kills)],
+        },
+        StoredTable {
+            spec: &TICKS,
+            groups: facts.ticks.iter().map(round_tick_rows).collect(),
+        },
+    ]
 }
