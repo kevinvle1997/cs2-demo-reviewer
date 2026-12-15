@@ -10,7 +10,7 @@ use csmango_engine::{
     TableWrite, import_demo,
 };
 
-use super::{Scripted, two_round_demo};
+use super::{Scripted, eventful_demo};
 
 /// A library and its table files, kept in memory.
 #[derive(Default)]
@@ -156,7 +156,7 @@ pub(crate) fn import(
     driver_version: &'static str,
 ) -> Result<ImportOutcome, Problem> {
     let driver = BuiltBy {
-        demo: Scripted(two_round_demo()),
+        demo: Scripted(eventful_demo()),
         driver_version,
     };
     let drivers = ImportDrivers {

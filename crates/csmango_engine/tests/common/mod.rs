@@ -7,9 +7,11 @@
 pub(crate) mod store;
 
 use csmango_engine::{
-    DecodedDemo, DecodedKill, DecodedPlayer, DemoDriver, DemoHeader, DemoOutline, DriverBuild,
-    DriverError, GameBuild, MatchFacts, Presence, Problem, Reason, RoundEvent, RoundEventKind,
-    Side, SteamId, Tick, TickSamples, demo_facts,
+    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
+    DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, DemoDriver,
+    DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild, GrenadeKind, GrenadeMoment,
+    MatchFacts, Presence, Problem, ProjectileSamples, Reason, RoundEvent, RoundEventKind, Side,
+    SteamId, Tick, TickSample, TickSamples, demo_facts,
 };
 
 /// A demo driver that hands over a demo written out in the test.
@@ -76,20 +78,18 @@ pub(crate) fn samples(ticks: std::ops::RangeInclusive<i32>) -> TickSamples {
     let mut samples = TickSamples::default();
     for tick in ticks {
         for steam_id in 1..=4_u8 {
-            samples.tick.push(Tick(tick));
-            samples.steam_id.push(SteamId(u64::from(steam_id)));
-            samples.x.push(f32::from(steam_id));
-            samples
-                .y
-                .push(f32::from(i16::try_from(tick).expect("a small tick")));
-            samples.z.push(0.0);
-            samples.yaw.push(90.0);
-            samples.health.push(100);
-            samples.alive.push(true);
             let on_t = steam_id <= 2;
-            samples
-                .presence
-                .push(if on_t { Presence::T } else { Presence::Ct });
+            let y = f32::from(i16::try_from(tick).expect("a small tick"));
+            samples.push(&TickSample {
+                tick: Tick(tick),
+                steam_id: u64::from(steam_id),
+                position: [f32::from(steam_id), y, 0.0],
+                yaw: 90.0,
+                health: 100,
+                alive: true,
+                presence: if on_t { Presence::T } else { Presence::Ct },
+                ..TickSample::default()
+            });
         }
     }
     samples
@@ -112,7 +112,75 @@ pub(crate) fn two_round_demo() -> DecodedDemo {
         round_events,
         kills: vec![kill(50, 3), kill(120, 3), kill(170, 1)],
         samples: samples(1..=220),
+        events: DecodedEvents::default(),
+        projectiles: ProjectileSamples::default(),
     }
+}
+
+/// The two-round demo with one of everything else that can happen, all of
+/// it in round 1, which is what the stores in these tests are filled with.
+pub(crate) fn eventful_demo() -> DecodedDemo {
+    let mut demo = two_round_demo();
+    let at = |tick: i32| Tick(tick);
+    demo.events.damages.push(DecodedDamage {
+        tick: at(120),
+        victim: SteamId(3),
+        attacker: Some(SteamId(2)),
+        weapon: "ak47".to_owned(),
+        health_damage: 111,
+        armor_damage: 0,
+        hit_group: "head".to_owned(),
+        health_left: 0,
+    });
+    demo.events.shots.push(DecodedShot {
+        tick: at(119),
+        shooter: SteamId(2),
+        weapon: "weapon_ak47".to_owned(),
+    });
+    demo.events.blinds.push(DecodedBlind {
+        tick: at(116),
+        victim: SteamId(3),
+        attacker: Some(SteamId(1)),
+        seconds: 2.5,
+    });
+    demo.events.purchases.push(DecodedPurchase {
+        tick: at(105),
+        buyer: SteamId(2),
+        item: "AK-47".to_owned(),
+        cost: 2700,
+        sold: false,
+    });
+    demo.events.bomb.push(DecodedBombEvent {
+        tick: at(130),
+        moment: BombMoment::Planted,
+        player: Some(SteamId(1)),
+    });
+    add_a_flash(&mut demo);
+    demo
+}
+
+/// A flash seen for four ticks, which goes off at the last of them.
+fn add_a_flash(demo: &mut DecodedDemo) {
+    let at = |tick: i32| Tick(tick);
+    for tick in 112..=115 {
+        demo.projectiles.tick.push(at(tick));
+        demo.projectiles.entity.push(7);
+        demo.projectiles.kind.push(GrenadeKind::Flash);
+        demo.projectiles.thrower.push(SteamId(1));
+        demo.projectiles.x.push(10.0);
+        demo.projectiles.y.push(20.0);
+        demo.projectiles.z.push(30.0);
+    }
+    demo.events.grenades.push(DecodedGrenadeEvent {
+        tick: at(115),
+        kind: GrenadeKind::Flash,
+        moment: GrenadeMoment::Effect,
+        entity: 7,
+        thrower: Some(SteamId(1)),
+        x: 10.0,
+        y: 20.0,
+        z: 30.0,
+    });
 }
 
 pub(crate) fn kill(tick: i32, victim: u64) -> DecodedKill {
@@ -123,5 +191,6 @@ pub(crate) fn kill(tick: i32, victim: u64) -> DecodedKill {
         assister: None,
         weapon: "ak47".to_owned(),
         headshot: true,
+        flash_assist: false,
     }
 }

@@ -66,7 +66,7 @@ pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
 
 /// Bumped when a stored table changes in a way an older reader cannot
 /// follow. Columns may be added within a version.
-pub(crate) const SCHEMA_VERSION: u32 = 1;
+pub(crate) const SCHEMA_VERSION: u32 = 2;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of

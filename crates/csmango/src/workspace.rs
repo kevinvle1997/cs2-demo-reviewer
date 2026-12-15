@@ -99,7 +99,7 @@ impl Workspace {
                 .update(cx, |replay, cx| replay.show_match(*opened, cx)),
             Told::Round(ticks) => library
                 .replay
-                .update(cx, |replay, cx| replay.show_round(ticks, cx)),
+                .update(cx, |replay, cx| replay.show_round(*ticks, cx)),
             Told::Radar { map, png } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),

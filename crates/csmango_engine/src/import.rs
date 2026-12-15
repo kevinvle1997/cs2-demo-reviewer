@@ -12,9 +12,13 @@ use crate::driver::{
     TableRead, TableWrite, problem_from,
 };
 use crate::engine::{check_demo_size, demo_facts, demo_header};
+use crate::event_facts::{
+    BLINDS, BOMB, DAMAGES, EventFacts, GRENADE_PATHS, GRENADES, PURCHASES, SHOTS, blinds_from,
+    bomb_from, damages_from, grenades_from, paths_from, purchases_from, shots_from,
+};
 use crate::facts::{
-    KILLS, KillFact, MatchFacts, PLAYERS, PlayerFact, ROUNDS, RoundFact, RoundTicks, TICKS,
-    fact_tables, kills_from, players_from, round_ticks_from, rounds_from,
+    KILLS, KillFact, MatchFacts, NAMES, PLAYERS, PlayerFact, ROUNDS, RoundFact, RoundTicks, TICKS,
+    fact_tables, kills_from, names_from, players_from, round_ticks_from, rounds_from,
 };
 use crate::jobs::ImportStage;
 use crate::problem::Problem;
@@ -242,6 +246,9 @@ pub struct OpenMatch {
     pub players: Vec<PlayerFact>,
     pub rounds: Vec<RoundFact>,
     pub kills: Vec<KillFact>,
+    pub events: EventFacts,
+    /// The weapon and place names the tick columns point into.
+    pub names: Vec<String>,
 }
 
 /// Opens a match the library holds without reading a tick.
@@ -263,6 +270,8 @@ pub fn open_match(
             players: events.players,
             rounds: events.rounds,
             kills: events.kills,
+            events: events.events,
+            names: events.names,
         })
     };
     read().map_err(|error| problem_from(error, diagnostics))
@@ -338,6 +347,8 @@ struct Events {
     players: Vec<PlayerFact>,
     rounds: Vec<RoundFact>,
     kills: Vec<KillFact>,
+    events: EventFacts,
+    names: Vec<String>,
 }
 
 fn read_all(
@@ -361,6 +372,16 @@ fn read_events(folder: &Path, tables: &dyn TableDriver) -> Result<Events, Driver
         players: players_from(one(&PLAYERS)?).map_err(broken)?,
         rounds: rounds_from(one(&ROUNDS)?).map_err(broken)?,
         kills: kills_from(one(&KILLS)?).map_err(broken)?,
+        events: EventFacts {
+            damages: damages_from(one(&DAMAGES)?).map_err(broken)?,
+            shots: shots_from(one(&SHOTS)?).map_err(broken)?,
+            blinds: blinds_from(one(&BLINDS)?).map_err(broken)?,
+            grenades: grenades_from(one(&GRENADES)?).map_err(broken)?,
+            paths: paths_from(one(&GRENADE_PATHS)?).map_err(broken)?,
+            bomb: bomb_from(one(&BOMB)?).map_err(broken)?,
+            purchases: purchases_from(one(&PURCHASES)?).map_err(broken)?,
+        },
+        names: names_from(one(&NAMES)?).map_err(broken)?,
     })
 }
 
@@ -381,6 +402,8 @@ fn read_facts(
         rounds: events.rounds,
         kills: events.kills,
         ticks,
+        events: events.events,
+        names: events.names,
     })
 }
 

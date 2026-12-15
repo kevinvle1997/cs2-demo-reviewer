@@ -56,7 +56,7 @@ pub(crate) enum Told {
     /// Every import that is not done: waiting, running or failed.
     Imports(Vec<JobRow>),
     Opened(Box<OpenedMatch>),
-    Round(RoundTicks),
+    Round(Box<RoundTicks>),
     /// A radar image that arrived after its match was opened.
     Radar {
         map: String,
@@ -181,7 +181,7 @@ impl Store {
             Ask::ClearFailedImports => self.clear_failed_imports(),
             Ask::OpenMatch(match_id) => self.open_match(match_id),
             Ask::LoadRound(request) => match load_round(request, self.store()) {
-                Ok(ticks) => self.tell(Told::Round(ticks)),
+                Ok(ticks) => self.tell(Told::Round(Box::new(ticks))),
                 Err(problem) => self.say(&problem),
             },
         }

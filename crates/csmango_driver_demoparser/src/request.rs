@@ -9,6 +9,30 @@ pub(crate) const FREEZE_END_EVENT: &str = "round_freeze_end";
 pub(crate) const ROUND_END_EVENT: &str = "round_end";
 pub(crate) const ROUND_OFFICIALLY_ENDED_EVENT: &str = "round_officially_ended";
 pub(crate) const KILL_EVENT: &str = "player_death";
+pub(crate) const DAMAGE_EVENT: &str = "player_hurt";
+pub(crate) const SHOT_EVENT: &str = "weapon_fire";
+pub(crate) const BLIND_EVENT: &str = "player_blind";
+pub(crate) const PURCHASE_EVENT: &str = "item_purchase";
+/// The events about a grenade going off, starting or ending.
+pub(crate) const GRENADE_EVENTS: [&str; 8] = [
+    "flashbang_detonate",
+    "hegrenade_detonate",
+    "smokegrenade_detonate",
+    "smokegrenade_expired",
+    "inferno_startburn",
+    "inferno_expire",
+    "decoy_started",
+    "decoy_detonate",
+];
+pub(crate) const BOMB_EVENTS: [&str; 7] = [
+    "bomb_pickup",
+    "bomb_dropped",
+    "bomb_beginplant",
+    "bomb_planted",
+    "bomb_begindefuse",
+    "bomb_defused",
+    "bomb_exploded",
+];
 
 /// demoparser2's friendly names for the per-tick player columns.
 pub(crate) const X: &str = "X";
@@ -18,7 +42,41 @@ pub(crate) const YAW: &str = "yaw";
 pub(crate) const HEALTH: &str = "health";
 pub(crate) const ALIVE: &str = "is_alive";
 pub(crate) const TEAM: &str = "team_num";
-const TICK_COLUMNS: [&str; 7] = [X, Y, Z, YAW, HEALTH, ALIVE, TEAM];
+pub(crate) const PITCH: &str = "pitch";
+pub(crate) const VELOCITY_X: &str = "velocity_X";
+pub(crate) const VELOCITY_Y: &str = "velocity_Y";
+pub(crate) const VELOCITY_Z: &str = "velocity_Z";
+pub(crate) const ARMOR: &str = "armor_value";
+pub(crate) const HELMET: &str = "has_helmet";
+pub(crate) const DEFUSER: &str = "has_defuser";
+pub(crate) const MONEY: &str = "balance";
+pub(crate) const WEAPON: &str = "active_weapon_name";
+pub(crate) const FLASH_SECONDS: &str = "flash_duration";
+pub(crate) const SCOPED: &str = "is_scoped";
+pub(crate) const PLACE: &str = "last_place_name";
+// The parser also offers `buttons`, but the demos of the current game
+// build leave that column empty, so it is not asked for.
+const TICK_COLUMNS: [&str; 19] = [
+    X,
+    Y,
+    Z,
+    YAW,
+    PITCH,
+    VELOCITY_X,
+    VELOCITY_Y,
+    VELOCITY_Z,
+    HEALTH,
+    ARMOR,
+    HELMET,
+    DEFUSER,
+    MONEY,
+    WEAPON,
+    FLASH_SECONDS,
+    SCOPED,
+    PLACE,
+    ALIVE,
+    TEAM,
+];
 
 /// The game's own count of scored rounds, read beside each round end. It
 /// leaves out knife rounds and restarts, which the event alone does not.
@@ -35,27 +93,46 @@ pub(crate) fn outline_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_> {
         Wanted {
             events: vec![ROUND_END_EVENT.to_owned()],
             game_rules_props: vec![(ROUNDS_PLAYED_PROP, ROUNDS_PLAYED_FIELD)],
-            player_props: Vec::new(),
+            ..Wanted::default()
         },
     )
 }
 
-/// Round markers and kills. Events and per-tick columns are asked for in
-/// separate passes because the parser fills one or the other.
+/// Every event the fact tables are built from. Events and per-tick columns
+/// are asked for in separate passes because the parser fills one or the
+/// other.
 pub(crate) fn decode_events_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_> {
-    let events = [
+    let mut events = vec![
         ROUND_START_EVENT,
         FREEZE_END_EVENT,
         ROUND_END_EVENT,
         ROUND_OFFICIALLY_ENDED_EVENT,
         KILL_EVENT,
+        DAMAGE_EVENT,
+        SHOT_EVENT,
+        BLIND_EVENT,
+        PURCHASE_EVENT,
     ];
+    events.extend(GRENADE_EVENTS);
+    events.extend(BOMB_EVENTS);
     request(
         huffman,
         Wanted {
-            events: events.map(str::to_owned).to_vec(),
+            events: events.into_iter().map(str::to_owned).collect(),
             game_rules_props: vec![(ROUNDS_PLAYED_PROP, ROUNDS_PLAYED_FIELD)],
-            player_props: Vec::new(),
+            ..Wanted::default()
+        },
+    )
+}
+
+/// Thrown grenades at every tick they are in the world. A third pass: the
+/// parser collects players or projectiles, not both.
+pub(crate) fn decode_projectiles_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_> {
+    request(
+        huffman,
+        Wanted {
+            projectiles: true,
+            ..Wanted::default()
         },
     )
 }
@@ -66,9 +143,8 @@ pub(crate) fn decode_ticks_request(
     let friendly = TICK_COLUMNS.map(str::to_owned).to_vec();
     let parser_names = contained(|| rm_user_friendly_names(&friendly))?;
     let wanted = Wanted {
-        events: Vec::new(),
-        game_rules_props: Vec::new(),
         player_props: parser_names.into_iter().zip(friendly).collect(),
+        ..Wanted::default()
     };
     Ok(request(huffman, wanted))
 }
@@ -80,12 +156,16 @@ struct Wanted {
     game_rules_props: Vec<(&'static str, &'static str)>,
     /// The same pair for each per-tick player column.
     player_props: Vec<(String, String)>,
+    /// Thrown grenades in place of players.
+    projectiles: bool,
 }
 
 // `only_header: true` is what demoparser2's own bindings pass for an events
 // parse: it skips per-tick player data, not the events.
 fn request(huffman: &Vec<(u8, u8)>, wanted: Wanted) -> ParserInputs<'_> {
-    let wants_entities = !wanted.game_rules_props.is_empty() || !wanted.player_props.is_empty();
+    let wants_entities = wanted.projectiles
+        || !wanted.game_rules_props.is_empty()
+        || !wanted.player_props.is_empty();
     ParserInputs {
         real_name_to_og_name: field_names(&wanted),
         wanted_players: Vec::new(),
@@ -95,7 +175,7 @@ fn request(huffman: &Vec<(u8, u8)>, wanted: Wanted) -> ParserInputs<'_> {
         wanted_ticks: Vec::new(),
         wanted_events: wanted.events,
         parse_ents: wants_entities,
-        parse_projectiles: false,
+        parse_projectiles: wanted.projectiles,
         parse_grenades: false,
         parse_weapons: false,
         vector_props_as_lists: false,

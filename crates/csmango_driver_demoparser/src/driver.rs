@@ -8,10 +8,12 @@ use parser::parse_demo::{DemoOutput, Parser, ParsingMode};
 use parser::second_pass::game_events::GameEvent;
 use parser::second_pass::parser_settings::{PlayerEndMetaData, create_huffman_lookup_table};
 
-use crate::events::{kills, round_events, rounds_played_at};
+use crate::events::{kills, other_events, round_events, rounds_played_at};
 use crate::failure::{contained, failure, unclaimed};
+use crate::projectiles::projectiles;
 use crate::request::{
-    ROUND_END_EVENT, decode_events_request, decode_ticks_request, header_request, outline_request,
+    ROUND_END_EVENT, decode_events_request, decode_projectiles_request, decode_ticks_request,
+    header_request, outline_request,
 };
 use crate::samples::samples;
 
@@ -69,12 +71,16 @@ impl DemoDriver for Demoparser2Driver {
         let events = contained(|| Parser::new(events, ParsingMode::Normal).parse_demo(demo))?;
         let ticks = decode_ticks_request(&self.huffman)?;
         let ticks = contained(|| Parser::new(ticks, ParsingMode::Normal).parse_demo(demo))?;
+        let thrown = decode_projectiles_request(&self.huffman);
+        let thrown = contained(|| Parser::new(thrown, ParsingMode::Normal).parse_demo(demo))?;
         Ok(DecodedDemo {
             header,
             players: named_players(&events),
             round_events: round_events(&events.game_events),
             kills: kills(&events.game_events),
             samples: samples(&ticks)?,
+            events: other_events(&events.game_events),
+            projectiles: projectiles(&thrown)?,
         })
     }
 }

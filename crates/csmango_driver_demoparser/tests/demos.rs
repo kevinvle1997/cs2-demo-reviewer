@@ -2,8 +2,8 @@ use std::fs;
 
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
-    DemoDriver, GameBuild, MatchFacts, PlayerSlot, Presence, Problem, Side, Team, demo_facts,
-    demo_header, demo_outline,
+    BombMoment, DemoDriver, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence, Problem,
+    Side, Site, Team, demo_facts, demo_header, demo_outline,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -135,6 +135,95 @@ fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
         facts.kills.len()
     );
     assert_everyone_is_alive_when_round_one_goes_live(&facts);
+    assert_the_events_of_the_match_are_all_there(&facts);
+}
+
+/// Counted once in the demo's own events with a separate reading of it.
+fn assert_the_events_of_the_match_are_all_there(facts: &MatchFacts) {
+    let events = &facts.events;
+    let went_off = |kind: GrenadeKind| {
+        let of_kind = events
+            .grenades
+            .iter()
+            .filter(|grenade| grenade.kind == kind);
+        of_kind.filter(|grenade| grenade.effect.is_some()).count()
+    };
+    assert_eq!(
+        [
+            GrenadeKind::Flash,
+            GrenadeKind::He,
+            GrenadeKind::Smoke,
+            GrenadeKind::Fire
+        ]
+        .map(went_off),
+        [9, 31, 5, 17],
+        "every grenade the demo reports going off is one grenade with a flight"
+    );
+    let with_a_flight = events
+        .grenades
+        .iter()
+        .filter(|grenade| grenade.path_rows > 1);
+    assert_eq!(
+        with_a_flight.count(),
+        events.grenades.len(),
+        "each was seen in the air"
+    );
+    let thrown_by_someone = events
+        .grenades
+        .iter()
+        .all(|grenade| grenade.thrower.is_some());
+    assert!(thrown_by_someone, "and each has its thrower");
+    assert_the_other_events_are_all_there(facts);
+    assert_every_round_has_purchases(facts);
+}
+
+fn assert_the_other_events_are_all_there(facts: &MatchFacts) {
+    let events = &facts.events;
+    assert_eq!(
+        (
+            events.damages.len(),
+            events.shots.len(),
+            events.blinds.len()
+        ),
+        (209, 393, 17),
+        "hits, uses of a weapon and blinds inside the thirteen rounds"
+    );
+    let planted_at_a = events
+        .bomb
+        .iter()
+        .filter(|event| event.moment == BombMoment::Planted && event.site == Some(Site::A));
+    assert_eq!(
+        planted_at_a.count(),
+        2,
+        "both plants of the match were on A"
+    );
+    let full_lineups = facts
+        .rounds
+        .iter()
+        .all(|round| round.lineup == 0b11_1111_1111);
+    assert!(full_lineups, "all ten play every round");
+    let ak = facts.names.iter().any(|name| name == "AK-47");
+    let site = facts.names.iter().any(|name| name == "BombsiteA");
+    assert!(
+        ak && site,
+        "weapon and place names are kept: {:?}",
+        facts.names
+    );
+}
+
+fn assert_every_round_has_purchases(facts: &MatchFacts) {
+    let events = &facts.events;
+    for round in &facts.rounds {
+        let bought = events
+            .purchases
+            .iter()
+            .filter(|purchase| purchase.round == round.number);
+        assert!(
+            bought.count() > 0,
+            "something is bought in round {}",
+            round.number
+        );
+    }
 }
 
 fn assert_everyone_is_alive_when_round_one_goes_live(facts: &MatchFacts) {

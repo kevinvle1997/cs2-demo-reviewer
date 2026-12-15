@@ -3,7 +3,7 @@ mod common;
 use common::{end, event, facts_of, round, samples, two_round_demo};
 use csmango_engine::{
     DecodedDemo, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team, Tick,
-    TickSamples, score,
+    TickSample, TickSamples, score,
 };
 
 #[test]
@@ -182,15 +182,15 @@ fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
     swap_sides_from_round_two(&mut demo);
     let late = samples(170..=220);
     for row in (0..late.tick.len()).step_by(4) {
-        demo.samples.tick.push(late.tick[row]);
-        demo.samples.steam_id.push(SteamId(9));
-        demo.samples.x.push(9.0);
-        demo.samples.y.push(0.0);
-        demo.samples.z.push(0.0);
-        demo.samples.yaw.push(0.0);
-        demo.samples.health.push(100);
-        demo.samples.alive.push(true);
-        demo.samples.presence.push(Presence::Ct);
+        demo.samples.push(&TickSample {
+            tick: late.tick[row],
+            steam_id: 9,
+            position: [9.0, 0.0, 0.0],
+            health: 100,
+            alive: true,
+            presence: Presence::Ct,
+            ..TickSample::default()
+        });
     }
     sort_by_tick(&mut demo.samples);
     let facts = facts_of(demo).0.expect("the demo is sound");
@@ -209,17 +209,13 @@ fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
 fn sort_by_tick(samples: &mut TickSamples) {
     let mut order: Vec<usize> = (0..samples.tick.len()).collect();
     order.sort_by_key(|row| samples.tick[*row]);
-    let sorted = TickSamples {
-        tick: order.iter().map(|row| samples.tick[*row]).collect(),
-        steam_id: order.iter().map(|row| samples.steam_id[*row]).collect(),
-        x: order.iter().map(|row| samples.x[*row]).collect(),
-        y: order.iter().map(|row| samples.y[*row]).collect(),
-        z: order.iter().map(|row| samples.z[*row]).collect(),
-        yaw: order.iter().map(|row| samples.yaw[*row]).collect(),
-        health: order.iter().map(|row| samples.health[*row]).collect(),
-        alive: order.iter().map(|row| samples.alive[*row]).collect(),
-        presence: order.iter().map(|row| samples.presence[*row]).collect(),
+    let mut sorted = TickSamples {
+        names: samples.names.clone(),
+        ..TickSamples::default()
     };
+    for row in order {
+        sorted.push(&samples.sample(row));
+    }
     *samples = sorted;
 }
 

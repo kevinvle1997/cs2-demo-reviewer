@@ -39,6 +39,7 @@ fn long_round() -> RoundTicks {
         last: Tick(7679),
         winner: Side::T,
         t_team: Team::A,
+        lineup: 0b11_1111_1111,
         reason: "bomb_exploded".to_owned(),
     };
     let mut ticks = RoundTicks::absent(&round, 10);

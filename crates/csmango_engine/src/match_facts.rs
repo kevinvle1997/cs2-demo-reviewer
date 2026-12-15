@@ -5,6 +5,7 @@ use crate::decoded::{
 };
 use crate::facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks};
 use crate::gate::{GateCheck, check_facts};
+use crate::match_events::{Shaping, event_facts};
 use crate::types::{PlayerSlot, SteamId, Team, Tick};
 
 /// Shapes what the driver decoded into the fact tables, and passes them
@@ -19,10 +20,20 @@ pub(crate) fn match_facts(decoded: DecodedDemo) -> Result<MatchFacts, GateCheck>
         .map(|player| (player.steam_id, player.slot))
         .collect();
     let ticks = round_ticks(&decoded.samples, &rounds, &slots);
-    let rounds = with_t_teams(rounds, &ticks, &players);
+    let rounds = with_lineups(rounds, &ticks, &players);
+    let shaping = Shaping {
+        rounds: &rounds,
+        slots: &slots,
+        ticks: &ticks,
+        names: &decoded.samples.names,
+    };
+    let events = event_facts(&decoded, &shaping);
+    let kills = kill_facts(&decoded.kills, &shaping);
     let facts = MatchFacts {
         ticks,
-        kills: kill_facts(&decoded.kills, &rounds, &slots),
+        kills,
+        events,
+        names: decoded.samples.names,
         header: decoded.header,
         players,
         rounds,
@@ -82,8 +93,9 @@ fn scored_round(event: &RoundEvent, open: &mut OpenRound) -> Result<Option<Round
         end: event.tick,
         last: event.tick,
         winner: winner.ok_or(GateCheck::RoundWithoutWinner)?,
-        // Worked out from who stands where, once the ticks are shaped.
+        // Both worked out from who stands where, once the ticks are shaped.
         t_team: Team::A,
+        lineup: 0,
         reason: reason.clone(),
     }))
 }
@@ -160,24 +172,28 @@ fn team_joined(samples: &TickSamples, row: usize, teams: &BTreeMap<SteamId, Team
     team.other()
 }
 
-/// Sets each round's T-side team from where its players stand once the
-/// round is live.
-fn with_t_teams(
+/// Sets each round's lineup and T-side team from where its players stand
+/// once the round is live.
+fn with_lineups(
     mut rounds: Vec<RoundFact>,
     ticks: &[RoundTicks],
     players: &[PlayerFact],
 ) -> Vec<RoundFact> {
     for (round, round_ticks) in rounds.iter_mut().zip(ticks) {
-        let standing = players.iter().find_map(|player| {
+        let side_of = |player: &PlayerFact| {
             let row = round_ticks.row(player.slot, round.freeze_end)?;
             match round_ticks.presence[row] {
                 Presence::Absent => None,
                 Presence::T => Some(player.team),
                 Presence::Ct => Some(player.team.other()),
             }
-        });
+        };
         // A round nobody stands in fails the gate, so any team will do here.
-        round.t_team = standing.unwrap_or(Team::A);
+        round.t_team = players.iter().find_map(side_of).unwrap_or(Team::A);
+        round.lineup = players
+            .iter()
+            .filter(|player| side_of(player).is_some() && player.slot.0 < 16)
+            .fold(0, |lineup, player| lineup | 1 << player.slot.0);
     }
     rounds
 }
@@ -226,26 +242,21 @@ fn round_ticks(
 
 /// Kills outside every scored round (warm-up, a knife round) are left out,
 /// and so is a kill of someone who is not in the roster.
-fn kill_facts(
-    kills: &[DecodedKill],
-    rounds: &[RoundFact],
-    slots: &BTreeMap<SteamId, PlayerSlot>,
-) -> Vec<KillFact> {
-    let slot_of = |steam_id: &Option<SteamId>| steam_id.and_then(|id| slots.get(&id).copied());
+fn kill_facts(kills: &[DecodedKill], shaping: &Shaping<'_>) -> Vec<KillFact> {
+    let slot_of =
+        |steam_id: &Option<SteamId>| steam_id.and_then(|id| shaping.slots.get(&id).copied());
     kills
         .iter()
         .filter_map(|kill| {
-            let round = rounds
-                .iter()
-                .find(|round| round.start <= kill.tick && kill.tick <= round.last)?;
             Some(KillFact {
-                round: round.number,
+                round: shaping.round_at(kill.tick)?.number,
                 tick: kill.tick,
-                victim: *slots.get(&kill.victim)?,
+                victim: *shaping.slots.get(&kill.victim)?,
                 attacker: slot_of(&kill.attacker),
                 assister: slot_of(&kill.assister),
                 weapon: kill.weapon.clone(),
                 headshot: kill.headshot,
+                flash_assist: kill.flash_assist,
             })
         })
         .collect()

@@ -114,6 +114,14 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
         "rounds.parquet",
         "kills.parquet",
         "ticks.parquet",
+        "names.parquet",
+        "damages.parquet",
+        "shots.parquet",
+        "blinds.parquet",
+        "grenades.parquet",
+        "grenade_paths.parquet",
+        "bomb.parquet",
+        "purchases.parquet",
     ] {
         assert!(
             stored.iter().any(|name| name == file),
@@ -122,8 +130,8 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
     }
     assert_eq!(
         stored.len(),
-        6,
-        "five bundle files and the stored demo, with nothing left in staging: {stored:?}"
+        14,
+        "thirteen bundle files and the stored demo, with nothing left in staging: {stored:?}"
     );
 }
 

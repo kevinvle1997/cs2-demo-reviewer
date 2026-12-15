@@ -3,6 +3,7 @@
 mod driver;
 mod events;
 mod failure;
+mod projectiles;
 mod request;
 mod samples;
 

@@ -1,7 +1,7 @@
 mod common;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
-use common::{facts_of, two_round_demo};
+use common::{eventful_demo, facts_of};
 use csmango_engine::{
     ImportOutcome, LibraryDriver, MatchId, Problem, RoundRequest, stored_match, stored_round,
 };
@@ -18,7 +18,15 @@ fn an_imported_match_reads_back_from_the_library_as_it_was_decoded() {
         (2, 4, 2),
         "the report counts what was stored"
     );
-    let decoded = facts_of(two_round_demo()).0.expect("the demo is sound");
+    let decoded = facts_of(eventful_demo()).0.expect("the demo is sound");
+    assert_eq!(
+        (
+            decoded.events.grenades.len(),
+            decoded.events.paths.tick.len()
+        ),
+        (1, 4),
+        "the demo has a grenade with a flight, so the event tables are not empty"
+    );
     let stored = stored_match(match_id(&store), drivers_of(&store), &mut Vec::new());
     assert_eq!(
         stored,

@@ -10,6 +10,7 @@ mod machine;
 mod table;
 
 mod decoded;
+mod event_facts;
 mod facts;
 
 mod problem;
@@ -23,6 +24,7 @@ mod driver;
 
 mod bundle;
 mod gate;
+mod match_events;
 mod match_facts;
 
 mod resources;
@@ -47,7 +49,9 @@ pub use check::{
     check_step, write_check_report,
 };
 pub use decoded::{
-    DecodedDemo, DecodedKill, DecodedPlayer, Presence, RoundEvent, RoundEventKind, SampleAt,
+    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
+    DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, GrenadeKind,
+    GrenadeMoment, Presence, ProjectileSamples, RoundEvent, RoundEventKind, SampleAt, TickSample,
     TickSamples,
 };
 pub use demo::{DemoHeader, DemoOutline, DemoPlayer};
@@ -57,6 +61,10 @@ pub use driver::{
     TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent, problem_from,
 };
 pub use engine::{Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine};
+pub use event_facts::{
+    BlindFact, BombFact, DamageFact, EventFacts, GrenadeFact, GrenadePaths, PurchaseFact, ShotFact,
+    Site,
+};
 pub use facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, score};
 pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
