@@ -1404,6 +1404,9 @@ name = "csmango_worker"
 version = "0.1.0"
 dependencies = [
  "csmango_driver_demoparser",
+ "csmango_driver_library",
+ "csmango_driver_os",
+ "csmango_driver_parquet",
  "csmango_engine",
 ]
 

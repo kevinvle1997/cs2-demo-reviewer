@@ -37,10 +37,12 @@ The app is a pipeline, and every feature fits into it rather than beside it.
     file, no clock.
   - `csmango_driver_<lib>`: the only crate that depends on that library.
     `sysinfo` and `dirs` belong to `csmango_driver_os`, demoparser2 to
-    `csmango_driver_demoparser`.
-  - feature crates: one per feature, each owning its commands, types, errors
-    and constants. They depend on the engine only through what its `lib.rs`
-    re-exports. Why: the engine can move its insides.
+    `csmango_driver_demoparser`, `zstd` and `blake3` to
+    `csmango_driver_library`, `parquet` to `csmango_driver_parquet`.
+  - `csmango_feature_<feature>`: one crate per feature, each owning its
+    commands, types, errors and constants. A feature depends on the engine
+    alone, and only through what its `lib.rs` re-exports. Why: one feature
+    never reaches into another, and the engine can move its insides.
   - `csmango`: the app shell, the only crate that depends on GPUI. It never
     links the demo driver: a demo is parsed in another process.
   - `csmango_worker`: the worker shell, the only one that links the demo
@@ -163,6 +165,11 @@ More:
 - One map of records, not parallel maps with the same keys.
 - Related state is one small struct per concern, not a row of fields.
 - A type kept on disk is saved and loaded beside its definition.
+- **A stored table is declared once**: a `TableSpec` naming its file and
+  each column's name, kind and packing, with the two functions that turn
+  rows into columns and back right under it. The table driver builds the
+  file from the declaration alone and knows nothing of what a table means.
+  Why: the writer, the reader and the manifest cannot drift apart.
 - A field that can grow large (a demo, a cache) gets a short `Debug`.
 - No wrapper that adds nothing over a std type or a public field.
 
@@ -255,6 +262,9 @@ More:
 | A limit that depends on the PC | One field of the resource plan, worked out in `plan_resources` | The planner's tests on a small PC, a large one, and one short of memory |
 | A constant | In the crate's `constants.rs`, with its why | The compiler: an unread constant is a warning, and a warning fails the build |
 | A fixture demo | One row in `crates/xtask/src/fixtures.rs` with its SHA-256 | The download checks the digest |
+| A stored table | Its `TableSpec` in the engine, its two functions under it, one entry where the bundle's tables are listed and one where they are read | The import's read-back: a table that does not read back as it was built is never committed |
+| A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION` if an older reader could not follow | The same read-back, and the driver refuses a table that does not hold its declared columns |
+| A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
 
 A new pattern worth following gets a row here.
 
@@ -319,6 +329,19 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | side | T, CT | Which side a player is on, which swaps at half time |
 | team | team | The five players together, which stays fixed |
 | fixture demo | | A public demo that tests read, downloaded and never committed |
+| match ID | | The BLAKE3 hash of a demo's bytes, which names the match everywhere |
+| library | library | The folder that holds every stored demo and its bundle |
+| bundle | | One match's table files and their manifest, in a folder of its own |
+| manifest | | The file that lists a bundle's tables and what decoded them. Writing it is the commit |
+| staging | | Where a demo or a bundle is written before it is moved into place |
+| decoded demo | | What the demo driver hands over: the demo's own rows, typed and unjudged |
+| fact table | | A table of what the demo says: players, rounds, kills, ticks |
+| table declaration | | A `TableSpec`: a stored table's file and columns, stated once |
+| row group | | Rows of a table file that are read together. The tick table has one a round |
+| gate | | The checks decoded facts pass before anything is stored |
+| decode stamp | | The driver version, parser commit and game build a bundle was decoded with |
+| slot | | A player's place in the match roster: one byte where a Steam ID is eight |
+| round | round | A scored round. Warm-up and knife rounds are not rounds |
 
 ## Keeping these rules
 

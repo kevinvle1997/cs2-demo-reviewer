@@ -1,0 +1,128 @@
+mod common;
+
+use std::fs;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use common::{Ran, VALVE_FIXTURE, run_worker};
+
+/// A library folder of its own under the build's scratch space, gone at the
+/// start of each test.
+fn scratch_library(test: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = fs::remove_dir_all(&folder);
+    folder
+}
+
+fn files_under(folder: &PathBuf) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .flat_map(|entry| {
+            let path = entry.path();
+            if path.is_dir() {
+                files_under(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
+}
+
+#[test]
+fn a_file_that_is_not_a_demo_is_refused_and_nothing_is_stored() {
+    let library = scratch_library("import_not_a_demo");
+    let library_argument = library.to_string_lossy();
+    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+    let ran = run_worker(&["import", "--library", &library_argument, not_a_demo]);
+    assert_eq!(ran.exit, ExitCode::FAILURE, "the import fails");
+    assert!(
+        ran.err.contains("Cargo.toml: That file is not a CS2 demo."),
+        "the file is refused in a sentence, got: {}",
+        ran.err
+    );
+    assert_eq!(
+        files_under(&library),
+        Vec::<PathBuf>::new(),
+        "the library holds no file"
+    );
+}
+
+#[test]
+#[ignore = "needs fixture demos: run cargo xtask fixtures"]
+fn importing_a_demo_stores_it_once_and_importing_it_again_does_nothing() {
+    let library = scratch_library("import_fixture");
+    let library_argument = library.to_string_lossy();
+    let import = ["import", "--library", &library_argument, VALVE_FIXTURE];
+    let ran = run_worker(&import);
+    assert_eq!(
+        ran.exit,
+        ExitCode::SUCCESS,
+        "the import succeeds: {}",
+        ran.err
+    );
+    assert_summary_and_log(&ran);
+    assert_one_demo_and_one_bundle(&library);
+    let again = run_worker(&import);
+    assert_eq!(again.exit, ExitCode::SUCCESS, "a second import succeeds");
+    assert!(
+        again.out.contains("Already in the library"),
+        "and says the match is already there, got:\n{}",
+        again.out
+    );
+    assert!(
+        again.err.contains(r#""event":"demo_already_imported""#)
+            && again.err.contains(r#""outcome":"skipped""#),
+        "the skip is logged as one, got: {}",
+        again.err
+    );
+}
+
+fn assert_summary_and_log(ran: &Ran) {
+    for expected in [
+        "Map         de_mirage",
+        "Stored      13 rounds, 10 players, 78 kills, 413470 tick rows",
+        "Demo        80.3 MB, kept as ",
+        "Tables      ",
+        "Timings     read ",
+        "Read back   round 1 in ",
+    ] {
+        assert!(
+            ran.out.contains(expected),
+            "the summary shows `{expected}`, got:\n{}",
+            ran.out
+        );
+    }
+    assert!(
+        ran.err.contains(r#""event":"demo_imported""#) && ran.err.contains(r#""rounds":13"#),
+        "one log line records the import, got: {}",
+        ran.err
+    );
+}
+
+fn assert_one_demo_and_one_bundle(library: &PathBuf) {
+    let stored: Vec<String> = files_under(library)
+        .iter()
+        .filter_map(|file| file.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    for file in [
+        "manifest.json",
+        "players.parquet",
+        "rounds.parquet",
+        "kills.parquet",
+        "ticks.parquet",
+    ] {
+        assert!(
+            stored.iter().any(|name| name == file),
+            "the bundle holds {file}, got {stored:?}"
+        );
+    }
+    assert_eq!(
+        stored.len(),
+        6,
+        "five bundle files and the stored demo, with nothing left in staging: {stored:?}"
+    );
+}

@@ -32,6 +32,23 @@ pub enum LogEvent {
         demo_bytes: u64,
         problem: Problem,
     },
+    DemoImported {
+        demo_bytes: u64,
+        stored_bytes: u64,
+        bundle_bytes: u64,
+        demo_was_stored: bool,
+        rounds: u16,
+        players: u8,
+        kills: u32,
+        read_ms: u32,
+        store_ms: u32,
+        decode_ms: u32,
+        write_ms: u32,
+        check_ms: u32,
+    },
+    DemoAlreadyImported {
+        demo_bytes: u64,
+    },
     FramesMeasured {
         frames: u32,
         refresh_micros: u32,
@@ -62,6 +79,8 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::MachineRead { .. } => Outcome::Noted,
         LogEvent::DemoSummarized { .. } => Outcome::Noted,
         LogEvent::DemoRejected { .. } => Outcome::Failed,
+        LogEvent::DemoImported { .. } => Outcome::Noted,
+        LogEvent::DemoAlreadyImported { .. } => Outcome::Skipped,
         LogEvent::FramesMeasured { .. } => Outcome::Noted,
     }
 }
@@ -71,6 +90,8 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::MachineRead { .. } => Level::Info,
         LogEvent::DemoSummarized { .. } => Level::Info,
         LogEvent::DemoRejected { .. } => Level::Warn,
+        LogEvent::DemoImported { .. } => Level::Info,
+        LogEvent::DemoAlreadyImported { .. } => Level::Info,
         LogEvent::FramesMeasured { .. } => Level::Info,
     }
 }

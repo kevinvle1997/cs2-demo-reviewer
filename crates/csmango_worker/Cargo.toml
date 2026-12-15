@@ -8,6 +8,9 @@ publish.workspace = true
 [dependencies]
 csmango_engine.workspace = true
 csmango_driver_demoparser.workspace = true
+csmango_driver_library.workspace = true
+csmango_driver_os.workspace = true
+csmango_driver_parquet.workspace = true
 
 [lints]
 workspace = true

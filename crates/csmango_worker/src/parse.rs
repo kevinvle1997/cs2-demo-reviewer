@@ -66,7 +66,7 @@ fn summarize(path: &Path, driver: &dyn DemoDriver) -> Result<Summary, Rejection>
 }
 
 /// The size is checked from the file's metadata, before a byte is read.
-fn read_demo(path: &Path) -> Result<(Vec<u8>, u32), Rejection> {
+pub(crate) fn read_demo(path: &Path) -> Result<(Vec<u8>, u32), Rejection> {
     let started = Instant::now();
     let rejected = |problem, demo_bytes| Rejection {
         problem,

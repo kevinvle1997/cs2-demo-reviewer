@@ -2,8 +2,8 @@ use std::fs;
 
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
-    DemoDriver, GameBuild, PlayerSlot, Presence, Problem, Side, Team, demo_facts, demo_header,
-    demo_outline,
+    DemoDriver, GameBuild, MatchFacts, PlayerSlot, Presence, Problem, Side, Team, demo_facts,
+    demo_header, demo_outline,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -134,6 +134,10 @@ fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
         "thirteen rounds have more than sixty kills, got {}",
         facts.kills.len()
     );
+    assert_everyone_is_alive_when_round_one_goes_live(&facts);
+}
+
+fn assert_everyone_is_alive_when_round_one_goes_live(facts: &MatchFacts) {
     let first = &facts.ticks[0];
     let freeze_end = facts.rounds[0].freeze_end;
     for slot in 0..10 {
