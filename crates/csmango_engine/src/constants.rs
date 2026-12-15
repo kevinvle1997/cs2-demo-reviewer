@@ -97,3 +97,44 @@ pub(crate) const FULL_HEALTH: u16 = 100;
 /// A death is traded when the killer dies inside five seconds, the usual
 /// window on public stats sites (awpy allows 5.25). In ticks, at 64 a second.
 pub(crate) const TRADE_WINDOW_TICKS: i32 = 320;
+
+/// A smoke stands this long. Every one of the 162 smokes that ended in a
+/// 23-round professional match lasted exactly this many ticks (22 s).
+pub(crate) const SMOKE_LIFE_TICKS: i32 = 1412;
+
+/// A fire burns this long when the demo does not say when it went out:
+/// the median of 141 fires in the same match, which is a molotov's 7 s.
+pub(crate) const FIRE_LIFE_TICKS: i32 = 449;
+
+/// A decoy's noise, when the demo does not say when it ended. The one
+/// decoy in the measured match ran this long (16 s).
+pub(crate) const DECOY_LIFE_TICKS: i32 = 1053;
+
+/// A flash or an explosion is over at once. Its mark stays for half a
+/// second so that it can be seen at normal speed.
+pub(crate) const BURST_TICKS: i32 = 32;
+
+/// How far a smoke reaches from where it landed, in world units.
+pub(crate) const SMOKE_RADIUS: f32 = 144.0;
+
+/// A fire spreads unevenly over about this far from where it landed, in
+/// world units. The mark is a rough circle, not the fire's true outline.
+pub(crate) const FIRE_RADIUS: f32 = 120.0;
+
+/// The size of the mark of a flash or an explosion, in world units. It
+/// says where and when, not how far the effect reached.
+pub(crate) const BURST_RADIUS: f32 = 90.0;
+
+/// A decoy's mark, in world units: a small thing on the floor.
+pub(crate) const DECOY_RADIUS: f32 = 30.0;
+
+/// A grenade in the air, in pixels of the radar image: under half a
+/// player's dot.
+pub(crate) const GRENADE_DOT_RADIUS: f32 = 4.0;
+
+/// The bomb on the ground, in pixels of the radar image: smaller than a
+/// player, larger than a grenade.
+pub(crate) const BOMB_MARK_RADIUS: f32 = 7.0;
+
+/// The kill feed shows this many kills, as the game's own does at most.
+pub(crate) const KILL_FEED_ROWS: usize = 5;

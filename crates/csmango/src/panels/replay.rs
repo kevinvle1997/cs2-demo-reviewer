@@ -4,29 +4,25 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DotMark, DrawList, PanelSize, PlaybackCommand, Redraw, ScreenPos, Side, Speed, round_share,
-    round_time, score, view_fitting,
+    DrawList, PlaybackCommand, Redraw, RosterLine, RoundRequest, RoundTicks, Side, Speed,
+    round_share, round_time, score,
 };
-use csmango_feature_replay::{Replay, ReplayPaint};
+use csmango_feature_replay::Replay;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
-    App, AppContext as _, BorderStyle, Bounds, Context, Corners, Div, Entity, FocusHandle, Hsla,
-    Image, ImageFormat, IntoElement, ParentElement as _, Pixels, Point, Render, RenderImage,
-    Styled as _, Subscription, Window, canvas, div, fill, point, px, quad, size,
+    App, AppContext as _, Context, Div, Entity, FocusHandle, Image, ImageFormat, IntoElement,
+    ParentElement as _, Render, RenderImage, Styled as _, Subscription, Window, canvas, div, fill,
 };
 
 use crate::frame_loop::FrameLoop;
 use crate::panels::dock_panel;
+use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
+use crate::panels::replay_side::{kill_feed, roster_columns, timeline_strip};
+use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
 use crate::store_thread::{Ask, OpenedMatch, StoreHandle};
 use crate::style;
 
-const DOT_OUTLINE: f32 = 1.5;
-/// A dead player's mark, against a living one's.
-const DEAD_DOT_SCALE: f32 = 0.6;
-const DEAD_DOT_OPACITY: f32 = 0.4;
-/// The mark that shows where a player looks, against the player's dot.
-const FACING_MARK_SCALE: f32 = 0.4;
 /// The scrub bar moves in steps this fine: a thousandth of a round.
 const SCRUB_STEP: f32 = 0.001;
 
@@ -42,6 +38,11 @@ pub(crate) struct ReplayPanel {
     scrub: Entity<SliderState>,
     /// Filled again every frame and never reallocated.
     draw_list: Rc<RefCell<DrawList>>,
+    /// The roster of the moment on show, refilled the same way.
+    roster: Vec<RosterLine>,
+    showing: Showing,
+    /// The replay moved and the scrub bar has not followed yet.
+    scrub_is_stale: bool,
     tick_requested: bool,
     last_tick: Option<Instant>,
     /// The round whose ticks were asked for and have not arrived.
@@ -51,15 +52,11 @@ pub(crate) struct ReplayPanel {
 
 dock_panel!(ReplayPanel, name: "ReplayPanel", title: "Replay");
 
-/// Everything one frame's paint needs, gathered before the canvas runs.
-struct ReplayPaintJob {
-    replay: Rc<RefCell<Option<Replay>>>,
-    radar: Option<Arc<RenderImage>>,
-    draw_list: Rc<RefCell<DrawList>>,
-    t: Hsla,
-    ct: Hsla,
-    outline: Hsla,
-    floor: Hsla,
+/// What the panel shows of its match.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Showing {
+    Radar,
+    Scoreboard,
 }
 
 impl ReplayPanel {
@@ -83,6 +80,9 @@ impl ReplayPanel {
             read_in: Duration::ZERO,
             scrub,
             draw_list: Rc::default(),
+            roster: Vec::new(),
+            showing: Showing::Radar,
+            scrub_is_stale: false,
             tick_requested: false,
             last_tick: None,
             asked_round: None,
@@ -96,6 +96,7 @@ impl ReplayPanel {
         self.radar = map_image.or_else(|| placeholder_radar(cx));
         self.read_in = opened.read_in;
         self.asked_round = None;
+        self.scrub_is_stale = true;
         *self.replay.borrow_mut() = Replay::new(opened.opened);
         cx.notify();
     }
@@ -117,9 +118,28 @@ impl ReplayPanel {
         }
     }
 
-    pub(crate) fn show_round(&mut self, ticks: csmango_engine::RoundTicks, cx: &mut Context<Self>) {
+    pub(crate) fn show_round(
+        &mut self,
+        request: RoundRequest,
+        ticks: RoundTicks,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
-            replay.round_loaded(ticks);
+            replay.round_loaded(request, ticks);
+        }
+        self.asked_round = None;
+        cx.notify();
+    }
+
+    /// A round that could not be read stops a playing replay, so that it
+    /// is asked for again when the user next moves the replay and not on
+    /// every frame.
+    pub(crate) fn round_not_read(&mut self, request: RoundRequest, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            let waits_for_it = replay.missing_round() == Some(request);
+            if waits_for_it && replay.playback().playing {
+                replay.command(PlaybackCommand::TogglePlaying);
+            }
         }
         self.asked_round = None;
         cx.notify();
@@ -129,8 +149,24 @@ impl ReplayPanel {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.command(command);
         }
+        // A scrub came from the bar itself, which is where it should be.
+        self.scrub_is_stale = !matches!(command, PlaybackCommand::Scrub(_));
         self.ask_for_a_missing_round();
         cx.notify();
+    }
+
+    /// Puts the scrub bar where the replay is, after the replay moved
+    /// without it: a match was opened or the round changed while paused.
+    fn move_scrub_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.scrub_is_stale {
+            return;
+        }
+        self.scrub_is_stale = false;
+        let share = self.replay.borrow().as_ref().map_or(0.0, |replay| {
+            round_share(replay.playback(), &replay.open().rounds)
+        });
+        self.scrub
+            .update(cx, |scrub, cx| scrub.set_value(share, window, cx));
     }
 
     /// The ticks of a round the replay moved to are read off this thread.
@@ -265,10 +301,22 @@ impl ReplayPanel {
         let open = replay.open();
         let score = score(&open.rounds);
         let title = format!("{}   {} : {}", open.header.map, score.team_a, score.team_b);
+        let (other, label) = match self.showing {
+            Showing::Radar => (Showing::Scoreboard, "Scoreboard"),
+            Showing::Scoreboard => (Showing::Radar, "Back to the replay"),
+        };
+        let switch = style::quiet_button("switch-showing", label).on_click(cx.listener(
+            move |panel, _, _, cx| {
+                panel.showing = other;
+                cx.notify();
+            },
+        ));
         style::row()
-            .justify_between()
+            .gap_4()
             .child(style::heading(title, cx))
+            .child(div().flex_1())
             .child(style::fact_value(round_label(replay), cx))
+            .child(switch)
     }
 
     fn read_note(&self, cx: &Context<Self>) -> Div {
@@ -288,6 +336,8 @@ impl ReplayPanel {
             ct: style::side_color(Side::Ct, cx),
             outline: style::dot_outline_color(cx),
             floor: style::line_color(cx),
+            good: style::good_color(cx),
+            warn: style::warn_color(cx),
         };
         let background = style::background_color(cx);
         canvas(
@@ -301,9 +351,36 @@ impl ReplayPanel {
     }
 }
 
+impl ReplayPanel {
+    /// The radar with the kill feed over its corner, between the timeline
+    /// above it and the roster below.
+    fn radar_view(&self, replay: &Replay, body: Div, cx: &Context<Self>) -> Div {
+        let radar = div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .child(self.radar_canvas(cx))
+            .child(kill_feed(replay, cx));
+        body.child(self.controls(replay, cx))
+            .child(
+                style::column()
+                    .w_full()
+                    .flex_none()
+                    .py_2()
+                    .gap_1()
+                    .child(Slider::new(&self.scrub).horizontal())
+                    .child(timeline_strip(replay, cx)),
+            )
+            .child(radar)
+            .child(roster_columns(replay, &self.roster, cx))
+            .child(self.read_note(cx))
+    }
+}
+
 impl Render for ReplayPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.request_tick(window, cx);
+        self.move_scrub_bar(window, cx);
         let replay = self.replay.clone();
         let replay = replay.borrow();
         let Some(replay) = replay.as_ref() else {
@@ -312,18 +389,14 @@ impl Render for ReplayPanel {
                 cx,
             ));
         };
-        style::panel_body(cx)
-            .child(self.header(replay, cx))
-            .child(self.controls(replay, cx))
-            .child(
-                div()
-                    .w_full()
-                    .flex_none()
-                    .py_2()
-                    .child(Slider::new(&self.scrub).horizontal()),
-            )
-            .child(div().flex_1().min_h_0().child(self.radar_canvas(cx)))
-            .child(self.read_note(cx))
+        let body = style::panel_body(cx).child(self.header(replay, cx));
+        match self.showing {
+            Showing::Scoreboard => body.child(scoreboard_table(replay, cx)),
+            Showing::Radar => {
+                replay.fill_roster(&mut self.roster);
+                self.radar_view(replay, body, cx)
+            }
+        }
     }
 }
 
@@ -346,92 +419,6 @@ fn round_label(replay: &Replay) -> String {
         rounds.len(),
         into_round / 60,
         into_round % 60
-    )
-}
-
-fn paint_replay(job: &ReplayPaintJob, bounds: Bounds<Pixels>, window: &mut Window) {
-    let view = view_fitting(PanelSize {
-        width: bounds.size.width.as_f32(),
-        height: bounds.size.height.as_f32(),
-    });
-    let replay = job.replay.borrow();
-    let Some(replay) = replay.as_ref() else {
-        return;
-    };
-    let mut draw_list = job.draw_list.borrow_mut();
-    replay.fill(&ReplayPaint { view: &view }, &mut draw_list);
-    let radar = square(
-        bounds.origin,
-        draw_list.radar.top_left,
-        draw_list.radar.side,
-    );
-    let painted = job.radar.as_ref().is_some_and(|image| {
-        window
-            .paint_image(radar, radar, Corners::default(), image.clone(), 0, false)
-            .is_ok()
-    });
-    if !painted {
-        window.paint_quad(fill(radar, job.floor));
-    }
-    for dot in &draw_list.dots {
-        paint_dot(job, dot, bounds.origin, window);
-    }
-}
-
-fn paint_dot(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
-    let color = match dot.side {
-        Side::T => job.t,
-        Side::Ct => job.ct,
-    };
-    if !dot.alive {
-        let radius = dot.radius * DEAD_DOT_SCALE;
-        let faded = color.opacity(DEAD_DOT_OPACITY);
-        return paint_circle(
-            window,
-            circle(origin, dot.center, radius),
-            faded,
-            job.outline,
-        );
-    }
-    paint_circle(
-        window,
-        circle(origin, dot.center, dot.radius),
-        color,
-        job.outline,
-    );
-    let looking_at = ScreenPos {
-        x: dot.center.x + dot.facing.x * dot.radius,
-        y: dot.center.y + dot.facing.y * dot.radius,
-    };
-    let mark = circle(origin, looking_at, dot.radius * FACING_MARK_SCALE);
-    paint_circle(window, mark, job.outline, color);
-}
-
-fn paint_circle(window: &mut Window, bounds: Bounds<Pixels>, color: Hsla, outline: Hsla) {
-    window.paint_quad(quad(
-        bounds,
-        bounds.size.width / 2.,
-        color,
-        px(DOT_OUTLINE),
-        outline,
-        BorderStyle::default(),
-    ));
-}
-
-fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixels> {
-    let top_left = ScreenPos {
-        x: center.x - radius,
-        y: center.y - radius,
-    };
-    square(origin, top_left, radius * 2.0)
-}
-
-/// The engine places things relative to the panel; GPUI paints in window
-/// coordinates.
-fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
-    Bounds::new(
-        point(origin.x + px(top_left.x), origin.y + px(top_left.y)),
-        size(px(side), px(side)),
     )
 }
 

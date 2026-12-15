@@ -33,6 +33,8 @@ mod frames;
 mod maps;
 mod playback;
 mod scene;
+
+mod round_view;
 mod scoreboard;
 
 mod check;
@@ -96,9 +98,14 @@ pub use playback::{
 };
 pub use problem::{FailureClass, Problem, failure_class};
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
+pub use round_view::{
+    EventScene, MarkerKind, RosterAt, RosterLine, RoundEvents, RoundMarker, bomb_carrier,
+    fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
+};
 pub use scene::{
-    DotMark, DrawList, PanelSize, RadarPos, ReplayScene, ScreenPos, ScreenRect, TestScene,
-    ViewTransform, fill_draw_list, fill_replay_draw_list, screen_pos, view_fitting,
+    BombMark, BombShown, DotMark, DrawList, GrenadeMark, PanelSize, RadarPos, ReplayScene,
+    ScreenPos, ScreenRect, TestScene, ViewTransform, fill_draw_list, fill_replay_draw_list,
+    screen_pos, view_fitting,
 };
 pub use scoreboard::{ScoreFacts, ScoreLine, scoreboard};
 pub use table::{

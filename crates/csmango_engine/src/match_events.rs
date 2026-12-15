@@ -165,12 +165,20 @@ fn bomb_facts(events: &[DecodedBombEvent], shaping: &Shaping<'_>) -> Vec<BombFac
     facts
 }
 
-/// The bomb is where the player who touched it stands. The site is known
-/// from where a planter stands, and forgotten when the bomb is picked up.
+/// The bomb is where the player who picked it up, dropped it or planted it
+/// stands, and a planted bomb stays where it is. The site is known from
+/// where a planter stands, and forgotten when the bomb is picked up.
 fn move_spot(spot: &mut BombSpot, event: &DecodedBombEvent, shaping: &Shaping<'_>) {
     let player = shaping.slot_of(event.player);
     let stands = player.and_then(|slot| shaping.sample(slot, event.tick));
-    if let Some((ticks, row)) = stands {
+    let moved = match event.moment {
+        BombMoment::PickedUp
+        | BombMoment::Dropped
+        | BombMoment::PlantStarted
+        | BombMoment::Planted => stands,
+        BombMoment::DefuseStarted | BombMoment::Defused | BombMoment::Exploded => None,
+    };
+    if let Some((ticks, row)) = moved {
         spot.position = [ticks.x[row], ticks.y[row], ticks.z[row]];
     }
     match event.moment {
@@ -219,7 +227,7 @@ fn grenade_facts(
         let Some(round) = shaping.round_at(event.tick) else {
             continue;
         };
-        match flight_of(&mut flights, event) {
+        match flight_of(&mut flights, event, round.number) {
             Some(flight) => note_event(flight, event),
             None if event.moment == GrenadeMoment::Effect => {
                 flights.push(unseen_flight(event, round.number));
@@ -303,8 +311,14 @@ fn unseen_flight(event: &DecodedGrenadeEvent, round: u16) -> Flight {
 
 /// The grenade an event is about. A fire's events name the fire, so its
 /// start is matched to the fire grenade its thrower just threw, and its
-/// end to the grenade that fire belongs to.
-fn flight_of<'a>(flights: &'a mut [Flight], event: &DecodedGrenadeEvent) -> Option<&'a mut Flight> {
+/// end to the grenade that fire belongs to. The game uses a fire's number
+/// again later, so the end belongs to the latest fire of that number in
+/// the same round that still burns.
+fn flight_of<'a>(
+    flights: &'a mut [Flight],
+    event: &DecodedGrenadeEvent,
+    round: u16,
+) -> Option<&'a mut Flight> {
     let of_kind = flights
         .iter_mut()
         .filter(|flight| flight.kind == event.kind);
@@ -322,10 +336,13 @@ fn flight_of<'a>(flights: &'a mut [Flight], event: &DecodedGrenadeEvent) -> Opti
             let just_landed = (event.tick.0 - flight.last.0).abs() <= FIRE_START_WINDOW;
             flight.effect.is_none() && Some(flight.thrower) == event.thrower && just_landed
         }),
-        GrenadeMoment::Ended => of_kind.rev().find(|flight| {
-            flight.fire_entity == Some(event.entity)
-                && flight.effect.is_some_and(|effect| effect <= event.tick)
-        }),
+        GrenadeMoment::Ended => of_kind
+            .filter(|flight| {
+                let burns = flight.ended.is_none()
+                    && flight.effect.is_some_and(|effect| effect <= event.tick);
+                flight.fire_entity == Some(event.entity) && flight.round == round && burns
+            })
+            .max_by_key(|flight| flight.effect),
     }
 }
 

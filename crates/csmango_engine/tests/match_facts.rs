@@ -1,6 +1,6 @@
 mod common;
 
-use common::{end, event, facts_of, round, samples, two_round_demo};
+use common::{end, event, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
     DecodedDemo, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team, Tick,
     TickSample, TickSamples, score,
@@ -232,6 +232,53 @@ fn a_demo_with_no_scored_round_fails_the_gate_and_says_which_check() {
     assert_eq!(
         diagnostics,
         ["the gate's check failed: NoScoredRounds"],
+        "the failed check is kept beside the job"
+    );
+}
+
+#[test]
+fn what_happens_in_a_round_that_is_played_again_belongs_to_no_round() {
+    let mut demo = two_round_demo();
+    demo.round_events = round(100, 1);
+    // Round 2 starts at tick 150, is stopped, and starts again at 170.
+    demo.round_events.push(event(150, 1, RoundEventKind::Start));
+    demo.round_events.extend(round(170, 2));
+    demo.kills = vec![kill(120, 3), kill(160, 3), kill(180, 1)];
+    let facts = facts_of(demo).0.expect("the demo is sound");
+    assert_eq!(
+        (facts.rounds[0].last, facts.rounds[1].start),
+        (Tick(149), Tick(170)),
+        "round 1 stops where the stopped round began"
+    );
+    let kills: Vec<(u16, i32)> = facts
+        .kills
+        .iter()
+        .map(|kill| (kill.round, kill.tick.0))
+        .collect();
+    assert_eq!(
+        kills,
+        [(1, 120), (2, 180)],
+        "the kill in the stopped round is in neither round"
+    );
+    assert_eq!(
+        facts.ticks[0].ticks, 50,
+        "and round 1 holds none of the stopped round's ticks"
+    );
+}
+
+#[test]
+fn an_angle_that_is_not_a_number_fails_the_gate() {
+    let mut demo = two_round_demo();
+    demo.samples.yaw[500] = f32::NAN;
+    let (facts, diagnostics) = facts_of(demo);
+    assert_eq!(
+        facts,
+        Err(Problem::DemoFailedChecks),
+        "an angle that is no number is a decoding error"
+    );
+    assert_eq!(
+        diagnostics,
+        ["the gate's check failed: NumberNotFinite"],
         "the failed check is kept beside the job"
     );
 }

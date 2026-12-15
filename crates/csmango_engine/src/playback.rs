@@ -148,11 +148,17 @@ pub fn round_share(playback: &Playback, rounds: &[RoundFact]) -> f32 {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return 0.0;
     };
+    share_of_round(playback.tick, round)
+}
+
+/// How far through `round` a tick is, from 0 at its start to 1 at its last
+/// tick: the place of that tick on the scrub bar.
+pub(crate) fn share_of_round(tick: f64, round: &RoundFact) -> f32 {
     let (start, last) = (f64::from(round.start.0), f64::from(round.last.0));
     if last <= start {
         return 0.0;
     }
-    (((playback.tick - start) / (last - start)).clamp(0.0, 1.0)) as f32
+    (((tick - start) / (last - start)).clamp(0.0, 1.0)) as f32
 }
 
 /// The time into the round, for a clock beside the scrub bar.

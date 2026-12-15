@@ -248,6 +248,38 @@ fn a_fire_belongs_to_the_grenade_its_thrower_just_threw() {
 }
 
 #[test]
+fn a_fire_number_used_again_ends_the_fire_that_still_burns() {
+    let mut demo = two_round_demo();
+    let (first, second) = ((9, GrenadeKind::Fire, 1), (11, GrenadeKind::Fire, 2));
+    let fire = |thrower| (30, GrenadeKind::Fire, thrower);
+    for tick in 110..=112 {
+        seen(&mut demo, tick, first);
+    }
+    for tick in 125..=127 {
+        seen(&mut demo, tick, second);
+    }
+    demo.events.grenades = vec![
+        grenade_event(113, fire(1), GrenadeMoment::Effect),
+        grenade_event(120, fire(1), GrenadeMoment::Ended),
+        grenade_event(128, fire(2), GrenadeMoment::Effect),
+        grenade_event(140, fire(2), GrenadeMoment::Ended),
+    ];
+    let (grenades, _) = grenades_of(demo);
+    let lives: Vec<(Option<Tick>, Option<Tick>)> = grenades
+        .iter()
+        .map(|grenade| (grenade.effect, grenade.ended))
+        .collect();
+    assert_eq!(
+        lives,
+        [
+            (Some(Tick(113)), Some(Tick(120))),
+            (Some(Tick(128)), Some(Tick(140)))
+        ],
+        "each fire ends once, at its own end"
+    );
+}
+
+#[test]
 fn a_grenade_never_seen_in_the_air_still_went_off() {
     let mut demo = two_round_demo();
     let he = (44, GrenadeKind::He, 4);
@@ -316,8 +348,8 @@ fn the_bomb_is_where_its_carrier_stands_and_its_site_is_where_it_is_planted() {
     );
     assert_eq!(
         (events.bomb[3].x, events.bomb[3].y),
-        (3.0, 138.0),
-        "a defuser stands at the bomb"
+        (1.0, 130.0),
+        "a planted bomb stays where it is, whoever defuses it"
     );
 }
 

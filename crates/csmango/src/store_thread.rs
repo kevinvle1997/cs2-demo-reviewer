@@ -56,7 +56,13 @@ pub(crate) enum Told {
     /// Every import that is not done: waiting, running or failed.
     Imports(Vec<JobRow>),
     Opened(Box<OpenedMatch>),
-    Round(Box<RoundTicks>),
+    /// The ticks a replay asked for, with the ask they answer.
+    Round {
+        request: RoundRequest,
+        ticks: Box<RoundTicks>,
+    },
+    /// A round's ticks could not be read. The reason follows as `Said`.
+    RoundNotRead(RoundRequest),
     /// A radar image that arrived after its match was opened.
     Radar {
         map: String,
@@ -181,8 +187,14 @@ impl Store {
             Ask::ClearFailedImports => self.clear_failed_imports(),
             Ask::OpenMatch(match_id) => self.open_match(match_id),
             Ask::LoadRound(request) => match load_round(request, self.store()) {
-                Ok(ticks) => self.tell(Told::Round(Box::new(ticks))),
-                Err(problem) => self.say(&problem),
+                Ok(ticks) => self.tell(Told::Round {
+                    request,
+                    ticks: Box::new(ticks),
+                }),
+                Err(problem) => {
+                    self.tell(Told::RoundNotRead(request));
+                    self.say(&problem);
+                }
             },
         }
     }

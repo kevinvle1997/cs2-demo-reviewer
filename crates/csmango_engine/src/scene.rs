@@ -2,7 +2,7 @@ use std::f32::consts::TAU;
 use std::time::Duration;
 
 use crate::constants::{PLAYER_DOT_RADIUS, RADAR_IMAGE_SIDE, TEST_SCENE_DOTS};
-use crate::decoded::Presence;
+use crate::decoded::{GrenadeKind, Presence};
 use crate::facts::RoundTicks;
 use crate::maps::{MapProjection, radar_pos};
 use crate::types::{PlayerSlot, Side, Tick};
@@ -79,11 +79,42 @@ pub struct DotMark {
     pub facing: ScreenPos,
 }
 
-/// What the canvas draws, in order: the radar image, then the dots.
+/// A grenade at one moment: on its way, or doing what it does where it
+/// landed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GrenadeMark {
+    pub center: ScreenPos,
+    /// The size of the thing in the air, or of the area it covers.
+    pub radius: f32,
+    pub kind: GrenadeKind,
+    pub flying: bool,
+}
+
+/// What a bomb that nobody carries is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BombShown {
+    Dropped,
+    Planted,
+    Defused,
+    Exploded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BombMark {
+    pub center: ScreenPos,
+    pub radius: f32,
+    pub shown: BombShown,
+}
+
+/// What the canvas draws, in order: the radar image, the areas grenades
+/// cover, the dots, the grenades in the air, then the bomb.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawList {
     pub radar: ScreenRect,
     pub dots: Vec<DotMark>,
+    pub grenades: Vec<GrenadeMark>,
+    /// `None` while a player carries it.
+    pub bomb: Option<BombMark>,
 }
 
 /// Refills `out` in place, so a playing replay allocates nothing per frame.
@@ -93,6 +124,8 @@ pub fn fill_draw_list(scene: &TestScene<'_>, out: &mut DrawList) {
         side: RADAR_IMAGE_SIDE * scene.view.scale,
     };
     out.dots.clear();
+    out.grenades.clear();
+    out.bomb = None;
     out.dots
         .extend((0..TEST_SCENE_DOTS).map(|dot| dot_mark(dot, scene)));
 }

@@ -97,9 +97,12 @@ impl Workspace {
             Told::Opened(opened) => library
                 .replay
                 .update(cx, |replay, cx| replay.show_match(*opened, cx)),
-            Told::Round(ticks) => library
+            Told::Round { request, ticks } => library
                 .replay
-                .update(cx, |replay, cx| replay.show_round(*ticks, cx)),
+                .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),
+            Told::RoundNotRead(request) => library
+                .replay
+                .update(cx, |replay, cx| replay.round_not_read(request, cx)),
             Told::Radar { map, png } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),

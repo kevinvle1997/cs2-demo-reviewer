@@ -4,7 +4,10 @@ mod frames;
 mod library;
 mod machine;
 mod replay;
+mod replay_canvas;
+mod replay_side;
 mod scene;
+mod scoreboard;
 
 pub(crate) use frames::FramesPanel;
 pub(crate) use library::LibraryPanel;

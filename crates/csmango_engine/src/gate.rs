@@ -18,6 +18,8 @@ pub enum GateCheck {
     RosterDoesNotFit,
     RoundWithoutPlayers,
     PositionOutsideWorld,
+    /// An angle, a speed or a time that is not a number at all.
+    NumberNotFinite,
 }
 
 pub fn check_facts(facts: &MatchFacts) -> Result<(), GateCheck> {
@@ -75,9 +77,23 @@ fn check_round_ticks(round: &RoundTicks) -> Result<(), GateCheck> {
     let all_inside = [&round.x, &round.y, &round.z]
         .into_iter()
         .all(|column| column.iter().all(inside_world));
-    if all_inside {
+    if !all_inside {
+        return Err(GateCheck::PositionOutsideWorld);
+    }
+    let others = [
+        &round.yaw,
+        &round.pitch,
+        &round.velocity_x,
+        &round.velocity_y,
+        &round.velocity_z,
+        &round.flash_seconds,
+    ];
+    let all_finite = others
+        .into_iter()
+        .all(|column| column.iter().all(|number| number.is_finite()));
+    if all_finite {
         Ok(())
     } else {
-        Err(GateCheck::PositionOutsideWorld)
+        Err(GateCheck::NumberNotFinite)
     }
 }

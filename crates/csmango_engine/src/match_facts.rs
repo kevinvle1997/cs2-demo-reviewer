@@ -100,10 +100,18 @@ fn scored_round(event: &RoundEvent, open: &mut OpenRound) -> Result<Option<Round
     }))
 }
 
+/// A round runs on to the tick before the next round starts, whether or
+/// not that next round counts. A round that was started and then played
+/// again leaves ticks between two scored rounds that belong to neither.
 fn set_last_ticks(rounds: &mut [RoundFact], events: &[RoundEvent], last_tick: Tick) {
-    let next_starts: Vec<Tick> = rounds.iter().skip(1).map(|round| round.start).collect();
-    for (round, next_start) in rounds.iter_mut().zip(&next_starts) {
-        round.last = Tick(next_start.0 - 1).max(round.end);
+    let next_start_after = |end: Tick| {
+        let later = |event: &&RoundEvent| event.kind == RoundEventKind::Start && event.tick > end;
+        events.iter().find(later).map(|event| event.tick)
+    };
+    let count = rounds.len();
+    for round in rounds.iter_mut().take(count.saturating_sub(1)) {
+        let next_start = next_start_after(round.end);
+        round.last = next_start.map_or(round.end, |start| Tick(start.0 - 1).max(round.end));
     }
     if let Some(final_round) = rounds.last_mut() {
         let officially_ended = events

@@ -2,7 +2,7 @@
 //! ask for "a heading" or "the T side's colour" here, so the look of the app
 //! is changed in this file and nowhere else.
 
-use csmango_engine::Side;
+use csmango_engine::{GrenadeKind, Side};
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry, h_flex, v_flex};
 use gpui_kit::{
@@ -33,6 +33,20 @@ const GOOD_ON_CREAM: u32 = 0x0014_764a;
 const GOOD_ON_NIGHT: u32 = 0x0057_bc80;
 const WARN_ON_CREAM: u32 = 0x008f_5d04;
 const WARN_ON_NIGHT: u32 = 0x00e4_b750;
+
+// What a grenade does where it lands, and the bomb, as flat colours that
+// read on both themes and over any radar image: grey smoke, orange-red
+// fire, pale yellow flash, dark red explosion, and the red the game's own
+// radar gives the bomb.
+const SMOKE: u32 = 0x009a_a0a6;
+const FIRE: u32 = 0x00e2_531f;
+const FLASH: u32 = 0x00f7_e27a;
+const EXPLOSION: u32 = 0x00c0_392b;
+const DECOY: u32 = 0x007a_7a7a;
+const BOMB: u32 = 0x00d7_2638;
+
+/// A panel that lies over the radar lets a little of it show through.
+const OVERLAY_OPACITY: f32 = 0.85;
 
 /// Mango Cream by day and Mango Night by night, following the system.
 pub(crate) fn install_themes(cx: &mut App) {
@@ -88,6 +102,31 @@ pub(crate) fn side_color(side: Side, cx: &App) -> Hsla {
         Side::T => by_theme(T_ON_CREAM, T_ON_NIGHT, cx),
         Side::Ct => by_theme(CT_ON_CREAM, CT_ON_NIGHT, cx),
     }
+}
+
+pub(crate) fn grenade_color(kind: GrenadeKind) -> Hsla {
+    let hex = match kind {
+        GrenadeKind::Smoke => SMOKE,
+        GrenadeKind::Fire => FIRE,
+        GrenadeKind::Flash => FLASH,
+        GrenadeKind::He => EXPLOSION,
+        GrenadeKind::Decoy => DECOY,
+    };
+    rgb(hex).into()
+}
+
+pub(crate) fn bomb_color() -> Hsla {
+    rgb(BOMB).into()
+}
+
+/// What is said quietly beside the thing it belongs to.
+pub(crate) fn quiet_color(cx: &App) -> Hsla {
+    cx.theme().muted_foreground
+}
+
+/// The background of a list that lies over the radar.
+pub(crate) fn overlay_color(cx: &App) -> Hsla {
+    cx.theme().background.opacity(OVERLAY_OPACITY)
 }
 
 pub(crate) fn good_color(cx: &App) -> Hsla {
