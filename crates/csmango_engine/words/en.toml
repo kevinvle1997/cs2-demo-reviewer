@@ -13,3 +13,7 @@ library_write_failed = "CsMango could not write to its library folder. Check tha
 library_read_failed = "CsMango could not read from its library folder. Check that the disk is connected and that the folder can be read."
 stored_match_damaged = "The stored copy of this match is damaged. Importing the demo again rebuilds it."
 stored_match_differs = "What CsMango stored for this match did not read back the same, so it was not kept. This is a bug in CsMango, not in your demo."
+index_failed = "CsMango could not use its list of matches. Check that the disk has free space and that CsMango's data folder can be written to."
+worker_not_started = "CsMango could not start the program that reads demos. Installing CsMango again may help. This is a bug in CsMango, not in your demo."
+worker_stopped = "The program that reads demos stopped before it finished this one. Nothing half-read was kept. This is a bug in CsMango, not in your demo."
+worker_timed_out = "Reading this demo took far too long, so CsMango stopped it. Nothing half-read was kept. This is a bug in CsMango, not in your demo."

@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::{self, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
 
@@ -25,6 +25,19 @@ pub(crate) fn text_if_present(file: &Path) -> Result<Option<String>, DriverError
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(read_failed(file, &error)),
     }
+}
+
+/// The folders directly inside a folder.
+pub(crate) fn folders_in(folder: &Path) -> Result<Vec<PathBuf>, DriverError> {
+    let entries = fs::read_dir(folder).map_err(|error| read_failed(folder, &error))?;
+    let mut folders = Vec::new();
+    for entry in entries {
+        let path = entry.map_err(|error| read_failed(folder, &error))?.path();
+        if path.is_dir() {
+            folders.push(path);
+        }
+    }
+    Ok(folders)
 }
 
 pub(crate) fn make_folder(folder: &Path) -> Result<(), DriverError> {

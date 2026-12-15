@@ -17,6 +17,7 @@ const DEMO_DRIVER: &str = "csmango_driver_demoparser";
 const OS_DRIVER: &str = "csmango_driver_os";
 const LIBRARY_DRIVER: &str = "csmango_driver_library";
 const PARQUET_DRIVER: &str = "csmango_driver_parquet";
+const SQLITE_DRIVER: &str = "csmango_driver_sqlite";
 const DRIVER_PREFIX: &str = "csmango_driver_";
 const TOOLING: &str = "xtask";
 
@@ -66,6 +67,10 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
     OwnedLibrary {
         library: Library::Package("parquet"),
         owner: PARQUET_DRIVER,
+    },
+    OwnedLibrary {
+        library: Library::Package("rusqlite"),
+        owner: SQLITE_DRIVER,
     },
     OwnedLibrary {
         library: Library::GpuiFamily,

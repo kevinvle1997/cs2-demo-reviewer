@@ -3,8 +3,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DemoDriver, ImportDrivers, ImportOutcome, Imported, LibraryDriver, MatchId, Problem,
-    RoundRequest, StoreDrivers, TableDriver, import_demo, stored_match, stored_round,
+    DemoDriver, ImportDrivers, ImportOutcome, ImportStage, Imported, LibraryDriver, MatchId,
+    Problem, RoundRequest, StoreDrivers, TableDriver, import_demo, stored_match, stored_round,
 };
 
 use crate::Console;
@@ -50,7 +50,7 @@ pub(crate) fn import_one(
     opened: &Opened,
     console: &mut Console<'_>,
 ) -> io::Result<bool> {
-    match import(path, opened) {
+    match import(path, opened, &|_| {}) {
         Ok(summary) => {
             import_report::write_import(console, path, &summary)?;
             Ok(true)
@@ -62,7 +62,12 @@ pub(crate) fn import_one(
     }
 }
 
-fn import(path: &Path, opened: &Opened) -> Result<ImportSummary, Rejection> {
+/// `stage` is told each stage of the import as it starts.
+pub(crate) fn import(
+    path: &Path,
+    opened: &Opened,
+    stage: &dyn Fn(ImportStage),
+) -> Result<ImportSummary, Rejection> {
     let (demo, read_ms) = read_demo(path)?;
     let demo_bytes = demo.len() as u64;
     let started = Instant::now();
@@ -70,6 +75,7 @@ fn import(path: &Path, opened: &Opened) -> Result<ImportSummary, Rejection> {
         demo: opened.demo.as_ref(),
         store: opened.store(),
         now: &|| started.elapsed(),
+        stage,
     };
     let mut diagnostics = Vec::new();
     let rejected = |problem, diagnostics| Rejection {

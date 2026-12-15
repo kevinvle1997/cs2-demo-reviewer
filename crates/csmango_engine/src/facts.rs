@@ -35,9 +35,47 @@ pub struct RoundFact {
     /// round starts.
     pub last: Tick,
     pub winner: Side,
+    /// The team on the T side this round. With it a round's score and each
+    /// player's side are known without reading a tick.
+    pub t_team: Team,
     /// The game's own word for how the round ended. It becomes an enum with
     /// the scoreboard, once every value the game uses has been seen.
     pub reason: String,
+}
+
+impl RoundFact {
+    pub fn winning_team(&self) -> Team {
+        match self.winner {
+            Side::T => self.t_team,
+            Side::Ct => self.t_team.other(),
+        }
+    }
+
+    pub fn side_of(&self, team: Team) -> Side {
+        if team == self.t_team {
+            Side::T
+        } else {
+            Side::Ct
+        }
+    }
+}
+
+/// Rounds won by each team.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Score {
+    pub team_a: u16,
+    pub team_b: u16,
+}
+
+pub fn score(rounds: &[RoundFact]) -> Score {
+    let won_by = |team: Team| {
+        let won = rounds.iter().filter(|round| round.winning_team() == team);
+        u16::try_from(won.count()).unwrap_or(u16::MAX)
+    };
+    Score {
+        team_a: won_by(Team::A),
+        team_b: won_by(Team::B),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -142,6 +180,7 @@ pub(crate) static ROUNDS: TableSpec = TableSpec {
         column("end", ColumnKind::Ints, Packing::Plain),
         column("last", ColumnKind::Ints, Packing::Plain),
         column("winner", ColumnKind::Texts, Packing::Dictionary),
+        column("t_team", ColumnKind::Texts, Packing::Dictionary),
         column("reason", ColumnKind::Texts, Packing::Dictionary),
     ],
 };
@@ -224,6 +263,7 @@ pub(crate) fn round_rows(rounds: &[RoundFact]) -> RowGroup {
         Column::Ints(column(|round| round.end.0)),
         Column::Ints(column(|round| round.last.0)),
         Column::Texts(rounds.iter().map(|round| side_name(round.winner)).collect()),
+        Column::Texts(rounds.iter().map(|round| team_name(round.t_team)).collect()),
         Column::Texts(rounds.iter().map(|round| round.reason.clone()).collect()),
     ]
 }
@@ -232,7 +272,7 @@ pub(crate) fn rounds_from(group: RowGroup) -> Result<Vec<RoundFact>, Damage> {
     let mut read = Reading::of(group);
     let (number, start, freeze_end) = (read.ints()?, read.ints()?, read.ints()?);
     let (end, last) = (read.ints()?, read.ints()?);
-    let (winner, reason) = (read.texts()?, read.texts()?);
+    let (winner, t_team, reason) = (read.texts()?, read.texts()?, read.texts()?);
     let round = |row: usize| {
         Ok(RoundFact {
             number: round_number(number[row])?,
@@ -241,6 +281,7 @@ pub(crate) fn rounds_from(group: RowGroup) -> Result<Vec<RoundFact>, Damage> {
             end: Tick(end[row]),
             last: Tick(last[row]),
             winner: side_named(&winner[row])?,
+            t_team: team_named(&t_team[row])?,
             reason: reason[row].clone(),
         })
     };

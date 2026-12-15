@@ -126,3 +126,55 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
         "five bundle files and the stored demo, with nothing left in staging: {stored:?}"
     );
 }
+
+#[test]
+fn with_lines_a_refused_file_is_one_failed_line_on_standard_output() {
+    let library = scratch_library("import_lines_not_a_demo");
+    let library_argument = library.to_string_lossy();
+    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+    let ran = run_worker(&[
+        "import",
+        "--lines",
+        "--library",
+        &library_argument,
+        not_a_demo,
+    ]);
+    assert_eq!(ran.exit, ExitCode::FAILURE, "the import fails");
+    assert_eq!(
+        ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"not_a_demo\"}}\n",
+        "the app reads the problem by its key"
+    );
+}
+
+#[test]
+#[ignore = "needs the fixture demos: cargo xtask fixtures"]
+fn with_lines_an_import_names_each_stage_and_then_the_match() {
+    let library = scratch_library("import_lines_fixture");
+    let library_argument = library.to_string_lossy();
+    let arguments = [
+        "import",
+        "--library",
+        &library_argument,
+        "--lines",
+        VALVE_FIXTURE,
+    ];
+    let first = run_worker(&arguments);
+    assert_eq!(first.exit, ExitCode::SUCCESS, "got: {}", first.err);
+    let lines: Vec<&str> = first.out.lines().collect();
+    let stages: Vec<String> = ["store", "decode", "write", "check"]
+        .iter()
+        .map(|stage| format!("{{\"line\":\"stage\",\"stage\":\"{stage}\"}}"))
+        .collect();
+    assert_eq!(lines[..4], stages[..], "the four stages in order");
+    assert!(
+        lines[4].starts_with("{\"line\":\"imported\",\"match_id\":\""),
+        "then the match, got: {}",
+        lines[4]
+    );
+    let second = run_worker(&arguments);
+    assert_eq!(
+        second.out.lines().collect::<Vec<_>>(),
+        [lines[4]],
+        "a match already stored is named at once, with no stage run"
+    );
+}

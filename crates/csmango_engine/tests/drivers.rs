@@ -114,6 +114,14 @@ fn each_driver_failure_means_one_problem() {
         (Reason::DataFolderMissing, Problem::DataFolderMissing),
         (Reason::DiskNotFound, Problem::DiskNotFound),
         (
+            Reason::IndexFailed("disk full".to_owned()),
+            Problem::IndexFailed,
+        ),
+        (
+            Reason::WorkerNotStarted("no such file".to_owned()),
+            Problem::WorkerNotStarted,
+        ),
+        (
             Reason::Unclaimed("parser said no".to_owned()),
             Problem::Unexpected,
         ),

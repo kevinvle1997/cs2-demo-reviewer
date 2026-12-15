@@ -18,8 +18,10 @@ pub(crate) fn match_facts(decoded: DecodedDemo) -> Result<MatchFacts, GateCheck>
         .iter()
         .map(|player| (player.steam_id, player.slot))
         .collect();
+    let ticks = round_ticks(&decoded.samples, &rounds, &slots);
+    let rounds = with_t_teams(rounds, &ticks, &players);
     let facts = MatchFacts {
-        ticks: round_ticks(&decoded.samples, &rounds, &slots),
+        ticks,
         kills: kill_facts(&decoded.kills, &rounds, &slots),
         header: decoded.header,
         players,
@@ -80,6 +82,8 @@ fn scored_round(event: &RoundEvent, open: &mut OpenRound) -> Result<Option<Round
         end: event.tick,
         last: event.tick,
         winner: winner.ok_or(GateCheck::RoundWithoutWinner)?,
+        // Worked out from who stands where, once the ticks are shaped.
+        t_team: Team::A,
         reason: reason.clone(),
     }))
 }
@@ -153,10 +157,29 @@ fn team_joined(samples: &TickSamples, row: usize, teams: &BTreeMap<SteamId, Team
     if their_side == side {
         return team;
     }
-    match team {
-        Team::A => Team::B,
-        Team::B => Team::A,
+    team.other()
+}
+
+/// Sets each round's T-side team from where its players stand once the
+/// round is live.
+fn with_t_teams(
+    mut rounds: Vec<RoundFact>,
+    ticks: &[RoundTicks],
+    players: &[PlayerFact],
+) -> Vec<RoundFact> {
+    for (round, round_ticks) in rounds.iter_mut().zip(ticks) {
+        let standing = players.iter().find_map(|player| {
+            let row = round_ticks.row(player.slot, round.freeze_end)?;
+            match round_ticks.presence[row] {
+                Presence::Absent => None,
+                Presence::T => Some(player.team),
+                Presence::Ct => Some(player.team.other()),
+            }
+        });
+        // A round nobody stands in fails the gate, so any team will do here.
+        round.t_team = standing.unwrap_or(Team::A);
     }
+    rounds
 }
 
 fn name_of(decoded: &DecodedDemo, steam_id: SteamId) -> String {

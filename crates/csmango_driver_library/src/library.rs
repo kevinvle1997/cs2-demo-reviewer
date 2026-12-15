@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use csmango_engine::{DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo};
 
 use crate::files::{
-    check_stored_demo, compress_demo, file_facts, make_folder, move_into_place, remove_folder,
-    size_if_present, text_if_present, write_file,
+    check_stored_demo, compress_demo, file_facts, folders_in, make_folder, move_into_place,
+    remove_folder, size_if_present, text_if_present, write_file,
 };
 
 const DEMOS: &str = "demos";
@@ -52,6 +52,25 @@ fn demo_name(id: MatchId) -> String {
 impl LibraryDriver for FolderLibrary {
     fn match_id(&self, demo: &[u8]) -> MatchId {
         MatchId(*blake3::hash(demo).as_bytes())
+    }
+
+    fn digest(&self, bytes: &[u8]) -> String {
+        blake3::hash(bytes).to_hex().to_string()
+    }
+
+    fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError> {
+        let mut matches = Vec::new();
+        for shard in folders_in(&self.root.join(BUNDLES))? {
+            for bundle in folders_in(&shard)? {
+                let name = bundle.file_name().and_then(|name| name.to_str());
+                let id = name.and_then(MatchId::from_hex);
+                let committed = bundle.join(MANIFEST).is_file();
+                // Anything else in the folder is not ours to list.
+                matches.extend(id.filter(|_| committed));
+            }
+        }
+        matches.sort_unstable();
+        Ok(matches)
     }
 
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError> {

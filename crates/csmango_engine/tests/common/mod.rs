@@ -4,6 +4,8 @@
     reason = "each test file uses its own share of these builders"
 )]
 
+pub(crate) mod store;
+
 use csmango_engine::{
     DecodedDemo, DecodedKill, DecodedPlayer, DemoDriver, DemoHeader, DemoOutline, DriverBuild,
     DriverError, GameBuild, MatchFacts, Presence, Problem, Reason, RoundEvent, RoundEventKind,

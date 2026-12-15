@@ -25,6 +25,10 @@ pub enum Problem {
     LibraryReadFailed,
     StoredMatchDamaged,
     StoredMatchDiffers,
+    IndexFailed,
+    WorkerNotStarted,
+    WorkerStopped,
+    WorkerTimedOut,
 }
 
 /// What to do next about a failure. The job scheduler reads only this.
@@ -54,5 +58,9 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::LibraryReadFailed => FailureClass::NeedsUser,
         Problem::StoredMatchDamaged => FailureClass::Corrupt,
         Problem::StoredMatchDiffers => FailureClass::Bug,
+        Problem::IndexFailed => FailureClass::NeedsUser,
+        Problem::WorkerNotStarted => FailureClass::Bug,
+        Problem::WorkerStopped => FailureClass::Bug,
+        Problem::WorkerTimedOut => FailureClass::Bug,
     }
 }

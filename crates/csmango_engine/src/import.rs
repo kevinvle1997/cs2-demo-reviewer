@@ -13,9 +13,10 @@ use crate::driver::{
 };
 use crate::engine::{check_demo_size, demo_facts, demo_header};
 use crate::facts::{
-    KILLS, MatchFacts, PLAYERS, ROUNDS, RoundTicks, TICKS, fact_tables, kills_from, players_from,
-    round_ticks_from, rounds_from,
+    KILLS, KillFact, MatchFacts, PLAYERS, PlayerFact, ROUNDS, RoundFact, RoundTicks, TICKS,
+    fact_tables, kills_from, players_from, round_ticks_from, rounds_from,
 };
+use crate::jobs::ImportStage;
 use crate::problem::Problem;
 use crate::table::{Damage, RowGroup, StoredTable, TableSpec};
 use crate::types::{Bytes, GameBuild, MatchId};
@@ -33,6 +34,8 @@ pub struct ImportDrivers<'a> {
     pub store: StoreDrivers<'a>,
     /// The time since the shell started. The engine has no clock of its own.
     pub now: &'a dyn Fn() -> Duration,
+    /// Told each stage as it starts, so whoever runs the import can show it.
+    pub stage: &'a dyn Fn(ImportStage),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,14 +114,19 @@ fn decode_and_store(
 ) -> Result<ImportReport, Problem> {
     let mut laps = Laps::starting(run.drivers.now);
     let library = run.drivers.store.library;
+    let starting = run.drivers.stage;
+    starting(ImportStage::Store);
     let demo = library
         .store_demo(run.match_id, run.demo)
         .map_err(|error| problem_from(error, diagnostics))?;
     let store = laps.lap();
+    starting(ImportStage::Decode);
     let facts = demo_facts(run.demo, run.drivers.demo, diagnostics)?;
     let decode = laps.lap();
+    starting(ImportStage::Write);
     let staged = write_bundle(run, &facts).map_err(|error| problem_from(error, diagnostics))?;
     let write = laps.lap();
+    starting(ImportStage::Check);
     check_and_commit(run, &staged, diagnostics)?;
     let check = laps.lap();
     Ok(ImportReport {
@@ -225,6 +233,41 @@ pub fn stored_match(
     read().map_err(|error| problem_from(error, diagnostics))
 }
 
+/// A stored match as it is held while open: everything but its ticks, which
+/// are read a round at a time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct OpenMatch {
+    pub match_id: MatchId,
+    pub header: DemoHeader,
+    pub players: Vec<PlayerFact>,
+    pub rounds: Vec<RoundFact>,
+    pub kills: Vec<KillFact>,
+}
+
+/// Opens a match the library holds without reading a tick.
+pub fn open_match(
+    match_id: MatchId,
+    drivers: StoreDrivers<'_>,
+    diagnostics: &mut Vec<String>,
+) -> Result<OpenMatch, Problem> {
+    let read = || {
+        let manifest = readable_manifest(match_id, drivers.library)?;
+        let folder = drivers.library.bundle_folder(match_id);
+        let events = read_events(&folder, drivers.tables)?;
+        Ok(OpenMatch {
+            match_id,
+            header: DemoHeader {
+                map: manifest.map,
+                game_build: manifest.decode.game_build,
+            },
+            players: events.players,
+            rounds: events.rounds,
+            kills: events.kills,
+        })
+    };
+    read().map_err(|error| problem_from(error, diagnostics))
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoundRequest {
     pub match_id: MatchId,
@@ -290,32 +333,54 @@ fn readable_manifest(
     Ok(manifest)
 }
 
+/// The tables of a match that hold a row per thing that happened.
+struct Events {
+    players: Vec<PlayerFact>,
+    rounds: Vec<RoundFact>,
+    kills: Vec<KillFact>,
+}
+
+fn read_all(
+    folder: &Path,
+    spec: &'static TableSpec,
+    tables: &dyn TableDriver,
+) -> Result<Vec<RowGroup>, DriverError> {
+    let file = folder.join(spec.file);
+    let whole_table = TableRead {
+        file: &file,
+        spec,
+        groups: Groups::All,
+    };
+    read_groups(&whole_table, tables)
+}
+
+fn read_events(folder: &Path, tables: &dyn TableDriver) -> Result<Events, DriverError> {
+    let broken = |damage| damaged(folder, damage);
+    let one = |spec| only_group(read_all(folder, spec, tables)?).map_err(broken);
+    Ok(Events {
+        players: players_from(one(&PLAYERS)?).map_err(broken)?,
+        rounds: rounds_from(one(&ROUNDS)?).map_err(broken)?,
+        kills: kills_from(one(&KILLS)?).map_err(broken)?,
+    })
+}
+
 fn read_facts(
     folder: &Path,
     header: DemoHeader,
     tables: &dyn TableDriver,
 ) -> Result<MatchFacts, DriverError> {
-    let all = |spec: &'static TableSpec| {
-        let file = folder.join(spec.file);
-        let whole_table = TableRead {
-            file: &file,
-            spec,
-            groups: Groups::All,
-        };
-        read_groups(&whole_table, tables)
-    };
-    let broken = |damage| damaged(folder, damage);
-    let one = |spec: &'static TableSpec| only_group(all(spec)?).map_err(broken);
+    let events = read_events(folder, tables)?;
+    let ticks = read_all(folder, &TICKS, tables)?
+        .into_iter()
+        .map(round_ticks_from)
+        .collect::<Result<_, _>>()
+        .map_err(|damage| damaged(folder, damage))?;
     Ok(MatchFacts {
         header,
-        players: players_from(one(&PLAYERS)?).map_err(broken)?,
-        rounds: rounds_from(one(&ROUNDS)?).map_err(broken)?,
-        kills: kills_from(one(&KILLS)?).map_err(broken)?,
-        ticks: all(&TICKS)?
-            .into_iter()
-            .map(round_ticks_from)
-            .collect::<Result<_, _>>()
-            .map_err(broken)?,
+        players: events.players,
+        rounds: events.rounds,
+        kills: events.kills,
+        ticks,
     })
 }
 

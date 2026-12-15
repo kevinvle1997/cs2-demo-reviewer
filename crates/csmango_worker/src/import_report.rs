@@ -22,6 +22,17 @@ pub(crate) fn write_import(
     }
 }
 
+/// The log line alone, for an import whose summary nobody reads.
+pub(crate) fn write_log(err: &mut dyn Write, summary: &ImportSummary) -> io::Result<()> {
+    let event = match &summary.imported.outcome {
+        ImportOutcome::AlreadyCurrent => LogEvent::DemoAlreadyImported {
+            demo_bytes: summary.demo_bytes,
+        },
+        ImportOutcome::Stored(report) => imported(summary, report),
+    };
+    write_log_line(err, now(), &event)
+}
+
 fn write_already_current(console: &mut Console<'_>, summary: &ImportSummary) -> io::Result<()> {
     writeln!(
         console.out,

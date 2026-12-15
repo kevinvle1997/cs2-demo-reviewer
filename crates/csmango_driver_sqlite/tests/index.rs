@@ -1,0 +1,138 @@
+use std::path::{Path, PathBuf};
+
+use csmango_driver_sqlite::open_index;
+use csmango_engine::{
+    GameBuild, ImportStage, IndexDriver, JobId, JobRow, JobState, MatchId, MatchRow, Problem,
+    Reason, Score, UnixMillis,
+};
+
+/// A fresh index file for one test, under the build's own scratch folder.
+fn index_file(test: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("index-tests");
+    std::fs::create_dir_all(&folder).expect("the scratch folder can be made");
+    let file = folder.join(format!("{test}.sqlite"));
+    for suffix in ["", "-wal", "-shm"] {
+        let leftover = PathBuf::from(format!("{}{suffix}", file.display()));
+        if leftover.exists() {
+            std::fs::remove_file(&leftover).expect("an old test file can be removed");
+        }
+    }
+    file
+}
+
+fn open(file: &Path) -> Box<dyn IndexDriver> {
+    open_index(file).expect("the index opens")
+}
+
+fn row(id: u8, added: u64) -> MatchRow {
+    MatchRow {
+        match_id: MatchId([id; 32]),
+        map: "de_mirage".to_owned(),
+        game_build: GameBuild(14169),
+        rounds: 30,
+        score: Score {
+            team_a: 16,
+            team_b: 14,
+        },
+        players: 10,
+        kills: 214,
+        manifest_digest: format!("digest {id}"),
+        added: UnixMillis(added),
+    }
+}
+
+#[test]
+fn matches_are_listed_newest_first_and_outlive_the_connection() {
+    let file = index_file("newest_first");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    index.put_match(&row(2, 300)).expect("the row is written");
+    index.put_match(&row(3, 200)).expect("the row is written");
+    drop(index);
+    let listed = open(&file).matches().expect("the rows are read");
+    assert_eq!(
+        listed,
+        [row(2, 300), row(3, 200), row(1, 100)],
+        "every field reads back, newest first"
+    );
+}
+
+#[test]
+fn a_match_put_again_is_replaced_and_keeps_the_time_it_was_added() {
+    let index = open(&index_file("put_again"));
+    index.put_match(&row(1, 100)).expect("the row is written");
+    let redecoded = MatchRow {
+        kills: 215,
+        manifest_digest: "a new digest".to_owned(),
+        ..row(1, 999)
+    };
+    index.put_match(&redecoded).expect("the row is replaced");
+    let expected = MatchRow {
+        added: UnixMillis(100),
+        ..redecoded
+    };
+    assert_eq!(
+        index.matches(),
+        Ok(vec![expected]),
+        "one row, with the new facts and the first time"
+    );
+}
+
+#[test]
+fn a_removed_match_is_no_longer_listed() {
+    let index = open(&index_file("removed"));
+    index.put_match(&row(1, 100)).expect("the row is written");
+    index.put_match(&row(2, 200)).expect("the row is written");
+    index
+        .remove_match(MatchId([1; 32]))
+        .expect("the row is removed");
+    assert_eq!(index.matches(), Ok(vec![row(2, 200)]), "match 2 is left");
+}
+
+#[test]
+fn jobs_are_listed_oldest_first_with_their_state_and_a_job_put_again_is_replaced() {
+    let file = index_file("jobs");
+    let index = open(&file);
+    let job = |id: u64, state: JobState| JobRow {
+        id: JobId(id),
+        demo: PathBuf::from(format!("demos/match {id}.dem")),
+        state,
+    };
+    index.put_job(&job(2, JobState::Queued)).expect("written");
+    index.put_job(&job(1, JobState::Queued)).expect("written");
+    let failed = JobState::Failed {
+        problem: Problem::DemoTruncated { bytes_read: 512 },
+    };
+    index.put_job(&job(1, failed.clone())).expect("replaced");
+    let running = JobState::Running {
+        stage: Some(ImportStage::Decode),
+    };
+    index.put_job(&job(3, running.clone())).expect("written");
+    drop(index);
+    assert_eq!(
+        open(&file).jobs(),
+        Ok(vec![
+            job(1, failed),
+            job(2, JobState::Queued),
+            job(3, running)
+        ]),
+        "three jobs by id, each with its last state"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_an_index_is_reported_with_sqlites_own_text() {
+    let file = index_file("not_an_index");
+    std::fs::write(
+        &file,
+        "this is not a database, it is a sentence that is long enough",
+    )
+    .expect("the file is written");
+    let Err(error) = open_index(&file) else {
+        panic!("a text file is not an index");
+    };
+    assert!(
+        matches!(&error.reason, Reason::IndexFailed(text) if text.contains("index")),
+        "the failure is the index's and says what was being done, got {error:?}"
+    );
+}

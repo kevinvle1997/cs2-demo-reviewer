@@ -2,7 +2,8 @@ mod common;
 
 use common::{end, event, facts_of, round, samples, two_round_demo};
 use csmango_engine::{
-    PlayerSlot, Presence, Problem, RoundEventKind, Side, SteamId, Team, Tick, TickSamples,
+    DecodedDemo, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team, Tick,
+    TickSamples, score,
 };
 
 #[test]
@@ -133,11 +134,8 @@ fn a_knife_round_and_a_repeated_round_end_are_not_rounds() {
     assert_eq!(numbers, [1, 2], "two scored rounds");
 }
 
-#[test]
-fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
-    let mut demo = two_round_demo();
-    // Round 2 is played with sides swapped, and Steam ID 9 joins the CT side,
-    // which is now team A's.
+/// Round 2 is played with the sides swapped.
+fn swap_sides_from_round_two(demo: &mut DecodedDemo) {
     for row in 0..demo.samples.tick.len() {
         let swapped = demo.samples.tick[row] >= Tick(150);
         if swapped {
@@ -148,6 +146,40 @@ fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
             };
         }
     }
+}
+
+#[test]
+fn a_round_knows_which_team_plays_t_and_the_score_follows_the_teams_through_the_swap() {
+    let mut demo = two_round_demo();
+    swap_sides_from_round_two(&mut demo);
+    let facts = facts_of(demo).0.expect("the demo is sound");
+    let t_teams: Vec<Team> = facts.rounds.iter().map(|round| round.t_team).collect();
+    assert_eq!(
+        t_teams,
+        [Team::A, Team::B],
+        "team A starts on T and team B plays it after the swap"
+    );
+    assert_eq!(
+        facts.rounds[1].side_of(Team::A),
+        Side::Ct,
+        "team A is on CT in round 2"
+    );
+    let expected = Score {
+        team_a: 1,
+        team_b: 1,
+    };
+    assert_eq!(
+        score(&facts.rounds),
+        expected,
+        "CT wins both rounds, and each team played CT once"
+    );
+}
+
+#[test]
+fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
+    let mut demo = two_round_demo();
+    // Steam ID 9 joins the CT side, which is team A's after the swap.
+    swap_sides_from_round_two(&mut demo);
     let late = samples(170..=220);
     for row in (0..late.tick.len()).step_by(4) {
         demo.samples.tick.push(late.tick[row]);

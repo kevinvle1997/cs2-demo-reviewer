@@ -15,6 +15,10 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "library_read_failed",
     "stored_match_damaged",
     "stored_match_differs",
+    "index_failed",
+    "worker_not_started",
+    "worker_stopped",
+    "worker_timed_out",
 ];
 
 #[test]

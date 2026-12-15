@@ -4,6 +4,7 @@
 
 mod import;
 mod import_report;
+mod lines;
 mod parse;
 mod report;
 
@@ -20,12 +21,14 @@ use crate::import::Opened;
 
 const USAGE: &str = "\
 Usage: csmango_worker parse <demo> [<demo> ...]
-       csmango_worker import [--library <folder>] <demo> [<demo> ...]
+       csmango_worker import [--lines] [--library <folder>] <demo> [<demo> ...]
 
 parse   prints each demo's map, game build, rounds, players and timings.
 import  stores each demo and its tables in the library, reads them back,
         and prints what was stored and how long each stage took. Without
-        --library, the library is the one in CsMango's data folder.";
+        --library, the library is the one in CsMango's data folder. With
+        --lines it prints one line of JSON per stage and per demo, which
+        is how CsMango itself follows an import.";
 
 /// The library folder inside CsMango's data folder.
 const LIBRARY_FOLDER: &str = "library";
@@ -93,18 +96,33 @@ fn parse_command(
 /// What an import command line asks for.
 struct ImportRequest<'a> {
     library: Option<&'a Path>,
+    /// Whether to print worker lines for the app in place of sentences.
+    lines: bool,
     demos: &'a [String],
 }
 
+/// The flags come first, in any order, and at least one demo follows.
 fn import_request(arguments: &[String]) -> Option<ImportRequest<'_>> {
-    let names_a_library = arguments.first().is_some_and(|flag| flag == "--library");
-    let (library, demos) = if names_a_library {
-        let (folder, demos) = arguments[1..].split_first()?;
-        (Some(Path::new(folder)), demos)
-    } else {
-        (None, arguments)
+    let mut request = ImportRequest {
+        library: None,
+        lines: false,
+        demos: arguments,
     };
-    (!demos.is_empty()).then_some(ImportRequest { library, demos })
+    loop {
+        match request.demos {
+            [flag, rest @ ..] if flag == "--lines" => {
+                request.lines = true;
+                request.demos = rest;
+            }
+            [flag, folder, rest @ ..] if flag == "--library" => {
+                request.library = Some(Path::new(folder));
+                request.demos = rest;
+            }
+            [flag] if flag == "--library" => return None,
+            [] => return None,
+            [..] => return Some(request),
+        }
+    }
 }
 
 fn import_command(
@@ -120,6 +138,9 @@ fn import_command(
         Ok(opened) => opened,
         Err(error) => {
             let problem = problem_from(error, &mut diagnostics);
+            if request.lines {
+                lines::write_failed(console.out, &problem)?;
+            }
             report::write_problem(console.err, &problem)?;
             report::write_diagnostics(console.err, &diagnostics)?;
             return Ok(ExitCode::FAILURE);
@@ -127,9 +148,15 @@ fn import_command(
     };
     let mut every_demo_imported = true;
     for demo in request.demos {
-        every_demo_imported &= import::import_one(demo.as_ref(), &opened, console)?;
+        every_demo_imported &= if request.lines {
+            lines::import_one(demo.as_ref(), &opened, console)?
+        } else {
+            import::import_one(demo.as_ref(), &opened, console)?
+        };
     }
-    report::write_driver_build(console.out, &opened.demo.build())?;
+    if !request.lines {
+        report::write_driver_build(console.out, &opened.demo.build())?;
+    }
     Ok(exit_for(every_demo_imported))
 }
 

@@ -1,7 +1,11 @@
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use crate::decoded::DecodedDemo;
 use crate::demo::{DemoHeader, DemoOutline};
+use crate::index::MatchRow;
+use crate::jobs::JobRow;
 use crate::machine::MachineFacts;
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
@@ -50,6 +54,10 @@ pub enum Groups {
 /// The seam for the library folder: stored demos and the bundles beside them.
 pub trait LibraryDriver {
     fn match_id(&self, demo: &[u8]) -> MatchId;
+    /// BLAKE3 of any bytes, in hex.
+    fn digest(&self, bytes: &[u8]) -> String;
+    /// Every match with a committed bundle.
+    fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError>;
     /// Compresses the demo into the library, unless it is there already, and
     /// reads it back to check.
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError>;
@@ -76,6 +84,41 @@ pub struct FileFacts {
     pub bytes: u64,
     /// BLAKE3 of the file, in hex.
     pub digest: String,
+}
+
+/// The seam for the index: the list of matches and the job queue, kept where
+/// the app can read them without opening a bundle. Only the app holds one.
+pub trait IndexDriver {
+    /// Adds the match or replaces its row. A replaced row keeps the time it
+    /// was first added.
+    fn put_match(&self, row: &MatchRow) -> Result<(), DriverError>;
+    fn remove_match(&self, id: MatchId) -> Result<(), DriverError>;
+    /// Newest first.
+    fn matches(&self) -> Result<Vec<MatchRow>, DriverError>;
+    fn put_job(&self, job: &JobRow) -> Result<(), DriverError>;
+    /// Oldest first.
+    fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;
+}
+
+/// The seam for the worker program: started as its own process, heard
+/// through the lines it prints, and stopped from outside if it must be.
+pub trait WorkerDriver {
+    fn start(&self, arguments: &[OsString]) -> Result<Box<dyn RunningWorker>, DriverError>;
+}
+
+pub trait RunningWorker {
+    /// Waits up to `wait` for the worker to say something or to end.
+    fn next_event(&mut self, wait: Duration) -> WorkerEvent;
+    /// Stops the worker now. `Exited` follows.
+    fn kill(&mut self);
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorkerEvent {
+    Line(String),
+    /// Nothing was heard for the whole wait.
+    Quiet,
+    Exited,
 }
 
 /// The seam for the PC the app runs on.
@@ -112,6 +155,8 @@ pub enum Reason {
     LibraryReadFailed(String),
     /// A stored file that is not what its driver wrote.
     StoredMatchDamaged(String),
+    IndexFailed(String),
+    WorkerNotStarted(String),
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -128,6 +173,8 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::LibraryWriteFailed(text) => noted(text, Problem::LibraryWriteFailed, diagnostics),
         Reason::LibraryReadFailed(text) => noted(text, Problem::LibraryReadFailed, diagnostics),
         Reason::StoredMatchDamaged(text) => noted(text, Problem::StoredMatchDamaged, diagnostics),
+        Reason::IndexFailed(text) => noted(text, Problem::IndexFailed, diagnostics),
+        Reason::WorkerNotStarted(text) => noted(text, Problem::WorkerNotStarted, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }
