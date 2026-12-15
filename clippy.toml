@@ -1,0 +1,3 @@
+# Past three parameters, a struct. A function reads as its steps. (CONVENTIONS.md)
+too-many-arguments-threshold = 3
+too-many-lines-threshold = 40
