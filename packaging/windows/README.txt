@@ -1,25 +1,63 @@
-CsMango, slice 0: the skeleton
-==============================
+CsMango, slices 0 and 1
+=======================
 
 Nothing is installed. Unzip the folder anywhere and run from it.
 Windows may ask before running an unsigned program: choose "More info",
 then "Run anyway".
 
 csmango.exe
-    The window. It shows a test scene (ten dots over a stand-in radar
-    image), this PC's processor threads, memory and free disk, and what a
-    frame costs next to the budget it has to fit in.
+    The window. Drop one or more .dem files anywhere on it and each one
+    is imported in the background: the left panel lists what is waiting
+    and which stage the current demo is in, then the match itself with
+    its map and score. Click a match to open it. The middle of the
+    window replays it from above: one dot per player, play and pause,
+    five speeds, a bar to scrub through the round, and buttons for the
+    previous and next round. Around the radar: marks under the bar for
+    each death and the bomb, the last kills over the corner, smokes,
+    fires, flashes, grenades in the air and the bomb on the map, and
+    under it both teams with weapon, armor, money and health. The
+    Scoreboard button shows kills, deaths, assists, damage a round,
+    headshots and KAST. The right side still shows this PC's
+    processor threads, memory and free disk, and what a frame costs next
+    to the budget it has to fit in.
+
+    A demo that cannot be imported stays in the list with the reason.
+    "Clear failed imports" removes those lines.
+
+    Radar pictures are not shipped. The first time a match is opened
+    the app downloads them once from the awpy-data project on GitHub
+    (3 MB, all maps) and keeps them in the maps folder below. Until they
+    arrive, or without internet, the replay draws on a plain grid. A
+    picture you put there yourself as <map name>.png is never replaced.
 
 Run Spike A.cmd
-    The frame-time check. The window opens, measures for about 30 seconds,
-    closes itself, and the report is shown and copied to the clipboard.
-    Paste it into the project chat. Leave the window visible while it runs
-    and close CS2 first, so the numbers are the app's own.
+    The frame-time check. The window opens with the test scene, measures
+    for about 30 seconds, closes itself, and the report is shown and
+    copied to the clipboard. Paste it into the project chat. Leave the
+    window visible while it runs and close CS2 first, so the numbers are
+    the app's own.
 
 Parse a demo.cmd
     Drag one or more .dem files onto it. The worker prints each demo's map,
     game build, rounds, players and how long reading it took.
 
+Import a demo.cmd
+    Drag one or more .dem files onto it. The worker stores each demo in
+    the library with its tables, reads them back, and prints what was
+    stored, how large it is and how long each stage took. Dropping the
+    same demo again reports that it is already there. The window finds
+    demos imported this way the next time it starts.
+
+csmango_worker.exe
+    The program that reads demos. The window starts it for every import
+    and stops it if it hangs, so keep it in the same folder as
+    csmango.exe.
+
 What the app writes, all under %LOCALAPPDATA%\CsMango:
-    logs\csmango.log      numbers only: this PC's size and frame times
+    library\              stored demos and their tables, from the import
+    index.sqlite          the list of matches and imports; safe to delete,
+                          it is rebuilt from the library
+    maps\                 radar images, one per map
+    logs\csmango.log      numbers only: this PC's size, frame times,
+                          how long imports and opening a match took
     spike-a-report.txt    the last frame-time report

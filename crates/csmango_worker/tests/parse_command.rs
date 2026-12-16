@@ -1,41 +1,19 @@
+mod common;
+
 use std::process::ExitCode;
 
-use csmango_driver_demoparser::open_demo_driver;
-use csmango_worker::{Console, run};
-
-const VALVE_FIXTURE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../../fixtures/cache/valve-de_mirage-472514809.dem"
-);
-
-struct Ran {
-    exit: ExitCode,
-    out: String,
-    err: String,
-}
-
-fn run_worker(arguments: &[&str]) -> Ran {
-    let arguments: Vec<String> = arguments.iter().map(|&word| word.to_owned()).collect();
-    let mut out = Vec::new();
-    let mut err = Vec::new();
-    let exit = run(
-        &arguments,
-        open_demo_driver,
-        &mut Console {
-            out: &mut out,
-            err: &mut err,
-        },
-    );
-    Ran {
-        exit,
-        out: String::from_utf8(out).expect("the worker writes UTF-8"),
-        err: String::from_utf8(err).expect("the worker writes UTF-8"),
-    }
-}
+use common::{VALVE_FIXTURE, run_worker};
 
 #[test]
 fn without_a_command_the_worker_prints_its_usage_and_fails() {
-    for arguments in [&[][..], &["parse"], &["replay", "a.dem"]] {
+    let commands: [&[&str]; 5] = [
+        &[],
+        &["parse"],
+        &["replay", "a.dem"],
+        &["import"],
+        &["import", "--library", "a-folder"],
+    ];
+    for arguments in commands {
         let ran = run_worker(arguments);
         assert_eq!(
             ran.exit,

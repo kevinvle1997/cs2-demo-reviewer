@@ -85,3 +85,21 @@ fn fact_text(value: &serde_json::Value) -> String {
         None => value.to_string(),
     }
 }
+
+/// What every controller hands back: the answer, and whatever the user
+/// should be told beside it, already as sentences in the user's language.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reply<T> {
+    pub value: T,
+    pub sentences: Vec<String>,
+}
+
+impl<T> Reply<T> {
+    /// A reply with nothing to say beside its answer.
+    pub fn of(value: T) -> Self {
+        Self {
+            value,
+            sentences: Vec::new(),
+        }
+    }
+}

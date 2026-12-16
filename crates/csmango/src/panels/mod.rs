@@ -1,11 +1,18 @@
-//! The three dock panels of slice 0.
+//! The dock panels.
 
 mod frames;
+mod library;
 mod machine;
+mod replay;
+mod replay_canvas;
+mod replay_side;
 mod scene;
+mod scoreboard;
 
 pub(crate) use frames::FramesPanel;
+pub(crate) use library::LibraryPanel;
 pub(crate) use machine::MachinePanel;
+pub(crate) use replay::ReplayPanel;
 pub(crate) use scene::ScenePanel;
 
 /// What the dock asks of every panel: a name for saved layouts, a title for

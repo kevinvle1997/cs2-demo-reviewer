@@ -1,16 +1,21 @@
 use ahash::AHashMap;
 use csmango_engine::{
-    DemoDriver, DemoHeader, DemoOutline, DemoPlayer, DriverBuild, DriverError, GameBuild, Reason,
-    SteamId,
+    DecodedDemo, DecodedPlayer, DemoDriver, DemoHeader, DemoOutline, DemoPlayer, DriverBuild,
+    DriverError, GameBuild, Reason, SteamId,
 };
 use parser::first_pass::parser_settings::FirstPassParser;
 use parser::parse_demo::{DemoOutput, Parser, ParsingMode};
 use parser::second_pass::game_events::GameEvent;
 use parser::second_pass::parser_settings::{PlayerEndMetaData, create_huffman_lookup_table};
-use parser::second_pass::variants::Variant;
 
+use crate::events::{kills, other_events, round_events, rounds_played_at};
 use crate::failure::{contained, failure, unclaimed};
-use crate::request::{ROUND_END_EVENT, ROUNDS_PLAYED_FIELD, header_request, outline_request};
+use crate::projectiles::projectiles;
+use crate::request::{
+    ROUND_END_EVENT, decode_events_request, decode_projectiles_request, decode_ticks_request,
+    header_request, outline_request,
+};
+use crate::samples::samples;
 
 /// The demoparser2 commit vendored in `third_party/demoparser`.
 const PARSER_COMMIT: &str = "2e83bd2b0308d7e04e45067b476441b2026ad3c4";
@@ -59,6 +64,25 @@ impl DemoDriver for Demoparser2Driver {
             players: players_in(&output),
         })
     }
+
+    fn decode(&self, demo: &[u8]) -> Result<DecodedDemo, DriverError> {
+        let header = self.header(demo)?;
+        let events = decode_events_request(&self.huffman);
+        let events = contained(|| Parser::new(events, ParsingMode::Normal).parse_demo(demo))?;
+        let ticks = decode_ticks_request(&self.huffman)?;
+        let ticks = contained(|| Parser::new(ticks, ParsingMode::Normal).parse_demo(demo))?;
+        let thrown = decode_projectiles_request(&self.huffman);
+        let thrown = contained(|| Parser::new(thrown, ParsingMode::Normal).parse_demo(demo))?;
+        Ok(DecodedDemo {
+            header,
+            players: named_players(&events),
+            round_events: round_events(&events.game_events),
+            kills: kills(&events.game_events),
+            samples: samples(&ticks)?,
+            events: other_events(&events.game_events),
+            projectiles: projectiles(&thrown)?,
+        })
+    }
 }
 
 /// demoparser2 reads a cut-off demo up to the cut and reports success, so the
@@ -99,23 +123,7 @@ fn header_from(fields: &AHashMap<String, String>) -> Result<DemoHeader, DriverEr
 
 fn rounds_played(events: &[GameEvent]) -> u16 {
     let last_round_end = events.iter().rfind(|event| event.name == ROUND_END_EVENT);
-    let rounds = last_round_end.and_then(rounds_played_at).unwrap_or(0);
-    u16::try_from(rounds).unwrap_or(0)
-}
-
-fn rounds_played_at(round_end: &GameEvent) -> Option<i32> {
-    round_end
-        .fields
-        .iter()
-        .filter(|field| field.name == ROUNDS_PLAYED_FIELD)
-        .find_map(|field| whole_number(field.data.as_ref()))
-}
-
-fn whole_number(data: Option<&Variant>) -> Option<i32> {
-    if let Some(Variant::I32(number)) = data {
-        return Some(*number);
-    }
-    None
+    last_round_end.map_or(0, rounds_played_at)
 }
 
 /// The end-of-match scoreboard when the demo has one, else the roster the
@@ -142,4 +150,23 @@ fn human_player(listed: &PlayerEndMetaData) -> Option<DemoPlayer> {
         name: listed.name.clone().unwrap_or_default(),
         steam_id: SteamId(steam_id),
     })
+}
+
+/// Every name the demo gives a Steam ID. The scoreboard misses players who
+/// left early and the roster can miss none, so both are read.
+fn named_players(output: &DemoOutput) -> Vec<DecodedPlayer> {
+    let listed = output.player_md.iter().chain(&output.roster);
+    let mut players: Vec<DecodedPlayer> = Vec::new();
+    for player in listed.filter_map(human_player) {
+        let is_new = players
+            .iter()
+            .all(|known| known.steam_id != player.steam_id);
+        if is_new {
+            players.push(DecodedPlayer {
+                steam_id: player.steam_id,
+                name: player.name,
+            });
+        }
+    }
+    players
 }

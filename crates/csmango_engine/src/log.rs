@@ -32,6 +32,41 @@ pub enum LogEvent {
         demo_bytes: u64,
         problem: Problem,
     },
+    DemoImported {
+        demo_bytes: u64,
+        stored_bytes: u64,
+        bundle_bytes: u64,
+        demo_was_stored: bool,
+        rounds: u16,
+        players: u8,
+        kills: u32,
+        read_ms: u32,
+        store_ms: u32,
+        decode_ms: u32,
+        write_ms: u32,
+        check_ms: u32,
+    },
+    DemoAlreadyImported {
+        demo_bytes: u64,
+    },
+    /// An import job ended in the app. `problem` is `None` when the match
+    /// is in the library.
+    ImportJobEnded {
+        ran_ms: u32,
+        problem: Option<Problem>,
+    },
+    /// The radar images were asked for over the network.
+    RadarImagesFetched {
+        images: u16,
+        took_ms: u32,
+        problem: Option<Problem>,
+    },
+    MatchOpened {
+        rounds: u16,
+        players: u8,
+        /// Reading the match and its first round from the library.
+        read_micros: u32,
+    },
     FramesMeasured {
         frames: u32,
         refresh_micros: u32,
@@ -62,6 +97,17 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::MachineRead { .. } => Outcome::Noted,
         LogEvent::DemoSummarized { .. } => Outcome::Noted,
         LogEvent::DemoRejected { .. } => Outcome::Failed,
+        LogEvent::DemoImported { .. } => Outcome::Noted,
+        LogEvent::DemoAlreadyImported { .. } => Outcome::Skipped,
+        LogEvent::ImportJobEnded { problem, .. } => match problem {
+            Some(_) => Outcome::Failed,
+            None => Outcome::Noted,
+        },
+        LogEvent::RadarImagesFetched { problem, .. } => match problem {
+            Some(_) => Outcome::Failed,
+            None => Outcome::Noted,
+        },
+        LogEvent::MatchOpened { .. } => Outcome::Noted,
         LogEvent::FramesMeasured { .. } => Outcome::Noted,
     }
 }
@@ -71,6 +117,17 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::MachineRead { .. } => Level::Info,
         LogEvent::DemoSummarized { .. } => Level::Info,
         LogEvent::DemoRejected { .. } => Level::Warn,
+        LogEvent::DemoImported { .. } => Level::Info,
+        LogEvent::DemoAlreadyImported { .. } => Level::Info,
+        LogEvent::ImportJobEnded { problem, .. } => match problem {
+            Some(_) => Level::Warn,
+            None => Level::Info,
+        },
+        LogEvent::RadarImagesFetched { problem, .. } => match problem {
+            Some(_) => Level::Warn,
+            None => Level::Info,
+        },
+        LogEvent::MatchOpened { .. } => Level::Info,
         LogEvent::FramesMeasured { .. } => Level::Info,
     }
 }

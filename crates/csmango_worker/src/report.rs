@@ -54,14 +54,20 @@ pub(crate) fn write_rejection(
         file_name(path),
         sentence_for(&rejection.problem)
     )?;
-    for said in &rejection.diagnostics {
-        writeln!(err, "  diagnostics: {said}")?;
-    }
+    write_diagnostics(*err, &rejection.diagnostics)?;
     let rejected = LogEvent::DemoRejected {
         demo_bytes: rejection.demo_bytes,
         problem: rejection.problem.clone(),
     };
     write_log_line(console.err, now(), &rejected)
+}
+
+/// A library's or the system's own words for a failure. Shown, never logged.
+pub(crate) fn write_diagnostics(err: &mut dyn Write, diagnostics: &[String]) -> io::Result<()> {
+    for said in diagnostics {
+        writeln!(err, "  diagnostics: {said}")?;
+    }
+    Ok(())
 }
 
 pub(crate) fn write_problem(err: &mut dyn Write, problem: &Problem) -> io::Result<()> {
@@ -76,14 +82,14 @@ pub(crate) fn write_driver_build(out: &mut dyn Write, build: &DriverBuild) -> io
     )
 }
 
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name()
         .unwrap_or(path.as_os_str())
         .to_string_lossy()
         .into_owned()
 }
 
-fn now() -> UnixMillis {
+pub(crate) fn now() -> UnixMillis {
     let since_1970 = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default();

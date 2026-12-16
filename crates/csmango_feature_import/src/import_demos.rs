@@ -1,0 +1,88 @@
+use std::path::PathBuf;
+
+use csmango_engine::{
+    IndexDriver, JobRow, JobState, Problem, Reply, new_jobs, next_job, problem_from, resumed_jobs,
+};
+
+/// The user handed over demos: each becomes a queued job in the index.
+pub struct ImportDemosController<'a> {
+    pub index: &'a dyn IndexDriver,
+}
+
+impl ImportDemosController<'_> {
+    /// The new jobs, oldest first. Nothing is checked about a file here: a
+    /// file that is not a demo fails its own job, with its own sentence.
+    pub fn import(&self, demos: Vec<PathBuf>) -> Result<Reply<Vec<JobRow>>, Problem> {
+        let mut diagnostics = Vec::new();
+        let mut failed = |error| problem_from(error, &mut diagnostics);
+        let known = self.index.jobs().map_err(&mut failed)?;
+        let jobs = new_jobs(demos, &known);
+        for job in &jobs {
+            self.index.put_job(job).map_err(&mut failed)?;
+        }
+        Ok(Reply::of(jobs))
+    }
+}
+
+/// The jobs as the app finds them when it starts. One that was running when
+/// the app last stopped is queued again, in the index too.
+pub fn jobs_at_start(index: &dyn IndexDriver) -> Result<Vec<JobRow>, Problem> {
+    let mut diagnostics = Vec::new();
+    let mut failed = |error| problem_from(error, &mut diagnostics);
+    let stored = index.jobs().map_err(&mut failed)?;
+    let resumed = resumed_jobs(stored.clone());
+    for (job, before) in resumed.iter().zip(&stored) {
+        if job != before {
+            index.put_job(job).map_err(&mut failed)?;
+        }
+    }
+    Ok(resumed)
+}
+
+/// The oldest queued job, marked as running in the index. `None` when
+/// nothing waits.
+pub fn start_next_job(index: &dyn IndexDriver) -> Result<Option<JobRow>, Problem> {
+    let mut diagnostics = Vec::new();
+    let mut failed = |error| problem_from(error, &mut diagnostics);
+    let jobs = index.jobs().map_err(&mut failed)?;
+    let Some(next) = next_job(&jobs) else {
+        return Ok(None);
+    };
+    let running = JobRow {
+        state: JobState::Running { stage: None },
+        ..next.clone()
+    };
+    index.put_job(&running).map_err(&mut failed)?;
+    Ok(Some(running))
+}
+
+/// Keeps a job's latest state in the index. A job that is done leaves the
+/// index: its match is in the library, and that is all there is to say.
+pub fn record_job(job: &JobRow, index: &dyn IndexDriver) -> Result<(), Problem> {
+    let recorded = match job.state {
+        JobState::Done { .. } => index.remove_job(job.id),
+        JobState::Queued | JobState::Running { .. } | JobState::Failed { .. } => index.put_job(job),
+    };
+    recorded.map_err(|error| problem_from(error, &mut Vec::new()))
+}
+
+/// The user clears the imports that failed.
+pub struct ClearFailedImportsController<'a> {
+    pub index: &'a dyn IndexDriver,
+}
+
+impl ClearFailedImportsController<'_> {
+    /// The jobs that are left: the ones waiting or running.
+    pub fn clear(&self) -> Result<Reply<Vec<JobRow>>, Problem> {
+        let mut diagnostics = Vec::new();
+        let mut failed = |error| problem_from(error, &mut diagnostics);
+        let jobs = self.index.jobs().map_err(&mut failed)?;
+        let (gone, left): (Vec<JobRow>, Vec<JobRow>) = jobs
+            .into_iter()
+            .partition(|job| matches!(job.state, JobState::Failed { .. }));
+        for job in gone {
+            self.index.remove_job(job.id).map_err(&mut failed)?;
+        }
+        Ok(Reply::of(left))
+    }
+}

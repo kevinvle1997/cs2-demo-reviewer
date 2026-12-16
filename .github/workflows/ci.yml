@@ -52,6 +52,10 @@ jobs:
         run: cargo xtask fixtures
       - name: Parse a fixture demo with the release worker
         run: target/release/csmango_worker.exe parse fixtures/cache/valve-de_mirage-472514809.dem
+      - name: Import the fixture demo with the release worker, twice
+        run: |
+          target/release/csmango_worker.exe import --library "$RUNNER_TEMP/library" fixtures/cache/valve-de_mirage-472514809.dem
+          target/release/csmango_worker.exe import --library "$RUNNER_TEMP/library" fixtures/cache/valve-de_mirage-472514809.dem
       - name: Gather the Windows build
         run: |
           mkdir csmango-windows-x64

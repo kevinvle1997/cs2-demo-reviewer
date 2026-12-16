@@ -107,6 +107,10 @@ impl FrameLoop {
         &self.check
     }
 
+    pub(crate) fn is_checking(&self) -> bool {
+        matches!(self.check, Check::Running { .. })
+    }
+
     /// How often the scene should redraw right now.
     pub(crate) fn redraw(&self, now: Instant) -> Redraw {
         if let Check::Running { started, .. } = &self.check {

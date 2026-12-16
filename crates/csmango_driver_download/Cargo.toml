@@ -1,0 +1,22 @@
+[package]
+name = "csmango_driver_download"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+csmango_engine.workspace = true
+# Blocking requests on the calling thread: the app has no async runtime.
+# TLS is the system's own (Schannel on Windows), with the system's trusted
+# roots, so nothing is compiled in and a PC's own certificates are honoured.
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
+# Deflate alone, in Rust: the one method the archives the app fetches use.
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[dev-dependencies]
+# The tests build their own archives.
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[lints]
+workspace = true

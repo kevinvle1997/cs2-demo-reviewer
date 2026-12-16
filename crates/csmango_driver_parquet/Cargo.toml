@@ -1,0 +1,14 @@
+[package]
+name = "csmango_driver_parquet"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+csmango_engine.workspace = true
+# The column API alone: no Arrow, and zstd as the one codec.
+parquet = { version = "60", default-features = false, features = ["zstd"] }
+
+[lints]
+workspace = true

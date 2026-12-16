@@ -1,0 +1,235 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use csmango_engine::{
+    Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
+    FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
+    MatchId, MatchRow, Problem, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
+    TableWrite, import_demo,
+};
+
+use super::{Scripted, eventful_demo};
+
+/// A library and its table files, kept in memory.
+#[derive(Default)]
+pub(crate) struct MemoryStore {
+    pub(crate) demos: RefCell<Vec<MatchId>>,
+    pub(crate) manifests: RefCell<BTreeMap<MatchId, String>>,
+    pub(crate) files: RefCell<BTreeMap<PathBuf, Vec<RowGroup>>>,
+    /// When set, every flag column reads back inverted.
+    pub(crate) misreads: bool,
+}
+
+impl LibraryDriver for MemoryStore {
+    fn match_id(&self, demo: &[u8]) -> MatchId {
+        MatchId([demo.first().copied().unwrap_or(0); 32])
+    }
+
+    fn digest(&self, bytes: &[u8]) -> String {
+        format!("digest of {} bytes", bytes.len())
+    }
+
+    fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError> {
+        Ok(self.manifests.borrow().keys().copied().collect())
+    }
+
+    fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError> {
+        let already_stored = self.demos.borrow().contains(&id);
+        if !already_stored {
+            self.demos.borrow_mut().push(id);
+        }
+        Ok(StoredDemo {
+            size: Bytes(demo.len() as u64),
+            already_stored,
+        })
+    }
+
+    fn bundle_folder(&self, id: MatchId) -> PathBuf {
+        Path::new("bundles").join(id.hex())
+    }
+
+    fn manifest(&self, id: MatchId) -> Result<Option<String>, DriverError> {
+        Ok(self.manifests.borrow().get(&id).cloned())
+    }
+
+    fn staging_folder(&self, id: MatchId) -> Result<PathBuf, DriverError> {
+        Ok(Path::new("staging").join(id.hex()))
+    }
+
+    fn file_facts(&self, _file: &Path) -> Result<FileFacts, DriverError> {
+        Ok(FileFacts {
+            bytes: 1000,
+            digest: "00".to_owned(),
+        })
+    }
+
+    fn commit_bundle(&self, id: MatchId, manifest: &str) -> Result<PathBuf, DriverError> {
+        let staged = self.staging_folder(id)?;
+        let kept = self.bundle_folder(id);
+        let mut files = self.files.borrow_mut();
+        let moved: Vec<PathBuf> = files
+            .keys()
+            .filter(|file| file.starts_with(&staged))
+            .cloned()
+            .collect();
+        for file in moved {
+            let groups = files.remove(&file).expect("the key was just listed");
+            let name = file.file_name().expect("a table file has a name");
+            files.insert(kept.join(name), groups);
+        }
+        self.manifests.borrow_mut().insert(id, manifest.to_owned());
+        Ok(kept)
+    }
+}
+
+impl TableDriver for MemoryStore {
+    fn write_table(&self, write: &TableWrite<'_>) -> Result<(), DriverError> {
+        self.files
+            .borrow_mut()
+            .insert(write.file.to_owned(), write.table.groups.clone());
+        Ok(())
+    }
+
+    fn read_table(&self, read: &TableRead<'_>) -> Result<Vec<RowGroup>, DriverError> {
+        let files = self.files.borrow();
+        let groups = files.get(read.file).cloned().unwrap_or_default();
+        let wanted = match read.groups {
+            Groups::All => groups,
+            Groups::One(place) => groups.into_iter().skip(place).take(1).collect(),
+        };
+        Ok(wanted
+            .into_iter()
+            .map(|group| self.as_read(group))
+            .collect())
+    }
+}
+
+impl MemoryStore {
+    fn as_read(&self, group: RowGroup) -> RowGroup {
+        if !self.misreads {
+            return group;
+        }
+        group.into_iter().map(inverted_if_flags).collect()
+    }
+}
+
+fn inverted_if_flags(column: Column) -> Column {
+    match column {
+        Column::Flags(flags) => Column::Flags(flags.into_iter().map(|flag| !flag).collect()),
+        Column::Floats(_) | Column::Ints(_) | Column::Longs(_) | Column::Texts(_) => column,
+    }
+}
+
+/// The scripted demo under a driver build of the test's choosing.
+pub(crate) struct BuiltBy {
+    pub(crate) demo: Scripted,
+    pub(crate) driver_version: &'static str,
+}
+
+impl DemoDriver for BuiltBy {
+    fn build(&self) -> DriverBuild {
+        DriverBuild {
+            driver_version: self.driver_version,
+            parser_commit: "test",
+        }
+    }
+
+    fn header(&self, demo: &[u8]) -> Result<DemoHeader, DriverError> {
+        self.demo.header(demo)
+    }
+
+    fn outline(&self, demo: &[u8]) -> Result<DemoOutline, DriverError> {
+        self.demo.outline(demo)
+    }
+
+    fn decode(&self, demo: &[u8]) -> Result<DecodedDemo, DriverError> {
+        self.demo.decode(demo)
+    }
+}
+
+pub(crate) const DEMO: &[u8] = b"a demo";
+
+pub(crate) fn import(
+    store: &MemoryStore,
+    driver_version: &'static str,
+) -> Result<ImportOutcome, Problem> {
+    let driver = BuiltBy {
+        demo: Scripted(eventful_demo()),
+        driver_version,
+    };
+    let drivers = ImportDrivers {
+        demo: &driver,
+        store: drivers_of(store),
+        now: &|| Duration::ZERO,
+        stage: &|_| {},
+    };
+    import_demo(DEMO, &drivers, &mut Vec::new()).map(|imported| imported.outcome)
+}
+
+pub(crate) fn drivers_of(store: &MemoryStore) -> StoreDrivers<'_> {
+    StoreDrivers {
+        library: store,
+        tables: store,
+    }
+}
+
+pub(crate) fn match_id(store: &MemoryStore) -> MatchId {
+    store.match_id(DEMO)
+}
+
+/// An index kept in memory.
+#[derive(Default)]
+pub(crate) struct MemoryIndex {
+    pub(crate) matches: RefCell<Vec<MatchRow>>,
+    pub(crate) jobs: RefCell<Vec<JobRow>>,
+}
+
+impl IndexDriver for MemoryIndex {
+    fn put_match(&self, row: &MatchRow) -> Result<(), DriverError> {
+        let mut matches = self.matches.borrow_mut();
+        let earlier = matches
+            .iter()
+            .position(|held| held.match_id == row.match_id);
+        match earlier {
+            Some(place) => {
+                let added = matches[place].added;
+                matches[place] = MatchRow {
+                    added,
+                    ..row.clone()
+                };
+            }
+            None => matches.push(row.clone()),
+        }
+        Ok(())
+    }
+
+    fn remove_match(&self, id: MatchId) -> Result<(), DriverError> {
+        self.matches.borrow_mut().retain(|row| row.match_id != id);
+        Ok(())
+    }
+
+    fn matches(&self) -> Result<Vec<MatchRow>, DriverError> {
+        let mut rows = self.matches.borrow().clone();
+        rows.sort_by_key(|row| std::cmp::Reverse(row.added));
+        Ok(rows)
+    }
+
+    fn put_job(&self, job: &JobRow) -> Result<(), DriverError> {
+        let mut jobs = self.jobs.borrow_mut();
+        jobs.retain(|held| held.id != job.id);
+        jobs.push(job.clone());
+        jobs.sort_by_key(|held| held.id);
+        Ok(())
+    }
+
+    fn remove_job(&self, id: JobId) -> Result<(), DriverError> {
+        self.jobs.borrow_mut().retain(|held| held.id != id);
+        Ok(())
+    }
+
+    fn jobs(&self) -> Result<Vec<JobRow>, DriverError> {
+        Ok(self.jobs.borrow().clone())
+    }
+}

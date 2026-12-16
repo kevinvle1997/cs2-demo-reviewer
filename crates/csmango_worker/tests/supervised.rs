@@ -1,0 +1,101 @@
+//! The worker as the app runs it: its own process, followed by its lines.
+
+mod common;
+
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use common::VALVE_FIXTURE;
+use csmango_driver_library::open_library;
+use csmango_driver_os::open_worker_driver;
+use csmango_engine::{
+    ImportStage, JobId, JobRow, JobState, Problem, Reason, Supervision, import_arguments,
+    supervise, supervised,
+};
+
+const WORKER: &str = env!("CARGO_BIN_EXE_csmango_worker");
+
+fn scratch_library(test: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
+    let _ = std::fs::remove_dir_all(&folder);
+    folder
+}
+
+fn job_for(demo: &str) -> JobRow {
+    JobRow {
+        id: JobId(1),
+        demo: PathBuf::from(demo),
+        state: JobState::Queued,
+    }
+}
+
+/// Runs one job to its end the way the app does. `kill_at` stops the worker
+/// from outside the moment it names that stage, as a crash would.
+fn run_job(job: JobRow, library: &Path, kill_at: Option<ImportStage>) -> JobState {
+    let started = Instant::now();
+    let mut worker = open_worker_driver(WORKER.as_ref())
+        .start(&import_arguments(&job, library))
+        .expect("the worker starts");
+    let mut watch = supervised(job, started.elapsed());
+    loop {
+        let event = worker.next_event(Duration::from_millis(100));
+        let step = supervise(&mut watch, &event, started.elapsed());
+        let at_the_stage = kill_at
+            .is_some_and(|stage| watch.job.state == JobState::Running { stage: Some(stage) });
+        match step {
+            Supervision::Finished => return watch.job.state,
+            Supervision::Kill => worker.kill(),
+            Supervision::Progressed if at_the_stage => worker.kill(),
+            Supervision::Progressed | Supervision::Wait => {}
+        }
+    }
+}
+
+#[test]
+fn a_file_that_is_not_a_demo_fails_its_job_with_the_workers_own_problem() {
+    let library = scratch_library("supervised_not_a_demo");
+    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+    let failed = JobState::Failed {
+        problem: Problem::NotADemo,
+    };
+    assert_eq!(
+        run_job(job_for(not_a_demo), &library, None),
+        failed,
+        "the job fails as the worker said"
+    );
+}
+
+#[test]
+fn a_program_that_is_not_there_is_reported_as_a_worker_that_did_not_start() {
+    let nowhere = open_worker_driver("no-such-folder/no-such-worker".as_ref());
+    let Err(error) = nowhere.start(&[]) else {
+        panic!("a program that does not exist cannot start");
+    };
+    assert!(
+        matches!(error.reason, Reason::WorkerNotStarted(_)),
+        "got {error:?}"
+    );
+}
+
+#[test]
+#[ignore = "needs the fixture demos: cargo xtask fixtures"]
+fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() {
+    let library = scratch_library("supervised_killed");
+    let killed = run_job(job_for(VALVE_FIXTURE), &library, Some(ImportStage::Write));
+    let stopped = JobState::Failed {
+        problem: Problem::WorkerStopped,
+    };
+    assert_eq!(killed, stopped, "a worker that vanishes fails its job");
+    let stored = || {
+        open_library(&library)
+            .expect("the library opens")
+            .stored_matches()
+            .expect("the library is listed")
+    };
+    assert_eq!(stored(), [], "half an import is not a match");
+    let again = run_job(job_for(VALVE_FIXTURE), &library, None);
+    let [match_id] = stored()[..] else {
+        panic!("the second run stores one match, got {:?}", stored());
+    };
+    assert_eq!(again, JobState::Done { match_id }, "the job ends done");
+}

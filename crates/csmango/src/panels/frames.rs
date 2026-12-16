@@ -33,7 +33,7 @@ impl FramesPanel {
         match self.frame_loop.read(cx).check() {
             Check::NotRun => body
                 .child(style::note(
-                    "Measures about 30 seconds of the test scene and writes a report to paste back.",
+                    "Measures about 30 seconds of what the window is drawing and writes a report to paste back.",
                     cx,
                 ))
                 .child(self.run_button(cx)),

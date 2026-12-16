@@ -1,30 +1,45 @@
 use std::rc::Rc;
 
+use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
-    AppContext as _, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    Pixels, Render, Styled as _, Window, div, px,
+    AppContext as _, Context, Entity, ExternalPaths, InteractiveElement as _, IntoElement,
+    ParentElement as _, Pixels, Render, Styled as _, Window, div, px,
 };
 
+use crate::Launch;
 use crate::frame_loop::FrameLoop;
 use crate::machine_reading::start_machine_reading;
-use crate::panels::{FramesPanel, MachinePanel, ScenePanel};
+use crate::panels::{FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ScenePanel};
+use crate::store_thread::{Ask, StoreHandle, Told, start_store_thread};
 use crate::style;
 use crate::style::dock::{DockArea, DockLayout, DockPlacement, DockSkin, panel_handle};
 
 const SIDE_DOCK_WIDTH: Pixels = px(440.);
+const LIBRARY_DOCK_WIDTH: Pixels = px(320.);
 const MACHINE_PANEL_HEIGHT: Pixels = px(290.);
 
-/// The window's content: a bar over a dock. Slice 0 fills the dock with the
-/// test scene and the two panels that say how this PC handles it.
+/// The window's content: a bar over a dock. The library is on the left, the
+/// replay in the middle, and on the right the two panels that say how this
+/// PC handles it. The frame-time check alone keeps the test scene of slice 0.
 pub(crate) struct Workspace {
     frame_loop: Entity<FrameLoop>,
     dock_area: Entity<DockArea>,
+    /// `None` while the window only runs the frame-time check.
+    library: Option<Library>,
     /// Keeps the dock's look alive for as long as the dock.
     _dock_skin: Rc<DockSkin>,
 }
 
+/// The panels that show the library, and the way to the thread behind them.
+struct Library {
+    store: StoreHandle,
+    list: Entity<LibraryPanel>,
+    replay: Entity<ReplayPanel>,
+}
+
 impl Workspace {
-    pub(crate) fn new(check_and_quit: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(launch: &Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let check_and_quit = launch.check_and_quit;
         window
             .observe_window_appearance(style::follow_system_theme)
             .detach();
@@ -35,61 +50,174 @@ impl Workspace {
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
         }
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
+        let library = (!check_and_quit).then(|| open_library_panels(&frame_loop, window, cx));
+        if let (Some(library), false) = (&library, launch.demos.is_empty()) {
+            library.store.ask(Ask::ImportDemos(launch.demos.clone()));
+        }
 
-        let scene = cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx));
-        let machine_panel = cx.new(|cx| MachinePanel::new(machine, cx));
-        let frames = cx.new(|cx| FramesPanel::new(frame_loop.clone(), cx));
-
-        let (dock_area, dock_skin) = DockSkin::dock_area("workspace", Some(1), window, cx);
+        let side = SidePanels {
+            machine: cx.new(|cx| MachinePanel::new(machine, cx)),
+            frames: cx.new(|cx| FramesPanel::new(frame_loop.clone(), cx)),
+        };
+        let (dock_area, dock_skin) = DockSkin::dock_area("workspace", Some(2), window, cx);
         dock_area.update(cx, |area, cx| {
-            let center = DockLayout::tabs().panel_view(panel_handle(scene), cx);
-            area.set_center(center, window, cx);
-            // This PC above its frame times: the two are read together.
-            let side = DockLayout::v_split()
-                .child(
-                    DockLayout::tabs().panel_view(panel_handle(machine_panel), cx),
-                    Some(MACHINE_PANEL_HEIGHT),
-                )
-                .child(
-                    DockLayout::tabs().panel_view(panel_handle(frames), cx),
-                    None,
-                );
-            area.set_dock(DockPlacement::Right, side, window, cx);
-            area.set_dock_size(DockPlacement::Right, SIDE_DOCK_WIDTH, window, cx);
+            match &library {
+                Some(library) => place_library(area, library, window, cx),
+                None => {
+                    let scene = cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx));
+                    let center = DockLayout::tabs().panel_view(panel_handle(scene), cx);
+                    area.set_center(center, window, cx);
+                }
+            }
+            place_side_panels(area, side, window, cx);
         });
         Self {
             frame_loop,
             dock_area,
+            library,
             _dock_skin: dock_skin,
         }
     }
 
-    fn play_button(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    /// Passes on what the store thread said to the panel that shows it.
+    fn told(&mut self, told: Told, cx: &mut Context<Self>) {
+        let Some(library) = &self.library else {
+            return;
+        };
+        match told {
+            Told::Matches(matches) => library
+                .list
+                .update(cx, |list, cx| list.show_matches(matches, cx)),
+            Told::Imports(imports) => library
+                .list
+                .update(cx, |list, cx| list.show_imports(imports, cx)),
+            Told::Said(said) => library
+                .list
+                .update(cx, |list, cx| list.show_sentence(said, cx)),
+            Told::Opened(opened) => library
+                .replay
+                .update(cx, |replay, cx| replay.show_match(*opened, cx)),
+            Told::Round { request, ticks } => library
+                .replay
+                .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),
+            Told::RoundNotRead(request) => library
+                .replay
+                .update(cx, |replay, cx| replay.round_not_read(request, cx)),
+            Told::Radar { map, png } => library
+                .replay
+                .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),
+        }
+    }
+
+    /// The test scene's own button. The replay has its controls in its panel.
+    fn play_button(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        if self.library.is_some() {
+            return None;
+        }
         let frame_loop = self.frame_loop.clone();
         let label = if frame_loop.read(cx).is_playing() {
             "Pause"
         } else {
             "Play"
         };
-        style::quiet_button("play-pause", label).on_click(move |_, _, cx| {
-            frame_loop.update(cx, |frame_loop, cx| frame_loop.toggle_playing(cx));
-        })
+        Some(
+            style::quiet_button("play-pause", label).on_click(move |_, _, cx| {
+                frame_loop.update(cx, |frame_loop, cx| frame_loop.toggle_playing(cx));
+            }),
+        )
     }
+}
+
+/// The two panels that say how this PC handles the window.
+struct SidePanels {
+    machine: Entity<MachinePanel>,
+    frames: Entity<FramesPanel>,
+}
+
+/// The library on the left and the replay in the middle.
+fn place_library(
+    area: &mut DockArea,
+    library: &Library,
+    window: &mut Window,
+    cx: &mut Context<DockArea>,
+) {
+    let list = DockLayout::tabs().panel_view(panel_handle(library.list.clone()), cx);
+    area.set_dock(DockPlacement::Left, list, window, cx);
+    area.set_dock_size(DockPlacement::Left, LIBRARY_DOCK_WIDTH, window, cx);
+    let replay = DockLayout::tabs().panel_view(panel_handle(library.replay.clone()), cx);
+    area.set_center(replay, window, cx);
+}
+
+/// This PC above its frame times: the two are read together.
+fn place_side_panels(
+    area: &mut DockArea,
+    side: SidePanels,
+    window: &mut Window,
+    cx: &mut Context<DockArea>,
+) {
+    let split = DockLayout::v_split()
+        .child(
+            DockLayout::tabs().panel_view(panel_handle(side.machine), cx),
+            Some(MACHINE_PANEL_HEIGHT),
+        )
+        .child(
+            DockLayout::tabs().panel_view(panel_handle(side.frames), cx),
+            None,
+        );
+    area.set_dock(DockPlacement::Right, split, window, cx);
+    area.set_dock_size(DockPlacement::Right, SIDE_DOCK_WIDTH, window, cx);
+}
+
+fn open_library_panels(
+    frame_loop: &Entity<FrameLoop>,
+    window: &Window,
+    cx: &mut Context<Workspace>,
+) -> Library {
+    let (store, told) = start_store_thread();
+    listen_to_the_store(told, window, cx);
+    Library {
+        list: cx.new(|cx| LibraryPanel::new(store.clone(), cx)),
+        replay: cx.new(|cx| ReplayPanel::new(frame_loop.clone(), store.clone(), cx)),
+        store,
+    }
+}
+
+fn listen_to_the_store(
+    mut told: UnboundedReceiver<Told>,
+    window: &Window,
+    cx: &mut Context<Workspace>,
+) {
+    cx.spawn_in(window, async move |workspace, cx| {
+        // The loop ends when the store thread does, or when the window is gone.
+        while let Ok(told) = told.recv().await {
+            let shown = workspace.update(cx, |workspace, cx| workspace.told(told, cx));
+            if shown.is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
 }
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme_button = style::quiet_button("switch-theme", style::other_theme_name(cx))
             .on_click(|_, _, cx| style::switch_theme(cx));
+        let store = self.library.as_ref().map(|library| library.store.clone());
         style::column()
             .id("workspace")
             .size_full()
             .bg(style::background_color(cx))
+            .on_drop(move |dropped: &ExternalPaths, _, _| {
+                if let Some(store) = &store {
+                    store.ask(Ask::ImportDemos(dropped.paths().to_vec()));
+                }
+            })
             .child(
                 style::top_bar(cx)
                     .child(style::app_name(cx))
                     .child(div().flex_1())
-                    .child(self.play_button(cx))
+                    .children(self.play_button(cx))
                     .child(theme_button),
             )
             .child(div().flex_1().min_h_0().child(self.dock_area.clone()))

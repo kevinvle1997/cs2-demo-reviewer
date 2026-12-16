@@ -55,3 +55,86 @@ pub(crate) const PLAYER_DOT_RADIUS: f32 = 9.0;
 
 /// Ten players, five a side.
 pub(crate) const TEST_SCENE_DOTS: usize = 10;
+
+/// No Source 2 map reaches past this many units from its origin, so a
+/// coordinate beyond it is a decoding error and never a place.
+pub(crate) const WORLD_LIMIT: f32 = 32_768.0;
+
+/// Competitive CS2 is five a side. A sixth account on one team means the
+/// roster was read wrong.
+pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
+
+/// Bumped when a stored table changes in a way an older reader cannot
+/// follow. Columns may be added within a version.
+pub(crate) const SCHEMA_VERSION: u32 = 2;
+
+/// A worker that prints nothing for this long is stopped. The slowest stage
+/// of the largest demo measured took 13 s on four cores, so five minutes of
+/// silence is a worker that hangs, even on a slow disk.
+pub(crate) const WORKER_QUIET_LIMIT: Duration = Duration::from_secs(300);
+
+/// CS2 runs and records 64 ticks a second, on every server.
+pub(crate) const TICKS_PER_SECOND: f64 = 64.0;
+
+/// A replay enters a round this long before the round goes live: time to
+/// see where everyone stands, without the buy time before it.
+pub(crate) const ROUND_LEAD_IN: Duration = Duration::from_secs(3);
+
+/// Where radar images come from: the awpy-data release named after the
+/// game build its files were taken from, which is also where the overview
+/// numbers in `maps.rs` come from. A new map means a newer release here.
+pub(crate) const RADAR_ARCHIVE_URL: &str =
+    "https://github.com/pnxenopoulos/awpy-data/releases/download/2000952/images.zip";
+
+/// The radar archive is 3 MB and its largest image 0.3 MB. Ten times the
+/// archive leaves room for more maps; anything larger is not that archive.
+pub(crate) const RADAR_ARCHIVE_LIMIT: Bytes = Bytes(32 * 1024 * 1024);
+
+/// Every player starts a round on 100 health, so a round's first hit on a
+/// player can count for no more than that.
+pub(crate) const FULL_HEALTH: u16 = 100;
+
+/// A death is traded when the killer dies inside five seconds, the usual
+/// window on public stats sites (awpy allows 5.25). In ticks, at 64 a second.
+pub(crate) const TRADE_WINDOW_TICKS: i32 = 320;
+
+/// A smoke stands this long. Every one of the 162 smokes that ended in a
+/// 23-round professional match lasted exactly this many ticks (22 s).
+pub(crate) const SMOKE_LIFE_TICKS: i32 = 1412;
+
+/// A fire burns this long when the demo does not say when it went out:
+/// the median of 141 fires in the same match, which is a molotov's 7 s.
+pub(crate) const FIRE_LIFE_TICKS: i32 = 449;
+
+/// A decoy's noise, when the demo does not say when it ended. The one
+/// decoy in the measured match ran this long (16 s).
+pub(crate) const DECOY_LIFE_TICKS: i32 = 1053;
+
+/// A flash or an explosion is over at once. Its mark stays for half a
+/// second so that it can be seen at normal speed.
+pub(crate) const BURST_TICKS: i32 = 32;
+
+/// How far a smoke reaches from where it landed, in world units.
+pub(crate) const SMOKE_RADIUS: f32 = 144.0;
+
+/// A fire spreads unevenly over about this far from where it landed, in
+/// world units. The mark is a rough circle, not the fire's true outline.
+pub(crate) const FIRE_RADIUS: f32 = 120.0;
+
+/// The size of the mark of a flash or an explosion, in world units. It
+/// says where and when, not how far the effect reached.
+pub(crate) const BURST_RADIUS: f32 = 90.0;
+
+/// A decoy's mark, in world units: a small thing on the floor.
+pub(crate) const DECOY_RADIUS: f32 = 30.0;
+
+/// A grenade in the air, in pixels of the radar image: under half a
+/// player's dot.
+pub(crate) const GRENADE_DOT_RADIUS: f32 = 4.0;
+
+/// The bomb on the ground, in pixels of the radar image: smaller than a
+/// player, larger than a grenade.
+pub(crate) const BOMB_MARK_RADIUS: f32 = 7.0;
+
+/// The kill feed shows this many kills, as the game's own does at most.
+pub(crate) const KILL_FEED_ROWS: usize = 5;
