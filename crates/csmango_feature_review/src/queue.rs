@@ -1,6 +1,6 @@
 use csmango_engine::{
-    Finding, FindingFilter, Message, OpenMatch, PlayerSlot, Settings, Words, evidence_message,
-    flag_key, queue_order,
+    Finding, FindingFilter, Flag, Message, OpenMatch, PlayerSlot, RULES, Settings, Words,
+    evidence_message, flag_key, queue_order,
 };
 
 /// Which way a step through the queue goes.
@@ -90,6 +90,28 @@ pub(crate) fn me_in(open: &OpenMatch, settings: &Settings) -> Option<PlayerSlot>
     Some(player.slot)
 }
 
+/// The player filter after this one: everyone, then each player in roster
+/// order, then everyone again.
+pub fn player_after(player: Option<PlayerSlot>, open: &OpenMatch) -> Option<PlayerSlot> {
+    let next = player.map_or(0, |slot| usize::from(slot.0) + 1);
+    open.players.get(next).map(|player| player.slot)
+}
+
+/// The flag filter after this one: every flag, then each flag in the order
+/// of the rule list, then every flag again.
+pub fn flag_after(flag: Option<Flag>) -> Option<Flag> {
+    let mut flags = RULES.iter().flat_map(|rule| rule.flags().iter().copied());
+    match flag {
+        None => flags.next(),
+        Some(flag) => flags.skip_while(|listed| *listed != flag).nth(1),
+    }
+}
+
+/// A flag's name, in the user's language.
+pub fn flag_title(flag: Flag, words: &Words) -> String {
+    words.sentence(&plain(format!("flag_{}", flag_key(flag))))
+}
+
 /// One row of the queue, in the user's language.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueLine {
@@ -111,7 +133,7 @@ pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLi
     // The game runs 64 ticks a second, on every server.
     let seconds = ticks_in / 64;
     QueueLine {
-        title: words.sentence(&plain(format!("flag_{}", flag_key(finding.flag)))),
+        title: flag_title(finding.flag, words),
         who: player.map(|player| player.name.clone()).unwrap_or_default(),
         when: format!(
             "Round {}, {}:{:02}",

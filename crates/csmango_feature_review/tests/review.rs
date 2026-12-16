@@ -11,7 +11,8 @@ use csmango_engine::{
     SettingsDriver, SteamId, open_match, words_in,
 };
 use csmango_feature_review::{
-    ReviewQueue, SetMeController, Step, evidence_sentences, kept_settings, queue_line,
+    ReviewQueue, SetMeController, Step, evidence_sentences, flag_after, kept_settings,
+    player_after, queue_line,
 };
 
 /// The hand-written demo, stored and opened: its one finding is the CT in
@@ -170,4 +171,33 @@ fn settings_that_cannot_be_written_are_a_problem_the_user_is_told() {
         Err(Problem::SettingsNotKept),
         "the write failed"
     );
+}
+
+#[test]
+fn the_filters_step_through_every_player_and_every_flag_and_back_to_all() {
+    let open = opened();
+    let mut player = None;
+    let mut players_seen = Vec::new();
+    loop {
+        player = player_after(player, &open);
+        match player {
+            Some(slot) => players_seen.push(slot.0),
+            None => break,
+        }
+    }
+    assert_eq!(
+        players_seen,
+        [0, 1, 2, 3],
+        "each player once, then everyone"
+    );
+    let mut flag = None;
+    let mut flags_seen = 0;
+    loop {
+        flag = flag_after(flag);
+        if flag.is_none() {
+            break;
+        }
+        flags_seen += 1;
+    }
+    assert_eq!(flags_seen, 7, "each flag once, then every flag");
 }

@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DrawList, PlaybackCommand, Redraw, RosterLine, RoundRequest, RoundTicks, Side, Speed,
-    round_share, round_time, score,
+    DrawList, FindingFilter, PlaybackCommand, Redraw, RosterLine, RoundRequest, RoundTicks, Side,
+    Speed, round_share, round_time, score,
 };
 use csmango_feature_replay::Replay;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
@@ -142,6 +142,30 @@ impl ReplayPanel {
             }
         }
         self.asked_round = None;
+        cx.notify();
+    }
+
+    /// The match on show, for the review panel to read beside this one.
+    pub(crate) fn shared_replay(&self) -> Rc<RefCell<Option<Replay>>> {
+        self.replay.clone()
+    }
+
+    /// Plays from a little before one of the match's flags, on the radar.
+    pub(crate) fn go_to_flag(&mut self, finding: usize, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.go_to_flag(finding);
+        }
+        self.showing = Showing::Radar;
+        self.scrub_is_stale = true;
+        self.ask_for_a_missing_round();
+        cx.notify();
+    }
+
+    /// Marks on the timeline the flags the review queue shows.
+    pub(crate) fn show_flags(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.show_flags(filter);
+        }
         cx.notify();
     }
 

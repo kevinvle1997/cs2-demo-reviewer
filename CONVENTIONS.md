@@ -269,6 +269,9 @@ More:
 | A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
 | A user action | An `<Action>Controller` in its feature crate with its job beside it, one `Ask` and what it is `Told` in the app's store thread, and a handler that only sends the ask | The feature's tests against stores kept in memory |
 | A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
+| A rule | A `rule_<key>.rs` in the engine with its thresholds (each with its why), one line in `RULES`, its flags in `Flag` with a weight each, its words, and its scenarios in the engine's `tests/rules.rs`. Bump its `version` when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words |
+| A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
+| A setting | One field of `Settings` with a serde default, so an older file still reads | The settings driver's test, and the feature's tests against settings kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
 
 A new pattern worth following gets a row here.
@@ -368,6 +371,17 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | score line | scoreboard | One player's counts over the match. Shares are worked out from the counts |
 | trade | traded | A death whose killer dies to the victim's team within five seconds |
 | KAST | KAST | The share of rounds with a kill, an assist, a survival or a traded death |
+| player round | | What one player did in one round: the row the scoreboard sums |
+| model | | The fact tables joined into the rows rules ask about. Built in memory, never stored |
+| death | | A kill seen from the player who died, with where both stood, the teammates alive and whether it was traded |
+| grenade effect | | A flash or HE grenade that went off, with whom it blinded or hurt |
+| rule | | Pure code that reads one match's facts and model and returns findings. One line of the rule list |
+| flag | flag | What a finding says happened. Each belongs to one rule; its key is never renamed |
+| finding | flag (one of them) | One flagged moment for one player: flag, round, the event it hangs on, tick, severity, evidence |
+| evidence | the sentences under a flag | A measured value behind a finding, with the threshold it was held against |
+| threshold | | A number a rule compares against, declared with its default, range and unit |
+| severity | the order of the queue | A flag's weight, raised in a round the player's team lost |
+| review queue | review queue | A match's findings that the filter shows, the gravest first |
 
 ## Keeping these rules
 

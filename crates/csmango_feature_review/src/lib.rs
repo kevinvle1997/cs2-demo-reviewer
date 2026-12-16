@@ -4,5 +4,8 @@
 mod queue;
 mod set_me;
 
-pub use queue::{QueueLine, ReviewQueue, Step, evidence_sentences, queue_line};
+pub use queue::{
+    QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, player_after,
+    queue_line,
+};
 pub use set_me::{SetMeController, kept_settings};

@@ -9,14 +9,14 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
-use csmango_driver_os::{open_machine_driver, open_worker_driver};
+use csmango_driver_os::{open_machine_driver, open_settings_driver, open_worker_driver};
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
     DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Language,
     LibraryDriver, LogEvent, MatchId, MatchRow, Problem, RadarImage, RoundRequest, RoundTicks,
-    StoreDrivers, TableDriver, UnixMillis, problem_from, problem_message, radar_file_name,
-    words_in,
+    Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, UnixMillis, problem_from,
+    problem_message, radar_file_name, words_in,
 };
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
@@ -24,6 +24,7 @@ use csmango_feature_import::{
 };
 use csmango_feature_library::{ListMatchesController, list_match};
 use csmango_feature_replay::{FetchRadarImagesController, OpenMatchController, Opened, load_round};
+use csmango_feature_review::{SetMeController, kept_settings};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::log_file::append_log;
@@ -47,6 +48,8 @@ pub(crate) enum Ask {
     ClearFailedImports,
     OpenMatch(MatchId),
     LoadRound(RoundRequest),
+    /// The user says which player they are.
+    SetMe(Option<SteamId>),
 }
 
 /// What the store thread tells the window.
@@ -68,6 +71,8 @@ pub(crate) enum Told {
         map: String,
         png: Vec<u8>,
     },
+    /// The settings as kept: once at the start, and after each change.
+    Settings(Settings),
     /// Something the user should read, in their language.
     Said(String),
 }
@@ -129,6 +134,7 @@ struct Store {
     library: Box<dyn LibraryDriver>,
     tables: Box<dyn TableDriver>,
     index: Box<dyn IndexDriver>,
+    settings: Box<dyn SettingsDriver>,
     job_running: bool,
     job_started: Instant,
     started: Instant,
@@ -149,6 +155,7 @@ impl Store {
         let library = open_library(&library_folder)?;
         let index = open_index(&data_folder.join(INDEX_FILE))?;
         Ok(Self {
+            settings: open_settings_driver(&data_folder),
             data_folder,
             library_folder,
             library,
@@ -169,6 +176,10 @@ impl Store {
             Ok(_) => self.tell_imports(),
             Err(problem) => self.say(&problem),
         }
+        match kept_settings(self.settings.as_ref()) {
+            Ok(settings) => self.tell(Told::Settings(settings)),
+            Err(problem) => self.say(&problem),
+        }
         self.start_a_job_if_none_runs();
         for work in work {
             match work {
@@ -186,6 +197,7 @@ impl Store {
             Ask::ImportDemos(demos) => self.import_demos(demos),
             Ask::ClearFailedImports => self.clear_failed_imports(),
             Ask::OpenMatch(match_id) => self.open_match(match_id),
+            Ask::SetMe(me) => self.set_me(me),
             Ask::LoadRound(request) => match load_round(request, self.store()) {
                 Ok(ticks) => self.tell(Told::Round {
                     request,
@@ -196,6 +208,16 @@ impl Store {
                     self.say(&problem);
                 }
             },
+        }
+    }
+
+    fn set_me(&self, me: Option<SteamId>) {
+        let controller = SetMeController {
+            settings: self.settings.as_ref(),
+        };
+        match controller.set(me) {
+            Ok(reply) => self.tell(Told::Settings(reply.value)),
+            Err(problem) => self.say(&problem),
         }
     }
 

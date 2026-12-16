@@ -252,6 +252,31 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .hover(move |row| row.bg(under_pointer))
 }
 
+/// A row of the review queue: what was flagged over whom and when, with
+/// the flag's colour down its left edge. The selected row stays tinted.
+pub(crate) fn flag_row(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
+    let tint = cx.theme().muted;
+    let row = v_flex()
+        .id(id)
+        .w_full()
+        .px_2()
+        .py_1()
+        .border_l_4()
+        .border_color(flag_color(cx))
+        .rounded_md()
+        .cursor_pointer()
+        .hover(move |row| row.bg(tint));
+    if selected { row.bg(tint) } else { row }
+}
+
+/// The sentences behind the selected flag, set in under its row.
+pub(crate) fn evidence(sentences: Vec<String>, cx: &App) -> Div {
+    let block = v_flex().w_full().pl_4().pr_2().pb_2().gap_1();
+    sentences
+        .into_iter()
+        .fold(block, |block, sentence| block.child(note(sentence, cx)))
+}
+
 /// A name on the left and its value on the right.
 pub(crate) fn fact(name: &'static str, value: impl Into<SharedString>, cx: &App) -> Div {
     h_flex()
