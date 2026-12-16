@@ -5,12 +5,12 @@
 use std::path::{Path, PathBuf};
 
 use csmango_driver_os::{
-    HlaePlaces, RecorderPlaces, ScriptFile, game_listed_in, hlae_arguments, hlae_script,
-    hlae_watch_script, open_recorder_driver, steam_folder_in, steam_libraries_in,
+    HlaePlaces, ScriptFile, game_listed_in, hlae_arguments, hlae_script, hlae_watch_script,
+    steam_folder_in, steam_libraries_in,
 };
 use csmango_engine::{
-    ClipAnchor, ClipRequest, ClipSettings, ClipView, MatchId, PlayerFact, PlayerSlot, Reason,
-    RecordingJob, RecordingPlan, SteamId, Team, Tick, WatchRequest,
+    ClipAnchor, ClipRequest, ClipSettings, ClipView, MatchId, PlayerFact, PlayerSlot, RecordingJob,
+    RecordingPlan, SteamId, Team, Tick, WatchRequest,
 };
 
 fn player(slot: u8, name: &str) -> PlayerFact {
@@ -237,6 +237,10 @@ fn the_game_counts_as_open_when_the_task_list_names_it() {
 #[cfg(not(windows))]
 #[test]
 fn off_windows_the_recorder_says_that_clips_need_windows() {
+    // Named here and not at the top: on Windows this test is not built.
+    use csmango_driver_os::{RecorderPlaces, open_recorder_driver};
+    use csmango_engine::Reason;
+
     let recorder = open_recorder_driver(RecorderPlaces::default());
     let facts = recorder.facts().map_err(|error| error.reason);
     assert_eq!(
