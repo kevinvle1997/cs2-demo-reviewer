@@ -6,7 +6,7 @@ use csmango_engine::{Message, OpenMatch, PlayerSlot, Words, metric_key};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MetricLine {
     pub name: String,
-    /// The share as a percentage, with the two counts behind it.
+    /// The share as a percentage, with how many it is a share of.
     pub value: String,
 }
 
@@ -22,12 +22,7 @@ pub fn metric_lines(open: &OpenMatch, player: PlayerSlot, words: &Words) -> Vec<
         };
         Some(MetricLine {
             name: words.sentence(&name),
-            value: format!(
-                "{:.0}% ({} of {})",
-                share * 100.0,
-                metric.part,
-                metric.whole
-            ),
+            value: format!("{:.0}% of {}", share * 100.0, metric.whole),
         })
     })
     .collect()

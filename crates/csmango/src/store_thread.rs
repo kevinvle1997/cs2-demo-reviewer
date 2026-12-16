@@ -10,12 +10,13 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
-    InstanceLock, hold_instance_lock, open_machine_driver, open_settings_driver, open_worker_driver,
+    InstanceLock, hold_instance_lock, open_judgments_driver, open_machine_driver,
+    open_settings_driver, open_worker_driver,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Language,
+    DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Judgments, Language,
     LibraryDriver, LogEvent, MatchId, MatchRow, Problem, RadarImage, RoundRequest, RoundTicks,
     Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, UnixMillis, problem_from,
     problem_message, radar_file_name, words_in,
@@ -26,7 +27,9 @@ use csmango_feature_import::{
 };
 use csmango_feature_library::{ListMatchesController, list_match};
 use csmango_feature_replay::{FetchRadarImagesController, OpenMatchController, Opened, load_round};
-use csmango_feature_review::{SetMeController, kept_settings};
+use csmango_feature_review::{
+    JudgeController, JudgeRequest, SetMeController, kept_judgments, kept_settings,
+};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::log_file::append_log;
@@ -52,6 +55,8 @@ pub(crate) enum Ask {
     LoadRound(RoundRequest),
     /// The user says which player they are.
     SetMe(Option<SteamId>),
+    /// The user says a flag was right or wrong, or takes that back.
+    Judge(Box<JudgeRequest>),
 }
 
 /// What the store thread tells the window.
@@ -75,6 +80,8 @@ pub(crate) enum Told {
     },
     /// The settings as kept: once at the start, and after each change.
     Settings(Settings),
+    /// Every judgment as kept: once at the start, and after each change.
+    Judgments(Judgments),
     /// Something the user should read, in their language.
     Said(String),
 }
@@ -137,6 +144,7 @@ struct Store {
     tables: Box<dyn TableDriver>,
     index: Box<dyn IndexDriver>,
     settings: Box<dyn SettingsDriver>,
+    judgments: Box<dyn SettingsDriver>,
     job_running: bool,
     job_started: Instant,
     started: Instant,
@@ -161,6 +169,7 @@ impl Store {
         let index = open_index(&data_folder.join(INDEX_FILE))?;
         Ok(Self {
             settings: open_settings_driver(&data_folder),
+            judgments: open_judgments_driver(&data_folder),
             data_folder,
             library_folder,
             library,
@@ -186,6 +195,10 @@ impl Store {
             Ok(settings) => self.tell(Told::Settings(settings)),
             Err(problem) => self.say(&problem),
         }
+        match kept_judgments(self.judgments.as_ref()) {
+            Ok(judgments) => self.tell(Told::Judgments(judgments)),
+            Err(problem) => self.say(&problem),
+        }
         self.start_a_job_if_none_runs();
         for work in work {
             match work {
@@ -204,6 +217,7 @@ impl Store {
             Ask::ClearFailedImports => self.clear_failed_imports(),
             Ask::OpenMatch(match_id) => self.open_match(match_id),
             Ask::SetMe(me) => self.set_me(me),
+            Ask::Judge(request) => self.judge(&request),
             Ask::LoadRound(request) => match load_round(request, self.store()) {
                 Ok(ticks) => self.tell(Told::Round {
                     request,
@@ -223,6 +237,16 @@ impl Store {
         };
         match controller.set(me) {
             Ok(reply) => self.tell(Told::Settings(reply.value)),
+            Err(problem) => self.say(&problem),
+        }
+    }
+
+    fn judge(&self, request: &JudgeRequest) {
+        let controller = JudgeController {
+            judgments: self.judgments.as_ref(),
+        };
+        match controller.judge(request) {
+            Ok(reply) => self.tell(Told::Judgments(reply.value)),
             Err(problem) => self.say(&problem),
         }
     }

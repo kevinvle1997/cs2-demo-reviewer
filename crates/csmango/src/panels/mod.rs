@@ -1,5 +1,7 @@
 //! The dock panels.
 
+mod aim;
+mod aim_canvas;
 mod frames;
 mod library;
 mod machine;
@@ -10,6 +12,7 @@ mod review;
 mod scene;
 mod scoreboard;
 
+pub(crate) use aim::AimPanel;
 pub(crate) use frames::FramesPanel;
 pub(crate) use library::LibraryPanel;
 pub(crate) use machine::MachinePanel;

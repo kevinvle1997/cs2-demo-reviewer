@@ -250,13 +250,13 @@ fn a_verdict_that_cannot_be_written_is_a_problem_the_user_is_told() {
 }
 
 #[test]
-fn what_the_rules_measured_for_a_player_reads_as_a_share_with_its_counts() {
+fn what_the_rules_measured_for_a_player_reads_as_a_share_of_a_count() {
     let open = opened();
     let words = words_in(Language::English);
     let shooter = metric_lines(&open, PlayerSlot(1), &words);
     let standing_still = MetricLine {
         name: "Bullets fired standing still".to_owned(),
-        value: "100% (1 of 1)".to_owned(),
+        value: "100% of 1".to_owned(),
     };
     assert!(
         shooter.contains(&standing_still),

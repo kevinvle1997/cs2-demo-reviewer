@@ -270,6 +270,8 @@ More:
 | A user action | An `<Action>Controller` in its feature crate with its job beside it, one `Ask` and what it is `Told` in the app's store thread, and a handler that only sends the ask | The feature's tests against stores kept in memory |
 | A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
 | A rule | A `rule_<key>.rs` in the engine with its thresholds (each with its why), one line in `RULES`, its flags in `Flag` with a weight each, its words, and its scenarios in the engine's `tests/rules.rs`. Bump its `version` when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words |
+| A metric | One `MetricKind` variant with its key and its name in the words, named in its rule's `metrics()` and counted in its `measure()` as a part of a whole | Tests: every kind belongs to one rule, every rule measures only what it declares, every kind has its words |
+| A gun, or a patch that changes one | One line of `data/weapons.toml` in the engine, in the newest block, or a new block with the build it holds `since` | The weapon table's test |
 | A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads | The settings driver's test, and the feature's tests against settings kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
@@ -382,6 +384,13 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | threshold | | A number a rule compares against, declared with its default, range and unit |
 | severity | the order of the queue | A flag's weight, raised in a round the player's team lost |
 | review queue | review queue | A match's findings that the filter shows, the gravest first |
+| shot | bullet | One bullet from a gun: who fired, how fast they moved, whom it was meant for, how far it passed from them, what it hit |
+| spray | spray | Bullets by one player a quarter second apart or less |
+| engagement | fight | Every bullet two enemies meant for each other with no pause over three seconds, ended by one killing the other |
+| metric | the numbers over the queue | One count a rule makes for one player over a match, kept as a part of a whole |
+| aim view | Aim view | One fight seen from one of its players, tick by tick: crosshair error, speed, keys, spray, time to the first bullet. Built from one round, never stored |
+| judgment | right, wrong | The user's word on one flag, kept with the evidence it was made on, outside the library |
+| weapon table | | Each gun's class and top speeds as a data file, keyed by game build |
 
 ## Keeping these rules
 

@@ -161,6 +161,27 @@ impl ReplayPanel {
         cx.notify();
     }
 
+    /// Steps whole ticks on or back and pauses there.
+    pub(crate) fn step_ticks(&mut self, ticks: i32, cx: &mut Context<Self>) {
+        self.command(PlaybackCommand::Step(ticks), cx);
+    }
+
+    /// Plays the fight on show in the aim view again from its start, at a
+    /// quarter of the speed.
+    pub(crate) fn replay_fight_slowly(&mut self, cx: &mut Context<Self>) {
+        let from = self.replay.borrow().as_ref().and_then(|replay| {
+            let view = replay.aim_view()?;
+            Some(PlaybackCommand::PlayFrom {
+                round: view.round,
+                tick: view.first,
+            })
+        });
+        if let Some(from) = from {
+            self.command(PlaybackCommand::SetSpeed(Speed::Quarter), cx);
+            self.command(from, cx);
+        }
+    }
+
     /// Marks on the timeline the flags the review queue shows.
     pub(crate) fn show_flags(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {

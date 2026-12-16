@@ -30,6 +30,20 @@ csmango.exe
     player picked, "This is me" makes the queue open on your own flags
     from then on. Flags are also the violet squares under the bar.
 
+    Four flags are about aim: whiffed the duel, shot while moving,
+    spray drifted off, and crosshair far from the enemy. Click one, or
+    a death nobody traded, and the Aim view under the replay shows that
+    fight: how far the crosshair was from the enemy's head, your speed
+    with each bullet on it, the keys held, and the spray. The comma and
+    the full stop step one tick back and on, and "Replay at 0.25x"
+    plays the fight again slowly. Press R if a flag was right and W if
+    it was wrong: those answers are what the flags get tuned with. With
+    a player picked, the queue also shows how many of their bullets
+    were fired standing still and how many landed.
+
+    A match imported with an earlier build has to be dropped on the
+    window again before it opens.
+
     The right side still shows this PC's
     processor threads, memory and free disk, and what a frame costs next
     to the budget it has to fit in.
