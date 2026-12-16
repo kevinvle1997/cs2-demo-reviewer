@@ -1,0 +1,93 @@
+use csmango_engine::{AimAsk, ClipRequest, ClipView, Take, Tick};
+
+use crate::plan::MatchClips;
+
+/// One moment of the list: a death with its one or two clips.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ClipLine {
+    /// "Round 7, killed by HObbit".
+    pub title: String,
+    /// "6.3 s".
+    pub length: String,
+    /// The clip from the player's own eyes, by its place in the plan.
+    pub own: usize,
+    /// The clip from the killer's eyes, when there is one.
+    pub killer: Option<usize>,
+    pub round: u16,
+    /// Where the clips start, and where the replay of the moment does.
+    pub from: Tick,
+    /// The fight the Aim view shows for it.
+    pub fight: AimAsk,
+}
+
+fn title(clip: &ClipRequest, killer: Option<&ClipRequest>, clips: &MatchClips) -> String {
+    let name = killer.and_then(|killer| {
+        let player = clips.players.get(usize::from(killer.viewer.0))?;
+        Some(player.name.as_str())
+    });
+    match name {
+        Some(name) => format!("Round {}, killed by {name}", clip.round),
+        None => format!("Round {}", clip.round),
+    }
+}
+
+/// The plan as the list shows it: a line per moment, in match order.
+pub fn clip_lines(clips: &MatchClips) -> Vec<ClipLine> {
+    let all = &clips.plan.clips;
+    let own = |(place, clip): (usize, &ClipRequest)| (clip.view == ClipView::Own).then_some(place);
+    let line = |place: usize| {
+        let clip = all.get(place)?;
+        let same_moment = |other: &&ClipRequest| {
+            other.view == ClipView::Killer
+                && other.round == clip.round
+                && other.anchor == clip.anchor
+        };
+        let killer = all.get(place + 1).filter(same_moment);
+        Some(ClipLine {
+            title: title(clip, killer, clips),
+            length: format!("{:.1} s", clip.seconds()),
+            own: place,
+            killer: killer.map(|_| place + 1),
+            round: clip.round,
+            from: clip.first,
+            fight: AimAsk {
+                player: clip.subject,
+                tick: clip.moment,
+                opponent: killer.map(|killer| killer.viewer),
+            },
+        })
+    };
+    all.iter()
+        .enumerate()
+        .filter_map(own)
+        .filter_map(line)
+        .collect()
+}
+
+/// What the list says of one clip's file: its size once it is there.
+pub fn clip_state(kept_bytes: Option<u64>) -> String {
+    const MEGABYTE: f64 = 1024.0 * 1024.0;
+    match kept_bytes {
+        Some(bytes) => format!("recorded, {:.1} MB", bytes as f64 / MEGABYTE),
+        None => "not recorded yet".to_owned(),
+    }
+}
+
+/// The line over the list: how many clips there are and how many of them
+/// are recorded.
+pub fn clips_summary(clips: &MatchClips, kept: &[Option<u64>]) -> String {
+    let planned = clips.plan.clips.len();
+    let recorded = kept.iter().flatten().count();
+    let seconds: f64 = clips.plan.clips.iter().map(ClipRequest::seconds).sum();
+    format!("{recorded} of {planned} clips recorded, {seconds:.0} s of clips in all")
+}
+
+/// How a run came out, for a sentence: recorded, missing, skipped.
+pub(crate) fn tally(takes: &[Take]) -> (usize, usize, usize) {
+    let count = |wanted: fn(&Take) -> bool| takes.iter().filter(|take| wanted(take)).count();
+    (
+        count(|take| matches!(take, Take::Recorded { .. })),
+        count(|take| matches!(take, Take::Missing)),
+        count(|take| matches!(take, Take::Skipped)),
+    )
+}
