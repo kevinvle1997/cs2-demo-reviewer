@@ -1,6 +1,8 @@
 use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::TICKS;
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, degrees_measure};
+use crate::finding::{
+    Evidence, EvidenceKind, Finding, Flag, count_evidence, degrees_measure, player_evidence,
+};
 use crate::metric::{Metric, MetricKind, metric_per_player};
 use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
 use crate::shots::Shot;
@@ -151,11 +153,6 @@ fn drifted(spray: &[&Shot], limits: &Limits) -> Option<Finding> {
     if !(long_enough && mostly_meant && none_landed && end > limits.drift) {
         return None;
     }
-    let count = |what, number: usize| Evidence {
-        what,
-        value: Measure::Count(u32::try_from(number).unwrap_or(u32::MAX)),
-        limit: None,
-    };
     let hits = spray.iter().filter(|shot| shot.hit.is_some()).count();
     Some(Finding {
         flag: Flag::SprayDrift,
@@ -165,13 +162,9 @@ fn drifted(spray: &[&Shot], limits: &Limits) -> Option<Finding> {
         tick: first.tick,
         severity: 0.0,
         evidence: vec![
-            Evidence {
-                what: EvidenceKind::Target,
-                value: Measure::Player(began_on.target?),
-                limit: None,
-            },
-            count(EvidenceKind::SprayBullets, spray.len()),
-            count(EvidenceKind::ShotsHit, hits),
+            player_evidence(EvidenceKind::Target, began_on.target?),
+            count_evidence(EvidenceKind::SprayBullets, spray.len()),
+            count_evidence(EvidenceKind::ShotsHit, hits),
             Evidence {
                 what: EvidenceKind::OffAtStart,
                 value: degrees_measure(began_on.off.unwrap_or(0.0)),

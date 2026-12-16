@@ -312,7 +312,10 @@ pub struct OpenMatch {
     pub metrics: Vec<Metric>,
 }
 
-/// Opens a match the library holds without reading a tick.
+/// Opens a match the library holds. Its ticks are read only when its
+/// findings come from other rules than today's: then the rules run again
+/// here, in memory, and the bundle is left as it is for the library's
+/// catch-up to rewrite.
 pub fn open_match(
     match_id: MatchId,
     drivers: StoreDrivers<'_>,
@@ -321,13 +324,19 @@ pub fn open_match(
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
         let folder = drivers.library.bundle_folder(match_id);
+        let header = DemoHeader {
+            map: manifest.map,
+            game_build: manifest.decode.game_build,
+        };
+        if manifest.rules != rule_stamps(RULES) {
+            let facts = read_facts(&folder, header, drivers.tables)?;
+            let found = run_rules(RULES, &facts);
+            return Ok(opened(match_id, facts, found));
+        }
         let events = read_events(&folder, drivers.tables)?;
         Ok(OpenMatch {
             match_id,
-            header: DemoHeader {
-                map: manifest.map,
-                game_build: manifest.decode.game_build,
-            },
+            header,
             players: events.players,
             rounds: events.rounds,
             kills: events.kills,
@@ -338,6 +347,21 @@ pub fn open_match(
         })
     };
     read().map_err(|error| problem_from(error, diagnostics))
+}
+
+/// A match whose rules were just run, without its ticks.
+fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
+    OpenMatch {
+        match_id,
+        header: facts.header,
+        players: facts.players,
+        rounds: facts.rounds,
+        kills: facts.kills,
+        events: facts.events,
+        names: facts.names,
+        findings: found.findings,
+        metrics: found.metrics,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

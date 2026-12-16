@@ -3,7 +3,7 @@
 //! Built from one round's stored facts, so the aim view builds it for the
 //! round on screen and the rules for every round of a match.
 
-use crate::aim::{Aim, Spot, angle_off_body, eye};
+use crate::aim::{Aim, Body, Spot, angle_off_body, eye};
 use crate::constants::{SPRAY_GAP_TICKS, TARGET_CONE_DEGREES};
 use crate::event_facts::{DamageFact, ShotFact};
 use crate::facts::{KillFact, RoundFact, RoundTicks};
@@ -114,12 +114,7 @@ fn shot(input: &AimRound<'_>, fired: &Fired<'_>) -> Option<Shot> {
         .or_else(|| nearest_enemy(input, fact, (eye, aim)));
     let off = meant.and_then(|enemy| {
         let enemy_row = ticks.row(enemy, fact.tick)?;
-        Some(angle_off_body(
-            aim,
-            eye,
-            spot_at(ticks, enemy_row),
-            ticks.duck[enemy_row],
-        ))
+        Some(angle_off_body(aim, eye, body_at(ticks, enemy_row)))
     });
     let target =
         meant.filter(|_| hit.is_some() || off.is_some_and(|off| off <= TARGET_CONE_DEGREES));
@@ -171,7 +166,7 @@ fn eye_and_aim(ticks: &RoundTicks, row: usize, fact: &ShotFact) -> (Spot, Aim) {
 fn scoped(ticks: &RoundTicks, row: usize) -> bool {
     let before = row
         .checked_sub(1)
-        .filter(|_| row % ticks.ticks.max(1) as usize != 0);
+        .filter(|_| !row.is_multiple_of(ticks.ticks.max(1) as usize));
     ticks.scoped[row] || before.is_some_and(|before| ticks.scoped[before])
 }
 
@@ -180,6 +175,13 @@ pub(crate) fn spot_at(ticks: &RoundTicks, row: usize) -> Spot {
         x: ticks.x[row],
         y: ticks.y[row],
         z: ticks.z[row],
+    }
+}
+
+fn body_at(ticks: &RoundTicks, row: usize) -> Body {
+    Body {
+        feet: spot_at(ticks, row),
+        duck: ticks.duck[row],
     }
 }
 
@@ -224,7 +226,7 @@ fn nearest_enemy(input: &AimRound<'_>, fact: &ShotFact, from: (Spot, Aim)) -> Op
     let off = |enemy: PlayerSlot| {
         let row = ticks.row(enemy, fact.tick)?;
         let is_a_living_enemy = ticks.alive[row] && team_of(input.teams, enemy) != team;
-        is_a_living_enemy.then(|| angle_off_body(aim, eye, spot_at(ticks, row), ticks.duck[row]))
+        is_a_living_enemy.then(|| angle_off_body(aim, eye, body_at(ticks, row)))
     };
     let enemies = (0..ticks.players).map(PlayerSlot);
     enemies

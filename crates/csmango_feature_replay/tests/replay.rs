@@ -5,10 +5,11 @@ mod common;
 
 use std::time::Duration;
 
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::duel::{DEATH, duel_demo};
+use common::store::{MemoryStore, drivers_of, import, import_of, match_id};
 use csmango_engine::{
-    BombShown, DrawList, FindingFilter, Flag, MarkerKind, MatchId, PlaybackCommand, PlayerSlot,
-    Problem, ScreenPos, Side, ViewTransform,
+    BombShown, DrawList, FightEnd, FindingFilter, Flag, MarkerKind, MatchId, PlaybackCommand,
+    PlayerSlot, Problem, ScreenPos, Side, Tick, ViewTransform,
 };
 use csmango_feature_replay::{OpenMatchController, Replay, ReplayPaint, load_round};
 
@@ -227,5 +228,53 @@ fn going_to_a_flag_plays_from_a_little_before_it_in_its_round() {
         replay.playback().round,
         1,
         "a flag the match does not have changes nothing"
+    );
+}
+
+#[test]
+fn going_to_a_flag_about_a_fight_shows_that_fight_and_stepping_keeps_it() {
+    let store = MemoryStore::default();
+    import_of(&store, duel_demo(), "1").expect("the duel is sound");
+    let mut replay = opened(&store);
+    assert!(
+        replay.aim_view().is_none(),
+        "no fight before a flag is picked"
+    );
+    let flags: Vec<Flag> = replay
+        .open()
+        .findings
+        .iter()
+        .map(|finding| finding.flag)
+        .collect();
+    assert_eq!(
+        flags,
+        [Flag::UntradedDeathIsolated],
+        "the one who lost the duel died far from their teammate"
+    );
+    replay.go_to_flag(0);
+    let fight = replay
+        .aim_view()
+        .map(|view| (view.player, view.opponent, view.end));
+    assert_eq!(
+        fight,
+        Some((PlayerSlot(0), PlayerSlot(2), FightEnd::Lost)),
+        "the fight that death ended, seen from the one who died"
+    );
+    replay.command(PlaybackCommand::Step(1));
+    assert!(!replay.playback().playing, "a step pauses the replay");
+    assert_eq!(
+        replay.aim_view().map(|view| view.fight.1),
+        Some(Tick(DEATH)),
+        "and the fight stays on show"
+    );
+}
+
+#[test]
+fn a_flag_about_no_fight_shows_none() {
+    let mut replay = opened(&stored());
+    replay.go_to_flag(0);
+    assert!(
+        replay.aim_view().is_none(),
+        "the T who shot the CT in the scripted demo was never shot at, and the CT never fired"
     );
 }

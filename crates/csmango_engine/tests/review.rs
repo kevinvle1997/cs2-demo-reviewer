@@ -3,9 +3,10 @@ mod common;
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use common::{eventful_demo, facts_of, kill};
 use csmango_engine::{
-    DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, ImportOutcome, MarkerKind, MatchFacts,
-    PlayerSlot, RULES, Rule, RuleInput, Side, SteamId, TableSpec, ThresholdSpec, Tick, finding_key,
-    flag_markers, flag_start, match_model, open_match, queue_order, run_rules, shows,
+    DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, ImportOutcome, LibraryDriver,
+    MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, Side, SteamId, TableSpec,
+    ThresholdSpec, Tick, finding_key, flag_markers, flag_start, manifest_from_json, manifest_json,
+    match_model, open_match, queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -52,6 +53,51 @@ fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
         open.map(|open| open.findings),
         Ok(found.findings),
         "the findings read back as they were found, evidence and all"
+    );
+}
+
+#[test]
+fn what_the_rules_measured_is_stored_and_read_back_with_the_match() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let found = run_rules(RULES, &facts(eventful_demo()));
+    assert!(
+        !found.metrics.is_empty(),
+        "the demo's one AK bullet is something to measure"
+    );
+    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new());
+    assert_eq!(
+        open.map(|open| open.metrics),
+        Ok(found.metrics),
+        "the metrics read back as they were measured"
+    );
+}
+
+#[test]
+fn a_match_stored_by_other_rules_gets_todays_findings_when_it_is_opened() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let id = match_id(&store);
+    let json = store.manifests.borrow().get(&id).cloned();
+    let mut manifest = json
+        .and_then(|json| manifest_from_json(&json))
+        .expect("the import wrote a manifest");
+    manifest.rules.pop();
+    store
+        .manifests
+        .borrow_mut()
+        .insert(id, manifest_json(&manifest));
+    let findings = store.bundle_folder(id).join("findings.parquet");
+    assert!(
+        store.files.borrow_mut().remove(&findings).is_some(),
+        "the stored findings are gone, so nothing can be read from them"
+    );
+    let found = run_rules(RULES, &facts(eventful_demo()));
+    let open = open_match(id, drivers_of(&store), &mut Vec::new());
+    assert_eq!(
+        open.map(|open| (open.findings, open.metrics)),
+        Ok((found.findings, found.metrics)),
+        "the rules ran again on the stored facts"
     );
 }
 

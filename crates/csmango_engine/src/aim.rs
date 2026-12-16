@@ -31,6 +31,14 @@ pub struct Aim {
     pub yaw: f32,
 }
 
+/// A player as a target: where they stand and how far down they are
+/// crouched (0 to 255).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Body {
+    pub feet: Spot,
+    pub duck: u8,
+}
+
 /// Where a player's eyes are, and near enough the middle of their head,
 /// from where they stand and how far down they are crouched (0 to 255).
 pub fn eye(feet: Spot, duck: u8) -> Spot {
@@ -67,11 +75,11 @@ pub fn angle_off(aim: Aim, from: Spot, target: Spot) -> f32 {
 /// the nearest point of the line from their knees to their head. A body
 /// is about 16 units to each side of that line, so a small angle at long
 /// range is still a miss.
-pub fn angle_off_body(aim: Aim, from: Spot, enemy_feet: Spot, enemy_duck: u8) -> f32 {
-    let head = eye(enemy_feet, enemy_duck);
+pub fn angle_off_body(aim: Aim, from: Spot, enemy: Body) -> f32 {
+    let head = eye(enemy.feet, enemy.duck);
     let knees = Spot {
-        z: enemy_feet.z + BODY_LOW,
-        ..enemy_feet
+        z: enemy.feet.z + BODY_LOW,
+        ..enemy.feet
     };
     let way = direction(aim);
     // The height at which the direction passes the enemy, kept to the body.

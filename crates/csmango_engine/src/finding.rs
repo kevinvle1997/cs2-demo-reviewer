@@ -154,6 +154,24 @@ pub struct Evidence {
     pub limit: Option<Measure>,
 }
 
+/// A number of things as evidence, held against no limit.
+pub(crate) fn count_evidence(what: EvidenceKind, number: usize) -> Evidence {
+    Evidence {
+        what,
+        value: Measure::Count(u32::try_from(number).unwrap_or(u32::MAX)),
+        limit: None,
+    }
+}
+
+/// A player as evidence: the killer, or whom a bullet was meant for.
+pub(crate) fn player_evidence(what: EvidenceKind, player: PlayerSlot) -> Evidence {
+    Evidence {
+        what,
+        value: Measure::Player(player),
+        limit: None,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub flag: Flag,

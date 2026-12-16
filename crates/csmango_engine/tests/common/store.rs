@@ -161,8 +161,17 @@ pub(crate) fn import(
     store: &MemoryStore,
     driver_version: &'static str,
 ) -> Result<ImportOutcome, Problem> {
+    import_of(store, eventful_demo(), driver_version)
+}
+
+/// A demo of the test's own under a driver build of its choosing.
+pub(crate) fn import_of(
+    store: &MemoryStore,
+    demo: DecodedDemo,
+    driver_version: &'static str,
+) -> Result<ImportOutcome, Problem> {
     let driver = BuiltBy {
-        demo: Scripted(eventful_demo()),
+        demo: Scripted(demo),
         driver_version,
     };
     let drivers = ImportDrivers {

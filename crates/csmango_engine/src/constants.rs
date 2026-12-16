@@ -178,3 +178,16 @@ pub(crate) const SEEN_GAP_TICKS: i32 = 16;
 /// bullet: late enough that the player is already holding their angle,
 /// early enough that the flick to the enemy has not begun.
 pub(crate) const CROSSHAIR_LEAD_TICKS: i32 = 32;
+
+/// A gun is accurate while its holder moves slower than about a third of
+/// the fastest it lets them run. The game's own rule, as players know it:
+/// 34% of top speed.
+pub(crate) const ACCURATE_SPEED_SHARE: f32 = 0.34;
+
+/// The aim view opens a second before its fight begins, enough to see how
+/// the player came into it.
+pub(crate) const AIM_VIEW_LEAD_TICKS: i32 = 64;
+
+/// The aim view runs on a quarter of a second past the fight's last
+/// bullet or death, so that the end does not sit on the view's edge.
+pub(crate) const AIM_VIEW_TAIL_TICKS: i32 = 16;

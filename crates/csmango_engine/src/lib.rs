@@ -39,12 +39,15 @@ mod aim;
 mod weapons;
 
 mod finding;
+mod judgment;
 mod round_view;
 mod scoreboard;
 
 mod shots;
 
 mod engagements;
+
+mod aim_view;
 
 mod metric;
 mod model;
@@ -67,7 +70,8 @@ mod engine;
 mod import;
 mod index;
 
-pub use aim::{Aim, Spot, angle_off, angle_off_body, eye};
+pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
+pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
 pub use bundle::{
     DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp, is_current,
     manifest_from_json, manifest_json, new_manifest, plan_import,
@@ -116,6 +120,7 @@ pub use jobs::{
     job_state_from_json, job_state_json, new_jobs, next_job, resumed_jobs, supervise, supervised,
     worker_line_from, worker_line_text,
 };
+pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
 pub use maps::{

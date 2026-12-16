@@ -152,7 +152,8 @@ pub trait MachineDriver {
     fn facts(&self, folder: &Path) -> Result<MachineFacts, DriverError>;
 }
 
-/// The seam for the settings file: one small text, read and replaced whole.
+/// The seam for a small file of the user's own: the settings, or their
+/// judgments. One text, read and replaced whole.
 pub trait SettingsDriver {
     /// `None` when no settings were ever kept.
     fn read(&self) -> Result<Option<String>, DriverError>;

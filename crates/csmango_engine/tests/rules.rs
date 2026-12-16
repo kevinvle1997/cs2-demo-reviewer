@@ -5,13 +5,14 @@
 use std::collections::BTreeSet;
 
 use csmango_engine::{
-    Blinded, Death, EvidenceKind, Flag, GrenadeEffect, GrenadeKind, Language, MatchModel,
-    PlayerSlot, RULES, Rule, RuleInput, Side, Spot, Tick, evidence_key, flag_key, match_model,
-    words_in,
+    Blinded, Death, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind, Language,
+    MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
+    evidence_key, flag_key, match_model, metric_key, words_in,
 };
 use strum::IntoEnumIterator;
 
 mod common;
+mod mechanics;
 
 use common::{facts_of, two_round_demo};
 
@@ -29,6 +30,8 @@ struct Scenario {
     edge: Option<(&'static str, Edge)>,
     deaths: Vec<Death>,
     grenades: Vec<GrenadeEffect>,
+    shots: Vec<Shot>,
+    engagements: Vec<Engagement>,
     flags: Vec<Flag>,
 }
 
@@ -86,6 +89,8 @@ fn scenario(rule: &'static str, what: &'static str) -> Scenario {
         edge: None,
         deaths: Vec::new(),
         grenades: Vec::new(),
+        shots: Vec::new(),
+        engagements: Vec::new(),
         flags: Vec::new(),
     }
 }
@@ -98,6 +103,16 @@ impl Scenario {
 
     fn grenade(mut self, grenade: GrenadeEffect) -> Self {
         self.grenades = vec![grenade];
+        self
+    }
+
+    fn shots(mut self, shots: Vec<Shot>) -> Self {
+        self.shots = shots;
+        self
+    }
+
+    fn fight(mut self, engagement: Engagement) -> Self {
+        self.engagements = vec![engagement];
         self
     }
 
@@ -311,6 +326,7 @@ fn scenarios() -> Vec<Scenario> {
     all.extend(no_effect_scenarios());
     all.extend(repeated_spot_edges());
     all.extend(repeated_spot_others());
+    all.extend(mechanics::scenarios());
     all
 }
 
@@ -327,6 +343,8 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
         let model = MatchModel {
             deaths: scenario.deaths,
             grenades: scenario.grenades,
+            shots: scenario.shots,
+            engagements: scenario.engagements,
             ..match_model(&facts)
         };
         let input = RuleInput {
@@ -445,6 +463,10 @@ fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
                 spec.key
             );
         }
+    }
+    for kind in MetricKind::iter() {
+        let key = metric_key(kind);
+        assert!(has(format!("metric_{key}")), "{key} has a name");
     }
     for flag in Flag::iter() {
         let key = flag_key(flag);

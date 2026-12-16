@@ -1,11 +1,12 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    DrawList, EventScene, FindingFilter, KillFact, MapProjection, OpenMatch, Playback,
-    PlaybackCommand, PlayerSlot, ReplayScene, RosterAt, RosterLine, RoundEvents, RoundMarker,
-    RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side, Tick, ViewTransform, advance, apply,
-    fill_event_marks, fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed,
-    map_projection, playback_at_round, projection_fitting, round_events, round_markers, scoreboard,
+    AimRound, AimView, DrawList, EventScene, FindingFilter, KillFact, MapProjection, OpenMatch,
+    Playback, PlaybackCommand, PlayerSlot, ReplayScene, RosterAt, RosterLine, RoundEvents,
+    RoundMarker, RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side, Team, Tick, ViewTransform,
+    WeaponTable, advance, aim_ask, aim_view, apply, fill_event_marks, fill_replay_draw_list,
+    fill_roster, flag_markers, flag_start, kill_feed, map_projection, playback_at_round,
+    projection_fitting, round_events, round_markers, scoreboard, weapon_table,
 };
 
 use crate::open_match::Opened;
@@ -29,6 +30,12 @@ pub struct Replay {
     /// Which of the match's flags are marked on the timeline: the ones the
     /// review queue shows.
     flag_filter: FindingFilter,
+    /// The guns of the match's game build, read once when it is opened.
+    guns: WeaponTable,
+    /// The flag last gone to, by its place among the match's findings.
+    flag: Option<usize>,
+    /// The fight that flag is about, once its round's ticks are held.
+    aim: Option<AimView>,
 }
 
 impl Replay {
@@ -45,13 +52,16 @@ impl Replay {
             damages: &opened.open.events.damages,
         });
         let mut replay = Self {
-            open: opened.open,
             playback,
             ticks: opened.first_round,
             projection,
             markers: Vec::new(),
             scoreboard,
             flag_filter: FindingFilter::default(),
+            guns: weapon_table(opened.open.header.game_build),
+            flag: None,
+            aim: None,
+            open: opened.open,
         };
         replay.mark_round();
         Some(replay)
@@ -77,8 +87,8 @@ impl Replay {
     /// Starts playing a little before one of the match's findings, named
     /// by its place among them. A place the match does not have changes
     /// nothing.
-    pub fn go_to_flag(&mut self, finding: usize) {
-        let Some(finding) = self.open.findings.get(finding) else {
+    pub fn go_to_flag(&mut self, index: usize) {
+        let Some(finding) = self.open.findings.get(index) else {
             return;
         };
         let command = PlaybackCommand::PlayFrom {
@@ -86,6 +96,43 @@ impl Replay {
             tick: flag_start(finding, &self.open.rounds),
         };
         self.command(command);
+        self.flag = Some(index);
+        self.view_fight();
+    }
+
+    /// The fight the flag last gone to is about, seen from its player.
+    /// `None` for a flag that is about no fight, while the round's ticks
+    /// are being read, and once the replay has left the flag's round.
+    pub fn aim_view(&self) -> Option<&AimView> {
+        self.aim.as_ref()
+    }
+
+    /// Builds the aim view of the flag gone to, if its round is the one
+    /// the replay holds the ticks of.
+    fn view_fight(&mut self) {
+        let finding = self.flag.and_then(|flag| self.open.findings.get(flag));
+        let held = finding.filter(|finding| {
+            finding.round == self.ticks.round && finding.round == self.playback.round
+        });
+        self.aim = held.and_then(|finding| {
+            let round = self
+                .open
+                .rounds
+                .iter()
+                .find(|round| round.number == finding.round)?;
+            let events = self.round_events();
+            let teams: Vec<Team> = self.open.players.iter().map(|player| player.team).collect();
+            let input = AimRound {
+                guns: &self.guns,
+                teams: &teams,
+                round,
+                kills: events.kills,
+                shots: events.shots,
+                damages: events.damages,
+                ticks: &self.ticks,
+            };
+            aim_view(&input, &aim_ask(finding)?)
+        });
     }
 
     fn round_events(&self) -> RoundEvents<'_> {
@@ -157,6 +204,9 @@ impl Replay {
         self.playback = playback;
         if round_changed {
             self.mark_round();
+            // The flag gone to was in the round the replay has now left.
+            self.flag = None;
+            self.aim = None;
         }
     }
 
@@ -190,6 +240,7 @@ impl Replay {
             self.projection = projection_fitting(&ticks);
         }
         self.ticks = ticks;
+        self.view_fight();
     }
 
     /// Refills `out` with this moment's players, grenades and bomb. While

@@ -4,6 +4,7 @@
     reason = "each test file uses its own share of these builders"
 )]
 
+pub(crate) mod duel;
 pub(crate) mod store;
 
 use csmango_engine::{
@@ -132,20 +133,7 @@ pub(crate) fn eventful_demo() -> DecodedDemo {
         hit_group: "head".to_owned(),
         health_left: 0,
     });
-    demo.events.shots.push(DecodedShot {
-        tick: at(119),
-        shooter: SteamId(2),
-        weapon: "weapon_ak47".to_owned(),
-        bullet: Some(Bullet {
-            x: 10.0,
-            y: 20.0,
-            z: 64.0,
-            pitch: 1.5,
-            yaw: 90.0,
-            inaccuracy: 0.01,
-            recoil_index: 0.0,
-        }),
-    });
+    demo.events.shots.push(an_ak_shot(at(119)));
     demo.events.blinds.push(DecodedBlind {
         tick: at(116),
         victim: SteamId(3),
@@ -166,6 +154,24 @@ pub(crate) fn eventful_demo() -> DecodedDemo {
     });
     add_a_flash(&mut demo);
     demo
+}
+
+/// A bullet from player 2's AK, as the demo tells where it left and how.
+fn an_ak_shot(tick: Tick) -> DecodedShot {
+    DecodedShot {
+        tick,
+        shooter: SteamId(2),
+        weapon: "weapon_ak47".to_owned(),
+        bullet: Some(Bullet {
+            x: 10.0,
+            y: 20.0,
+            z: 64.0,
+            pitch: 1.5,
+            yaw: 90.0,
+            inaccuracy: 0.01,
+            recoil_index: 0.0,
+        }),
+    }
 }
 
 /// A flash seen for four ticks, which goes off at the last of them.

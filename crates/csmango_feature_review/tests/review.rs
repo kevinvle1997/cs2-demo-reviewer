@@ -7,12 +7,13 @@ use std::cell::RefCell;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    DriverError, FindingFilter, Flag, Language, OpenMatch, PlayerSlot, Problem, Reason, Settings,
-    SettingsDriver, SteamId, open_match, words_in,
+    DriverError, FindingFilter, Flag, Judgments, Language, OpenMatch, PlayerSlot, Problem, RULES,
+    Reason, Settings, SettingsDriver, SteamId, Verdict, open_match, words_in,
 };
 use csmango_feature_review::{
-    ReviewQueue, SetMeController, Step, evidence_sentences, flag_after, kept_settings,
-    player_after, queue_line,
+    JudgeController, MetricLine, ReviewQueue, SetMeController, Step, evidence_sentences,
+    flag_after, judge_request, judged_line, kept_judgments, kept_settings, metric_lines,
+    player_after, queue_line, verdict_of,
 };
 
 /// The hand-written demo, stored and opened: its one finding is the CT in
@@ -199,5 +200,71 @@ fn the_filters_step_through_every_player_and_every_flag_and_back_to_all() {
         }
         flags_seen += 1;
     }
-    assert_eq!(flags_seen, 7, "each flag once, then every flag");
+    let flags: usize = RULES.iter().map(|rule| rule.flags().len()).sum();
+    assert_eq!(flags_seen, flags, "each flag once, then every flag");
+}
+
+#[test]
+fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
+    let open = opened();
+    let kept = KeptSettings::default();
+    let controller = JudgeController { judgments: &kept };
+    let right = judge_request(&open, 0, Some(Verdict::Right)).expect("the demo has a finding");
+    let reply = controller.judge(&right).expect("the judgment is kept");
+    assert_eq!(
+        verdict_of(&reply.value, &open, 0),
+        Some(Verdict::Right),
+        "the reply holds the new word"
+    );
+    let next_run = kept_judgments(&kept).expect("the judgments read");
+    assert_eq!(next_run, reply.value, "the next run reads the same");
+    assert_eq!(
+        judged_line(&next_run),
+        "Judged so far: 1 right, 0 wrong",
+        "the count for under the queue"
+    );
+    let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
+    let reply = controller.judge(&taken_back).expect("the judgment is kept");
+    assert_eq!(reply.value, Judgments::default(), "nothing is judged again");
+    assert_eq!(
+        judge_request(&open, 7, Some(Verdict::Wrong)),
+        None,
+        "a finding the match does not have cannot be judged"
+    );
+}
+
+#[test]
+fn a_verdict_that_cannot_be_written_is_a_problem_the_user_is_told() {
+    let open = opened();
+    let kept = KeptSettings {
+        read_only: true,
+        ..KeptSettings::default()
+    };
+    let controller = JudgeController { judgments: &kept };
+    let wrong = judge_request(&open, 0, Some(Verdict::Wrong)).expect("the demo has a finding");
+    assert_eq!(
+        controller.judge(&wrong).map(|reply| reply.value),
+        Err(Problem::SettingsNotKept),
+        "the write failed"
+    );
+}
+
+#[test]
+fn what_the_rules_measured_for_a_player_reads_as_a_share_with_its_counts() {
+    let open = opened();
+    let words = words_in(Language::English);
+    let shooter = metric_lines(&open, PlayerSlot(1), &words);
+    let standing_still = MetricLine {
+        name: "Bullets fired standing still".to_owned(),
+        value: "100% (1 of 1)".to_owned(),
+    };
+    assert!(
+        shooter.contains(&standing_still),
+        "the one who fired the demo's one bullet: {shooter:?}"
+    );
+    assert_eq!(
+        metric_lines(&open, PlayerSlot(3), &words),
+        [],
+        "someone who never fired has nothing measured"
+    );
 }

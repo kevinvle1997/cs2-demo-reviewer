@@ -1,6 +1,9 @@
+use crate::constants::ACCURATE_SPEED_SHARE;
 use crate::event_facts::SHOTS;
 use crate::facts::{KILLS, TICKS};
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, units_measure};
+use crate::finding::{
+    Evidence, EvidenceKind, Finding, Flag, count_evidence, player_evidence, units_measure,
+};
 use crate::metric::{Metric, MetricKind, metric_per_player};
 use crate::model::{LostDuel, MatchModel};
 use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
@@ -19,7 +22,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
     // lets its holder run, and adds more the faster they go above it.
     ThresholdSpec {
         key: "accurate_speed_share",
-        default: 0.34,
+        default: ACCURATE_SPEED_SHARE,
         min: 0.2,
         max: 0.6,
         unit: Unit::Share,
@@ -110,11 +113,6 @@ fn moving_in(model: &MatchModel, duel: &LostDuel<'_>, limits: (f32, f32)) -> Opt
     if !enough || duel.death.after_the_end {
         return None;
     }
-    let count = |what, number: usize| Evidence {
-        what,
-        value: Measure::Count(u32::try_from(number).unwrap_or(u32::MAX)),
-        limit: None,
-    };
     Some(Finding {
         flag: Flag::ShotWhileMoving,
         player: duel.loser.player,
@@ -123,13 +121,9 @@ fn moving_in(model: &MatchModel, duel: &LostDuel<'_>, limits: (f32, f32)) -> Opt
         tick: duel.death.tick,
         severity: 0.0,
         evidence: vec![
-            Evidence {
-                what: EvidenceKind::Killer,
-                value: Measure::Player(duel.winner.player),
-                limit: None,
-            },
-            count(EvidenceKind::ShotsFired, bullets.len()),
-            count(EvidenceKind::MovingShots, moving.len()),
+            player_evidence(EvidenceKind::Killer, duel.winner.player),
+            count_evidence(EvidenceKind::ShotsFired, bullets.len()),
+            count_evidence(EvidenceKind::MovingShots, moving.len()),
             Evidence {
                 what: EvidenceKind::FastestShot,
                 value: units_measure(fastest.speed),
