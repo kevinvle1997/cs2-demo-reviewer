@@ -22,6 +22,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "download_failed",
     "radar_images_not_fetched",
     "settings_not_kept",
+    "already_running",
 ];
 
 #[test]

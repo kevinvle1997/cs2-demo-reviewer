@@ -192,6 +192,8 @@ pub enum Reason {
     DownloadFailed(String),
     /// The settings file could not be read or replaced.
     SettingsFailed(String),
+    /// Another running app holds this data folder.
+    AlreadyRunning,
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -212,6 +214,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::WorkerNotStarted(text) => noted(text, Problem::WorkerNotStarted, diagnostics),
         Reason::DownloadFailed(text) => noted(text, Problem::DownloadFailed, diagnostics),
         Reason::SettingsFailed(text) => noted(text, Problem::SettingsNotKept, diagnostics),
+        Reason::AlreadyRunning => Problem::AlreadyRunning,
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

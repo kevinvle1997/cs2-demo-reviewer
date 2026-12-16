@@ -72,6 +72,8 @@ What the app writes, all under %LOCALAPPDATA%\CsMango:
                           it is rebuilt from the library
     maps\                 radar images, one per map
     settings.json         which player you are
+    csmango.lock          held while the window is open, so that only
+                          one window uses the library at a time
     logs\csmango.log      numbers only: this PC's size, frame times,
                           how long imports and opening a match took
     spike-a-report.txt    the last frame-time report

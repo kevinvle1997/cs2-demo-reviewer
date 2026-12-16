@@ -1,5 +1,6 @@
 use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, SystemTime};
 
 use csmango_driver_library::open_library;
 use csmango_engine::LibraryDriver;
@@ -39,8 +40,9 @@ fn a_demo_is_stored_once_under_its_match_id_and_smaller_than_it_came() {
         .expect("storing twice is fine");
     assert!(again.already_stored, "the same demo is not stored twice");
     assert_eq!(again.size, first.size, "and the stored file is untouched");
-    let staged: Vec<_> = fs::read_dir(root.join("staging"))
-        .expect("the staging folder exists")
+    let own = root.join("staging").join(std::process::id().to_string());
+    let staged: Vec<_> = fs::read_dir(own)
+        .expect("this process has a staging folder")
         .collect();
     assert!(staged.is_empty(), "nothing is left in staging");
 }
@@ -124,4 +126,35 @@ fn a_file_is_described_by_its_size_and_blake3_digest() {
         facts.digest, "6437b3ac38465133ffb63b75273a8db548c558465d79db03fd359c6cd5bd9d85",
         "the published BLAKE3 digest of abc"
     );
+}
+
+#[test]
+fn a_process_stages_in_a_folder_named_after_itself() {
+    let (library, root) = library("staging_apart");
+    let id = library.match_id(b"one demo");
+    let staging = library.staging_folder(id).expect("staging is made");
+    let own_folder = root.join("staging").join(std::process::id().to_string());
+    assert_eq!(
+        staging.parent(),
+        Some(own_folder.as_path()),
+        "another process importing the same demo stages somewhere else"
+    );
+}
+
+#[test]
+fn staging_left_behind_long_ago_is_removed_when_the_library_opens() {
+    let (_, root) = library("staging_stale");
+    let (stale, fresh) = (root.join("staging/stale"), root.join("staging/fresh"));
+    for file in [&stale, &fresh] {
+        fs::write(file, b"half a demo").expect("a file left in staging");
+    }
+    let two_hours_ago = SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+    fs::File::options()
+        .write(true)
+        .open(&stale)
+        .and_then(|file| file.set_modified(two_hours_ago))
+        .expect("the file's time is set back");
+    open_library(&root).expect("the library opens again");
+    assert!(!stale.exists(), "what a dead import left is removed");
+    assert!(fresh.exists(), "what an import may still be writing stays");
 }

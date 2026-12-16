@@ -9,7 +9,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
-use csmango_driver_os::{open_machine_driver, open_settings_driver, open_worker_driver};
+use csmango_driver_os::{
+    InstanceLock, hold_instance_lock, open_machine_driver, open_settings_driver, open_worker_driver,
+};
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
@@ -146,11 +148,14 @@ struct Store {
     radar_images_asked: bool,
     work: Sender<Work>,
     told: UnboundedSender<Told>,
+    /// This app has the data folder for as long as it runs.
+    _instance: InstanceLock,
 }
 
 impl Store {
     fn open(work: Sender<Work>, told: UnboundedSender<Told>) -> Result<Self, DriverError> {
         let data_folder = open_machine_driver()?.data_folder()?;
+        let instance = hold_instance_lock(&data_folder)?;
         let library_folder = data_folder.join(LIBRARY_FOLDER);
         let library = open_library(&library_folder)?;
         let index = open_index(&data_folder.join(INDEX_FILE))?;
@@ -168,6 +173,7 @@ impl Store {
             radar_images_asked: false,
             work,
             told,
+            _instance: instance,
         })
     }
 

@@ -99,3 +99,52 @@ fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() 
     };
     assert_eq!(again, JobState::Done { match_id }, "the job ends done");
 }
+
+/// The worker as the app starts it, with the app's end of its input kept.
+fn started_by_an_app(library: &Path) -> std::process::Child {
+    std::process::Command::new(WORKER)
+        .args(import_arguments(&job_for(VALVE_FIXTURE), library))
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("the worker starts")
+}
+
+#[test]
+#[ignore = "needs the fixture demos: cargo xtask fixtures"]
+fn a_worker_whose_app_is_gone_stops_at_once_and_stores_no_match() {
+    use std::io::{BufRead, BufReader};
+    let library = scratch_library("supervised_app_gone");
+    let mut worker = started_by_an_app(&library);
+    let said = worker.stdout.take().expect("the worker's output is piped");
+    let mut first_line = String::new();
+    BufReader::new(said)
+        .read_line(&mut first_line)
+        .expect("the worker says which stage it is in");
+    assert!(
+        first_line.contains("stage"),
+        "it is importing: {first_line}"
+    );
+    // An app that ends, however it ends, closes its end of the input.
+    drop(worker.stdin.take());
+    let asked = Instant::now();
+    let ended = loop {
+        let ended = worker.try_wait().expect("the worker can be waited on");
+        if ended.is_some() || asked.elapsed() > Duration::from_secs(10) {
+            break ended;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    let _ = worker.kill();
+    assert_eq!(
+        ended.and_then(|status| status.code()),
+        Some(3),
+        "the worker ends on its own, with the code for an app that is gone"
+    );
+    let stored = open_library(&library)
+        .expect("the library opens")
+        .stored_matches()
+        .expect("the library is listed");
+    assert_eq!(stored, [], "an import nobody waits for stores no match");
+}

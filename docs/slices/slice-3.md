@@ -186,6 +186,31 @@ All of these are proposals until you say otherwise.
 16. Flags are violet, the one hue that is neither side's colour, nor
     the bomb's red, nor the green and amber of good and warn.
 
+## The import review's three high findings
+
+The review of slices 0 to 2 found three ways an import could go wrong.
+They were not fixed before the merge, so they are fixed here.
+
+- **A damaged bundle was kept.** A stored match counted as done when its
+  manifest read whole, even with a table file missing or changed. Now
+  every table the manifest lists must be there with the size and digest
+  the manifest gives, or the match is decoded again.
+- **Two imports of one demo wrote the same files.** Each process now
+  stages in a folder of its own (`staging/<process id>/`), staging older
+  than an hour is removed when the library opens, and a commit that
+  loses to another process's commit of the same match keeps that one.
+  The window also holds `csmango.lock` in the data folder, so a second
+  window says CsMango is already open instead of restarting the first
+  one's imports. The worker run by hand takes no lock: it only ever adds
+  whole matches.
+- **The worker outlived the app.** The app now holds the worker's input
+  open and never writes to it. When the app ends, however it ends, that
+  input closes and the worker stops at once (exit code 3). A bundle is
+  committed in one step, so stopping never leaves half of one.
+
+Still open from that review, waiting for your pick: M2, M3, M8, M9, M10
+and C1.
+
 ## Glossary and how-to-add rows
 
 - Glossary: *player round*, *model*, *death*, *grenade effect*, *rule*,

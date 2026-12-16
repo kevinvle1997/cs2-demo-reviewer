@@ -18,6 +18,7 @@ worker_not_started = "CsMango could not start the program that reads demos. Inst
 worker_stopped = "The program that reads demos stopped before it finished this one. Nothing half-read was kept. This is a bug in CsMango, not in your demo."
 worker_timed_out = "Reading this demo took far too long, so CsMango stopped it. Nothing half-read was kept. This is a bug in CsMango, not in your demo."
 download_failed = "CsMango could not download a file it needs. Check the internet connection."
+already_running = "CsMango is already open in another window, and that window has the library. Drop the demo there."
 settings_not_kept = "CsMango could not keep that setting. Check that its data folder can be written to."
 radar_images_not_fetched = "CsMango could not download the map pictures, so replays are drawn on a plain grid for now. Check the internet connection. CsMango tries again the next time it starts."
 

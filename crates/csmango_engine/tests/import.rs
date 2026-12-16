@@ -56,6 +56,26 @@ fn importing_a_match_the_library_holds_does_nothing() {
 }
 
 #[test]
+fn a_stored_match_with_a_damaged_table_is_decoded_again_and_reads_whole() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let ticks = store.bundle_folder(match_id(&store)).join("ticks.parquet");
+    let second_round = store.files.borrow_mut().get_mut(&ticks).and_then(Vec::pop);
+    assert!(second_round.is_some(), "the tick table loses a round");
+    let again = import(&store, "1").expect("the demo is sound");
+    assert!(
+        matches!(again, ImportOutcome::Stored(_)),
+        "a manifest whose files no longer match it does not keep the bundle, got {again:?}"
+    );
+    let decoded = facts_of(eventful_demo()).0.expect("the demo is sound");
+    assert_eq!(
+        stored_match(match_id(&store), drivers_of(&store), &mut Vec::new()),
+        Ok(decoded),
+        "the match is whole again"
+    );
+}
+
+#[test]
 fn a_match_decoded_by_another_driver_build_is_decoded_again() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");

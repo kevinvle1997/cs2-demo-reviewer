@@ -110,8 +110,10 @@ pub fn import_demo(
         },
         drivers,
     };
-    let stored = manifest_of(run.match_id, drivers.store.library)
-        .map_err(|error| problem_from(error, diagnostics))?;
+    let library = drivers.store.library;
+    let stored = manifest_of(run.match_id, library)
+        .map_err(|error| problem_from(error, diagnostics))?
+        .filter(|manifest| bundle_is_whole(manifest, library));
     let outcome = match plan_import(stored.as_ref(), &run.today) {
         ImportPlan::Keep => ImportOutcome::AlreadyCurrent,
         ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, diagnostics)?),
@@ -119,6 +121,17 @@ pub fn import_demo(
     Ok(Imported {
         match_id: run.match_id,
         outcome,
+    })
+}
+
+/// Whether every file the manifest lists is on disk with the size and the
+/// digest the manifest gives it. A bundle with a file missing, cut short
+/// or changed counts as no bundle, so importing its demo rebuilds it.
+fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
+    let folder = library.bundle_folder(manifest.match_id);
+    manifest.tables.iter().all(|table| {
+        let on_disk = library.file_facts(&folder.join(&table.file));
+        on_disk.is_ok_and(|file| file.bytes == table.bytes && file.digest == table.digest)
     })
 }
 
