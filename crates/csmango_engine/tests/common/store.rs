@@ -20,6 +20,8 @@ pub(crate) struct MemoryStore {
     pub(crate) files: RefCell<BTreeMap<PathBuf, Vec<RowGroup>>>,
     /// When set, every flag column reads back inverted.
     pub(crate) misreads: bool,
+    /// Where demos were unpacked to, in the order they were asked for.
+    pub(crate) unpacked: RefCell<Vec<PathBuf>>,
 }
 
 impl LibraryDriver for MemoryStore {
@@ -46,7 +48,8 @@ impl LibraryDriver for MemoryStore {
         })
     }
 
-    fn unpack_demo(&self, _: MatchId, _: &Path) -> Result<(), DriverError> {
+    fn unpack_demo(&self, _: MatchId, to: &Path) -> Result<(), DriverError> {
+        self.unpacked.borrow_mut().push(to.to_path_buf());
         Ok(())
     }
 

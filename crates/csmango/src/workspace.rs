@@ -129,6 +129,9 @@ impl Workspace {
             Told::Clips(shown) => library
                 .clips
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
+            Told::ClipsSaid(said) => library
+                .clips
+                .update(cx, |clips, cx| clips.show_said(said, cx)),
             Told::Judgments(judgments) => library
                 .review
                 .update(cx, |review, cx| review.show_judgments(judgments, cx)),

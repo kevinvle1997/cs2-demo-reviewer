@@ -19,7 +19,7 @@ use csmango_engine::{
     DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Judgments, Language,
     LibraryDriver, LogEvent, MatchId, MatchRow, Problem, RadarImage, RoundRequest, RoundTicks,
     Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, UnixMillis, clip_file,
-    problem_from, problem_message, radar_file_name, words_in,
+    problem_from, problem_message, radar_file_name, recorder_ready, words_in,
 };
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, PlanRequest, RecordClipsController, RecordRequest,
@@ -48,6 +48,8 @@ const CLIPS_FOLDER: &str = "clips";
 /// A match's demo is unpacked here for the game to play while its clips
 /// are recorded. Emptied when the app starts.
 const RECORDING_FOLDER: &str = "recording";
+/// Said once the game was started on a moment: it takes a while to show.
+const WATCH_STARTED: &str = "CS2 is opening on that moment. Close it when you have seen it.";
 /// The worker sits beside the app, in the same folder.
 const WORKER_PROGRAM: &str = if cfg!(windows) {
     "csmango_worker.exe"
@@ -121,6 +123,8 @@ pub(crate) enum Told {
     /// A match's clips: after they were asked for, and when a recording
     /// run starts or ends.
     Clips(Box<ClipsShown>),
+    /// How recording or watching a clip went, said where the clips are.
+    ClipsSaid(String),
     /// Something the user should read, in their language.
     Said(String),
 }
@@ -341,14 +345,9 @@ impl Store {
         if self.recording {
             return;
         }
-        let settings = match kept_settings(self.settings.as_ref()) {
-            Ok(settings) => settings,
-            Err(problem) => return self.say(&problem),
-        };
-        let work_folder = self.data_folder.join(RECORDING_FOLDER);
-        let demo = match unpacked_demo(clips.match_id, self.library.as_ref(), &work_folder) {
-            Ok(demo) => demo,
-            Err(problem) => return self.say(&problem),
+        let (settings, demo) = match self.ready_to_record(clips.match_id) {
+            Ok(ready) => ready,
+            Err(problem) => return self.say_of_clips(&problem),
         };
         let request = RecordRequest {
             clips: clips.clone(),
@@ -362,35 +361,52 @@ impl Store {
         thread::spawn(move || record_and_report(request, places, &work));
     }
 
+    /// The settings and the unpacked demo of a run. The recorder is asked
+    /// first whether it can start, so a refusal unpacks nothing.
+    fn ready_to_record(&self, match_id: MatchId) -> Result<(Settings, PathBuf), Problem> {
+        let settings = kept_settings(self.settings.as_ref())?;
+        let recorder = open_recorder_driver(recorder_places(&settings));
+        recorder_ready(recorder.as_ref(), &mut Vec::new())?;
+        let work_folder = self.data_folder.join(RECORDING_FOLDER);
+        let demo = unpacked_demo(match_id, self.library.as_ref(), &work_folder)?;
+        Ok((settings, demo))
+    }
+
     fn clips_recorded(&mut self, recorded: Recorded) {
         self.recording = false;
+        self.tell_clips(recorded.clips);
         match recorded.said {
             Ok(sentences) => sentences
                 .into_iter()
-                .for_each(|said| self.tell(Told::Said(said))),
-            Err(problem) => self.say(&problem),
+                .for_each(|said| self.tell(Told::ClipsSaid(said))),
+            Err(problem) => self.say_of_clips(&problem),
         }
-        self.tell_clips(recorded.clips);
+    }
+
+    fn say_of_clips(&self, problem: &Problem) {
+        self.tell(Told::ClipsSaid(sentence(problem)));
     }
 
     fn watch_in_game(&self, moment: &WatchMoment) {
         if self.recording {
-            return self.say(&Problem::GameIsOpen);
+            return self.say_of_clips(&Problem::GameIsOpen);
         }
         let watched = kept_settings(self.settings.as_ref()).and_then(|settings| {
-            let work_folder = self.data_folder.join(RECORDING_FOLDER);
             let recorder = open_recorder_driver(recorder_places(&settings));
             let controller = WatchClipController {
                 recorder: recorder.as_ref(),
+                library: self.library.as_ref(),
             };
             controller.watch(&WatchInGame {
-                demo: unpacked_demo(moment.match_id, self.library.as_ref(), &work_folder)?,
+                match_id: moment.match_id,
+                work_folder: self.data_folder.join(RECORDING_FOLDER),
                 tick: moment.tick,
                 viewer: moment.viewer.clone(),
             })
         });
-        if let Err(problem) = watched {
-            self.say(&problem);
+        match watched {
+            Ok(_) => self.tell(Told::ClipsSaid(WATCH_STARTED.to_owned())),
+            Err(problem) => self.say_of_clips(&problem),
         }
     }
 
@@ -653,6 +669,8 @@ fn record_and_report(request: RecordRequest, places: RecorderPlaces, work: &Send
         recorder: recorder.as_ref(),
     };
     let said = controller.record(&request).map(|reply| reply.sentences);
+    // The unpacked demo is as large as the match and of no use after the run.
+    let _ = std::fs::remove_file(&request.demo);
     let recorded = Recorded {
         clips: request.clips,
         said,

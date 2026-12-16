@@ -272,7 +272,6 @@ impl RecorderDriver for HlaeRecorder {
         let takes: Vec<Take> = folders.zip(&job.plan.clips).map(take).collect();
         // The run's files are of no use to the next one.
         let _ = fs::remove_dir_all(cfg.join(SCRIPT_FOLDER));
-        let _ = fs::remove_file(job.demo);
         let any_recorded = takes
             .iter()
             .any(|take| matches!(take, Take::Recorded { .. }));

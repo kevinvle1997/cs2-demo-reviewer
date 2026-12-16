@@ -27,6 +27,8 @@ pub(crate) struct ClipsPanel {
     shown: Option<ClipsShown>,
     /// The line picked, by its place in the list.
     selected: Option<usize>,
+    /// How the last run or the last look in the game went.
+    said: Option<String>,
 }
 
 dock_panel!(ClipsPanel, name: "ClipsPanel", title: "Clips");
@@ -46,6 +48,7 @@ impl ClipsPanel {
             settings: Settings::default(),
             shown: None,
             selected: None,
+            said: None,
         }
     }
 
@@ -53,6 +56,7 @@ impl ClipsPanel {
     pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
         self.shown = None;
         self.selected = None;
+        self.said = None;
         self.ask_for_the_plan();
         cx.notify();
     }
@@ -95,6 +99,13 @@ impl ClipsPanel {
         cx.notify();
     }
 
+    /// How a run or a look in the game went, said under the button that
+    /// started it.
+    pub(crate) fn show_said(&mut self, said: String, cx: &mut Context<Self>) {
+        self.said = Some(said);
+        cx.notify();
+    }
+
     /// Picks a death: the replay plays from where its clips start.
     fn select(&mut self, place: usize, line: &ClipLine, cx: &mut Context<Self>) {
         self.selected = Some(place);
@@ -109,6 +120,7 @@ impl ClipsPanel {
     }
 
     fn record(&mut self, cx: &mut Context<Self>) {
+        self.said = None;
         if let Some(shown) = &self.shown {
             self.store
                 .ask(Ask::RecordClips(Box::new(shown.clips.clone())));
@@ -142,7 +154,12 @@ impl ClipsPanel {
                     .on_click(cx.listener(|panel, _, _, cx| panel.record(cx))),
             )
         };
-        style::column().gap_2().child(summary).child(button)
+        let said = self.said.clone().map(|said| style::note(said, cx));
+        style::column()
+            .gap_2()
+            .child(summary)
+            .child(button)
+            .children(said)
     }
 
     /// What can be done with the picked death: its clips, once they are

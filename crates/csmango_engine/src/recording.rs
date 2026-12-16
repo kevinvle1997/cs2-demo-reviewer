@@ -19,8 +19,8 @@ use crate::types::{MatchId, Tick};
 #[derive(Clone, Copy, Debug)]
 pub struct RecordingJob<'a> {
     pub match_id: MatchId,
-    /// The demo as a plain file the game can play. The recorder removes
-    /// it when the run is over.
+    /// The demo as a plain file the game can play. Whoever unpacked it
+    /// removes it when the run is over.
     pub demo: &'a Path,
     /// The folder finished clips are kept in.
     pub clips: &'a Path,
@@ -171,6 +171,20 @@ pub fn record_clips(
     recorder: &dyn RecorderDriver,
     diagnostics: &mut Vec<String>,
 ) -> Result<Vec<Take>, Problem> {
+    recorder_ready(recorder, diagnostics)?;
+    recorder
+        .record(job, recording_time_limit(job.plan))
+        .map_err(|error| problem_from(error, diagnostics))
+}
+
+/// Whether the recorder can start the game now: the game and the
+/// recorder's program are found on this PC and the game is closed. It is
+/// asked before anything is written for a run, so a refusal leaves
+/// nothing behind.
+pub fn recorder_ready(
+    recorder: &dyn RecorderDriver,
+    diagnostics: &mut Vec<String>,
+) -> Result<(), Problem> {
     let facts = recorder
         .facts()
         .map_err(|error| problem_from(error, diagnostics))?;
@@ -183,7 +197,5 @@ pub fn record_clips(
     if facts.game_running {
         return Err(Problem::GameIsOpen);
     }
-    recorder
-        .record(job, recording_time_limit(job.plan))
-        .map_err(|error| problem_from(error, diagnostics))
+    Ok(())
 }

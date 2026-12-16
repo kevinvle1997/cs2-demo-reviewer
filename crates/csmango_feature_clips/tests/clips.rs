@@ -216,13 +216,10 @@ fn nothing_is_recorded_or_watched_while_the_game_is_open() {
     let record = RecordClipsController {
         recorder: &recorder,
     };
+    let store = MemoryStore::default();
     let watch = WatchClipController {
         recorder: &recorder,
-    };
-    let moment = WatchInGame {
-        demo: PathBuf::from("recording/match.dem"),
-        tick: Tick(100),
-        viewer: "player 3".to_owned(),
+        library: &store,
     };
     assert_eq!(
         record.record(&request),
@@ -230,7 +227,7 @@ fn nothing_is_recorded_or_watched_while_the_game_is_open() {
         "no run beside a game"
     );
     assert_eq!(
-        watch.watch(&moment).map(|reply| reply.value),
+        watch.watch(&moment(&store)).map(|reply| reply.value),
         Err(Problem::GameIsOpen),
         "and no second game beside it"
     );
@@ -238,24 +235,42 @@ fn nothing_is_recorded_or_watched_while_the_game_is_open() {
         recorder.noted().is_empty(),
         "the recorder was never started"
     );
+    assert!(
+        store.unpacked.borrow().is_empty(),
+        "and a refusal unpacks no demo"
+    );
+}
+
+/// The hand-written match's round 1, watched through player 3's eyes.
+fn moment(store: &MemoryStore) -> WatchInGame {
+    import(store, "1").expect("the demo is sound");
+    WatchInGame {
+        match_id: match_id(store),
+        work_folder: PathBuf::from("recording"),
+        tick: Tick(100),
+        viewer: "player 3".to_owned(),
+    }
 }
 
 #[test]
 fn watching_a_moment_names_the_player_and_the_tick_to_the_recorder() {
-    let recorder = recorder(false);
+    let (recorder, store) = (recorder(false), MemoryStore::default());
     let controller = WatchClipController {
         recorder: &recorder,
+        library: &store,
     };
-    let moment = WatchInGame {
-        demo: PathBuf::from("recording/match.dem"),
-        tick: Tick(100),
-        viewer: "player 3".to_owned(),
-    };
-    controller.watch(&moment).expect("the game is closed");
+    controller
+        .watch(&moment(&store))
+        .expect("the game is closed");
     assert_eq!(
         recorder.noted(),
         ["watch player 3 at 100"],
         "the game opens on that tick through that player's eyes"
+    );
+    assert_eq!(
+        store.unpacked.borrow().len(),
+        1,
+        "with the match's demo unpacked for it to play"
     );
 }
 

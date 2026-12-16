@@ -272,6 +272,7 @@ More:
 | A rule | A `rule_<key>.rs` in the engine with its thresholds (each with its why), one line in `RULES`, its flags in `Flag` with a weight each, its words, and its scenarios in the engine's `tests/rules.rs`. Bump its `version` when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words |
 | A metric | One `MetricKind` variant with its key and its name in the words, named in its rule's `metrics()` and counted in its `measure()` as a part of a whole | Tests: every kind belongs to one rule, every rule measures only what it declares, every kind has its words |
 | A gun, or a patch that changes one | One line of `data/weapons.toml` in the engine, in the newest block, or a new block with the build it holds `since` | The weapon table's test |
+| A clip trigger | One line in `TRIGGERS` in the engine's `clips.rs`, with its key and what it follows, and its name in the words | Tests: every trigger has its own key and its words, and a rule in the list raises the flag it follows |
 | A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads | The settings driver's test, and the feature's tests against settings kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
@@ -391,6 +392,12 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | aim view | Aim view | One fight seen from one of its players, tick by tick: crosshair error, speed, keys, spray, time to the first bullet. Built from one round, never stored |
 | judgment | right, wrong | The user's word on one flag, kept with the evidence it was made on, outside the library |
 | weapon table | | Each gun's class and top speeds as a data file, keyed by game build |
+| clip | clip | A recording of some ticks of a demo through one player's eyes, kept as one video file named by match, player, round, kill and view |
+| trigger | | A kind of moment that gets clips without being asked: every death, or one flag |
+| recording plan | | Every clip of one match for one player, with first and last ticks |
+| pass | | One run forwards through a demo by the recorder. Two clips of the same ticks need two |
+| take | | One clip of a run as it came out: recorded, missing or skipped |
+| recorder | | The driver that starts the game and records a plan's clips in it |
 
 ## Keeping these rules
 

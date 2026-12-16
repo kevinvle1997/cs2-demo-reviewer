@@ -18,6 +18,12 @@ minutes.
 6. Can the view be put on a named player by a command, so that the same
    ticks are recorded once from your view and once from the killer's?
 
+Since this was written the app does these steps itself: the Clips tab
+has "Watch in CS2" and "Record this match's clips"
+(`docs/slices/slice-8.md`). Try those first. This page is for finding
+out by hand which step fails when they do, and for the measurements the
+app does not take yet.
+
 Nothing here was run: the cloud box has no Windows and no CS2. The
 commands are from the HLAE wiki as it stood in December 2026. Where a
 step does not match what you see, say what you saw; that is a result.
@@ -84,13 +90,15 @@ is the question. Use the killer's name as the scoreboard shows it:
 
 ```
 demo_gototick 20000
-spec_mode 1
 spec_player "the killer's name"
 mirv_streams record name "C:\csmango-spike-c\run120-killer"
 mirv_streams record fps 120
 demo_resume; mirv_streams record start
 mirv_streams record end; demo_pause
 ```
+
+If the view is not through the player's eyes, try `spec_mode` with 1, 2
+and 4 and say which number gives first person.
 
 Then jump back and do the same with your own name and `run120-me`. Note
 three things: whether the view went to the named player at all, whether

@@ -2,14 +2,14 @@ use std::path::{Path, PathBuf};
 
 use csmango_engine::{
     ClipSettings, LibraryDriver, MatchId, Problem, RecorderDriver, RecordingJob, Reply, Take, Tick,
-    WatchRequest, problem_from, record_clips,
+    WatchRequest, problem_from, record_clips, recorder_ready,
 };
 
 use crate::lines::tally;
 use crate::plan::MatchClips;
 
 /// The stored demo written out as the plain file the game plays, in the
-/// folder recording works in. The recorder removes it after its run.
+/// folder recording works in. The caller removes it after the run.
 pub fn unpacked_demo(
     match_id: MatchId,
     library: &dyn LibraryDriver,
@@ -78,7 +78,9 @@ pub fn recorded_sentence(takes: &[Take]) -> String {
 /// A moment to watch in the game itself, without recording.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WatchInGame {
-    pub demo: PathBuf,
+    pub match_id: MatchId,
+    /// The folder the demo is unpacked into for the game to play.
+    pub work_folder: PathBuf,
     pub tick: Tick,
     /// The name of the player whose eyes to look through.
     pub viewer: String,
@@ -89,19 +91,17 @@ pub struct WatchInGame {
 /// start the game on this PC.
 pub struct WatchClipController<'a> {
     pub recorder: &'a dyn RecorderDriver,
+    pub library: &'a dyn LibraryDriver,
 }
 
 impl WatchClipController<'_> {
+    /// The demo is unpacked only once the game can be started, so a
+    /// refusal leaves nothing behind.
     pub fn watch(&self, request: &WatchInGame) -> Result<Reply<()>, Problem> {
-        let facts = self
-            .recorder
-            .facts()
-            .map_err(|error| problem_from(error, &mut Vec::new()))?;
-        if facts.game_running {
-            return Err(Problem::GameIsOpen);
-        }
+        recorder_ready(self.recorder, &mut Vec::new())?;
+        let demo = unpacked_demo(request.match_id, self.library, &request.work_folder)?;
         let watch = WatchRequest {
-            demo: &request.demo,
+            demo: &demo,
             tick: request.tick,
             viewer: &request.viewer,
         };

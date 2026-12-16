@@ -44,6 +44,17 @@ csmango.exe
     A match imported with an earlier build has to be dropped on the
     window again before it opens.
 
+    The Clips tab beside Review lists every death of yours in the open
+    match, once you have picked yourself in Review and pressed "This is
+    me". Click a death to play the replay of it. "Watch in CS2" opens
+    the game on that moment, and "Record this match's clips" makes two
+    videos of each death, one from your eyes and one from the killer's.
+    Both need CS2 closed, FACEIT's anti-cheat closed, and HLAE installed
+    (github.com/advancedfx/advancedfx/releases). Recording has not been
+    tried on a real PC yet: docs/slices/slice-8.md in the repository
+    says what to try and in which order. Clips are kept in the clips
+    folder below.
+
     The right side still shows this PC's
     processor threads, memory and free disk, and what a frame costs next
     to the budget it has to fit in.
@@ -85,7 +96,11 @@ What the app writes, all under %LOCALAPPDATA%\CsMango:
     index.sqlite          the list of matches and imports; safe to delete,
                           it is rebuilt from the library
     maps\                 radar images, one per map
-    settings.json         which player you are
+    settings.json         which player you are, and how clips are cut
+    judgments.json        the flags you said were right or wrong
+    clips\                recorded clips, one MP4 file each
+    recording\            a demo unpacked for the game while its clips
+                          are recorded; emptied when the app starts
     csmango.lock          held while the window is open, so that only
                           one window uses the library at a time
     logs\csmango.log      numbers only: this PC's size, frame times,

@@ -144,7 +144,7 @@ pub use playback::{
 pub use problem::{FailureClass, Problem, failure_class};
 pub use recording::{
     Pass, RecorderDriver, RecorderFacts, RecordingJob, Take, TakeSteps, Then, WatchRequest,
-    clip_file, record_clips, recording_passes, recording_time_limit,
+    clip_file, record_clips, recorder_ready, recording_passes, recording_time_limit,
 };
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
 pub use review::{
