@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::bundle::{
-    DecodeStamp, ImportPlan, Manifest, TableEntry, decode_stamp, manifest_from_json, manifest_json,
+    ImportPlan, Manifest, TableEntry, Today, decode_stamp, manifest_from_json, manifest_json,
     new_manifest, plan_import,
 };
 use crate::constants::SCHEMA_VERSION;
@@ -20,8 +20,10 @@ use crate::facts::{
     KILLS, KillFact, MatchFacts, NAMES, PLAYERS, PlayerFact, ROUNDS, RoundFact, RoundTicks, TICKS,
     fact_tables, kills_from, names_from, players_from, round_ticks_from, rounds_from,
 };
+use crate::finding::{FINDINGS, Finding, findings_from, findings_table};
 use crate::jobs::ImportStage;
 use crate::problem::Problem;
+use crate::review::{RULES, RuleRun, rule_stamps, run_rules};
 use crate::table::{Damage, RowGroup, StoredTable, TableSpec};
 use crate::types::{Bytes, GameBuild, MatchId};
 
@@ -63,6 +65,10 @@ pub struct ImportReport {
     pub players: u8,
     pub kills: u32,
     pub tick_rows: u64,
+    pub findings: u32,
+    /// The rules that broke on this match. Their findings are missing and
+    /// everything else was stored.
+    pub rules_failed: Vec<String>,
     pub demo: StoredDemo,
     pub bundle: Bytes,
     pub times: StageTimes,
@@ -72,6 +78,7 @@ pub struct ImportReport {
 pub struct StageTimes {
     pub store: Duration,
     pub decode: Duration,
+    pub analyze: Duration,
     pub write: Duration,
     pub check: Duration,
 }
@@ -80,7 +87,7 @@ pub struct StageTimes {
 struct ImportRun<'a> {
     demo: &'a [u8],
     match_id: MatchId,
-    today: DecodeStamp,
+    today: Today,
     drivers: &'a ImportDrivers<'a>,
 }
 
@@ -97,11 +104,16 @@ pub fn import_demo(
     let run = ImportRun {
         demo,
         match_id: drivers.store.library.match_id(demo),
-        today: decode_stamp(&drivers.demo.build(), header.game_build),
+        today: Today {
+            decode: decode_stamp(&drivers.demo.build(), header.game_build),
+            rules: rule_stamps(RULES),
+        },
         drivers,
     };
-    let stored = manifest_of(run.match_id, drivers.store.library)
-        .map_err(|error| problem_from(error, diagnostics))?;
+    let library = drivers.store.library;
+    let stored = manifest_of(run.match_id, library)
+        .map_err(|error| problem_from(error, diagnostics))?
+        .filter(|manifest| bundle_is_whole(manifest, library));
     let outcome = match plan_import(stored.as_ref(), &run.today) {
         ImportPlan::Keep => ImportOutcome::AlreadyCurrent,
         ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, diagnostics)?),
@@ -109,6 +121,17 @@ pub fn import_demo(
     Ok(Imported {
         match_id: run.match_id,
         outcome,
+    })
+}
+
+/// Whether every file the manifest lists is on disk with the size and the
+/// digest the manifest gives it. A bundle with a file missing, cut short
+/// or changed counts as no bundle, so importing its demo rebuilds it.
+fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
+    let folder = library.bundle_folder(manifest.match_id);
+    manifest.tables.iter().all(|table| {
+        let on_disk = library.file_facts(&folder.join(&table.file));
+        on_disk.is_ok_and(|file| file.bytes == table.bytes && file.digest == table.digest)
     })
 }
 
@@ -127,43 +150,68 @@ fn decode_and_store(
     starting(ImportStage::Decode);
     let facts = demo_facts(run.demo, run.drivers.demo, diagnostics)?;
     let decode = laps.lap();
+    starting(ImportStage::Analyze);
+    let found = run_rules(RULES, &facts);
+    let analyze = laps.lap();
     starting(ImportStage::Write);
-    let staged = write_bundle(run, &facts).map_err(|error| problem_from(error, diagnostics))?;
+    let staged =
+        write_bundle(run, &facts, &found).map_err(|error| problem_from(error, diagnostics))?;
     let write = laps.lap();
     starting(ImportStage::Check);
     check_and_commit(run, &staged, diagnostics)?;
-    let check = laps.lap();
-    Ok(ImportReport {
+    let times = StageTimes {
+        store,
+        decode,
+        analyze,
+        write,
+        check: laps.lap(),
+    };
+    Ok(import_report(&staged, demo, times))
+}
+
+fn import_report(staged: &Staged<'_>, demo: StoredDemo, times: StageTimes) -> ImportReport {
+    let facts = staged.facts;
+    ImportReport {
         map: facts.header.map.clone(),
         game_build: facts.header.game_build,
         rounds: u16::try_from(facts.rounds.len()).unwrap_or(u16::MAX),
         players: u8::try_from(facts.players.len()).unwrap_or(u8::MAX),
         kills: u32::try_from(facts.kills.len()).unwrap_or(u32::MAX),
         tick_rows: facts.ticks.iter().map(|round| round.x.len() as u64).sum(),
+        findings: u32::try_from(staged.found.findings.len()).unwrap_or(u32::MAX),
+        rules_failed: staged
+            .found
+            .failed
+            .iter()
+            .map(|key| (*key).to_owned())
+            .collect(),
         demo,
         bundle: Bytes(staged.manifest.tables.iter().map(|table| table.bytes).sum()),
-        times: StageTimes {
-            store,
-            decode,
-            write,
-            check,
-        },
-    })
+        times,
+    }
 }
 
 /// A bundle written into staging and not yet committed.
 struct Staged<'a> {
     facts: &'a MatchFacts,
+    found: &'a RuleRun,
     folder: PathBuf,
     manifest: Manifest,
 }
 
 /// Writes every table into staging and lists each file as the disk has it.
-fn write_bundle<'a>(run: &ImportRun<'_>, facts: &'a MatchFacts) -> Result<Staged<'a>, DriverError> {
+fn write_bundle<'a>(
+    run: &ImportRun<'_>,
+    facts: &'a MatchFacts,
+    found: &'a RuleRun,
+) -> Result<Staged<'a>, DriverError> {
     let StoreDrivers { library, tables } = run.drivers.store;
     let folder = library.staging_folder(run.match_id)?;
-    let mut manifest = new_manifest(run.match_id, &facts.header.map, run.today.clone());
-    for table in fact_tables(facts) {
+    let mut manifest = new_manifest(run.match_id, &facts.header.map, run.today.decode.clone());
+    manifest.rules.clone_from(&run.today.rules);
+    let mut stored = fact_tables(facts);
+    stored.push(findings_table(&found.findings));
+    for table in stored {
         let file = folder.join(table.spec.file);
         tables.write_table(&TableWrite {
             file: &file,
@@ -176,6 +224,7 @@ fn write_bundle<'a>(run: &ImportRun<'_>, facts: &'a MatchFacts) -> Result<Staged
     }
     Ok(Staged {
         facts,
+        found,
         folder,
         manifest,
     })
@@ -206,7 +255,9 @@ fn check_and_commit(
     let StoreDrivers { library, tables } = run.drivers.store;
     let read_back = read_facts(&staged.folder, staged.facts.header.clone(), tables)
         .map_err(|error| problem_from(error, diagnostics))?;
-    let reads_as_written = read_back == *staged.facts;
+    let findings =
+        read_findings(&staged.folder, tables).map_err(|error| problem_from(error, diagnostics))?;
+    let reads_as_written = read_back == *staged.facts && findings == staged.found.findings;
     if !reads_as_written {
         return Err(Problem::StoredMatchDiffers);
     }
@@ -249,6 +300,8 @@ pub struct OpenMatch {
     pub events: EventFacts,
     /// The weapon and place names the tick columns point into.
     pub names: Vec<String>,
+    /// What the rules flagged, ranked, in the order of their keys.
+    pub findings: Vec<Finding>,
 }
 
 /// Opens a match the library holds without reading a tick.
@@ -272,6 +325,7 @@ pub fn open_match(
             kills: events.kills,
             events: events.events,
             names: events.names,
+            findings: read_findings(&folder, drivers.tables)?,
         })
     };
     read().map_err(|error| problem_from(error, diagnostics))
@@ -383,6 +437,12 @@ fn read_events(folder: &Path, tables: &dyn TableDriver) -> Result<Events, Driver
         },
         names: names_from(one(&NAMES)?).map_err(broken)?,
     })
+}
+
+fn read_findings(folder: &Path, tables: &dyn TableDriver) -> Result<Vec<Finding>, DriverError> {
+    only_group(read_all(folder, &FINDINGS, tables)?)
+        .and_then(findings_from)
+        .map_err(|damage| damaged(folder, damage))
 }
 
 fn read_facts(

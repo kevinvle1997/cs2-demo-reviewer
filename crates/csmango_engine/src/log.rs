@@ -43,6 +43,8 @@ pub enum LogEvent {
         read_ms: u32,
         store_ms: u32,
         decode_ms: u32,
+        analyze_ms: u32,
+        findings: u32,
         write_ms: u32,
         check_ms: u32,
     },

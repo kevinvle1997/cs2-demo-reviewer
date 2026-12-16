@@ -5,6 +5,7 @@ use strum::EnumIter;
 
 use crate::constants::{ROUND_LEAD_IN, TICKS_PER_SECOND};
 use crate::facts::RoundFact;
+use crate::types::Tick;
 
 /// How fast a replay runs against the match's own time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, EnumIter)]
@@ -49,6 +50,11 @@ pub enum PlaybackCommand {
     GoToRound(u16),
     NextRound,
     PreviousRound,
+    /// To a tick of a round, playing from there: how a flag is gone to.
+    PlayFrom {
+        round: u16,
+        tick: Tick,
+    },
 }
 
 /// Where a replay enters a round: a moment before it goes live, so that the
@@ -115,6 +121,22 @@ pub fn apply(playback: Playback, command: PlaybackCommand, rounds: &[RoundFact])
         PlaybackCommand::PreviousRound => {
             at_round(playback, playback.round.saturating_sub(1), rounds)
         }
+        PlaybackCommand::PlayFrom { round, tick } => played_from(playback, (round, tick), rounds),
+    }
+}
+
+/// A tick of a round, held inside the round, and playing. A round the
+/// match does not have changes nothing.
+fn played_from(playback: Playback, from: (u16, Tick), rounds: &[RoundFact]) -> Playback {
+    let (round, tick) = from;
+    match round_numbered(round, rounds) {
+        Some(round) => Playback {
+            round: round.number,
+            tick: f64::from(tick.0.clamp(round.start.0, round.last.0)),
+            playing: true,
+            ..playback
+        },
+        None => playback,
     }
 }
 

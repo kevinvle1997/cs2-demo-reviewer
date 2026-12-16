@@ -8,8 +8,11 @@ use gpui_kit::{App, Div, FontWeight, Hsla, ParentElement as _, Styled as _, div,
 use crate::style;
 
 /// The strip of timeline marks, and each mark in it.
-const STRIP_HEIGHT: f32 = 10.0;
+const STRIP_HEIGHT: f32 = 17.0;
+const MARK_HEIGHT: f32 = 10.0;
 const MARK_WIDTH: f32 = 3.0;
+/// A flag is a square under the marks, so that a flagged kill shows both.
+const FLAG_SIZE: f32 = 6.0;
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
 /// A dead player's line stays readable and steps back.
 const DEAD_LINE_OPACITY: f32 = 0.45;
@@ -24,13 +27,19 @@ const HEALTH_WIDTH: f32 = 30.0;
 pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
     let strip = div().relative().w_full().h(px(STRIP_HEIGHT)).flex_none();
     replay.markers().iter().fold(strip, |strip, mark| {
+        let is_flag = matches!(mark.kind, MarkerKind::Flag(_));
+        let (top, width, height) = if is_flag {
+            (STRIP_HEIGHT - FLAG_SIZE, FLAG_SIZE, FLAG_SIZE)
+        } else {
+            (0.0, MARK_WIDTH, MARK_HEIGHT)
+        };
         strip.child(
             div()
                 .absolute()
-                .top_0()
+                .top(px(top))
                 .left(relative(mark.share))
-                .w(px(MARK_WIDTH))
-                .h_full()
+                .w(px(width))
+                .h(px(height))
                 .rounded_sm()
                 .bg(marker_color(mark.kind, cx)),
         )
@@ -45,6 +54,7 @@ fn marker_color(kind: MarkerKind, cx: &App) -> Hsla {
         MarkerKind::BombDefused => style::good_color(cx),
         MarkerKind::BombExploded => style::warn_color(cx),
         MarkerKind::Live | MarkerKind::End => style::quiet_color(cx),
+        MarkerKind::Flag(_) => style::flag_color(cx),
     }
 }
 

@@ -6,7 +6,7 @@ use std::time::Duration;
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
     FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
-    MatchId, MatchRow, Problem, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
+    MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
     TableWrite, import_demo,
 };
 
@@ -58,10 +58,16 @@ impl LibraryDriver for MemoryStore {
         Ok(Path::new("staging").join(id.hex()))
     }
 
-    fn file_facts(&self, _file: &Path) -> Result<FileFacts, DriverError> {
+    /// A file is described by the shape of what it holds, so a table
+    /// that loses rows no longer matches what a manifest says of it.
+    fn file_facts(&self, file: &Path) -> Result<FileFacts, DriverError> {
+        let files = self.files.borrow();
+        let groups = files.get(file).ok_or_else(|| DriverError {
+            reason: Reason::LibraryReadFailed(format!("{} is not there", file.display())),
+        })?;
         Ok(FileFacts {
-            bytes: 1000,
-            digest: "00".to_owned(),
+            bytes: groups.len() as u64,
+            digest: format!("{groups:?}"),
         })
     }
 

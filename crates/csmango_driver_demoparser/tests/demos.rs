@@ -2,8 +2,9 @@ use std::fs;
 
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
-    BombMoment, DemoDriver, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence, Problem,
-    ScoreFacts, ScoreLine, Side, Site, Team, demo_facts, demo_header, demo_outline, scoreboard,
+    BombMoment, DemoDriver, Flag, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence,
+    Problem, RULES, ScoreFacts, ScoreLine, Side, Site, Team, demo_facts, demo_header, demo_outline,
+    run_rules, scoreboard,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -137,6 +138,41 @@ fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
     assert_everyone_is_alive_when_round_one_goes_live(&facts);
     assert_the_events_of_the_match_are_all_there(&facts);
     assert_the_scoreboard_matches_the_known_one(&facts);
+    assert_the_rules_flag_what_they_flagged_before(&facts);
+}
+
+/// Not ground truth: what the four rules flag in this match at their
+/// default thresholds, pinned so that a change to a rule, to the model or
+/// to the decode that moves a flag has to say so here.
+fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
+    let found = run_rules(RULES, facts);
+    assert_eq!(
+        found.failed,
+        Vec::<&str>::new(),
+        "no rule breaks on a real match"
+    );
+    let count = |flag: Flag| {
+        let of_kind = found.findings.iter().filter(|finding| finding.flag == flag);
+        of_kind.count()
+    };
+    assert_eq!(
+        [
+            count(Flag::UntradedDeathIsolated),
+            count(Flag::UntradedDeathTeammateClose),
+            count(Flag::TeamFlash),
+            count(Flag::TeamFlashDeath),
+            count(Flag::FlashNoEffect),
+            count(Flag::HeNoEffect),
+            count(Flag::RepeatedDeathSpot),
+        ],
+        [14, 34, 3, 0, 5, 11, 5],
+        "the flags of the match, by kind"
+    );
+    assert_eq!(
+        found,
+        run_rules(RULES, facts),
+        "a second run finds the same, in the same order"
+    );
 }
 
 /// The numbers the awpy fixtures list for this match, from csstats.gg.

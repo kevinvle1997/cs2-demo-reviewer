@@ -137,6 +137,7 @@ fn stage_name(stage: ImportStage) -> &'static str {
     match stage {
         ImportStage::Store => "Storing the demo",
         ImportStage::Decode => "Reading the demo",
+        ImportStage::Analyze => "Looking for moments to review",
         ImportStage::Write => "Writing its tables",
         ImportStage::Check => "Checking what was written",
     }

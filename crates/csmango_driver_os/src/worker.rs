@@ -1,7 +1,7 @@
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
@@ -22,10 +22,11 @@ struct WorkerProgram {
 impl WorkerDriver for WorkerProgram {
     fn start(&self, arguments: &[OsString]) -> Result<Box<dyn RunningWorker>, DriverError> {
         let mut command = Command::new(&self.program);
-        // Only its lines are read. What it logs is not kept yet.
+        // Only its lines are read. What it logs is not kept yet. Its input
+        // is a pipe nothing is written to: the worker watches it close.
         command
             .args(arguments)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         without_a_console_window(&mut command);
@@ -35,7 +36,11 @@ impl WorkerDriver for WorkerProgram {
         // The thread ends when the worker closes its output, which a worker
         // that exits or is killed always does.
         thread::spawn(move || pass_lines_on(said, &send));
-        Ok(Box::new(WorkerProcess { child, lines }))
+        Ok(Box::new(WorkerProcess {
+            held_open: child.stdin.take(),
+            child,
+            lines,
+        }))
     }
 }
 
@@ -73,6 +78,9 @@ fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
 struct WorkerProcess {
     child: Child,
     lines: Receiver<String>,
+    /// The worker's input. It closes when this process ends, even one
+    /// that ends without running `drop`, and the worker stops when it does.
+    held_open: Option<ChildStdin>,
 }
 
 impl RunningWorker for WorkerProcess {
@@ -98,6 +106,7 @@ impl RunningWorker for WorkerProcess {
 impl Drop for WorkerProcess {
     /// A worker never outlives whoever started it.
     fn drop(&mut self) {
+        self.held_open = None;
         let _ = self.child.kill();
         let _ = self.child.wait();
     }

@@ -122,6 +122,7 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
         "grenade_paths.parquet",
         "bomb.parquet",
         "purchases.parquet",
+        "findings.parquet",
     ] {
         assert!(
             stored.iter().any(|name| name == file),
@@ -130,8 +131,8 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
     }
     assert_eq!(
         stored.len(),
-        14,
-        "thirteen bundle files and the stored demo, with nothing left in staging: {stored:?}"
+        15,
+        "fourteen bundle files and the stored demo, with nothing left in staging: {stored:?}"
     );
 }
 
@@ -169,20 +170,20 @@ fn with_lines_an_import_names_each_stage_and_then_the_match() {
     let first = run_worker(&arguments);
     assert_eq!(first.exit, ExitCode::SUCCESS, "got: {}", first.err);
     let lines: Vec<&str> = first.out.lines().collect();
-    let stages: Vec<String> = ["store", "decode", "write", "check"]
+    let stages: Vec<String> = ["store", "decode", "analyze", "write", "check"]
         .iter()
         .map(|stage| format!("{{\"line\":\"stage\",\"stage\":\"{stage}\"}}"))
         .collect();
-    assert_eq!(lines[..4], stages[..], "the four stages in order");
+    assert_eq!(lines[..5], stages[..], "the five stages in order");
     assert!(
-        lines[4].starts_with("{\"line\":\"imported\",\"match_id\":\""),
+        lines[5].starts_with("{\"line\":\"imported\",\"match_id\":\""),
         "then the match, got: {}",
-        lines[4]
+        lines[5]
     );
     let second = run_worker(&arguments);
     assert_eq!(
         second.out.lines().collect::<Vec<_>>(),
-        [lines[4]],
+        [lines[5]],
         "a match already stored is named at once, with no stage run"
     );
 }

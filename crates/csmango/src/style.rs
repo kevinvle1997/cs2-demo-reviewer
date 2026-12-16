@@ -33,6 +33,10 @@ const GOOD_ON_CREAM: u32 = 0x0014_764a;
 const GOOD_ON_NIGHT: u32 = 0x0057_bc80;
 const WARN_ON_CREAM: u32 = 0x008f_5d04;
 const WARN_ON_NIGHT: u32 = 0x00e4_b750;
+// A flagged moment is violet: the one hue left that is neither side's,
+// nor the bomb's red, nor the green and amber of good and warn.
+const FLAG_ON_CREAM: u32 = 0x007b_3fa8;
+const FLAG_ON_NIGHT: u32 = 0x00b9_8ee6;
 
 // What a grenade does where it lands, and the bomb, as flat colours that
 // read on both themes and over any radar image: grey smoke, orange-red
@@ -117,6 +121,11 @@ pub(crate) fn grenade_color(kind: GrenadeKind) -> Hsla {
 
 pub(crate) fn bomb_color() -> Hsla {
     rgb(BOMB).into()
+}
+
+/// A moment a rule flagged, on the timeline and in the queue.
+pub(crate) fn flag_color(cx: &App) -> Hsla {
+    by_theme(FLAG_ON_CREAM, FLAG_ON_NIGHT, cx)
 }
 
 /// What is said quietly beside the thing it belongs to.
@@ -241,6 +250,31 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .rounded_md()
         .cursor_pointer()
         .hover(move |row| row.bg(under_pointer))
+}
+
+/// A row of the review queue: what was flagged over whom and when, with
+/// the flag's colour down its left edge. The selected row stays tinted.
+pub(crate) fn flag_row(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
+    let tint = cx.theme().muted;
+    let row = v_flex()
+        .id(id)
+        .w_full()
+        .px_2()
+        .py_1()
+        .border_l_4()
+        .border_color(flag_color(cx))
+        .rounded_md()
+        .cursor_pointer()
+        .hover(move |row| row.bg(tint));
+    if selected { row.bg(tint) } else { row }
+}
+
+/// The sentences behind the selected flag, set in under its row.
+pub(crate) fn evidence(sentences: Vec<String>, cx: &App) -> Div {
+    let block = v_flex().w_full().pl_4().pr_2().pb_2().gap_1();
+    sentences
+        .into_iter()
+        .fold(block, |block, sentence| block.child(note(sentence, cx)))
 }
 
 /// A name on the left and its value on the right.

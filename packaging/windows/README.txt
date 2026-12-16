@@ -1,4 +1,4 @@
-CsMango, slices 0 and 1
+CsMango, slices 0 to 3
 =======================
 
 Nothing is installed. Unzip the folder anywhere and run from it.
@@ -17,7 +17,20 @@ csmango.exe
     fires, flashes, grenades in the air and the bomb on the map, and
     under it both teams with weapon, armor, money and health. The
     Scoreboard button shows kills, deaths, assists, damage a round,
-    headshots and KAST. The right side still shows this PC's
+    headshots and KAST.
+
+    Under the library is the review queue: the moments of the open
+    match that are worth a second look, the gravest first. For now it
+    flags deaths nobody traded, flashes that blinded a teammate, flashes
+    and HE grenades that did nothing, and dying in the same spot to the
+    same angle again. Click a flag and the replay plays from five
+    seconds before it, with what was measured written under the flag.
+    N goes to the next flag and P to the one before. The two buttons at
+    the top step through the players and the kinds of flag; with a
+    player picked, "This is me" makes the queue open on your own flags
+    from then on. Flags are also the violet squares under the bar.
+
+    The right side still shows this PC's
     processor threads, memory and free disk, and what a frame costs next
     to the budget it has to fit in.
 
@@ -58,6 +71,9 @@ What the app writes, all under %LOCALAPPDATA%\CsMango:
     index.sqlite          the list of matches and imports; safe to delete,
                           it is rebuilt from the library
     maps\                 radar images, one per map
+    settings.json         which player you are
+    csmango.lock          held while the window is open, so that only
+                          one window uses the library at a time
     logs\csmango.log      numbers only: this PC's size, frame times,
                           how long imports and opening a match took
     spike-a-report.txt    the last frame-time report

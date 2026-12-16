@@ -8,6 +8,7 @@ use crate::constants::{
 use crate::decoded::{BombMoment, GrenadeKind, Presence};
 use crate::event_facts::{BombFact, EventFacts, GrenadeFact, GrenadePaths};
 use crate::facts::{KillFact, PlayerFact, RoundFact, RoundTicks};
+use crate::finding::Flag;
 use crate::maps::{MapProjection, radar_pos};
 use crate::playback::share_of_round;
 use crate::scene::{BombMark, BombShown, DrawList, GrenadeMark, ViewTransform, screen_pos};
@@ -55,6 +56,8 @@ pub enum MarkerKind {
     BombExploded,
     /// The round is decided.
     End,
+    /// A rule flagged this moment.
+    Flag(Flag),
 }
 
 /// A mark on a round's timeline, placed as the scrub bar places a moment.

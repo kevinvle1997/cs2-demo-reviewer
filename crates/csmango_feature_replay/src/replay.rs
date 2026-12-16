@@ -1,11 +1,11 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    DrawList, EventScene, KillFact, MapProjection, OpenMatch, Playback, PlaybackCommand,
-    PlayerSlot, ReplayScene, RosterAt, RosterLine, RoundEvents, RoundMarker, RoundRequest,
-    RoundTicks, ScoreFacts, ScoreLine, Side, Tick, ViewTransform, advance, apply, fill_event_marks,
-    fill_replay_draw_list, fill_roster, kill_feed, map_projection, playback_at_round,
-    projection_fitting, round_events, round_markers, scoreboard,
+    DrawList, EventScene, FindingFilter, KillFact, MapProjection, OpenMatch, Playback,
+    PlaybackCommand, PlayerSlot, ReplayScene, RosterAt, RosterLine, RoundEvents, RoundMarker,
+    RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side, Tick, ViewTransform, advance, apply,
+    fill_event_marks, fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed,
+    map_projection, playback_at_round, projection_fitting, round_events, round_markers, scoreboard,
 };
 
 use crate::open_match::Opened;
@@ -26,6 +26,9 @@ pub struct Replay {
     markers: Vec<RoundMarker>,
     /// Counted once when the match is opened.
     scoreboard: Vec<ScoreLine>,
+    /// Which of the match's flags are marked on the timeline: the ones the
+    /// review queue shows.
+    flag_filter: FindingFilter,
 }
 
 impl Replay {
@@ -48,6 +51,7 @@ impl Replay {
             projection,
             markers: Vec::new(),
             scoreboard,
+            flag_filter: FindingFilter::default(),
         };
         replay.mark_round();
         Some(replay)
@@ -58,8 +62,30 @@ impl Replay {
         let number = self.playback.round;
         let round = self.open.rounds.iter().find(|round| round.number == number);
         self.markers = round.map_or_else(Vec::new, |round| {
-            round_markers(round, &self.round_events(), &self.open.players)
+            let mut marks = round_markers(round, &self.round_events(), &self.open.players);
+            marks.extend(flag_markers(round, &self.open.findings, &self.flag_filter));
+            marks
         });
+    }
+
+    /// Marks the flags this filter shows, and no others.
+    pub fn show_flags(&mut self, filter: FindingFilter) {
+        self.flag_filter = filter;
+        self.mark_round();
+    }
+
+    /// Starts playing a little before one of the match's findings, named
+    /// by its place among them. A place the match does not have changes
+    /// nothing.
+    pub fn go_to_flag(&mut self, finding: usize) {
+        let Some(finding) = self.open.findings.get(finding) else {
+            return;
+        };
+        let command = PlaybackCommand::PlayFrom {
+            round: finding.round,
+            tick: flag_start(finding, &self.open.rounds),
+        };
+        self.command(command);
     }
 
     fn round_events(&self) -> RoundEvents<'_> {
@@ -83,7 +109,8 @@ impl Replay {
         Some(round.side_of(player.team))
     }
 
-    /// The marks of the shown round's timeline, from left to right.
+    /// The marks of the shown round's timeline: the round's own from left
+    /// to right, then its flags.
     pub fn markers(&self) -> &[RoundMarker] {
         &self.markers
     }

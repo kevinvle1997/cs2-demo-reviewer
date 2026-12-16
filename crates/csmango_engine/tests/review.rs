@@ -1,0 +1,247 @@
+mod common;
+
+use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::{eventful_demo, facts_of, kill};
+use csmango_engine::{
+    DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, ImportOutcome, MarkerKind, MatchFacts,
+    PlayerSlot, RULES, Rule, RuleInput, Side, SteamId, TableSpec, ThresholdSpec, Tick, finding_key,
+    flag_markers, flag_start, match_model, open_match, queue_order, run_rules, shows,
+};
+
+fn facts(demo: DecodedDemo) -> MatchFacts {
+    facts_of(demo).0.expect("the demo passes the gate")
+}
+
+fn killed_by(tick: i32, victim: u64, attacker: u64) -> DecodedKill {
+    DecodedKill {
+        attacker: Some(SteamId(attacker)),
+        ..kill(tick, victim)
+    }
+}
+
+/// The eventful demo, in which a CT dies untraded in a round the CTs win,
+/// with a T dying untraded five ticks later in the same round.
+fn two_deaths() -> MatchFacts {
+    let mut demo = eventful_demo();
+    demo.kills.insert(2, killed_by(125, 1, 4));
+    facts(demo)
+}
+
+#[test]
+fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
+    let store = MemoryStore::default();
+    let outcome = import(&store, "1").expect("the demo is sound");
+    let ImportOutcome::Stored(report) = outcome else {
+        panic!("a new demo is stored, got {outcome:?}");
+    };
+    let found = run_rules(RULES, &facts(eventful_demo()));
+    assert_eq!(found.failed, Vec::<&str>::new(), "no rule breaks");
+    let flagged: Vec<_> = found
+        .findings
+        .iter()
+        .map(|finding| (finding.flag, finding.player, finding.round, finding.event))
+        .collect();
+    assert_eq!(
+        flagged,
+        [(Flag::UntradedDeathTeammateClose, PlayerSlot(2), 1, 0)],
+        "the CT who dies beside a teammate while the killer lives is the one finding"
+    );
+    assert_eq!(report.findings, 1, "the report counts the findings");
+    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new());
+    assert_eq!(
+        open.map(|open| open.findings),
+        Ok(found.findings),
+        "the findings read back as they were found, evidence and all"
+    );
+}
+
+#[test]
+fn the_model_places_each_death_among_its_teammates_and_its_trade() {
+    let mut demo = eventful_demo();
+    demo.kills.insert(2, killed_by(125, 2, 4));
+    let model = match_model(&facts(demo));
+    let death = model.deaths.first().expect("round 1 has a kill");
+    assert_eq!(
+        (death.victim, death.killer, death.side, death.order),
+        (PlayerSlot(2), Some(PlayerSlot(1)), Side::Ct, 0),
+        "who died, to whom, on which side, as which of the round's kills"
+    );
+    assert_eq!(
+        (
+            death.spot.x,
+            death.spot.y,
+            death.killer_spot.map(|spot| spot.x)
+        ),
+        (3.0, 120.0, Some(2.0)),
+        "the victim and the killer are where their samples say at that tick"
+    );
+    assert_eq!(
+        (
+            death.teammates_alive,
+            death.nearest_teammate,
+            death.traded_after
+        ),
+        (1, Some(1.0), Some(5)),
+        "one teammate lives a unit away, and the killer dies five ticks later"
+    );
+    let team_kill = model.deaths.last().expect("round 2 has a kill");
+    assert_eq!(
+        (team_kill.victim, team_kill.killer),
+        (PlayerSlot(0), None),
+        "a teammate's kill has no enemy killer"
+    );
+}
+
+#[test]
+fn the_model_joins_a_flash_to_the_blinds_it_caused() {
+    let model = match_model(&facts(eventful_demo()));
+    let flash = model.grenades.first().expect("the demo has a flash");
+    let blinded: Vec<_> = flash
+        .blinded
+        .iter()
+        .map(|blinded| (blinded.player, blinded.seconds, blinded.teammate))
+        .collect();
+    assert_eq!(
+        (flash.thrower, flash.tick, blinded),
+        (PlayerSlot(0), Tick(115), vec![(PlayerSlot(2), 2.5, false)]),
+        "the blind a tick after the flash went off is that flash's"
+    );
+}
+
+/// A rule that always breaks.
+struct Broken;
+
+impl Rule for Broken {
+    fn key(&self) -> &'static str {
+        "broken"
+    }
+
+    fn version(&self) -> u16 {
+        1
+    }
+
+    fn reads(&self) -> &'static [&'static TableSpec] {
+        &[]
+    }
+
+    fn flags(&self) -> &'static [Flag] {
+        &[]
+    }
+
+    fn thresholds(&self) -> &'static [ThresholdSpec] {
+        &[]
+    }
+
+    fn run(&self, _input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Finding> {
+        panic!("this rule breaks on purpose")
+    }
+}
+
+#[test]
+fn a_rule_that_breaks_costs_its_own_findings_and_nobody_elses() {
+    let facts = two_deaths();
+    let sound = run_rules(RULES, &facts);
+    let mut rules: Vec<&dyn Rule> = vec![&Broken];
+    rules.extend(RULES);
+    let with_broken = run_rules(&rules, &facts);
+    assert_eq!(with_broken.failed, ["broken"], "the broken rule is named");
+    assert_eq!(
+        with_broken.findings, sound.findings,
+        "every other rule's findings are there"
+    );
+}
+
+#[test]
+fn the_same_match_gives_the_same_findings_sorted_by_their_keys() {
+    let facts = two_deaths();
+    let found = run_rules(RULES, &facts);
+    assert_eq!(
+        found,
+        run_rules(RULES, &facts),
+        "a second run finds the same"
+    );
+    let keys: Vec<_> = found
+        .findings
+        .iter()
+        .map(|finding| finding_key(finding, RULES))
+        .collect();
+    let mut sorted = keys.clone();
+    sorted.sort();
+    assert_eq!(keys, sorted, "the findings come in the order of their keys");
+    assert_eq!(keys.len(), 2, "both untraded deaths are found");
+    assert!(
+        keys.iter()
+            .all(|key| key.is_some_and(|key| key.rule == "untraded_death")),
+        "a finding's key names its rule"
+    );
+}
+
+#[test]
+fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() {
+    let facts = two_deaths();
+    let found = run_rules(RULES, &facts).findings;
+    let everything = FindingFilter::default();
+    let queue: Vec<_> = queue_order(&found, &everything)
+        .into_iter()
+        .filter_map(|at| found.get(at))
+        .map(|finding| (finding.player, finding.severity))
+        .collect();
+    assert_eq!(
+        queue,
+        [(PlayerSlot(0), 4.5), (PlayerSlot(2), 3.0)],
+        "the T's death in the round the Ts lost comes first"
+    );
+    let only_the_ct = FindingFilter {
+        player: Some(PlayerSlot(2)),
+        flag: None,
+    };
+    assert_eq!(
+        queue_order(&found, &only_the_ct).len(),
+        1,
+        "a player filter shows that player's flags alone"
+    );
+    let only_team_flashes = FindingFilter {
+        player: None,
+        flag: Some(Flag::TeamFlash),
+    };
+    assert!(
+        !found
+            .iter()
+            .any(|finding| shows(&only_team_flashes, finding)),
+        "a flag filter hides every other flag"
+    );
+}
+
+#[test]
+fn a_flag_starts_the_replay_five_seconds_before_it_and_marks_its_round() {
+    let facts = two_deaths();
+    let found = run_rules(RULES, &facts).findings;
+    let late = Finding {
+        tick: Tick(1000),
+        ..found.first().expect("there is a finding").clone()
+    };
+    assert_eq!(
+        flag_start(&late, &facts.rounds),
+        Tick(680),
+        "five seconds are 320 ticks"
+    );
+    let early = found.first().expect("there is a finding");
+    assert_eq!(
+        flag_start(early, &facts.rounds),
+        Tick(100),
+        "never before the round starts"
+    );
+    let round = facts.rounds.first().expect("the demo has a round");
+    let marks = flag_markers(round, &found, &FindingFilter::default());
+    let kinds: Vec<MarkerKind> = marks.iter().map(|mark| mark.kind).collect();
+    assert_eq!(
+        kinds,
+        [MarkerKind::Flag(Flag::UntradedDeathTeammateClose); 2],
+        "each of the round's flags is a mark on its timeline"
+    );
+    let second_round = facts.rounds.last().expect("the demo has two rounds");
+    assert!(
+        flag_markers(second_round, &found, &FindingFilter::default()).is_empty(),
+        "a round without flags has no flag marks"
+    );
+}

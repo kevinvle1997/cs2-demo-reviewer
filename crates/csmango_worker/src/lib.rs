@@ -27,8 +27,9 @@ parse   prints each demo's map, game build, rounds, players and timings.
 import  stores each demo and its tables in the library, reads them back,
         and prints what was stored and how long each stage took. Without
         --library, the library is the one in CsMango's data folder. With
-        --lines it prints one line of JSON per stage and per demo, which
-        is how CsMango itself follows an import.";
+        --lines it prints one line of JSON per stage and per demo, and
+        stops as soon as its input closes, which is how CsMango itself
+        follows an import and ends one.";
 
 /// The library folder inside CsMango's data folder.
 const LIBRARY_FOLDER: &str = "library";
