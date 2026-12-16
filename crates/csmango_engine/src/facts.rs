@@ -134,6 +134,15 @@ pub struct RoundTicks {
     pub place: Vec<u16>,
     pub alive: Vec<bool>,
     pub presence: Vec<Presence>,
+    /// How far down the player is crouched, from 0 (standing) to 255.
+    pub duck: Vec<u8>,
+    pub airborne: Vec<bool>,
+    pub walking: Vec<bool>,
+    /// The movement and fire keys held down: see `Keys`.
+    pub keys: Vec<u8>,
+    /// Who has the player on their radar: bit `n` is set for the player
+    /// in slot `n`. The game's own rough check, a few ticks behind.
+    pub spotted_by: Vec<u16>,
 }
 
 impl RoundTicks {
@@ -165,6 +174,11 @@ impl RoundTicks {
             place: vec![0; rows],
             alive: vec![false; rows],
             presence: vec![Presence::Absent; rows],
+            duck: vec![0; rows],
+            airborne: vec![false; rows],
+            walking: vec![false; rows],
+            keys: vec![0; rows],
+            spotted_by: vec![0; rows],
         }
     }
 
@@ -190,6 +204,10 @@ impl RoundTicks {
         self.place[row] = samples.place[index];
         self.alive[row] = samples.alive[index];
         self.presence[row] = samples.presence[index];
+        self.duck[row] = samples.duck[index];
+        self.airborne[row] = samples.airborne[index];
+        self.walking[row] = samples.walking[index];
+        self.keys[row] = samples.keys[index];
     }
 
     /// Where a player's sample at a tick sits in every column, or `None`
@@ -278,6 +296,11 @@ pub(crate) static TICKS: TableSpec = TableSpec {
         column("place", ColumnKind::Ints, Packing::Dictionary),
         column("alive", ColumnKind::Flags, Packing::Plain),
         column("presence", ColumnKind::Ints, Packing::Dictionary),
+        column("duck", ColumnKind::Ints, Packing::Dictionary),
+        column("airborne", ColumnKind::Flags, Packing::Plain),
+        column("walking", ColumnKind::Flags, Packing::Plain),
+        column("keys", ColumnKind::Ints, Packing::Dictionary),
+        column("spotted_by", ColumnKind::Ints, Packing::Dictionary),
     ],
 };
 
@@ -428,6 +451,11 @@ pub(crate) fn round_tick_rows(round: &RoundTicks) -> RowGroup {
         index(&round.place),
         Column::Flags(round.alive.clone()),
         Column::Ints(round.presence.iter().map(presence_number).collect()),
+        small(&round.duck),
+        Column::Flags(round.airborne.clone()),
+        Column::Flags(round.walking.clone()),
+        small(&round.keys),
+        index(&round.spotted_by),
     ]
 }
 
@@ -450,6 +478,11 @@ struct TickColumns {
     place: Vec<i32>,
     alive: Vec<bool>,
     presence: Vec<i32>,
+    duck: Vec<i32>,
+    airborne: Vec<bool>,
+    walking: Vec<bool>,
+    keys: Vec<i32>,
+    spotted_by: Vec<i32>,
 }
 
 fn tick_columns(group: RowGroup) -> Result<TickColumns, Damage> {
@@ -472,6 +505,11 @@ fn tick_columns(group: RowGroup) -> Result<TickColumns, Damage> {
         place: read.ints()?,
         alive: read.flags()?,
         presence: read.ints()?,
+        duck: read.ints()?,
+        airborne: read.flags()?,
+        walking: read.flags()?,
+        keys: read.ints()?,
+        spotted_by: read.ints()?,
     })
 }
 
@@ -529,6 +567,11 @@ pub(crate) fn round_ticks_from(group: RowGroup) -> Result<RoundTicks, Damage> {
             .into_iter()
             .map(presence_from)
             .collect::<Result<_, _>>()?,
+        duck: narrowed(columns.duck, "a crouch is out of range")?,
+        airborne: columns.airborne,
+        walking: columns.walking,
+        keys: narrowed(columns.keys, "a set of keys is out of range")?,
+        spotted_by: narrowed(columns.spotted_by, "a set of spotters is out of range")?,
     })
 }
 

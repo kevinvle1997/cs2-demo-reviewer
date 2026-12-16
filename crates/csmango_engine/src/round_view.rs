@@ -39,7 +39,7 @@ pub fn round_events<'a>(
     }
 }
 
-fn of_round<T>(rows: &[T], round: u16, round_of: impl Fn(&T) -> u16) -> &[T] {
+pub(crate) fn of_round<T>(rows: &[T], round: u16, round_of: impl Fn(&T) -> u16) -> &[T] {
     let first = rows.partition_point(|row| round_of(row) < round);
     let end = rows.partition_point(|row| round_of(row) <= round);
     rows.get(first..end).unwrap_or_default()

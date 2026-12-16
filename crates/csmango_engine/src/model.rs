@@ -2,27 +2,17 @@
 //! It is built in memory when a match is analysed and never stored, since
 //! building it again costs less than reading it would.
 
+use crate::aim::Spot;
 use crate::constants::EFFECT_JOIN_TICKS;
 use crate::decoded::GrenadeKind;
+use crate::engagements::{Engagement, Fighter, round_engagements};
 use crate::event_facts::{BlindFact, DamageFact, GrenadeFact};
 use crate::facts::{KillFact, MatchFacts, RoundFact, RoundTicks};
+use crate::round_view::of_round;
 use crate::scoreboard::{PlayerRound, ScoreFacts, player_rounds, round_kills, team_of};
+use crate::shots::{AimRound, Shot, round_shots};
 use crate::types::{PlayerSlot, Side, Team, Tick};
-
-/// A point of the map, in the game's own units.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Spot {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-}
-
-impl Spot {
-    pub fn distance(self, other: Self) -> f32 {
-        let (x, y, z) = (self.x - other.x, self.y - other.y, self.z - other.z);
-        (x * x + y * y + z * z).sqrt()
-    }
-}
+use crate::weapons::weapon_table;
 
 /// One kill, seen from the player who died, with what the rules ask of it.
 #[derive(Clone, Debug, PartialEq)]
@@ -87,6 +77,54 @@ pub struct MatchModel {
     pub deaths: Vec<Death>,
     /// In the order of the grenade table.
     pub grenades: Vec<GrenadeEffect>,
+    /// Every bullet from a gun, by round, then in the order fired.
+    pub shots: Vec<Shot>,
+    /// By round, then by when each began.
+    pub engagements: Vec<Engagement>,
+}
+
+/// A fight that ended with one of the two killing the other, seen from
+/// the one who died.
+#[derive(Clone, Copy, Debug)]
+pub struct LostDuel<'a> {
+    pub engagement: &'a Engagement,
+    pub loser: &'a Fighter,
+    pub winner: &'a Fighter,
+    pub death: &'a Death,
+}
+
+impl MatchModel {
+    /// Every fight somebody lost, in the order of the engagements.
+    pub fn lost_duels(&self) -> impl Iterator<Item = LostDuel<'_>> {
+        self.engagements.iter().filter_map(|engagement| {
+            let died = usize::from(engagement.died?);
+            let loser = engagement.fighters.get(died)?;
+            let winner = engagement.fighters.get(1 - died)?;
+            let is_theirs =
+                |death: &&Death| death.round == engagement.round && death.victim == loser.player;
+            Some(LostDuel {
+                engagement,
+                loser,
+                winner,
+                death: self.deaths.iter().find(is_theirs)?,
+            })
+        })
+    }
+
+    /// The bullets one fighter of an engagement meant for the other.
+    pub fn bullets_at<'a>(
+        &'a self,
+        engagement: &'a Engagement,
+        shooter: PlayerSlot,
+    ) -> impl Iterator<Item = &'a Shot> {
+        let other = engagement.sides(shooter).map(|(_, other)| other.player);
+        self.shots.iter().filter(move |shot| {
+            shot.round == engagement.round
+                && shot.shooter == shooter
+                && shot.target == other
+                && (engagement.first..=engagement.last).contains(&shot.tick)
+        })
+    }
 }
 
 pub fn match_model(facts: &MatchFacts) -> MatchModel {
@@ -97,12 +135,39 @@ pub fn match_model(facts: &MatchFacts) -> MatchModel {
         kills: &facts.kills,
         damages: &facts.events.damages,
     };
+    let (shots, engagements) = aim_model(facts, &teams);
     MatchModel {
         player_rounds: player_rounds(score_facts),
         deaths: deaths(facts, &teams),
         grenades: grenade_effects(facts, &teams),
+        shots,
+        engagements,
         teams,
     }
+}
+
+/// The shots and the engagements of every round.
+fn aim_model(facts: &MatchFacts, teams: &[Team]) -> (Vec<Shot>, Vec<Engagement>) {
+    let guns = weapon_table(facts.header.game_build);
+    let (mut shots, mut engagements) = (Vec::new(), Vec::new());
+    for round in &facts.rounds {
+        let Some(ticks) = round_ticks(&facts.ticks, round.number) else {
+            continue;
+        };
+        let input = AimRound {
+            guns: &guns,
+            teams,
+            round,
+            kills: of_round(&facts.kills, round.number, |kill| kill.round),
+            shots: of_round(&facts.events.shots, round.number, |shot| shot.round),
+            damages: of_round(&facts.events.damages, round.number, |hit| hit.round),
+            ticks,
+        };
+        let round_shots = round_shots(&input);
+        engagements.extend(round_engagements(&input, &round_shots));
+        shots.extend(round_shots);
+    }
+    (shots, engagements)
 }
 
 /// One round's kills with what places them.

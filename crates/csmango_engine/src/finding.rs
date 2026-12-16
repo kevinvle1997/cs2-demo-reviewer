@@ -28,6 +28,10 @@ pub enum Flag {
     FlashNoEffect,
     HeNoEffect,
     RepeatedDeathSpot,
+    ShotWhileMoving,
+    SprayDrift,
+    CrosshairFar,
+    WhiffedDuel,
 }
 
 pub fn flag_key(flag: Flag) -> &'static str {
@@ -39,6 +43,10 @@ pub fn flag_key(flag: Flag) -> &'static str {
         Flag::FlashNoEffect => "flash_no_effect",
         Flag::HeNoEffect => "he_no_effect",
         Flag::RepeatedDeathSpot => "repeated_death_spot",
+        Flag::ShotWhileMoving => "shot_while_moving",
+        Flag::SprayDrift => "spray_drift",
+        Flag::CrosshairFar => "crosshair_far",
+        Flag::WhiffedDuel => "whiffed_duel",
     }
 }
 
@@ -63,6 +71,16 @@ pub enum EvidenceKind {
     DeathsHere,
     Place,
     Rounds,
+    Target,
+    ShotsFired,
+    ShotsHit,
+    MovingShots,
+    FastestShot,
+    SprayBullets,
+    OffAtStart,
+    OffAtEnd,
+    CrosshairOff,
+    DuelLength,
 }
 
 pub fn evidence_key(kind: EvidenceKind) -> &'static str {
@@ -80,6 +98,16 @@ pub fn evidence_key(kind: EvidenceKind) -> &'static str {
         EvidenceKind::DeathsHere => "deaths_here",
         EvidenceKind::Place => "place",
         EvidenceKind::Rounds => "rounds",
+        EvidenceKind::Target => "target",
+        EvidenceKind::ShotsFired => "shots_fired",
+        EvidenceKind::ShotsHit => "shots_hit",
+        EvidenceKind::MovingShots => "moving_shots",
+        EvidenceKind::FastestShot => "fastest_shot",
+        EvidenceKind::SprayBullets => "spray_bullets",
+        EvidenceKind::OffAtStart => "off_at_start",
+        EvidenceKind::OffAtEnd => "off_at_end",
+        EvidenceKind::CrosshairOff => "crosshair_off",
+        EvidenceKind::DuelLength => "duel_length",
     }
 }
 
@@ -98,11 +126,18 @@ pub enum Measure {
     /// The game's own name for something: a place.
     Text(String),
     Rounds(Vec<u16>),
+    /// An angle in tenths of a degree.
+    Degrees(u32),
 }
 
 /// A length of time as evidence. Rounded to the thousandth of a second.
 pub fn seconds_measure(seconds: f32) -> Measure {
     Measure::Millis((seconds.max(0.0) * 1000.0).round() as u32)
+}
+
+/// An angle as evidence. Rounded to the tenth of a degree.
+pub fn degrees_measure(degrees: f32) -> Measure {
+    Measure::Degrees((degrees.max(0.0) * 10.0).round() as u32)
 }
 
 /// A distance as evidence. Rounded to the unit.
@@ -126,7 +161,8 @@ pub struct Finding {
     pub player: PlayerSlot,
     pub round: u16,
     /// Which of the round's events it hangs on, counted from 0: a kill's
-    /// place among the round's kills, or a grenade's among its grenades.
+    /// place among the round's kills, a grenade's among its grenades, or
+    /// a shot's among its shots.
     pub event: u16,
     /// When it happened, for the replay to go to.
     pub tick: Tick,
@@ -151,6 +187,7 @@ pub fn evidence_message(evidence: &Evidence, players: &[PlayerFact]) -> Message 
 fn measure_text(measure: &Measure, players: &[PlayerFact]) -> String {
     match measure {
         Measure::Millis(millis) => format!("{:.1}", f64::from(*millis) / 1000.0),
+        Measure::Degrees(tenths) => format!("{:.1}", f64::from(*tenths) / 10.0),
         Measure::Units(number) | Measure::Count(number) | Measure::Health(number) => {
             number.to_string()
         }

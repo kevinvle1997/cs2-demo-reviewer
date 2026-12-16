@@ -95,6 +95,7 @@ fn shot_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<ShotFact> {
             tick: shot.tick,
             shooter: shaping.slot(shot.shooter)?,
             weapon: shot.weapon.clone(),
+            bullet: shot.bullet,
         })
     };
     events.shots.iter().filter_map(fact).collect()

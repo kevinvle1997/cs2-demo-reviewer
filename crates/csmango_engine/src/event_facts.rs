@@ -3,7 +3,7 @@
 //! declaration, then both directions, with the columns in declared order
 //! in all three.
 
-use crate::decoded::{BombMoment, GrenadeKind};
+use crate::decoded::{BombMoment, Bullet, GrenadeKind};
 use crate::facts::{column, round_number, slot_from, slot_number};
 use crate::table::{
     Column, ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec,
@@ -43,6 +43,8 @@ pub struct ShotFact {
     pub tick: Tick,
     pub shooter: PlayerSlot,
     pub weapon: String,
+    /// Where the bullet went, when the weapon fired one and the demo says.
+    pub bullet: Option<Bullet>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -139,6 +141,14 @@ pub(crate) static SHOTS: TableSpec = TableSpec {
         column("tick", ColumnKind::Ints, Packing::Deltas),
         column("shooter", ColumnKind::Ints, Packing::Plain),
         column("weapon", ColumnKind::Texts, Packing::Dictionary),
+        column("has_bullet", ColumnKind::Flags, Packing::Plain),
+        column("x", ColumnKind::Floats, Packing::Plain),
+        column("y", ColumnKind::Floats, Packing::Plain),
+        column("z", ColumnKind::Floats, Packing::Plain),
+        column("pitch", ColumnKind::Floats, Packing::Plain),
+        column("yaw", ColumnKind::Floats, Packing::Plain),
+        column("inaccuracy", ColumnKind::Floats, Packing::Plain),
+        column("recoil_index", ColumnKind::Floats, Packing::Plain),
     ],
 };
 
@@ -263,25 +273,53 @@ pub(crate) fn damages_from(group: RowGroup) -> Result<Vec<DamageFact>, Damage> {
     (0..round.len()).map(damage).collect()
 }
 
+/// A shot with no bullet keeps zeros in the bullet's columns.
 fn shot_rows(shots: &[ShotFact]) -> RowGroup {
+    let of_bullet = |value: fn(&Bullet) -> f32| {
+        let column = shots
+            .iter()
+            .map(|shot| shot.bullet.as_ref().map_or(0.0, value));
+        Column::Floats(column.collect())
+    };
     vec![
         ints(shots, |shot| i32::from(shot.round)),
         ints(shots, |shot| shot.tick.0),
         ints(shots, |shot| i32::from(shot.shooter.0)),
         texts(shots, |shot| shot.weapon.clone()),
+        flags(shots, |shot| shot.bullet.is_some()),
+        of_bullet(|bullet| bullet.x),
+        of_bullet(|bullet| bullet.y),
+        of_bullet(|bullet| bullet.z),
+        of_bullet(|bullet| bullet.pitch),
+        of_bullet(|bullet| bullet.yaw),
+        of_bullet(|bullet| bullet.inaccuracy),
+        of_bullet(|bullet| bullet.recoil_index),
     ]
 }
 
 pub(crate) fn shots_from(group: RowGroup) -> Result<Vec<ShotFact>, Damage> {
     let mut read = Reading::of(group);
     let (round, tick) = (read.ints()?, read.ints()?);
-    let (shooter, weapon) = (read.ints()?, read.texts()?);
+    let (shooter, weapon, has_bullet) = (read.ints()?, read.texts()?, read.flags()?);
+    let origin = [read.floats()?, read.floats()?, read.floats()?];
+    let (pitch, yaw) = (read.floats()?, read.floats()?);
+    let (inaccuracy, recoil_index) = (read.floats()?, read.floats()?);
+    let bullet = |row: usize| Bullet {
+        x: origin[0][row],
+        y: origin[1][row],
+        z: origin[2][row],
+        pitch: pitch[row],
+        yaw: yaw[row],
+        inaccuracy: inaccuracy[row],
+        recoil_index: recoil_index[row],
+    };
     let shot = |row: usize| {
         Ok(ShotFact {
             round: round_number(round[row])?,
             tick: Tick(tick[row]),
             shooter: slot_from(shooter[row])?.ok_or(Damage("a shot has no shooter"))?,
             weapon: weapon[row].clone(),
+            bullet: has_bullet[row].then(|| bullet(row)),
         })
     };
     (0..round.len()).map(shot).collect()

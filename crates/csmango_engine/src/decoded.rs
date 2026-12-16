@@ -82,6 +82,24 @@ pub struct DecodedShot {
     pub tick: Tick,
     pub shooter: SteamId,
     pub weapon: String,
+    /// Where the bullet went, when the weapon fired one and the demo says.
+    pub bullet: Option<Bullet>,
+}
+
+/// One bullet as the game fired it, before its random spread.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Bullet {
+    /// The shooter's eye.
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    /// The way the bullet left: the shooter's view with the recoil added.
+    pub pitch: f32,
+    pub yaw: f32,
+    /// How far the game let the bullet stray, as it reports it.
+    pub inaccuracy: f32,
+    /// How deep into a spray the bullet was: 0 for a first bullet.
+    pub recoil_index: f32,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -205,9 +223,34 @@ pub struct TickSamples {
     pub place: Vec<u16>,
     pub alive: Vec<bool>,
     pub presence: Vec<Presence>,
+    /// How far down the player is crouched, from 0 (standing) to 255.
+    pub duck: Vec<u8>,
+    pub airborne: Vec<bool>,
+    pub walking: Vec<bool>,
+    /// The movement and fire keys held down: see `Keys`.
+    pub keys: Vec<u8>,
+    /// Who has the player on their radar: bit `n` is set for the player
+    /// at place `n` of `spotters`.
+    pub spotted_by: Vec<u32>,
     /// Every weapon and place name the two index columns point into. The
     /// first entry is the empty name.
     pub names: Vec<String>,
+    /// The players the `spotted_by` bits stand for.
+    pub spotters: Vec<SteamId>,
+}
+
+/// The keys a tick's `keys` holds, one bit each.
+pub struct Keys;
+
+impl Keys {
+    pub const FORWARD: u8 = 1;
+    pub const BACK: u8 = 1 << 1;
+    pub const LEFT: u8 = 1 << 2;
+    pub const RIGHT: u8 = 1 << 3;
+    pub const FIRE: u8 = 1 << 4;
+    pub const JUMP: u8 = 1 << 5;
+    pub const DUCK: u8 = 1 << 6;
+    pub const WALK: u8 = 1 << 7;
 }
 
 /// One row of `TickSamples`, for adding to it.
@@ -230,6 +273,11 @@ pub struct TickSample {
     pub place: u16,
     pub alive: bool,
     pub presence: Presence,
+    pub duck: u8,
+    pub airborne: bool,
+    pub walking: bool,
+    pub keys: u8,
+    pub spotted_by: u32,
 }
 
 impl TickSamples {
@@ -255,6 +303,11 @@ impl TickSamples {
         self.place.push(sample.place);
         self.alive.push(sample.alive);
         self.presence.push(sample.presence);
+        self.duck.push(sample.duck);
+        self.airborne.push(sample.airborne);
+        self.walking.push(sample.walking);
+        self.keys.push(sample.keys);
+        self.spotted_by.push(sample.spotted_by);
     }
 
     /// One row, as it was added.
@@ -281,7 +334,23 @@ impl TickSamples {
             place: self.place[row],
             alive: self.alive[row],
             presence: self.presence[row],
+            duck: self.duck[row],
+            airborne: self.airborne[row],
+            walking: self.walking[row],
+            keys: self.keys[row],
+            spotted_by: self.spotted_by[row],
         }
+    }
+
+    /// The bit that stands for a player in `spotted_by`, added if the
+    /// player is new. `None` past the thirty-second player: a match has ten.
+    pub fn spotter_bit(&mut self, steam_id: SteamId) -> Option<u32> {
+        let known = self.spotters.iter().position(|known| *known == steam_id);
+        let place = known.unwrap_or_else(|| {
+            self.spotters.push(steam_id);
+            self.spotters.len() - 1
+        });
+        1_u32.checked_shl(u32::try_from(place).ok()?)
     }
 
     /// The index of a name in `names`, added if it is new.

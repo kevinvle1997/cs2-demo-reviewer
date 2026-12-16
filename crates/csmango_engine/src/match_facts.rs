@@ -225,6 +225,11 @@ fn round_ticks(
         .iter()
         .map(|round| RoundTicks::absent(round, players))
         .collect();
+    let spotters: Vec<Option<PlayerSlot>> = samples
+        .spotters
+        .iter()
+        .map(|spotter| slots.get(spotter).copied())
+        .collect();
     let mut current = 0;
     for sample in 0..samples.tick.len() {
         let tick = samples.tick[sample];
@@ -243,9 +248,27 @@ fn round_ticks(
                     index: sample,
                 },
             );
+            table.spotted_by[row] = spotted_by_slots(samples.spotted_by[sample], &spotters);
         }
     }
     tables
+}
+
+/// The driver's set of spotters, each a place in its own list, as a set
+/// of roster slots. A spotter who is not in the roster is left out.
+fn spotted_by_slots(spotted_by: u32, spotters: &[Option<PlayerSlot>]) -> u16 {
+    if spotted_by == 0 {
+        return 0;
+    }
+    let slot_bit = |(place, slot): (usize, &Option<PlayerSlot>)| {
+        let seen = spotted_by & 1_u32.checked_shl(u32::try_from(place).ok()?)? != 0;
+        1_u16.checked_shl(u32::from(slot.filter(|_| seen)?.0))
+    };
+    spotters
+        .iter()
+        .enumerate()
+        .filter_map(slot_bit)
+        .fold(0, |slots, bit| slots | bit)
 }
 
 /// Kills outside every scored round (warm-up, a knife round) are left out,

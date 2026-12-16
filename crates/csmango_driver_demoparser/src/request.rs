@@ -11,6 +11,9 @@ pub(crate) const ROUND_OFFICIALLY_ENDED_EVENT: &str = "round_officially_ended";
 pub(crate) const KILL_EVENT: &str = "player_death";
 pub(crate) const DAMAGE_EVENT: &str = "player_hurt";
 pub(crate) const SHOT_EVENT: &str = "weapon_fire";
+/// One per bullet, with where it left from and which way it went. Every
+/// one comes with a `weapon_fire` at the same tick by the same player.
+pub(crate) const BULLET_EVENT: &str = "fire_bullets";
 pub(crate) const BLIND_EVENT: &str = "player_blind";
 pub(crate) const PURCHASE_EVENT: &str = "item_purchase";
 /// The events about a grenade going off, starting or ending.
@@ -54,9 +57,17 @@ pub(crate) const WEAPON: &str = "active_weapon_name";
 pub(crate) const FLASH_SECONDS: &str = "flash_duration";
 pub(crate) const SCOPED: &str = "is_scoped";
 pub(crate) const PLACE: &str = "last_place_name";
-// The parser also offers `buttons`, but the demos of the current game
-// build leave that column empty, so it is not asked for.
-const TICK_COLUMNS: [&str; 19] = [
+pub(crate) const DUCK: &str = "duck_amount";
+pub(crate) const AIRBORNE: &str = "is_airborne";
+pub(crate) const WALKING: &str = "is_walking";
+pub(crate) const SPOTTED_BY: &str = "approximate_spotted_by";
+/// The parser's name for each key, in the order of the engine's `Keys`
+/// bits. The parser's `buttons` column comes back empty in the demos of
+/// the current game build, and these do not.
+pub(crate) const KEYS: [&str; 8] = [
+    "FORWARD", "BACK", "LEFT", "RIGHT", "FIRE", "JUMP", "DUCK", "WALK",
+];
+const TICK_COLUMNS: [&str; 31] = [
     X,
     Y,
     Z,
@@ -76,6 +87,18 @@ const TICK_COLUMNS: [&str; 19] = [
     PLACE,
     ALIVE,
     TEAM,
+    DUCK,
+    AIRBORNE,
+    WALKING,
+    SPOTTED_BY,
+    KEYS[0],
+    KEYS[1],
+    KEYS[2],
+    KEYS[3],
+    KEYS[4],
+    KEYS[5],
+    KEYS[6],
+    KEYS[7],
 ];
 
 /// The game's own count of scored rounds, read beside each round end. It
@@ -110,6 +133,7 @@ pub(crate) fn decode_events_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_>
         KILL_EVENT,
         DAMAGE_EVENT,
         SHOT_EVENT,
+        BULLET_EVENT,
         BLIND_EVENT,
         PURCHASE_EVENT,
     ];

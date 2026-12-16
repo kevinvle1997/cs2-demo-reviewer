@@ -7,7 +7,7 @@
 pub(crate) mod store;
 
 use csmango_engine::{
-    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
+    BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, DemoDriver,
     DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild, GrenadeKind, GrenadeMoment,
     MatchFacts, Presence, Problem, ProjectileSamples, Reason, RoundEvent, RoundEventKind, Side,
@@ -136,6 +136,15 @@ pub(crate) fn eventful_demo() -> DecodedDemo {
         tick: at(119),
         shooter: SteamId(2),
         weapon: "weapon_ak47".to_owned(),
+        bullet: Some(Bullet {
+            x: 10.0,
+            y: 20.0,
+            z: 64.0,
+            pitch: 1.5,
+            yaw: 90.0,
+            inaccuracy: 0.01,
+            recoil_index: 0.0,
+        }),
     });
     demo.events.blinds.push(DecodedBlind {
         tick: at(116),

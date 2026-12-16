@@ -66,7 +66,7 @@ pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
 
 /// Bumped when a stored table changes in a way an older reader cannot
 /// follow. Columns may be added within a version.
-pub(crate) const SCHEMA_VERSION: u32 = 3;
+pub(crate) const SCHEMA_VERSION: u32 = 4;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of
@@ -152,3 +152,29 @@ pub(crate) const LOST_ROUND_WEIGHT: f32 = 1.5;
 /// Going to a flag starts the replay this long before it, enough to see
 /// how the moment came about.
 pub(crate) const FLAG_LEAD_IN: Duration = Duration::from_secs(5);
+
+/// Bullets a quarter of a second apart or less are one spray. An AK fires
+/// every tenth of a second, and a tap comes slower than four a second.
+pub(crate) const SPRAY_GAP_TICKS: i32 = 16;
+
+/// A bullet that missed everyone was meant for the enemy nearest its way
+/// if that enemy was within this many degrees of it. Farther off, it was
+/// meant for nobody: fired through a smoke, at a sound, or at a wall.
+pub(crate) const TARGET_CONE_DEGREES: f32 = 10.0;
+
+/// Two enemies who stop shooting at each other for three seconds are no
+/// longer in the same fight: the next bullet starts a new one.
+pub(crate) const ENGAGEMENT_GAP_TICKS: i32 = 192;
+
+/// How far back from a fight's first bullet its first sight is looked
+/// for: five seconds, longer than anyone holds an enemy in view unshot.
+pub(crate) const SEEN_LOOK_BACK_TICKS: i32 = 320;
+
+/// The radar's own check comes and goes. A quarter of a second off it
+/// does not count as having lost sight.
+pub(crate) const SEEN_GAP_TICKS: i32 = 16;
+
+/// Crosshair placement is read half a second before a fight's first
+/// bullet: late enough that the player is already holding their angle,
+/// early enough that the flick to the enemy has not begun.
+pub(crate) const CROSSHAIR_LEAD_TICKS: i32 = 32;
