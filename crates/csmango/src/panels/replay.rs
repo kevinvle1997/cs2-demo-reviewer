@@ -7,7 +7,7 @@ use csmango_engine::{
     DrawList, FindingFilter, PlaybackCommand, Redraw, RosterLine, RoundRequest, RoundTicks, Side,
     Speed, round_share, round_time, score,
 };
-use csmango_feature_replay::Replay;
+use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, FocusHandle, Image, ImageFormat, IntoElement,
@@ -154,6 +154,18 @@ impl ReplayPanel {
     pub(crate) fn go_to_flag(&mut self, finding: usize, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.go_to_flag(finding);
+        }
+        self.showing = Showing::Radar;
+        self.scrub_is_stale = true;
+        self.ask_for_a_missing_round();
+        cx.notify();
+    }
+
+    /// Plays from a moment of the match and shows its fight in the Aim
+    /// view: a death picked in the clips list.
+    pub(crate) fn go_to_moment(&mut self, moment: &ReplayMoment, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.go_to_moment(moment);
         }
         self.showing = Showing::Radar;
         self.scrub_is_stale = true;

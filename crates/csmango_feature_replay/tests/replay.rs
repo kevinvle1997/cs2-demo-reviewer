@@ -8,10 +8,10 @@ use std::time::Duration;
 use common::duel::{DEATH, duel_demo};
 use common::store::{MemoryStore, drivers_of, import, import_of, match_id};
 use csmango_engine::{
-    BombShown, DrawList, FightEnd, FindingFilter, Flag, MarkerKind, MatchId, PlaybackCommand,
-    PlayerSlot, Problem, ScreenPos, Side, Tick, ViewTransform,
+    AimAsk, BombShown, DrawList, FightEnd, FindingFilter, Flag, MarkerKind, MatchId,
+    PlaybackCommand, PlayerSlot, Problem, ScreenPos, Side, Tick, ViewTransform,
 };
-use csmango_feature_replay::{OpenMatchController, Replay, ReplayPaint, load_round};
+use csmango_feature_replay::{OpenMatchController, Replay, ReplayMoment, ReplayPaint, load_round};
 
 const UNMOVED: ViewTransform = ViewTransform {
     scale: 1.0,
@@ -266,6 +266,38 @@ fn going_to_a_flag_about_a_fight_shows_that_fight_and_stepping_keeps_it() {
         replay.aim_view().map(|view| view.fight.1),
         Some(Tick(DEATH)),
         "and the fight stays on show"
+    );
+}
+
+#[test]
+fn going_to_a_moment_plays_from_it_and_shows_the_fight_it_names() {
+    let store = MemoryStore::default();
+    import_of(&store, duel_demo(), "1").expect("the duel is sound");
+    let mut replay = opened(&store);
+    let moment = ReplayMoment {
+        round: 1,
+        from: Tick(DEATH - 20),
+        fight: AimAsk {
+            player: PlayerSlot(0),
+            tick: Tick(DEATH),
+            opponent: Some(PlayerSlot(2)),
+        },
+    };
+    replay.go_to_moment(&moment);
+    let playback = replay.playback();
+    assert_eq!(
+        (
+            playback.round,
+            playback.tick.floor() as i32,
+            playback.playing
+        ),
+        (1, DEATH - 20, true),
+        "the replay plays from where the moment's clips start"
+    );
+    assert_eq!(
+        replay.aim_view().map(|view| (view.player, view.end)),
+        Some((PlayerSlot(0), FightEnd::Lost)),
+        "a death needs no flag to show its fight"
     );
 }
 

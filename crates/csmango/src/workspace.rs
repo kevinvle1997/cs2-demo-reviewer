@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use csmango_engine::Verdict;
+use csmango_engine::{Settings, Verdict};
 use csmango_feature_review::Step;
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
@@ -12,9 +12,10 @@ use crate::Launch;
 use crate::frame_loop::FrameLoop;
 use crate::machine_reading::start_machine_reading;
 use crate::panels::{
-    AimPanel, FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ReviewPanel, ScenePanel,
+    AimPanel, ClipsPanel, FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ReviewPanel,
+    ScenePanel,
 };
-use crate::store_thread::{Ask, StoreHandle, Told, start_store_thread};
+use crate::store_thread::{Ask, OpenedMatch, StoreHandle, Told, start_store_thread};
 use crate::style;
 use crate::style::dock::{DockArea, DockLayout, DockPlacement, DockSkin, panel_handle};
 
@@ -44,7 +45,26 @@ struct Library {
     list: Entity<LibraryPanel>,
     replay: Entity<ReplayPanel>,
     review: Entity<ReviewPanel>,
+    clips: Entity<ClipsPanel>,
     aim: Entity<AimPanel>,
+}
+
+impl Library {
+    /// A match was opened: the replay takes it, and the panels that read
+    /// the replay's match show their part of it.
+    fn show_match(&self, opened: OpenedMatch, cx: &mut Context<Workspace>) {
+        self.replay
+            .update(cx, |replay, cx| replay.show_match(opened, cx));
+        self.review.update(cx, ReviewPanel::show_match);
+        self.clips.update(cx, ClipsPanel::show_match);
+    }
+
+    fn show_settings(&self, settings: &Settings, cx: &mut Context<Workspace>) {
+        self.clips
+            .update(cx, |clips, cx| clips.show_settings(settings.clone(), cx));
+        self.review
+            .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
+    }
 }
 
 impl Workspace {
@@ -104,15 +124,11 @@ impl Workspace {
             Told::Said(said) => library
                 .list
                 .update(cx, |list, cx| list.show_sentence(said, cx)),
-            Told::Opened(opened) => {
-                library
-                    .replay
-                    .update(cx, |replay, cx| replay.show_match(*opened, cx));
-                library.review.update(cx, ReviewPanel::show_match);
-            }
-            Told::Settings(settings) => library
-                .review
-                .update(cx, |review, cx| review.show_settings(settings, cx)),
+            Told::Opened(opened) => library.show_match(*opened, cx),
+            Told::Settings(settings) => library.show_settings(&settings, cx),
+            Told::Clips(shown) => library
+                .clips
+                .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
             Told::Judgments(judgments) => library
                 .review
                 .update(cx, |review, cx| review.show_judgments(judgments, cx)),
@@ -189,7 +205,9 @@ fn place_library(
             Some(LIBRARY_PANEL_HEIGHT),
         )
         .child(
-            DockLayout::tabs().panel_view(panel_handle(library.review.clone()), cx),
+            DockLayout::tabs()
+                .panel_view(panel_handle(library.review.clone()), cx)
+                .panel_view(panel_handle(library.clips.clone()), cx),
             None,
         );
     area.set_dock(DockPlacement::Left, list, window, cx);
@@ -237,6 +255,7 @@ fn open_library_panels(
     Library {
         list: cx.new(|cx| LibraryPanel::new(store.clone(), cx)),
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
+        clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         replay,
         store,

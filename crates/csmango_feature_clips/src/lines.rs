@@ -73,6 +73,24 @@ pub fn clip_state(kept_bytes: Option<u64>) -> String {
     }
 }
 
+/// What the list says under a moment's title: its length, and which of
+/// its clips are recorded. `kept` holds each planned clip's file size.
+pub fn line_state(line: &ClipLine, kept: &[Option<u64>]) -> String {
+    let of = |clip: usize| kept.get(clip).copied().flatten();
+    let (own, killer) = (of(line.own), line.killer.map(of));
+    let none_yet = own.is_none() && killer.flatten().is_none();
+    match killer {
+        _ if none_yet => format!("{}, not recorded yet", line.length),
+        Some(killer) => format!(
+            "{}. Mine: {}. Killer's: {}",
+            line.length,
+            clip_state(own),
+            clip_state(killer)
+        ),
+        None => format!("{}. Mine: {}", line.length, clip_state(own)),
+    }
+}
+
 /// The line over the list: how many clips there are and how many of them
 /// are recorded.
 pub fn clips_summary(clips: &MatchClips, kept: &[Option<u64>]) -> String {

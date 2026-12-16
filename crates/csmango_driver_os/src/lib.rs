@@ -14,7 +14,8 @@ pub use hlae_script::{
 pub use instance::{InstanceLock, hold_instance_lock};
 pub use machine::open_machine_driver;
 pub use recorder::{
-    RecorderPlaces, game_listed_in, open_recorder_driver, steam_folder_in, steam_libraries_in,
+    RecorderPlaces, game_listed_in, open_recorder_driver, show_file, steam_folder_in,
+    steam_libraries_in,
 };
 pub use settings::{open_judgments_driver, open_settings_driver};
 pub use worker::open_worker_driver;

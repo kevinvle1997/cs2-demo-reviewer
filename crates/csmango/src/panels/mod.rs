@@ -2,6 +2,7 @@
 
 mod aim;
 mod aim_canvas;
+mod clips;
 mod frames;
 mod library;
 mod machine;
@@ -13,6 +14,7 @@ mod scene;
 mod scoreboard;
 
 pub(crate) use aim::AimPanel;
+pub(crate) use clips::ClipsPanel;
 pub(crate) use frames::FramesPanel;
 pub(crate) use library::LibraryPanel;
 pub(crate) use machine::MachinePanel;

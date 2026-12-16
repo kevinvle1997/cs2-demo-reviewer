@@ -292,3 +292,21 @@ impl RecorderDriver for HlaeRecorder {
         start(&places, WATCH_ENTRY)
     }
 }
+
+/// Opens a file with whatever this PC opens its kind with: a clip in the
+/// user's video player.
+pub fn show_file(file: &Path) -> Result<(), DriverError> {
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let mut command = Command::new(opener);
+    command.arg(file);
+    command
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| failed("opening a clip", &error))
+}

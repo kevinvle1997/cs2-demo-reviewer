@@ -14,8 +14,8 @@ use csmango_engine::{
 };
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, RecordClipsController, RecordRequest, WatchClipController,
-    WatchInGame, clip_lines, clip_state, clips_summary, plan_request, recorded_sentence,
-    unpacked_demo,
+    WatchInGame, clip_lines, clip_state, clips_summary, line_state, plan_request,
+    recorded_sentence, unpacked_demo,
 };
 
 /// The clips of the hand-written demo for the player with this Steam ID.
@@ -105,6 +105,18 @@ fn the_list_says_what_is_recorded_and_how_much_there_is() {
         "a file's size in megabytes"
     );
     assert_eq!(clip_state(kept[1]), "not recorded yet", "no file yet");
+    let line = &clip_lines(&clips)[0];
+    let length = &line.length;
+    assert_eq!(
+        line_state(line, &[None, None]),
+        format!("{length}, not recorded yet"),
+        "a moment with no file says so once"
+    );
+    assert_eq!(
+        line_state(line, &kept),
+        format!("{length}. Mine: recorded, 3.0 MB. Killer's: not recorded yet"),
+        "once one is there, each view says where it stands"
+    );
 }
 
 /// A recorder that notes what it was asked and records every other clip.

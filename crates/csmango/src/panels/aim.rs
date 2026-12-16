@@ -202,8 +202,8 @@ impl Render for AimPanel {
             .and_then(|replay| Some((replay, replay.aim_view()?)))
         else {
             return body.child(style::note(
-                "Pick a flag about a fight in the review queue, such as a whiffed duel or a \
-                 death nobody traded, to see that fight tick by tick.",
+                "Pick a flag about a fight in Review, such as a whiffed duel, or one of your \
+                 deaths in Clips, to see that fight tick by tick.",
                 cx,
             ));
         };
