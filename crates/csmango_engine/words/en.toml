@@ -21,6 +21,12 @@ download_failed = "CsMango could not download a file it needs. Check the interne
 already_running = "CsMango is already open in another window, and that window has the library. Drop the demo there."
 settings_not_kept = "CsMango could not keep that setting. Check that its data folder can be written to."
 radar_images_not_fetched = "CsMango could not download the map pictures, so replays are drawn on a plain grid for now. Check the internet connection. CsMango tries again the next time it starts."
+clips_need_windows = "Clips are recorded inside CS2, which runs on Windows only. On this PC the replay and the Aim view show the same moment."
+game_not_found = "CsMango could not find CS2 on this PC. Clips are recorded inside the game, so it has to be installed through Steam."
+recorder_not_found = "CsMango could not find HLAE, the program that records clips inside CS2. Install it from github.com/advancedfx/advancedfx/releases and try again."
+game_is_open = "CS2 is open. CsMango records clips only while the game is closed, so close it and try again."
+recording_failed = "The recorder could not be started, so no clips were made. This is a bug in CsMango, not in your demo."
+recording_timed_out = "Recording took far too long, so CsMango closed the game. Clips that were finished are kept."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.
@@ -95,3 +101,7 @@ evidence_duel_length = "From the first of those bullets to the death: {value} se
 metric_accurate_speed_shots = "Bullets fired standing still"
 metric_first_bullet_hits = "First bullets that landed"
 metric_spray_hits = "Spray bullets that landed"
+
+# Clips. Each automatic trigger has a name.
+clip_trigger_death = "Every death"
+clip_trigger_whiffed_duel = "Whiffed duels"

@@ -22,13 +22,13 @@ mod jobs;
 
 mod driver;
 
+
 mod bundle;
 mod gate;
 mod match_events;
 mod match_facts;
 
 mod resources;
-mod settings;
 
 mod frames;
 mod maps;
@@ -64,6 +64,11 @@ mod rule_whiffed_duel;
 
 mod review;
 
+mod clips;
+mod settings;
+
+mod recording;
+
 mod check;
 
 mod engine;
@@ -75,6 +80,10 @@ pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim
 pub use bundle::{
     DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp, is_current,
     manifest_from_json, manifest_json, new_manifest, plan_import,
+};
+pub use clips::{
+    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,
+    RecordingPlan, TRIGGERS, clip_stem, plan_clips,
 };
 pub use check::{
     CheckFrame, CheckReport, CheckResult, CheckStep, FrameCheck, PhaseResult, RefreshSource,
@@ -134,6 +143,10 @@ pub use playback::{
     speed_factor,
 };
 pub use problem::{FailureClass, Problem, failure_class};
+pub use recording::{
+    Pass, RecorderDriver, RecorderFacts, RecordingJob, Take, TakeSteps, Then, WatchRequest,
+    clip_file, record_clips, recording_passes, recording_time_limit,
+};
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
 pub use review::{
     FindingFilter, FindingKey, RULES, RuleRun, finding_key, flag_markers, flag_start, flag_weight,

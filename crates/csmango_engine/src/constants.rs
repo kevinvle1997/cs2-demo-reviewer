@@ -191,3 +191,53 @@ pub(crate) const AIM_VIEW_LEAD_TICKS: i32 = 64;
 /// The aim view runs on a quarter of a second past the fight's last
 /// bullet or death, so that the end does not sit on the view's edge.
 pub(crate) const AIM_VIEW_TAIL_TICKS: i32 = 16;
+
+/// A clip starts three seconds before its duel begins: long enough to see
+/// how the player came to the fight, as asked for with clips whose length
+/// follows the moment. A setting; this is what it starts at.
+pub(crate) const CLIP_BEFORE_DUEL_MILLIS: u32 = 3_000;
+
+/// A clip runs two seconds past the death, enough to see what the killer
+/// did next. A setting; this is what it starts at.
+pub(crate) const CLIP_AFTER_DEATH_MILLIS: u32 = 2_000;
+
+/// However short the duel, a clip shows at least four seconds before the
+/// death: a death with no fight before it still needs its run-up.
+pub(crate) const CLIP_LEAST_BEFORE_TICKS: i32 = 256;
+
+/// However long the duel, a clip shows at most twelve seconds before the
+/// death. A fight that dragged on is watched in the replay.
+pub(crate) const CLIP_MOST_BEFORE_TICKS: i32 = 768;
+
+/// Two moments of one player against one opponent that come within a
+/// second of each other are one clip: a clip belongs to a moment, and
+/// two flags on one death share its recording.
+pub(crate) const CLIP_MERGE_GAP_TICKS: i32 = 64;
+
+/// Clips are recorded at 120 frames a second, so that quarter speed still
+/// shows 30. A setting; this is what it starts at.
+pub(crate) const CLIP_FRAMES_PER_SECOND: u16 = 120;
+
+/// The recorder jumps to a second before a clip's first frame and lets
+/// the game play up to it, so that the jump itself is never in the clip.
+pub(crate) const CAPTURE_LEAD_TICKS: i32 = 64;
+
+/// A jump lands a quarter of a second before the first command of a clip
+/// is due, so that the command is not skipped by landing on its tick.
+pub(crate) const JUMP_MARGIN_TICKS: i32 = 16;
+
+/// The recorder skips ahead only when the next clip is more than three
+/// seconds away. Nearer than that, playing on is quicker than a jump.
+pub(crate) const WORTH_A_JUMP_TICKS: i32 = 192;
+
+/// Clips are MP4 files: every player on Windows opens them.
+pub(crate) const CLIP_FILE_ENDING: &str = "mp4";
+
+/// Starting CS2 and loading a demo takes about a minute on a hard disk
+/// and less on any SSD. Three minutes is a game that will not come up.
+pub(crate) const GAME_LAUNCH_ALLOWANCE: Duration = Duration::from_secs(180);
+
+/// Capture may run frame by frame, far slower than the demo plays on a
+/// slow PC. Twenty times a clip's length is longer than any PC that runs
+/// CS2 should need, and short enough to notice a hung game the same day.
+pub(crate) const RECORDING_SLOWDOWN: f64 = 20.0;

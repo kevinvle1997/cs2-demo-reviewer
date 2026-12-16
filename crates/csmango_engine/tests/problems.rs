@@ -23,6 +23,12 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "radar_images_not_fetched",
     "settings_not_kept",
     "already_running",
+    "clips_need_windows",
+    "game_not_found",
+    "recorder_not_found",
+    "game_is_open",
+    "recording_failed",
+    "recording_timed_out",
 ];
 
 #[test]

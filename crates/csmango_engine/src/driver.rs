@@ -195,6 +195,14 @@ pub enum Reason {
     SettingsFailed(String),
     /// Another running app holds this data folder.
     AlreadyRunning,
+    /// Clips are recorded in CS2, which runs on Windows only.
+    ClipsNeedWindows,
+    GameNotFound,
+    RecorderNotFound,
+    /// The recorder or the game could not be started, with the system's text.
+    RecorderFailed(String),
+    /// The game ran past its limit and was stopped.
+    RecorderTimedOut,
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -216,6 +224,11 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::DownloadFailed(text) => noted(text, Problem::DownloadFailed, diagnostics),
         Reason::SettingsFailed(text) => noted(text, Problem::SettingsNotKept, diagnostics),
         Reason::AlreadyRunning => Problem::AlreadyRunning,
+        Reason::ClipsNeedWindows => Problem::ClipsNeedWindows,
+        Reason::GameNotFound => Problem::GameNotFound,
+        Reason::RecorderNotFound => Problem::RecorderNotFound,
+        Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
+        Reason::RecorderTimedOut => Problem::RecordingTimedOut,
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }
