@@ -33,6 +33,10 @@ const GOOD_ON_CREAM: u32 = 0x0014_764a;
 const GOOD_ON_NIGHT: u32 = 0x0057_bc80;
 const WARN_ON_CREAM: u32 = 0x008f_5d04;
 const WARN_ON_NIGHT: u32 = 0x00e4_b750;
+// A flagged moment is violet: the one hue left that is neither side's,
+// nor the bomb's red, nor the green and amber of good and warn.
+const FLAG_ON_CREAM: u32 = 0x007b_3fa8;
+const FLAG_ON_NIGHT: u32 = 0x00b9_8ee6;
 
 // What a grenade does where it lands, and the bomb, as flat colours that
 // read on both themes and over any radar image: grey smoke, orange-red
@@ -117,6 +121,11 @@ pub(crate) fn grenade_color(kind: GrenadeKind) -> Hsla {
 
 pub(crate) fn bomb_color() -> Hsla {
     rgb(BOMB).into()
+}
+
+/// A moment a rule flagged, on the timeline and in the queue.
+pub(crate) fn flag_color(cx: &App) -> Hsla {
+    by_theme(FLAG_ON_CREAM, FLAG_ON_NIGHT, cx)
 }
 
 /// What is said quietly beside the thing it belongs to.

@@ -31,6 +31,7 @@ pub enum Problem {
     WorkerTimedOut,
     DownloadFailed,
     RadarImagesNotFetched,
+    SettingsNotKept,
 }
 
 /// What to do next about a failure. The job scheduler reads only this.
@@ -66,5 +67,6 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::WorkerTimedOut => FailureClass::Bug,
         Problem::DownloadFailed => FailureClass::Transient,
         Problem::RadarImagesNotFetched => FailureClass::Transient,
+        Problem::SettingsNotKept => FailureClass::NeedsUser,
     }
 }

@@ -7,8 +7,8 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    BombShown, DrawList, MarkerKind, MatchId, PlaybackCommand, Problem, ScreenPos, Side,
-    ViewTransform,
+    BombShown, DrawList, FindingFilter, Flag, MarkerKind, MatchId, PlaybackCommand, PlayerSlot,
+    Problem, ScreenPos, Side, ViewTransform,
 };
 use csmango_feature_replay::{OpenMatchController, Replay, ReplayPaint, load_round};
 
@@ -125,9 +125,20 @@ fn an_open_match_has_its_scoreboard_and_the_marks_of_the_round_it_is_in() {
             MarkerKind::Live,
             MarkerKind::Kill(Side::Ct),
             MarkerKind::BombPlanted,
-            MarkerKind::End
+            MarkerKind::End,
+            MarkerKind::Flag(Flag::UntradedDeathTeammateClose)
         ],
-        "round 1's marks"
+        "round 1's marks, with its one flag after them"
+    );
+    let nobodys_flags = FindingFilter {
+        player: Some(PlayerSlot(0)),
+        flag: None,
+    };
+    replay.show_flags(nobodys_flags);
+    assert_eq!(
+        kinds(&replay).len(),
+        4,
+        "a flag the queue's filter hides is not marked"
     );
     replay.command(PlaybackCommand::NextRound);
     assert_eq!(
@@ -197,5 +208,24 @@ fn ticks_read_for_another_match_are_dropped() {
         replay.missing_round(),
         Some(wanted),
         "round 2 of another match is not this match's round 2"
+    );
+}
+
+#[test]
+fn going_to_a_flag_plays_from_a_little_before_it_in_its_round() {
+    let mut replay = opened(&stored());
+    replay.command(PlaybackCommand::NextRound);
+    replay.go_to_flag(0);
+    let playback = replay.playback();
+    assert_eq!(
+        (playback.round, playback.tick, playback.playing),
+        (1, 100.0, true),
+        "the flag at tick 120 of round 1 is played from the round's start, five seconds being more than the round has"
+    );
+    replay.go_to_flag(7);
+    assert_eq!(
+        replay.playback().round,
+        1,
+        "a flag the match does not have changes nothing"
     );
 }

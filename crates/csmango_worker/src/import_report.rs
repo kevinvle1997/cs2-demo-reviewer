@@ -55,8 +55,8 @@ fn write_stored(
     writeln!(out, "  Game build  {}", report.game_build.0)?;
     writeln!(
         out,
-        "  Stored      {} rounds, {} players, {} kills, {} tick rows",
-        report.rounds, report.players, report.kills, report.tick_rows
+        "  Stored      {} rounds, {} players, {} kills, {} tick rows, {} flags",
+        report.rounds, report.players, report.kills, report.tick_rows, report.findings
     )?;
     writeln!(
         out,
@@ -89,14 +89,16 @@ fn write_timings(
     let total = Duration::from_millis(u64::from(summary.read_ms))
         + times.store
         + times.decode
+        + times.analyze
         + times.write
         + times.check;
     writeln!(
         out,
-        "  Timings     read {} ms, store {} ms, decode {} ms, write {} ms, check {} ms, total {} ms",
+        "  Timings     read {} ms, store {} ms, decode {} ms, rules {} ms, write {} ms, check {} ms, total {} ms",
         summary.read_ms,
         millis(times.store),
         millis(times.decode),
+        millis(times.analyze),
         millis(times.write),
         millis(times.check),
         millis(total)
@@ -128,6 +130,8 @@ fn imported(summary: &ImportSummary, report: &ImportReport) -> LogEvent {
         read_ms: summary.read_ms,
         store_ms: millis(report.times.store),
         decode_ms: millis(report.times.decode),
+        analyze_ms: millis(report.times.analyze),
+        findings: report.findings,
         write_ms: millis(report.times.write),
         check_ms: millis(report.times.check),
     }

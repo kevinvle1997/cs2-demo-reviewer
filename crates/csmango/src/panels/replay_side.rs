@@ -45,6 +45,7 @@ fn marker_color(kind: MarkerKind, cx: &App) -> Hsla {
         MarkerKind::BombDefused => style::good_color(cx),
         MarkerKind::BombExploded => style::warn_color(cx),
         MarkerKind::Live | MarkerKind::End => style::quiet_color(cx),
+        MarkerKind::Flag(_) => style::flag_color(cx),
     }
 }
 

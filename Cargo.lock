@@ -1363,6 +1363,7 @@ dependencies = [
  "csmango_feature_import",
  "csmango_feature_library",
  "csmango_feature_replay",
+ "csmango_feature_review",
  "futures-channel",
  "gpui-kit",
 ]
@@ -1446,6 +1447,13 @@ dependencies = [
 
 [[package]]
 name = "csmango_feature_replay"
+version = "0.1.0"
+dependencies = [
+ "csmango_engine",
+]
+
+[[package]]
+name = "csmango_feature_review"
 version = "0.1.0"
 dependencies = [
  "csmango_engine",

@@ -1,6 +1,6 @@
 use csmango_engine::{
-    DriverBuild, GameBuild, MatchId, TableEntry, decode_stamp, is_current, manifest_from_json,
-    manifest_json, new_manifest,
+    DriverBuild, GameBuild, MatchId, RuleStamp, TableEntry, Today, decode_stamp, is_current,
+    manifest_from_json, manifest_json, new_manifest,
 };
 
 const BUILD: DriverBuild = DriverBuild {
@@ -47,9 +47,13 @@ fn a_manifest_reads_back_as_it_was_written() {
 #[test]
 fn a_stored_match_is_stale_once_the_parser_or_the_game_build_differs() {
     let stamp = decode_stamp(&BUILD, GameBuild(14169));
+    let today = |decode| Today {
+        decode,
+        rules: Vec::new(),
+    };
     let manifest = new_manifest(MatchId([7; 32]), "de_mirage", stamp.clone());
     assert!(
-        is_current(&manifest, &stamp),
+        is_current(&manifest, &today(stamp.clone())),
         "the same parser on the same build"
     );
     let newer_parser = DriverBuild {
@@ -57,13 +61,27 @@ fn a_stored_match_is_stale_once_the_parser_or_the_game_build_differs() {
         ..BUILD
     };
     assert!(
-        !is_current(&manifest, &decode_stamp(&newer_parser, GameBuild(14169))),
+        !is_current(
+            &manifest,
+            &today(decode_stamp(&newer_parser, GameBuild(14169)))
+        ),
         "a new parser commit decodes again"
     );
     let mut older_schema = manifest.clone();
     older_schema.schema_version = 0;
     assert!(
-        !is_current(&older_schema, &stamp),
+        !is_current(&older_schema, &today(stamp.clone())),
         "an older schema is written again"
+    );
+    let newer_rule = Today {
+        decode: stamp,
+        rules: vec![RuleStamp {
+            key: "untraded_death".to_owned(),
+            version: 2,
+        }],
+    };
+    assert!(
+        !is_current(&manifest, &newer_rule),
+        "a rule the stored findings were not made by is run again"
     );
 }

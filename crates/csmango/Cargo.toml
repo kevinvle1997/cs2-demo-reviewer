@@ -18,6 +18,7 @@ csmango_driver_download.workspace = true
 csmango_feature_import.workspace = true
 csmango_feature_library.workspace = true
 csmango_feature_replay.workspace = true
+csmango_feature_review.workspace = true
 # The store thread tells the window what happened through this channel, which
 # GPUI's own executor can wait on. It is a channel, not a runtime.
 futures-channel = "0.3"

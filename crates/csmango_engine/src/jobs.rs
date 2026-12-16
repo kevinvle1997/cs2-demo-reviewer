@@ -16,6 +16,8 @@ use crate::types::MatchId;
 pub enum ImportStage {
     Store,
     Decode,
+    /// The rules run over what was decoded.
+    Analyze,
     Write,
     Check,
 }

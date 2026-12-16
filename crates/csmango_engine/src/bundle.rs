@@ -12,7 +12,17 @@ pub struct Manifest {
     pub match_id: MatchId,
     pub map: String,
     pub decode: DecodeStamp,
+    /// The rules that made the stored findings, each with its version.
+    #[serde(default)]
+    pub rules: Vec<RuleStamp>,
     pub tables: Vec<TableEntry>,
+}
+
+/// Which version of a rule made a stored match's findings.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleStamp {
+    pub key: String,
+    pub version: u16,
 }
 
 /// What the decode stage's output depends on. A stored match whose stamp
@@ -48,13 +58,25 @@ pub fn new_manifest(match_id: MatchId, map: &str, decode: DecodeStamp) -> Manife
         match_id,
         map: map.to_owned(),
         decode,
+        rules: Vec::new(),
         tables: Vec::new(),
     }
 }
 
-/// Whether a stored match can be used as it is.
-pub fn is_current(manifest: &Manifest, today: &DecodeStamp) -> bool {
-    manifest.schema_version == SCHEMA_VERSION && manifest.decode == *today
+/// What today's build would stamp on a match: its decode and its rules.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Today {
+    pub decode: DecodeStamp,
+    pub rules: Vec<RuleStamp>,
+}
+
+/// Whether a stored match can be used as it is. A match found by other
+/// rules, or other versions of them, is analysed again like one decoded
+/// by another parser.
+pub fn is_current(manifest: &Manifest, today: &Today) -> bool {
+    manifest.schema_version == SCHEMA_VERSION
+        && manifest.decode == today.decode
+        && manifest.rules == today.rules
 }
 
 /// What an import does with a demo, worked out before it does it.
@@ -66,7 +88,7 @@ pub enum ImportPlan {
     Keep,
 }
 
-pub fn plan_import(stored: Option<&Manifest>, today: &DecodeStamp) -> ImportPlan {
+pub fn plan_import(stored: Option<&Manifest>, today: &Today) -> ImportPlan {
     let is_stored_and_current = stored.is_some_and(|manifest| is_current(manifest, today));
     if is_stored_and_current {
         return ImportPlan::Keep;

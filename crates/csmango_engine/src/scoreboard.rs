@@ -1,7 +1,7 @@
 use crate::constants::{FULL_HEALTH, TRADE_WINDOW_TICKS};
 use crate::event_facts::DamageFact;
 use crate::facts::{KillFact, PlayerFact, RoundFact};
-use crate::types::{PlayerSlot, Team};
+use crate::types::{PlayerSlot, Side, Team};
 
 /// What the scoreboard is counted from: fact tables alone, no ticks.
 #[derive(Clone, Copy)]
@@ -58,20 +58,46 @@ fn share(part: u32, whole: u32) -> f32 {
     part as f32 / whole as f32
 }
 
+/// What one player did in one round: the row the scoreboard sums, and the
+/// first table of the model the rules read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlayerRound {
+    pub round: u16,
+    pub slot: PlayerSlot,
+    pub side: Side,
+    /// Whether the player's team won the round.
+    pub won: bool,
+    pub kills: u16,
+    pub headshots: u16,
+    pub assists: u16,
+    pub flash_assists: u16,
+    pub died: bool,
+    pub traded: bool,
+    /// Health taken off enemies, never more than the enemy had left.
+    pub damage: u16,
+}
+
+/// One row per player per round the player was in, by round then slot.
+pub fn player_rounds(facts: ScoreFacts<'_>) -> Vec<PlayerRound> {
+    let teams: Vec<Team> = facts.players.iter().map(|player| player.team).collect();
+    let mut rows = Vec::new();
+    let (mut first_kill, mut first_damage) = (0, 0);
+    for round in facts.rounds {
+        let kills = round_kills(facts.kills, round.number, &mut first_kill);
+        let damages = round_damages(facts.damages, round.number, &mut first_damage);
+        let mut marks = round_marks(kills, round, &teams);
+        add_damage(&mut marks, damages, &teams);
+        rows.extend(marks.into_iter().filter(|mark| round.played(mark.slot)));
+    }
+    rows
+}
+
 /// The scoreboard of a match: one line per roster slot, in slot order.
 pub fn scoreboard(facts: ScoreFacts<'_>) -> Vec<ScoreLine> {
     let mut lines = vec![ScoreLine::default(); facts.players.len()];
-    let teams: Vec<Team> = facts.players.iter().map(|player| player.team).collect();
-    count_damage(&mut lines, facts.damages, &teams);
-    let mut first_kill = 0;
-    for round in facts.rounds {
-        let kills = round_kills(facts.kills, round.number, &mut first_kill);
-        let marks = round_marks(kills, &teams);
-        for (slot, line) in lines.iter_mut().enumerate() {
-            let played = u8::try_from(slot).is_ok_and(|slot| round.played(PlayerSlot(slot)));
-            if played {
-                count_round(line, marks.get(slot).copied().unwrap_or_default());
-            }
+    for row in player_rounds(facts) {
+        if let Some(line) = lines.get_mut(usize::from(row.slot.0)) {
+            count_round(line, &row);
         }
     }
     lines
@@ -79,7 +105,11 @@ pub fn scoreboard(facts: ScoreFacts<'_>) -> Vec<ScoreLine> {
 
 /// The kills of one round. Kills are stored in round order, so each round
 /// starts where the last one stopped.
-fn round_kills<'a>(kills: &'a [KillFact], round: u16, first: &mut usize) -> &'a [KillFact] {
+pub(crate) fn round_kills<'a>(
+    kills: &'a [KillFact],
+    round: u16,
+    first: &mut usize,
+) -> &'a [KillFact] {
     let rest = kills.get(*first..).unwrap_or_default();
     let before = rest.iter().take_while(|kill| kill.round < round).count();
     let rest = rest.get(before..).unwrap_or_default();
@@ -88,19 +118,19 @@ fn round_kills<'a>(kills: &'a [KillFact], round: u16, first: &mut usize) -> &'a 
     rest.get(..count).unwrap_or_default()
 }
 
-/// What one player did in one round.
-#[derive(Clone, Copy, Default)]
-struct RoundMarks {
-    kills: u16,
-    headshots: u16,
-    assists: u16,
-    flash_assists: u16,
-    died: bool,
-    traded: bool,
+/// The hits of one round, found the way a round's kills are.
+fn round_damages<'a>(damages: &'a [DamageFact], round: u16, first: &mut usize) -> &'a [DamageFact] {
+    let rest = damages.get(*first..).unwrap_or_default();
+    let before = rest.iter().take_while(|hit| hit.round < round).count();
+    let rest = rest.get(before..).unwrap_or_default();
+    let count = rest.iter().take_while(|hit| hit.round == round).count();
+    *first += before + count;
+    rest.get(..count).unwrap_or_default()
 }
 
-fn round_marks(kills: &[KillFact], teams: &[Team]) -> Vec<RoundMarks> {
-    let mut marks = vec![RoundMarks::default(); teams.len()];
+/// A row for every roster slot, with the round's kills counted.
+fn round_marks(kills: &[KillFact], round: &RoundFact, teams: &[Team]) -> Vec<PlayerRound> {
+    let mut marks: Vec<PlayerRound> = teams.iter().zip(0..).map(blank_row(round)).collect();
     for (index, kill) in kills.iter().enumerate() {
         let victim_team = team_of(teams, kill.victim);
         if let Some(mark) = marks.get_mut(usize::from(kill.victim.0)) {
@@ -124,7 +154,23 @@ fn round_marks(kills: &[KillFact], teams: &[Team]) -> Vec<RoundMarks> {
     marks
 }
 
-fn team_of(teams: &[Team], slot: PlayerSlot) -> Option<Team> {
+fn blank_row(round: &RoundFact) -> impl Fn((&Team, u8)) -> PlayerRound {
+    |(team, slot)| PlayerRound {
+        round: round.number,
+        slot: PlayerSlot(slot),
+        side: round.side_of(*team),
+        won: round.winning_team() == *team,
+        kills: 0,
+        headshots: 0,
+        assists: 0,
+        flash_assists: 0,
+        died: false,
+        traded: false,
+        damage: 0,
+    }
+}
+
+pub(crate) fn team_of(teams: &[Team], slot: PlayerSlot) -> Option<Team> {
     teams.get(usize::from(slot.0)).copied()
 }
 
@@ -153,29 +199,25 @@ pub(crate) fn was_traded(kills: &[KillFact], index: usize, teams: &[Team]) -> bo
         })
 }
 
-fn count_round(line: &mut ScoreLine, marks: RoundMarks) {
+fn count_round(line: &mut ScoreLine, row: &PlayerRound) {
     line.rounds += 1;
-    line.kills += marks.kills;
-    line.headshots += marks.headshots;
-    line.assists += marks.assists;
-    line.flash_assists += marks.flash_assists;
-    line.deaths += u16::from(marks.died);
-    line.multi_kill_rounds += u16::from(marks.kills >= 2);
-    let helped = marks.kills > 0 || marks.assists > 0;
-    line.kast_rounds += u16::from(helped || !marks.died || marks.traded);
+    line.kills += row.kills;
+    line.headshots += row.headshots;
+    line.assists += row.assists;
+    line.flash_assists += row.flash_assists;
+    line.deaths += u16::from(row.died);
+    line.damage += u32::from(row.damage);
+    line.multi_kill_rounds += u16::from(row.kills >= 2);
+    let helped = row.kills > 0 || row.assists > 0;
+    line.kast_rounds += u16::from(helped || !row.died || row.traded);
 }
 
 /// Adds each hit's damage to its attacker. The game reports the full hit
 /// even when the victim had less health, so a hit counts for no more than
 /// the victim had left.
-fn count_damage(lines: &mut [ScoreLine], damages: &[DamageFact], teams: &[Team]) {
+fn add_damage(marks: &mut [PlayerRound], damages: &[DamageFact], teams: &[Team]) {
     let mut health = vec![FULL_HEALTH; teams.len()];
-    let mut round = None;
     for damage in damages {
-        if round != Some(damage.round) {
-            round = Some(damage.round);
-            health.fill(FULL_HEALTH);
-        }
         let Some(left) = health.get_mut(usize::from(damage.victim.0)) else {
             continue;
         };
@@ -185,9 +227,9 @@ fn count_damage(lines: &mut [ScoreLine], damages: &[DamageFact], teams: &[Team])
             .attacker
             .filter(|attacker| team_of(teams, *attacker) != team_of(teams, damage.victim));
         if let Some(attacker) = enemy
-            && let Some(line) = lines.get_mut(usize::from(attacker.0))
+            && let Some(mark) = marks.get_mut(usize::from(attacker.0))
         {
-            line.damage += u32::from(taken);
+            mark.damage += taken;
         }
     }
 }

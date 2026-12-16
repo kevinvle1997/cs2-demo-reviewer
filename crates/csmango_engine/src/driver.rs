@@ -152,6 +152,13 @@ pub trait MachineDriver {
     fn facts(&self, folder: &Path) -> Result<MachineFacts, DriverError>;
 }
 
+/// The seam for the settings file: one small text, read and replaced whole.
+pub trait SettingsDriver {
+    /// `None` when no settings were ever kept.
+    fn read(&self) -> Result<Option<String>, DriverError>;
+    fn write(&self, settings: &str) -> Result<(), DriverError>;
+}
+
 /// Stamps everything a decode writes: the driver crate's version and the
 /// parser commit it pins.
 #[derive(Clone, Debug, PartialEq)]
@@ -183,6 +190,8 @@ pub enum Reason {
     WorkerNotStarted(String),
     /// The network's or the archive's own text, for the diagnostics.
     DownloadFailed(String),
+    /// The settings file could not be read or replaced.
+    SettingsFailed(String),
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -202,6 +211,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::IndexFailed(text) => noted(text, Problem::IndexFailed, diagnostics),
         Reason::WorkerNotStarted(text) => noted(text, Problem::WorkerNotStarted, diagnostics),
         Reason::DownloadFailed(text) => noted(text, Problem::DownloadFailed, diagnostics),
+        Reason::SettingsFailed(text) => noted(text, Problem::SettingsNotKept, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

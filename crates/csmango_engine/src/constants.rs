@@ -66,7 +66,7 @@ pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
 
 /// Bumped when a stored table changes in a way an older reader cannot
 /// follow. Columns may be added within a version.
-pub(crate) const SCHEMA_VERSION: u32 = 2;
+pub(crate) const SCHEMA_VERSION: u32 = 3;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of
@@ -138,3 +138,17 @@ pub(crate) const BOMB_MARK_RADIUS: f32 = 7.0;
 
 /// The kill feed shows this many kills, as the game's own does at most.
 pub(crate) const KILL_FEED_ROWS: usize = 5;
+
+/// A flash's blinds and an HE grenade's hits are joined to the grenade by
+/// their tick. In a 23-round professional match all 290 blinds and all 74
+/// HE hits fell on the very tick their grenade went off, so two ticks
+/// either way is slack for a demo that records them a moment apart.
+pub(crate) const EFFECT_JOIN_TICKS: i32 = 2;
+
+/// A flag in a round the player's team lost counts for half as much
+/// again: the same mistake cost more there.
+pub(crate) const LOST_ROUND_WEIGHT: f32 = 1.5;
+
+/// Going to a flag starts the replay this long before it, enough to see
+/// how the moment came about.
+pub(crate) const FLAG_LEAD_IN: Duration = Duration::from_secs(5);
