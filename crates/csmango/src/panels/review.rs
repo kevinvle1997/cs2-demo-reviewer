@@ -1,27 +1,34 @@
 use std::cell::RefCell;
+use std::iter::successors;
 use std::rc::Rc;
 
 use csmango_engine::{
-    FindingFilter, Judgments, Language, OpenMatch, Settings, Verdict, Words, words_in,
+    FindingFilter, FlagTopic, Judgments, Language, OpenMatch, PlayerFact, Settings, Verdict, Words,
+    flag_topic, words_in,
 };
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    ReviewQueue, Step, evidence_sentences, flag_after, flag_title, judge_request, judged_line,
-    metric_lines, player_after, queue_line, verdict_of,
+    QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, flagged_rounds,
+    judge_request, judged_line, metric_lines, player_after, queue_line, verdict_of,
 };
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::progress::Progress;
 use gpui_kit::{
-    Context, Div, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
+    AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, div,
 };
 
-use crate::panels::{ReplayPanel, dock_panel};
+use crate::panels::ReplayPanel;
 use crate::store_thread::{Ask, StoreHandle};
-use crate::style;
+use crate::style::{self, Ic};
 
 /// What the rules flagged in the open match, the gravest first. Picking a
-/// flag plays the replay from a little before it and shows its evidence.
+/// flag plays the replay from a little before it and opens its evidence.
+/// The same queue can be walked one flag at a time, with the list put away.
 pub(crate) struct ReviewPanel {
-    focus_handle: FocusHandle,
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
     /// The match on show, shared with the replay panel.
@@ -32,9 +39,25 @@ pub(crate) struct ReviewPanel {
     /// What the user has said of flags so far, in every match.
     judgments: Judgments,
     words: Words,
+    /// The list holds the whole queue, not only its gravest few.
+    lists_all: bool,
+    one_at_a_time: bool,
 }
 
-dock_panel!(ReviewPanel, name: "ReviewPanel", title: "Review");
+/// One entry of a filter's menu.
+struct FilterChoice {
+    label: SharedString,
+    filter: FindingFilter,
+    is_chosen: bool,
+}
+
+/// A flag with what its card or its row says of it.
+struct ShownFlag {
+    index: usize,
+    line: QueueLine,
+    said: Option<Verdict>,
+    evidence: Vec<String>,
+}
 
 impl ReviewPanel {
     pub(crate) fn new(
@@ -44,7 +67,6 @@ impl ReviewPanel {
     ) -> Self {
         let replay = replay_panel.read(cx).shared_replay();
         Self {
-            focus_handle: cx.focus_handle(),
             store,
             replay_panel,
             replay,
@@ -52,6 +74,8 @@ impl ReviewPanel {
             settings: Settings::default(),
             judgments: Judgments::default(),
             words: words_in(Language::English),
+            lists_all: false,
+            one_at_a_time: false,
         }
     }
 
@@ -63,6 +87,7 @@ impl ReviewPanel {
             .as_ref()
             .map(|replay| ReviewQueue::new(replay.open(), &self.settings));
         self.queue = queue;
+        self.lists_all = false;
         self.mark_flags(cx);
         cx.notify();
     }
@@ -78,6 +103,33 @@ impl ReviewPanel {
     pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
         self.judgments = judgments;
         cx.notify();
+    }
+
+    /// How many flags the shown player has on a topic, or on all of them,
+    /// for the sidebar to say beside its entries.
+    pub(crate) fn flag_count(&self, topic: Option<FlagTopic>) -> Option<usize> {
+        let replay = self.replay.borrow();
+        let open = replay.as_ref()?.open();
+        Some(self.queue.as_ref()?.count_on(topic, open))
+    }
+
+    /// The topic the list is on, `None` on all of them.
+    pub(crate) fn topic(&self) -> Option<FlagTopic> {
+        self.queue.as_ref()?.filter().topic
+    }
+
+    /// Shows one topic's flags, or every topic's. A kind picked before is
+    /// let go, since it may not be on the topic.
+    pub(crate) fn show_topic(&mut self, topic: Option<FlagTopic>, cx: &mut Context<Self>) {
+        let Some(filter) = self.queue.as_ref().map(ReviewQueue::filter) else {
+            return;
+        };
+        let on_topic = FindingFilter {
+            topic,
+            flag: None,
+            ..filter
+        };
+        self.set_filter(on_topic, cx);
     }
 
     /// Says the selected flag was right or wrong. Saying it twice says
@@ -127,19 +179,29 @@ impl ReviewPanel {
             self.replay_panel
                 .update(cx, |panel, cx| panel.go_to_flag(finding, cx));
         }
+        // A step past the short list lengthens it, and its rounds with it.
+        self.mark_flagged_rounds(cx);
         cx.notify();
     }
 
-    /// Changes the filter with what the open match says comes next.
-    fn change_filter(
-        &mut self,
-        change: fn(FindingFilter, &OpenMatch) -> FindingFilter,
-        cx: &mut Context<Self>,
-    ) {
+    fn set_filter(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
         if let (Some(replay), Some(queue)) = (self.replay.borrow().as_ref(), &mut self.queue) {
-            queue.set_filter(change(queue.filter(), replay.open()), replay.open());
+            queue.set_filter(filter, replay.open());
         }
         self.mark_flags(cx);
+        cx.notify();
+    }
+
+    fn list_all(&mut self, cx: &mut Context<Self>) {
+        self.lists_all = true;
+        self.mark_flagged_rounds(cx);
+        cx.notify();
+    }
+
+    /// Walks the queue one flag at a time, or goes back to the list.
+    pub(crate) fn toggle_one_at_a_time(&mut self, cx: &mut Context<Self>) {
+        self.one_at_a_time = !self.one_at_a_time;
+        self.mark_flagged_rounds(cx);
         cx.notify();
     }
 
@@ -150,172 +212,417 @@ impl ReviewPanel {
         };
         self.replay_panel
             .update(cx, |panel, cx| panel.show_flags(filter, cx));
+        self.mark_flagged_rounds(cx);
     }
 
-    fn filters(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
-        let filter = queue.filter();
-        let shown_player = filter
-            .player
-            .and_then(|slot| open.players.get(usize::from(slot.0)));
-        let whose =
-            shown_player.map_or_else(|| "Everyone".to_owned(), |player| player.name.clone());
-        let what = filter.flag.map_or_else(
-            || "Every flag".to_owned(),
-            |flag| flag_title(flag, &self.words),
-        );
-        let next_player = |filter: FindingFilter, open: &OpenMatch| FindingFilter {
-            player: player_after(filter.player, open),
-            ..filter
+    /// The strip of rounds marks the rounds of the flags the list holds,
+    /// which is every flag while they are walked one at a time.
+    fn mark_flagged_rounds(&self, cx: &mut Context<Self>) {
+        let rounds = {
+            let replay = self.replay.borrow();
+            let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
+                return;
+            };
+            let listed = queue.listed(self.lists_all || self.one_at_a_time);
+            flagged_rounds(listed, replay.open())
         };
-        let next_flag = |filter: FindingFilter, _: &OpenMatch| FindingFilter {
-            flag: flag_after(filter.flag),
-            ..filter
+        self.replay_panel
+            .update(cx, |panel, cx| panel.show_flagged_rounds(rounds, cx));
+    }
+
+    fn is_me(&self, player: &PlayerFact) -> bool {
+        self.settings.my_steam_id == Some(player.steam_id)
+    }
+
+    fn shown_flag(&self, index: usize, open: &OpenMatch) -> Option<ShownFlag> {
+        let finding = open.findings.get(index)?;
+        Some(ShownFlag {
+            index,
+            line: queue_line(finding, open, &self.words),
+            said: verdict_of(&self.judgments, open, index),
+            evidence: evidence_sentences(finding, open, &self.words),
+        })
+    }
+
+    /// A button that names what a filter shows and opens the other choices.
+    fn filter_menu(
+        &self,
+        id: &'static str,
+        choices: Vec<FilterChoice>,
+        cx: &Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let chosen = choices.iter().find(|choice| choice.is_chosen);
+        let label = chosen.map_or_else(SharedString::default, |choice| choice.label.clone());
+        let panel = cx.entity();
+        style::small(style::ghost_button(id, label))
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                choices.iter().fold(menu, |menu, choice| {
+                    let (panel, filter) = (panel.clone(), choice.filter);
+                    let item = PopupMenuItem::new(choice.label.clone())
+                        .checked(choice.is_chosen)
+                        .on_click(move |_, _, cx| {
+                            panel.update(cx, |panel, cx| panel.set_filter(filter, cx));
+                        });
+                    menu.item(item)
+                })
+            })
+    }
+
+    /// Everyone, then each player of the match. The user's own entry says so.
+    fn player_choices(&self, filter: FindingFilter, open: &OpenMatch) -> Vec<FilterChoice> {
+        let everyone = FilterChoice {
+            label: "Everyone".into(),
+            filter: FindingFilter {
+                player: None,
+                ..filter
+            },
+            is_chosen: filter.player.is_none(),
         };
-        let row =
-            style::row()
-                .flex_wrap()
-                .gap_2()
-                .child(style::quiet_button("filter-player", whose).on_click(
-                    cx.listener(move |panel, _, _, cx| panel.change_filter(next_player, cx)),
-                ))
-                .child(style::quiet_button("filter-flag", what).on_click(
-                    cx.listener(move |panel, _, _, cx| panel.change_filter(next_flag, cx)),
-                ));
-        let Some(player) = shown_player else {
-            return row;
+        let slots = successors(player_after(None, open), |slot| {
+            player_after(Some(*slot), open)
+        });
+        let players = slots.filter_map(|slot| {
+            let player = open.players.get(usize::from(slot.0))?;
+            let label = if self.is_me(player) {
+                "Your flags".into()
+            } else {
+                player.name.clone().into()
+            };
+            Some(FilterChoice {
+                label,
+                filter: FindingFilter {
+                    player: Some(slot),
+                    ..filter
+                },
+                is_chosen: filter.player == Some(slot),
+            })
+        });
+        std::iter::once(everyone).chain(players).collect()
+    }
+
+    /// Every kind of flag on the topic shown, then each kind in the order
+    /// of the rule list.
+    fn flag_choices(&self, filter: FindingFilter) -> Vec<FilterChoice> {
+        let all_kinds = FilterChoice {
+            label: "All kinds".into(),
+            filter: FindingFilter {
+                flag: None,
+                ..filter
+            },
+            is_chosen: filter.flag.is_none(),
         };
-        if self.settings.my_steam_id == Some(player.steam_id) {
-            return row.child(style::note("This is you", cx));
+        let kinds = successors(flag_after(None), |flag| flag_after(Some(*flag)))
+            .filter(|flag| filter.topic.is_none_or(|topic| flag_topic(*flag) == topic))
+            .map(|flag| FilterChoice {
+                label: flag_title(flag, &self.words).into(),
+                filter: FindingFilter {
+                    flag: Some(flag),
+                    ..filter
+                },
+                is_chosen: filter.flag == Some(flag),
+            });
+        std::iter::once(all_kinds).chain(kinds).collect()
+    }
+
+    /// The way to tell the app who the user is, offered while the list
+    /// shows a player who is not.
+    fn this_is_me(&self, filter: FindingFilter, open: &OpenMatch) -> Option<Button> {
+        let player = open.players.get(usize::from(filter.player?.0))?;
+        if self.is_me(player) {
+            return None;
         }
         let (store, steam_id) = (self.store.clone(), player.steam_id);
-        row.child(
-            style::quiet_button("this-is-me", "This is me")
-                .on_click(move |_, _, _| store.ask(Ask::SetMe(Some(steam_id)))),
-        )
+        let button = style::small(style::quiet_button("this-is-me", "This is me"))
+            .on_click(move |_, _, _| store.ask(Ask::SetMe(Some(steam_id))));
+        Some(button)
     }
 
-    /// What the rules measured for the player the queue is filtered to.
-    fn measures(
+    /// One quiet line: whose flags, which kind, and the way to one at a time.
+    fn filters(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
+        let filter = queue.filter();
+        let (icon, tip) = if self.one_at_a_time {
+            (Ic::List, "Show the list (F)")
+        } else {
+            (Ic::Focus, "One at a time (F)")
+        };
+        let view = style::small(style::icon_button("toggle-one-at-a-time", icon, tip))
+            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_one_at_a_time(cx)));
+        style::row()
+            .w_full()
+            .flex_none()
+            .items_center()
+            .child(self.filter_menu("filter-player", self.player_choices(filter, open), cx))
+            .child(self.filter_menu("filter-flag", self.flag_choices(filter), cx))
+            .child(div().flex_1())
+            .children(self.this_is_me(filter, open))
+            .child(view)
+    }
+
+    fn verdict_mark(&self, verdict: Verdict, said: Option<Verdict>, cx: &Context<Self>) -> Button {
+        let (id, icon, tip, color) = match verdict {
+            Verdict::Right => (
+                "judge-right",
+                Ic::ThumbsUp,
+                "A fair flag (R)",
+                style::good_color(cx),
+            ),
+            Verdict::Wrong => (
+                "judge-wrong",
+                Ic::ThumbsDown,
+                "Not a mistake (W)",
+                style::warn_color(cx),
+            ),
+        };
+        let color = if said == Some(verdict) {
+            color
+        } else {
+            style::quiet_color(cx)
+        };
+        style::small(style::icon_button(id, icon, tip))
+            .icon(style::icon(icon, color))
+            .on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
+    }
+
+    /// Was the flag fair: two small marks, the one already given coloured.
+    fn verdict_marks(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
+        style::row()
+            .gap_1()
+            .items_center()
+            .child(self.verdict_mark(Verdict::Right, said, cx))
+            .child(self.verdict_mark(Verdict::Wrong, said, cx))
+    }
+
+    /// The screen's one filled button: on to the next flag.
+    fn next_button(id: &'static str, label: &'static str, cx: &Context<Self>) -> Button {
+        style::main_button(id, label)
+            .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Next, cx)))
+    }
+
+    /// The selected flag, opened in place: what was seen, and what to do.
+    fn open_row(&self, flag: &ShownFlag, queue: &ReviewQueue, cx: &Context<Self>) -> Div {
+        let actions = style::row()
+            .w_full()
+            .pt_2()
+            .items_center()
+            .child(self.verdict_marks(flag.said, cx))
+            .child(div().flex_1())
+            .child(style::small(Self::next_button("next-flag", "Next", cx)));
+        flag_card(cx)
+            .px_4()
+            .py_3()
+            .gap_1()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(flag.line.title.clone()),
+            )
+            .child(style::note(when(&flag.line, queue), cx))
+            .child(evidence(&flag.evidence, style::quiet_color(cx)))
+            .child(actions)
+    }
+
+    fn closed_row(
         &self,
-        body: Div,
+        flag: &ShownFlag,
+        queue: &ReviewQueue,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let index = flag.index;
+        let words = style::column()
+            .flex_1()
+            .min_w_0()
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .truncate()
+                    .child(flag.line.title.clone()),
+            )
+            .child(style::note(when(&flag.line, queue), cx));
+        style::list_row(("flag", index), cx)
+            .child(words)
+            .children(said_mark(flag.said, cx))
+            .on_click(cx.listener(move |panel, _, _, cx| panel.select(index, cx)))
+    }
+
+    fn row(
+        &self,
+        index: usize,
         queue: &ReviewQueue,
         open: &OpenMatch,
         cx: &Context<Self>,
-    ) -> Div {
-        let Some(player) = queue.filter().player else {
-            return body;
-        };
-        let lines = metric_lines(open, player, &self.words);
-        lines.into_iter().fold(body, |body, line| {
-            body.child(
-                style::row()
-                    .w_full()
-                    .justify_between()
-                    .gap_4()
-                    .child(style::fact_value(line.name, cx))
-                    .child(style::fact_name(line.value, cx)),
-            )
-        })
-    }
-
-    /// The two buttons under a selected flag's evidence, with the one the
-    /// user already picked standing out.
-    fn verdict_buttons(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
-        let button = |id, label, verdict| {
-            let button = if said == Some(verdict) {
-                style::main_button(id, label)
-            } else {
-                style::quiet_button(id, label)
-            };
-            button.on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
-        };
-        style::row()
-            .pl_4()
-            .pb_2()
-            .gap_2()
-            .child(button("judge-right", "Right (R)", Verdict::Right))
-            .child(button("judge-wrong", "Wrong (W)", Verdict::Wrong))
-    }
-
-    fn steps(&self, queue: &ReviewQueue, cx: &Context<Self>) -> Div {
-        let shown = queue.order().len();
-        let place = queue
-            .selected()
-            .and_then(|finding| queue.order().iter().position(|shown| *shown == finding));
-        let count = match place {
-            Some(place) => format!("{} of {shown}", place + 1),
-            None if shown == 1 => "1 flag".to_owned(),
-            None => format!("{shown} flags"),
-        };
-        let step_button = |id, label, step| {
-            style::quiet_button(id, label)
-                .on_click(cx.listener(move |panel, _, _, cx| panel.step(step, cx)))
-        };
-        style::row()
-            .gap_2()
-            .child(step_button("previous-flag", "Previous (P)", Step::Previous))
-            .child(step_button("next-flag", "Next (N)", Step::Next))
-            .child(style::fact_value(count, cx))
-    }
-
-    fn rows(&self, body: Div, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
-        if queue.order().is_empty() {
-            return body.child(style::note("Nothing was flagged for this filter.", cx));
+    ) -> Option<AnyElement> {
+        let flag = self.shown_flag(index, open)?;
+        if queue.selected() == Some(index) {
+            return Some(self.open_row(&flag, queue, cx).into_any_element());
         }
-        queue.order().iter().fold(body, |body, index| {
-            let (index, selected) = (*index, queue.selected() == Some(*index));
-            let Some(finding) = open.findings.get(index) else {
-                return body;
-            };
-            let line = queue_line(finding, open, &self.words);
-            let said = verdict_of(&self.judgments, open, index);
-            let title = match said {
-                Some(Verdict::Right) => format!("{} (judged right)", line.title),
-                Some(Verdict::Wrong) => format!("{} (judged wrong)", line.title),
-                None => line.title,
-            };
-            let row = style::flag_row(("flag", index), selected, cx)
-                .child(style::fact_name(title, cx))
-                .child(style::fact_value(
-                    format!("{}, {}", line.who, line.when),
-                    cx,
-                ))
-                .on_click(cx.listener(move |panel, _, _, cx| panel.select(index, cx)));
-            if !selected {
-                return body.child(row);
-            }
-            let sentences = evidence_sentences(finding, open, &self.words);
-            body.child(row)
-                .child(style::evidence(sentences, cx))
-                .child(self.verdict_buttons(said, cx))
-        })
+        Some(self.closed_row(&flag, queue, cx).into_any_element())
     }
+
+    /// The gravest few flags, and the way to the rest of the queue.
+    fn list(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Stateful<Div> {
+        let list = style::column()
+            .id("review-list")
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_1();
+        if queue.order().is_empty() {
+            return list.child(style::note("Nothing was flagged for this filter.", cx).px_4());
+        }
+        let listed = queue.listed(self.lists_all);
+        let rows = listed
+            .iter()
+            .filter_map(|index| self.row(*index, queue, open, cx));
+        let rest = queue.order().len() - listed.len();
+        let more = (rest > 0).then(|| {
+            style::small(style::ghost_button("list-all", format!("Show {rest} more")))
+                .on_click(cx.listener(|panel, _, _, cx| panel.list_all(cx)))
+        });
+        list.children(rows)
+            .children(more.map(|more| style::row().px_1().pt_1().child(more)))
+    }
+
+    /// Before the first flag: how much there is, what the rules measured,
+    /// and the way in.
+    fn summary(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
+        let player = queue.filter().player;
+        let measures =
+            player.map_or_else(Vec::new, |player| metric_lines(open, player, &self.words));
+        let facts = measures
+            .into_iter()
+            .fold(style::column().w_full().gap_2().pt_2(), |facts, line| {
+                facts.child(style::fact(line.name, line.value, cx))
+            });
+        let total = queue.order().len();
+        flag_card(cx)
+            .p_5()
+            .gap_2()
+            .child(style::subtitle(moments_to_review(total), cx))
+            .child(style::note(
+                "The ones that cost the most come first. Stop whenever you like.",
+                cx,
+            ))
+            .child(facts)
+            .child(style::note(judged_line(&self.judgments), cx).pt_2())
+            .child(
+                div()
+                    .pt_2()
+                    .child(Self::next_button("start-review", "Start review", cx).w_full()),
+            )
+    }
+
+    /// The flag on show with nothing else: what was seen, Back and Next.
+    fn lone_card(&self, flag: &ShownFlag, queue: &ReviewQueue, cx: &Context<Self>) -> Div {
+        let back = style::quiet_button("previous-flag", "Back")
+            .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Previous, cx)));
+        let actions = style::row()
+            .w_full()
+            .pt_4()
+            .gap_2()
+            .items_center()
+            .child(self.verdict_marks(flag.said, cx))
+            .child(div().flex_1())
+            .child(back)
+            .child(Self::next_button("next-flag", "Next", cx));
+        flag_card(cx)
+            .p_5()
+            .gap_1()
+            .child(style::subtitle(flag.line.title.clone(), cx))
+            .child(style::note(when(&flag.line, queue), cx))
+            .child(evidence(&flag.evidence, style::text_color(cx)).pt_2())
+            .child(actions)
+    }
+
+    /// One flag at a time: where the user is in the queue, and the flag.
+    fn walk(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
+        let column = style::column().w_full().flex_1().min_h_0().gap_4();
+        let total = queue.order().len();
+        if total == 0 {
+            return column.child(style::note("Nothing was flagged for this filter.", cx).px_4());
+        }
+        let on_show = queue.place().zip(queue.selected());
+        let Some((place, index)) = on_show else {
+            return column.child(self.summary(queue, open, cx));
+        };
+        let Some(flag) = self.shown_flag(index, open) else {
+            return column;
+        };
+        column
+            .child(progress(place + 1, total, cx))
+            .child(self.lone_card(&flag, queue, cx))
+    }
+}
+
+/// The surface a flag's evidence opens on.
+fn flag_card(cx: &App) -> Div {
+    style::surface(cx).w_full().flex_none().flex().flex_col()
+}
+
+/// When a flag happened, led by the player's name while the list shows
+/// more than one player's flags.
+fn when(line: &QueueLine, queue: &ReviewQueue) -> String {
+    if queue.filter().player.is_some() {
+        return line.when.clone();
+    }
+    format!("{}, {}", line.who, line.when)
+}
+
+fn evidence(sentences: &[String], color: gpui_kit::Hsla) -> Div {
+    let column = style::column().w_full().gap_1().pt_1().text_color(color);
+    sentences.iter().fold(column, |column, sentence| {
+        column.child(div().text_sm().child(sentence.clone()))
+    })
+}
+
+/// A closed row keeps the user's word on its flag as a small mark.
+fn said_mark(said: Option<Verdict>, cx: &App) -> Option<gpui_kit::component::Icon> {
+    let mark = match said? {
+        Verdict::Right => style::icon(Ic::ThumbsUp, style::good_color(cx)),
+        Verdict::Wrong => style::icon(Ic::ThumbsDown, style::quiet_color(cx)),
+    };
+    Some(mark.small())
+}
+
+fn moments_to_review(total: usize) -> String {
+    if total == 1 {
+        return "1 moment worth a second look".to_owned();
+    }
+    format!("{total} moments worth a second look")
+}
+
+/// "3 of 34" beside a bar filled that far.
+fn progress(at: usize, total: usize, cx: &App) -> Div {
+    let percent = at as f32 / total as f32 * 100.0;
+    style::row()
+        .w_full()
+        .gap_3()
+        .items_center()
+        .child(style::mono(format!("{at} of {total}"), cx))
+        .child(
+            div()
+                .flex_1()
+                .child(Progress::new("review-progress").value(percent).xsmall()),
+        )
 }
 
 impl Render for ReviewPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let replay = self.replay.clone();
         let replay = replay.borrow();
-        let body = style::panel_body(cx);
-        let body = match (replay.as_ref(), &self.queue) {
-            (Some(replay), Some(queue)) => {
-                let open = replay.open();
-                let body = body.child(self.filters(queue, open, cx));
-                let body = self
-                    .measures(body, queue, open, cx)
-                    .child(self.steps(queue, cx))
-                    .child(style::note(judged_line(&self.judgments), cx));
-                self.rows(body, queue, open, cx)
-            }
-            (_, _) => body.child(style::note(
+        let body = style::column().size_full().gap_3();
+        let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
+            return body.child(style::note(
                 "Open a match to see what is worth a second look in it.",
                 cx,
-            )),
+            ));
         };
-        scrolling(body)
+        let open = replay.open();
+        let body = body.child(self.filters(queue, open, cx));
+        if self.one_at_a_time {
+            return body.child(self.walk(queue, open, cx));
+        }
+        body.child(self.list(queue, open, cx))
     }
-}
-
-fn scrolling(body: Div) -> Stateful<Div> {
-    body.id("review-panel").overflow_y_scroll()
 }

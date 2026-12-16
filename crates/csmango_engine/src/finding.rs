@@ -50,6 +50,32 @@ pub fn flag_key(flag: Flag) -> &'static str {
     }
 }
 
+/// What a flag is about, for a reader who works on one kind of mistake
+/// at a time. Every flag has one topic.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
+pub enum FlagTopic {
+    /// Where the player stood when it went wrong.
+    Positioning,
+    /// What a grenade did, or failed to do.
+    Utility,
+    /// The crosshair, the movement and the bullets of a fight.
+    Aim,
+}
+
+pub fn flag_topic(flag: Flag) -> FlagTopic {
+    match flag {
+        Flag::UntradedDeathIsolated
+        | Flag::UntradedDeathTeammateClose
+        | Flag::RepeatedDeathSpot => FlagTopic::Positioning,
+        Flag::TeamFlash | Flag::TeamFlashDeath | Flag::FlashNoEffect | Flag::HeNoEffect => {
+            FlagTopic::Utility
+        }
+        Flag::ShotWhileMoving | Flag::SprayDrift | Flag::CrosshairFar | Flag::WhiffedDuel => {
+            FlagTopic::Aim
+        }
+    }
+}
+
 fn flag_named(key: &str) -> Option<Flag> {
     Flag::iter().find(|flag| flag_key(*flag) == key)
 }

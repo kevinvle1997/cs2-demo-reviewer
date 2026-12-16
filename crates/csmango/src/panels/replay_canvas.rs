@@ -6,12 +6,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use csmango_engine::{
-    BombMark, BombShown, DotMark, DrawList, GrenadeMark, PanelSize, ScreenPos, Side, view_fitting,
+    BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, PlayerSlot,
+    ScreenPos, Side, stack_labels, view_fitting,
 };
 use csmango_feature_replay::{Replay, ReplayPaint};
 use gpui_kit::{
-    BorderStyle, Bounds, Corners, Hsla, Pixels, Point, RenderImage, Window, fill, point, px, quad,
-    size,
+    App, BorderStyle, Bounds, Corners, FontWeight, Hsla, Pixels, Point, RenderImage, ShapedLine,
+    SharedString, TextAlign, TextRun, Window, fill, point, px, quad, size, transparent_black,
 };
 
 use crate::style;
@@ -30,6 +31,22 @@ const BOMB_CORNER: f32 = 2.0;
 /// An explosion's mark, against the bomb's own.
 const EXPLOSION_SCALE: f32 = 4.0;
 
+/// A name beside its dot: the type, the space from the dot, the patch
+/// around the letters and the room between two names that stack.
+const NAME_SIZE: f32 = 12.0;
+const NAME_LINE: f32 = 16.0;
+const NAME_GAP: f32 = 7.0;
+const NAME_PAD_X: f32 = 4.0;
+const NAME_PAD_Y: f32 = 1.0;
+const NAME_CORNER: f32 = 6.0;
+const NAME_STACK_GAP: f32 = 1.0;
+/// The patch's edge has the side's colour, quietly: a stacked name keeps
+/// its side when it has moved away from its dot.
+const NAME_EDGE: f32 = 1.0;
+const NAME_EDGE_OPACITY: f32 = 0.55;
+const OWN_RING_GAP: f32 = 5.0;
+const OWN_RING_WIDTH: f32 = 2.0;
+
 /// Everything one frame's paint needs, gathered before the canvas runs.
 pub(crate) struct ReplayPaintJob {
     pub(crate) replay: Rc<RefCell<Option<Replay>>>,
@@ -41,9 +58,20 @@ pub(crate) struct ReplayPaintJob {
     pub(crate) floor: Hsla,
     pub(crate) good: Hsla,
     pub(crate) warn: Hsla,
+    /// Each player's name by slot, written beside their dot.
+    pub(crate) names: Rc<Vec<SharedString>>,
+    /// The user's own slot, ringed on the map.
+    pub(crate) me: Option<PlayerSlot>,
+    pub(crate) label: Hsla,
+    pub(crate) label_back: Hsla,
 }
 
-pub(crate) fn paint_replay(job: &ReplayPaintJob, bounds: Bounds<Pixels>, window: &mut Window) {
+pub(crate) fn paint_replay(
+    job: &ReplayPaintJob,
+    bounds: Bounds<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
     let view = view_fitting(PanelSize {
         width: bounds.size.width.as_f32(),
         height: bounds.size.height.as_f32(),
@@ -68,6 +96,108 @@ pub(crate) fn paint_replay(job: &ReplayPaintJob, bounds: Bounds<Pixels>, window:
         window.paint_quad(fill(radar, job.floor));
     }
     paint_marks(job, &draw_list, bounds.origin, window);
+    paint_names(job, &draw_list.dots, bounds.origin, window, cx);
+}
+
+/// A living player's name with where it goes on the canvas.
+struct NameLabel<'a> {
+    dot: &'a DotMark,
+    line: ShapedLine,
+    at: LabelBox,
+}
+
+/// The names of the living beside their dots, each on a patch that keeps it
+/// readable over the map. Names that would cover each other stack.
+fn paint_names(
+    job: &ReplayPaintJob,
+    dots: &[DotMark],
+    origin: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let mut labels: Vec<NameLabel<'_>> = dots
+        .iter()
+        .filter(|dot| dot.alive)
+        .filter_map(|dot| name_label(job, dot, window))
+        .collect();
+    let mut boxes: Vec<LabelBox> = labels.iter().map(|label| label.at).collect();
+    stack_labels(&mut boxes, NAME_STACK_GAP);
+    for (label, at) in labels.iter_mut().zip(boxes) {
+        label.at = at;
+        paint_name(job, label, origin, window, cx);
+    }
+}
+
+fn name_label<'a>(
+    job: &ReplayPaintJob,
+    dot: &'a DotMark,
+    window: &Window,
+) -> Option<NameLabel<'a>> {
+    let name = job.names.get(usize::from(dot.slot.0))?;
+    let mut font = window.text_style().font();
+    font.weight = if job.me == Some(dot.slot) {
+        FontWeight::BOLD
+    } else {
+        FontWeight::MEDIUM
+    };
+    let run = TextRun {
+        len: name.len(),
+        font,
+        color: job.label,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(name.clone(), px(NAME_SIZE), &[run], None);
+    let at = LabelBox {
+        left: dot.center.x + dot.radius + NAME_GAP - NAME_PAD_X,
+        top: dot.center.y - NAME_LINE / 2.0 - NAME_PAD_Y,
+        width: line.width.as_f32() + 2.0 * NAME_PAD_X,
+        height: NAME_LINE + 2.0 * NAME_PAD_Y,
+    };
+    Some(NameLabel { dot, line, at })
+}
+
+fn paint_name(
+    job: &ReplayPaintJob,
+    label: &NameLabel<'_>,
+    origin: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let at = label.at;
+    let top_left = point(origin.x + px(at.left), origin.y + px(at.top));
+    let patch = Bounds::new(top_left, size(px(at.width), px(at.height)));
+    let edge = side_color(job, label.dot.side).opacity(NAME_EDGE_OPACITY);
+    window.paint_quad(quad(
+        patch,
+        px(NAME_CORNER),
+        job.label_back,
+        px(NAME_EDGE),
+        edge,
+        BorderStyle::default(),
+    ));
+    let text_at = point(top_left.x + px(NAME_PAD_X), top_left.y + px(NAME_PAD_Y));
+    // A name that cannot be drawn this frame is drawn the next.
+    label
+        .line
+        .paint(text_at, px(NAME_LINE), TextAlign::Left, None, window, cx)
+        .ok();
+}
+
+/// The ring that tells the user's own dot from the nine others.
+fn paint_own_ring(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
+    let radius = dot.radius + OWN_RING_GAP;
+    window.paint_quad(quad(
+        circle(origin, dot.center, radius),
+        px(radius),
+        transparent_black(),
+        px(OWN_RING_WIDTH),
+        job.label,
+        BorderStyle::default(),
+    ));
 }
 
 /// Areas lie under the players; what flies, and the bomb, lie over them.
@@ -121,11 +251,18 @@ fn paint_bomb(job: &ReplayPaintJob, bomb: &BombMark, origin: Point<Pixels>, wind
     ));
 }
 
-fn paint_dot(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
-    let color = match dot.side {
+fn side_color(job: &ReplayPaintJob, side: Side) -> Hsla {
+    match side {
         Side::T => job.t,
         Side::Ct => job.ct,
-    };
+    }
+}
+
+fn paint_dot(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
+    let color = side_color(job, dot.side);
+    if dot.alive && job.me == Some(dot.slot) {
+        paint_own_ring(job, dot, origin, window);
+    }
     if !dot.alive {
         let radius = dot.radius * DEAD_DOT_SCALE;
         let faded = color.opacity(DEAD_DOT_OPACITY);

@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::bundle::RuleStamp;
 use crate::constants::{FLAG_LEAD_IN, LOST_ROUND_WEIGHT, TICKS_PER_SECOND};
 use crate::facts::{MatchFacts, RoundFact};
-use crate::finding::{Finding, Flag};
+use crate::finding::{Finding, Flag, FlagTopic, flag_topic};
 use crate::metric::Metric;
 use crate::model::match_model;
 use crate::playback::share_of_round;
@@ -148,11 +148,16 @@ pub struct FindingFilter {
     pub player: Option<PlayerSlot>,
     /// `None` shows every flag.
     pub flag: Option<Flag>,
+    /// `None` shows every topic.
+    pub topic: Option<FlagTopic>,
 }
 
 pub fn shows(filter: &FindingFilter, finding: &Finding) -> bool {
     filter.player.is_none_or(|player| player == finding.player)
         && filter.flag.is_none_or(|flag| flag == finding.flag)
+        && filter
+            .topic
+            .is_none_or(|topic| topic == flag_topic(finding.flag))
 }
 
 /// The queue: the findings a filter shows, the gravest first, as places

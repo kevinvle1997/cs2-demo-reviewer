@@ -1,11 +1,13 @@
-use std::rc::Rc;
-
-use csmango_engine::{Settings, Verdict};
+use csmango_engine::{FlagTopic, Settings, Verdict, map_title, score};
 use csmango_feature_review::Step;
 use futures_channel::mpsc::UnboundedReceiver;
+use gpui_kit::component::sidebar::{
+    Sidebar, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
+};
 use gpui_kit::{
-    AppContext as _, Context, Entity, ExternalPaths, InteractiveElement as _, IntoElement,
-    KeyDownEvent, ParentElement as _, Pixels, Render, Styled as _, Window, div, px,
+    AnyElement, App, AppContext as _, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight,
+    InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, ParentElement as _, Pixels,
+    Render, StatefulInteractiveElement as _, Styled as _, Window, actions, div, px,
 };
 
 use crate::Launch;
@@ -16,27 +18,162 @@ use crate::panels::{
     ScenePanel,
 };
 use crate::store_thread::{Ask, OpenedMatch, StoreHandle, Told, start_store_thread};
-use crate::style;
-use crate::style::dock::{DockArea, DockLayout, DockPlacement, DockSkin, panel_handle};
+use crate::style::{self, Ic, ThemeChoice};
 
-const SIDE_DOCK_WIDTH: Pixels = px(440.);
-const LIBRARY_DOCK_WIDTH: Pixels = px(320.);
-const MACHINE_PANEL_HEIGHT: Pixels = px(290.);
-/// Room for a handful of matches and an import above the review queue.
-const LIBRARY_PANEL_HEIGHT: Pixels = px(250.);
-/// Room for the aim view's three strips under the replay.
-const AIM_PANEL_HEIGHT: Pixels = px(330.);
+const SIDEBAR_WIDTH: Pixels = px(208.);
+/// Wide enough for a flag's evidence to read as sentences, and no wider:
+/// the rest of the window is the map's.
+const SIDE_COLUMN_WIDTH: Pixels = px(372.);
+/// Room for the aim view's three strips under the map.
+const AIM_DRAWER_HEIGHT: Pixels = px(232.);
+/// The frame-time check keeps the two panels that say how this PC does.
+const CHECK_SIDE_WIDTH: Pixels = px(440.);
+/// A table of ten players reads across up to here; wider, a name drifts
+/// from its numbers.
+const TABLE_WIDTH: Pixels = px(1040.);
+/// A settings card reads as a form up to here; wider, a name drifts from its value.
+const SETTINGS_WIDTH: Pixels = px(640.);
+/// The scope in which Tab shows the players, ahead of the Kit's use of Tab
+/// to move the focus.
+const MATCH_KEYS: &str = "CsMangoMatch";
 
-/// The window's content: a bar over a dock. The library is on the left, the
-/// replay in the middle, and on the right the two panels that say how this
-/// PC handles it. The frame-time check alone keeps the test scene of slice 0.
+actions!(csmango, [TogglePlayers]);
+
+/// Tab shows the players while a match is on screen, as it does in the game.
+pub(crate) fn bind_keys(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("tab", TogglePlayers, Some(MATCH_KEYS))]);
+}
+
+/// The one thing the window shows beside its sidebar.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Screen {
+    Matches,
+    Review,
+    Deaths,
+    Scoreboard,
+    Settings,
+}
+
+impl Screen {
+    /// The screens that play the open match on its map.
+    fn plays_the_match(self) -> bool {
+        match self {
+            Self::Review | Self::Deaths => true,
+            Self::Matches | Self::Scoreboard | Self::Settings => false,
+        }
+    }
+}
+
+/// One card of Settings, for the sidebar to lead to it alone.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SettingsPart {
+    Appearance,
+    ThisPc,
+    Performance,
+}
+
+/// A part of Settings as the sidebar and its card name it.
+struct PartName {
+    part: SettingsPart,
+    label: &'static str,
+}
+
+const SETTINGS_PARTS: [PartName; 3] = [
+    PartName {
+        part: SettingsPart::Appearance,
+        label: "Appearance",
+    },
+    PartName {
+        part: SettingsPart::ThisPc,
+        label: "This PC",
+    },
+    PartName {
+        part: SettingsPart::Performance,
+        label: "Performance",
+    },
+];
+
+/// A topic of flags as the sidebar names it under Review.
+struct TopicName {
+    topic: FlagTopic,
+    label: &'static str,
+}
+
+const TOPICS: [TopicName; 3] = [
+    TopicName {
+        topic: FlagTopic::Positioning,
+        label: "Positioning",
+    },
+    TopicName {
+        topic: FlagTopic::Utility,
+        label: "Utility",
+    },
+    TopicName {
+        topic: FlagTopic::Aim,
+        label: "Aim",
+    },
+];
+
+/// The list beside the map.
+#[derive(Clone, Copy)]
+enum SideList {
+    Flags,
+    Deaths,
+}
+
+/// A key and what it does, for the line of hints under a list.
+struct KeyHint {
+    key: &'static str,
+    does: &'static str,
+}
+
+const REPLAY_KEYS: [KeyHint; 3] = [
+    KeyHint {
+        key: "Space",
+        does: "play",
+    },
+    KeyHint {
+        key: ", .",
+        does: "step",
+    },
+    KeyHint {
+        key: "Tab",
+        does: "players",
+    },
+];
+
+const REVIEW_KEYS: [KeyHint; 2] = [
+    KeyHint {
+        key: "N",
+        does: "next",
+    },
+    KeyHint {
+        key: "P",
+        does: "back",
+    },
+];
+
+/// The window's content: a sidebar, and beside it one screen at a time.
+/// Matches is where a match is picked, the open match has a screen for each
+/// way of looking at it, and Settings holds what is rarely needed.
 pub(crate) struct Workspace {
     frame_loop: Entity<FrameLoop>,
-    dock_area: Entity<DockArea>,
-    /// `None` while the window only runs the frame-time check.
-    library: Option<Library>,
-    /// Keeps the dock's look alive for as long as the dock.
-    _dock_skin: Rc<DockSkin>,
+    machine: Entity<MachinePanel>,
+    frames: Entity<FramesPanel>,
+    shows: Shows,
+    screen: Screen,
+    /// The one card Settings shows, `None` for all of them.
+    settings_part: Option<SettingsPart>,
+    sidebar_collapsed: bool,
+    theme: ThemeChoice,
+    /// Where the keys go when no button or menu holds the focus.
+    focus: FocusHandle,
+}
+
+enum Shows {
+    /// The window only runs the frame-time check, over the test scene of slice 0.
+    Check(Entity<ScenePanel>),
+    Library(Library),
 }
 
 /// The panels that show the library, and the way to the thread behind them.
@@ -64,54 +201,77 @@ impl Library {
             .update(cx, |clips, cx| clips.show_settings(settings.clone(), cx));
         self.review
             .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
+        self.replay
+            .update(cx, |replay, cx| replay.show_me(settings.my_steam_id, cx));
     }
+
+    /// The open match's map and score, as the sidebar and a screen title say them.
+    fn match_name(&self, cx: &App) -> Option<MatchName> {
+        let shared = self.replay.read(cx).shared_replay();
+        let shared = shared.borrow();
+        let open = shared.as_ref()?.open();
+        let total = score(&open.rounds);
+        Some(MatchName {
+            map: map_title(&open.header.map),
+            score: format!("{} : {}", total.team_a, total.team_b),
+        })
+    }
+
+    fn shows_a_fight(&self, cx: &App) -> bool {
+        let shared = self.replay.read(cx).shared_replay();
+        let shared = shared.borrow();
+        shared
+            .as_ref()
+            .is_some_and(|replay| replay.aim_view().is_some())
+    }
+}
+
+struct MatchName {
+    map: String,
+    score: String,
 }
 
 impl Workspace {
     pub(crate) fn new(launch: &Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let check_and_quit = launch.check_and_quit;
-        window
-            .observe_window_appearance(style::follow_system_theme)
-            .detach();
+        cx.observe_window_appearance(window, |workspace, window, cx| {
+            style::show_theme(workspace.theme, window, cx);
+        })
+        .detach();
         let machine = start_machine_reading(cx);
         let window_id = window.window_handle().window_id();
         let frame_loop = cx.new(|_| FrameLoop::new(window_id, machine.clone()));
-        if check_and_quit {
-            frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
-        }
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
-        let library = (!check_and_quit).then(|| open_library_panels(&frame_loop, window, cx));
-        if let (Some(library), false) = (&library, launch.demos.is_empty()) {
-            library.store.ask(Ask::ImportDemos(launch.demos.clone()));
-        }
-
-        let side = SidePanels {
+        let shows = if launch.check_and_quit {
+            frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
+            Shows::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
+        } else {
+            let library = open_library_panels(&frame_loop, window, cx);
+            if !launch.demos.is_empty() {
+                library.store.ask(Ask::ImportDemos(launch.demos.clone()));
+            }
+            // The sidebar and the aim drawer follow what the replay has open.
+            cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
+            // The sidebar counts what the two lists hold.
+            cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
+            cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
+            Shows::Library(library)
+        };
+        Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
             frames: cx.new(|cx| FramesPanel::new(frame_loop.clone(), cx)),
-        };
-        let (dock_area, dock_skin) = DockSkin::dock_area("workspace", Some(2), window, cx);
-        dock_area.update(cx, |area, cx| {
-            match &library {
-                Some(library) => place_library(area, library, window, cx),
-                None => {
-                    let scene = cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx));
-                    let center = DockLayout::tabs().panel_view(panel_handle(scene), cx);
-                    area.set_center(center, window, cx);
-                }
-            }
-            place_side_panels(area, side, window, cx);
-        });
-        Self {
             frame_loop,
-            dock_area,
-            library,
-            _dock_skin: dock_skin,
+            shows,
+            screen: Screen::Matches,
+            settings_part: None,
+            sidebar_collapsed: false,
+            theme: ThemeChoice::System,
+            focus: keep_the_focus(window, cx),
         }
     }
 
     /// Passes on what the store thread said to the panel that shows it.
     fn told(&mut self, told: Told, cx: &mut Context<Self>) {
-        let Some(library) = &self.library else {
+        let Shows::Library(library) = &self.shows else {
             return;
         };
         match told {
@@ -124,7 +284,10 @@ impl Workspace {
             Told::Said(said) => library
                 .list
                 .update(cx, |list, cx| list.show_sentence(said, cx)),
-            Told::Opened(opened) => library.show_match(*opened, cx),
+            Told::Opened(opened) => {
+                library.show_match(*opened, cx);
+                self.show_screen(Screen::Review, cx);
+            }
             Told::Settings(settings) => library.show_settings(&settings, cx),
             Told::Clips(shown) => library
                 .clips
@@ -147,104 +310,410 @@ impl Workspace {
         }
     }
 
-    /// The keys that work wherever in the window they are pressed: N and
-    /// P go to the next flag of the review queue and the one before, the
-    /// comma and the full stop step the replay a tick back and on, and R
-    /// and W say the selected flag was right or wrong.
+    fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        self.screen = screen;
+        cx.notify();
+    }
+
+    /// Shows the review list on one topic of flags, or on all of them.
+    fn show_topic(&mut self, topic: Option<FlagTopic>, cx: &mut Context<Self>) {
+        if let Shows::Library(library) = &self.shows {
+            library
+                .review
+                .update(cx, |review, cx| review.show_topic(topic, cx));
+        }
+        self.show_screen(Screen::Review, cx);
+    }
+
+    /// Shows one card of Settings, or all of them.
+    fn show_settings(&mut self, part: Option<SettingsPart>, cx: &mut Context<Self>) {
+        self.settings_part = part;
+        self.show_screen(Screen::Settings, cx);
+    }
+
+    fn choose_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
+        self.theme = theme;
+        style::show_theme(theme, window, cx);
+        cx.notify();
+    }
+
+    /// The keys of the screens that play the match: the comma and the full
+    /// stop step the replay a tick back and on and Space plays or pauses it.
+    /// On Review, N and P go to the next flag and the one before, R and W
+    /// say the open flag was right or wrong, and F shows one flag at a time.
     fn key_pressed(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Some(library) = &self.library else {
+        let Shows::Library(library) = &self.shows else {
             return;
         };
-        if event.keystroke.modifiers.modified() {
+        if event.keystroke.modifiers.modified() || !self.screen.plays_the_match() {
             return;
         }
-        let (review, replay) = (&library.review, &library.replay);
-        match event.keystroke.key.as_str() {
-            "n" => review.update(cx, |review, cx| review.step(Step::Next, cx)),
-            "p" => review.update(cx, |review, cx| review.step(Step::Previous, cx)),
-            "," => replay.update(cx, |replay, cx| replay.step_ticks(-1, cx)),
-            "." => replay.update(cx, |replay, cx| replay.step_ticks(1, cx)),
-            "r" => review.update(cx, |review, cx| review.judge_selected(Verdict::Right, cx)),
-            "w" => review.update(cx, |review, cx| review.judge_selected(Verdict::Wrong, cx)),
-            _ => {}
+        let key = event.keystroke.key.as_str();
+        match key {
+            "," => library
+                .replay
+                .update(cx, |replay, cx| replay.step_ticks(-1, cx)),
+            "." => library
+                .replay
+                .update(cx, |replay, cx| replay.step_ticks(1, cx)),
+            "space" => library.replay.update(cx, ReplayPanel::toggle_playing),
+            other => review_key(self.screen, &library.review, other, cx),
         }
     }
 
-    /// The test scene's own button. The replay has its controls in its panel.
-    fn play_button(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
-        if self.library.is_some() {
-            return None;
+    fn toggle_players(&mut self, _: &TogglePlayers, _: &mut Window, cx: &mut Context<Self>) {
+        if let Shows::Library(library) = &self.shows {
+            library.replay.update(cx, ReplayPanel::toggle_players);
         }
+    }
+
+    fn sidebar_item(
+        &self,
+        label: &'static str,
+        icon: Ic,
+        screen: Screen,
+        cx: &Context<Self>,
+    ) -> SidebarMenuItem {
+        SidebarMenuItem::new(label)
+            .icon(icon)
+            .active(self.screen == screen)
+            .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(screen, cx)))
+    }
+
+    /// The open match's own screens, under its map and score.
+    fn match_group(
+        &self,
+        library: &Library,
+        cx: &Context<Self>,
+    ) -> Option<SidebarGroup<SidebarMenu>> {
+        let name = library.match_name(cx)?;
+        let deaths = library.clips.read(cx).death_count();
+        let clips = self.sidebar_item("Deaths", Ic::Film, Screen::Deaths, cx);
+        let menu = SidebarMenu::new()
+            .child(self.review_item(library, cx))
+            .child(counted(clips, deaths))
+            .child(self.sidebar_item("Scoreboard", Ic::Table, Screen::Scoreboard, cx));
+        Some(SidebarGroup::new(format!("{}  {}", name.map, name.score)).child(menu))
+    }
+
+    /// Review, with the topics of its flags under it: each leads to the
+    /// list on that topic alone.
+    fn review_item(&self, library: &Library, cx: &Context<Self>) -> SidebarMenuItem {
+        let review = library.review.read(cx);
+        let on_show = (self.screen == Screen::Review).then(|| review.topic());
+        let topics = TOPICS.iter().map(|named| {
+            let topic = named.topic;
+            let item = SidebarMenuItem::new(named.label)
+                .active(on_show == Some(Some(topic)))
+                .on_click(
+                    cx.listener(move |workspace, _, _, cx| workspace.show_topic(Some(topic), cx)),
+                );
+            counted(item, review.flag_count(Some(topic)))
+        });
+        let item = SidebarMenuItem::new("Review")
+            .id("review")
+            .icon(Ic::Inbox)
+            .active(on_show == Some(None))
+            .default_open(true)
+            .on_click(cx.listener(|workspace, _, _, cx| workspace.show_topic(None, cx)))
+            .children(topics);
+        counted(item, review.flag_count(None))
+    }
+
+    /// Settings, with its cards under it.
+    fn settings_item(&self, cx: &Context<Self>) -> SidebarMenuItem {
+        let on_show = (self.screen == Screen::Settings).then_some(self.settings_part);
+        let parts = SETTINGS_PARTS.iter().map(|named| {
+            let part = named.part;
+            SidebarMenuItem::new(named.label)
+                .active(on_show == Some(Some(part)))
+                .on_click(
+                    cx.listener(move |workspace, _, _, cx| workspace.show_settings(Some(part), cx)),
+                )
+        });
+        SidebarMenuItem::new("Settings")
+            .id("settings")
+            .icon(Ic::Settings)
+            .active(on_show == Some(None))
+            .on_click(cx.listener(|workspace, _, _, cx| workspace.show_settings(None, cx)))
+            .children(parts)
+    }
+
+    /// The way around the app. It folds down to its icons, and it stays
+    /// quieter than the screen beside it.
+    fn sidebar(&self, library: &Library, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let collapsed = self.sidebar_collapsed;
+        let matches =
+            SidebarGroup::new("Library").child(SidebarMenu::new().child(self.sidebar_item(
+                "Matches",
+                Ic::Library,
+                Screen::Matches,
+                cx,
+            )));
+        let settings = SidebarMenu::new().child(self.settings_item(cx));
+        let toggle = SidebarToggleButton::new()
+            .collapsed(collapsed)
+            .on_click(cx.listener(|workspace, _, _, cx| {
+                workspace.sidebar_collapsed = !workspace.sidebar_collapsed;
+                cx.notify();
+            }));
+        Sidebar::new("sidebar")
+            .w(SIDEBAR_WIDTH)
+            .collapsed(collapsed)
+            .header(app_head(collapsed, cx))
+            .child(matches)
+            .children(self.match_group(library, cx))
+            .child(SidebarGroup::new("App").child(settings))
+            .footer(SidebarFooter::new().child(toggle))
+    }
+
+    /// The map with what moves it, the aim view under it while the moment
+    /// on show is a fight, and one list beside them.
+    fn match_screen(&self, library: &Library, list: SideList, cx: &Context<Self>) -> AnyElement {
+        let Some(name) = library.match_name(cx) else {
+            return nothing_open(cx).into_any_element();
+        };
+        let stage = style::surface(cx)
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_hidden()
+            .child(library.replay.clone());
+        let aim = library.shows_a_fight(cx).then(|| {
+            style::surface(cx)
+                .w_full()
+                .h(AIM_DRAWER_HEIGHT)
+                .flex_none()
+                .overflow_hidden()
+                .child(library.aim.clone())
+        });
+        let left = style::column()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .gap_4()
+            .child(stage)
+            .children(aim);
+        style::row()
+            .size_full()
+            .p_5()
+            .gap_5()
+            .items_start()
+            .child(left)
+            .child(side_column(library, list, &name, cx))
+            .into_any_element()
+    }
+
+    fn scoreboard_screen(&self, library: &Library, cx: &Context<Self>) -> AnyElement {
+        let Some(name) = library.match_name(cx) else {
+            return nothing_open(cx).into_any_element();
+        };
+        style::column()
+            .id("scoreboard-screen")
+            .size_full()
+            .overflow_y_scroll()
+            .px_10()
+            .py_8()
+            .gap_5()
+            .child(match_title(&name, cx))
+            .child(
+                style::surface(cx)
+                    .w_full()
+                    .max_w(TABLE_WIDTH)
+                    .p_5()
+                    .children(library.replay.read(cx).scoreboard(cx)),
+            )
+            .into_any_element()
+    }
+
+    fn theme_choice(&self, id: &'static str, theme: ThemeChoice, cx: &Context<Self>) -> AnyElement {
+        let name = style::theme_choice_name(theme);
+        let button = if self.theme == theme {
+            style::quiet_button(id, name)
+        } else {
+            style::ghost_button(id, name)
+        };
+        style::small(button)
+            .on_click(cx.listener(move |workspace, _, window, cx| {
+                workspace.choose_theme(theme, window, cx);
+            }))
+            .into_any_element()
+    }
+
+    /// The three looks to choose from, the one in use marked.
+    fn theme_row(&self, cx: &Context<Self>) -> Div {
+        let themes = style::row()
+            .gap_1()
+            .child(self.theme_choice("theme-system", ThemeChoice::System, cx))
+            .child(self.theme_choice("theme-cream", ThemeChoice::Cream, cx))
+            .child(self.theme_choice("theme-night", ThemeChoice::Night, cx));
+        style::row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(style::fact_value("Theme", cx))
+            .child(themes)
+    }
+
+    /// What is rarely needed: the look, and how this PC handles the app.
+    fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
+        let cards = SETTINGS_PARTS
+            .iter()
+            .filter(|named| self.settings_part.is_none_or(|only| only == named.part))
+            .map(|named| {
+                let card = settings_card(named.label, cx);
+                match named.part {
+                    SettingsPart::Appearance => card.child(self.theme_row(cx)),
+                    SettingsPart::ThisPc => card.child(self.machine.clone()),
+                    SettingsPart::Performance => card.child(self.frames.clone()),
+                }
+            });
+        let cards = style::column()
+            .w_full()
+            .max_w(SETTINGS_WIDTH)
+            .gap_5()
+            .children(cards);
+        style::column()
+            .id("settings-screen")
+            .size_full()
+            .overflow_y_scroll()
+            .px_10()
+            .py_8()
+            .gap_5()
+            .child(style::title("Settings", cx))
+            .child(cards)
+            .into_any_element()
+    }
+
+    /// The frame-time check's own window: the test scene, and beside it the
+    /// two panels that say how this PC handles it.
+    fn check_screen(&self, scene: &Entity<ScenePanel>, cx: &Context<Self>) -> Div {
         let frame_loop = self.frame_loop.clone();
         let label = if frame_loop.read(cx).is_playing() {
             "Pause"
         } else {
             "Play"
         };
-        Some(
-            style::quiet_button("play-pause", label).on_click(move |_, _, cx| {
-                frame_loop.update(cx, |frame_loop, cx| frame_loop.toggle_playing(cx));
-            }),
-        )
+        let play = style::quiet_button("play-pause", label).on_click(move |_, _, cx| {
+            frame_loop.update(cx, |frame_loop, cx| frame_loop.toggle_playing(cx));
+        });
+        let side = style::column()
+            .id("check-side")
+            .w(CHECK_SIDE_WIDTH)
+            .h_full()
+            .flex_none()
+            .overflow_y_scroll()
+            .p_5()
+            .gap_4()
+            .child(style::row().child(play))
+            .child(self.machine.clone())
+            .child(self.frames.clone());
+        style::row()
+            .size_full()
+            .child(div().flex_1().min_w_0().h_full().child(scene.clone()))
+            .child(side)
+    }
+
+    fn library_screens(&self, library: &Library, cx: &Context<Self>) -> Div {
+        let screen = match self.screen {
+            Screen::Matches => library.list.clone().into_any_element(),
+            Screen::Review => self.match_screen(library, SideList::Flags, cx),
+            Screen::Deaths => self.match_screen(library, SideList::Deaths, cx),
+            Screen::Scoreboard => self.scoreboard_screen(library, cx),
+            Screen::Settings => self.settings_screen(cx),
+        };
+        let keys = if self.screen.plays_the_match() {
+            MATCH_KEYS
+        } else {
+            "CsMango"
+        };
+        style::row()
+            .size_full()
+            .track_focus(&self.focus)
+            .key_context(keys)
+            .on_action(cx.listener(Self::toggle_players))
+            .child(self.sidebar(library, cx))
+            .child(div().flex_1().min_w_0().h_full().child(screen))
     }
 }
 
-/// The two panels that say how this PC handles the window.
-struct SidePanels {
-    machine: Entity<MachinePanel>,
-    frames: Entity<FramesPanel>,
+/// The list that belongs to the screen, under the match's name and over
+/// the keys that work here.
+fn side_column(library: &Library, list: SideList, name: &MatchName, cx: &App) -> Div {
+    let (list, keys): (AnyElement, &[KeyHint]) = match list {
+        SideList::Deaths => (library.clips.clone().into_any_element(), &[]),
+        SideList::Flags => (library.review.clone().into_any_element(), &REVIEW_KEYS),
+    };
+    let hints = keys
+        .iter()
+        .chain(&REPLAY_KEYS)
+        .map(|hint| style::key_hint(hint.key, hint.does, cx));
+    style::column()
+        .w(SIDE_COLUMN_WIDTH)
+        .h_full()
+        .flex_none()
+        .gap_3()
+        .child(match_title(name, cx))
+        .child(div().flex_1().min_h_0().w_full().child(list))
+        .child(style::row().w_full().gap_3().flex_wrap().children(hints))
 }
 
-/// The library on the left, and in the middle the replay over the aim view.
-fn place_library(
-    area: &mut DockArea,
-    library: &Library,
-    window: &mut Window,
-    cx: &mut Context<DockArea>,
+/// The keys that are about the flag on show, which only Review has.
+fn review_key(
+    screen: Screen,
+    review: &Entity<ReviewPanel>,
+    key: &str,
+    cx: &mut Context<Workspace>,
 ) {
-    let list = DockLayout::v_split()
-        .child(
-            DockLayout::tabs().panel_view(panel_handle(library.list.clone()), cx),
-            Some(LIBRARY_PANEL_HEIGHT),
-        )
-        .child(
-            DockLayout::tabs()
-                .panel_view(panel_handle(library.review.clone()), cx)
-                .panel_view(panel_handle(library.clips.clone()), cx),
-            None,
-        );
-    area.set_dock(DockPlacement::Left, list, window, cx);
-    area.set_dock_size(DockPlacement::Left, LIBRARY_DOCK_WIDTH, window, cx);
-    let replay = DockLayout::v_split()
-        .child(
-            DockLayout::tabs().panel_view(panel_handle(library.replay.clone()), cx),
-            None,
-        )
-        .child(
-            DockLayout::tabs().panel_view(panel_handle(library.aim.clone()), cx),
-            Some(AIM_PANEL_HEIGHT),
-        );
-    area.set_center(replay, window, cx);
+    if screen != Screen::Review {
+        return;
+    }
+    match key {
+        "n" => review.update(cx, |review, cx| review.step(Step::Next, cx)),
+        "p" => review.update(cx, |review, cx| review.step(Step::Previous, cx)),
+        "r" => review.update(cx, |review, cx| review.judge_selected(Verdict::Right, cx)),
+        "w" => review.update(cx, |review, cx| review.judge_selected(Verdict::Wrong, cx)),
+        "f" => review.update(cx, ReviewPanel::toggle_one_at_a_time),
+        _ => {}
+    }
 }
 
-/// This PC above its frame times: the two are read together.
-fn place_side_panels(
-    area: &mut DockArea,
-    side: SidePanels,
-    window: &mut Window,
-    cx: &mut Context<DockArea>,
-) {
-    let split = DockLayout::v_split()
+fn match_title(name: &MatchName, cx: &App) -> Div {
+    style::row()
+        .w_full()
+        .gap_3()
+        .items_baseline()
+        .child(style::subtitle(name.map.clone(), cx))
         .child(
-            DockLayout::tabs().panel_view(panel_handle(side.machine), cx),
-            Some(MACHINE_PANEL_HEIGHT),
+            div()
+                .text_lg()
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(style::quiet_color(cx))
+                .child(name.score.clone()),
         )
-        .child(
-            DockLayout::tabs().panel_view(panel_handle(side.frames), cx),
-            None,
-        );
-    area.set_dock(DockPlacement::Right, split, window, cx);
-    area.set_dock_size(DockPlacement::Right, SIDE_DOCK_WIDTH, window, cx);
+}
+
+fn settings_card(name: &'static str, cx: &App) -> Div {
+    style::surface(cx)
+        .w_full()
+        .p_5()
+        .flex()
+        .flex_col()
+        .gap_3()
+        .child(style::heading(name, cx))
+}
+
+fn nothing_open(cx: &App) -> Div {
+    style::column()
+        .size_full()
+        .items_center()
+        .justify_center()
+        .gap_2()
+        .child(style::subtitle("Nothing open yet", cx))
+        .child(style::note(
+            "Pick a match in Matches, or drop a demo file anywhere on this window.",
+            cx,
+        ))
 }
 
 fn open_library_panels(
@@ -256,13 +725,44 @@ fn open_library_panels(
     listen_to_the_store(told, window, cx);
     let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), store.clone(), cx));
     Library {
-        list: cx.new(|cx| LibraryPanel::new(store.clone(), cx)),
+        list: cx.new(|_| LibraryPanel::new(store.clone())),
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
         clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         replay,
         store,
     }
+}
+
+/// Gives the window a place for the focus, and brings the focus back to it
+/// when the button that held it leaves the screen. A key binding only
+/// reaches the screen while the focus is inside it.
+fn keep_the_focus(window: &mut Window, cx: &mut Context<Workspace>) -> FocusHandle {
+    let focus = cx.focus_handle();
+    focus.focus(window, cx);
+    cx.on_focus_lost(window, |workspace, window, cx| {
+        workspace.focus.clone().focus(window, cx);
+    })
+    .detach();
+    focus
+}
+
+/// The app's mark over the sidebar, with its name while there is room.
+fn app_head(collapsed: bool, cx: &App) -> Div {
+    let name = (!collapsed).then(|| style::app_name(cx));
+    style::row()
+        .gap_2()
+        .p_2()
+        .child(style::app_mark(cx))
+        .children(name)
+}
+
+/// A sidebar entry with the size of its list beside it, once that is known.
+fn counted(item: SidebarMenuItem, count: Option<usize>) -> SidebarMenuItem {
+    let Some(count) = count else {
+        return item;
+    };
+    item.suffix(move |_, cx| style::count(count, cx))
 }
 
 fn listen_to_the_store(
@@ -284,26 +784,22 @@ fn listen_to_the_store(
 
 impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme_button = style::quiet_button("switch-theme", style::other_theme_name(cx))
-            .on_click(|_, _, cx| style::switch_theme(cx));
-        let store = self.library.as_ref().map(|library| library.store.clone());
-        style::column()
+        let window = style::column()
             .id("workspace")
             .size_full()
             .bg(style::background_color(cx))
-            .on_key_down(cx.listener(Self::key_pressed))
-            .on_drop(move |dropped: &ExternalPaths, _, _| {
-                if let Some(store) = &store {
-                    store.ask(Ask::ImportDemos(dropped.paths().to_vec()));
-                }
-            })
-            .child(
-                style::top_bar(cx)
-                    .child(style::app_name(cx))
-                    .child(div().flex_1())
-                    .children(self.play_button(cx))
-                    .child(theme_button),
-            )
-            .child(div().flex_1().min_h_0().child(self.dock_area.clone()))
+            .text_color(style::text_color(cx))
+            .on_key_down(cx.listener(Self::key_pressed));
+        match &self.shows {
+            Shows::Check(scene) => window.child(self.check_screen(scene, cx)),
+            Shows::Library(library) => {
+                let store = library.store.clone();
+                window
+                    .on_drop(move |dropped: &ExternalPaths, _, _| {
+                        store.ask(Ask::ImportDemos(dropped.paths().to_vec()));
+                    })
+                    .child(self.library_screens(library, cx))
+            }
+        }
     }
 }

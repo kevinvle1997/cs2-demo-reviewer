@@ -2,22 +2,23 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::Settings;
-use csmango_feature_clips::{ClipLine, clip_lines, clips_summary, line_state, plan_request};
+use csmango_feature_clips::{ClipLine, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::{
-    Context, Div, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
+    Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
+    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
-use crate::panels::{ReplayPanel, dock_panel};
+use crate::panels::ReplayPanel;
 use crate::store_thread::{Ask, ClipsShown, StoreHandle, WatchMoment};
-use crate::style;
+use crate::style::{self, Ic};
 
 /// The user's deaths in the open match, each with its two clips: one
 /// from their own eyes and one from the killer's. Picking a death plays
 /// the replay of it and shows its fight in the Aim view.
 pub(crate) struct ClipsPanel {
-    focus_handle: FocusHandle,
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
     /// The match on show, shared with the replay panel.
@@ -31,8 +32,6 @@ pub(crate) struct ClipsPanel {
     said: Option<String>,
 }
 
-dock_panel!(ClipsPanel, name: "ClipsPanel", title: "Clips");
-
 impl ClipsPanel {
     pub(crate) fn new(
         replay_panel: Entity<ReplayPanel>,
@@ -41,7 +40,6 @@ impl ClipsPanel {
     ) -> Self {
         let replay = replay_panel.read(cx).shared_replay();
         Self {
-            focus_handle: cx.focus_handle(),
             store,
             replay_panel,
             replay,
@@ -140,90 +138,175 @@ impl ClipsPanel {
         }
     }
 
-    /// The summary and the button that starts a run.
-    fn head(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
-        let summary = style::note(clips_summary(&shown.clips, &shown.kept), cx);
-        let button = if shown.recording {
-            style::note(
-                "Recording. CS2 opens, plays each moment and closes by itself. Leave it be.",
-                cx,
-            )
+    /// How many deaths the list holds, for the sidebar to say beside Deaths.
+    pub(crate) fn death_count(&self) -> Option<usize> {
+        let shown = self.shown.as_ref()?;
+        shown.clips.subject?;
+        Some(clip_lines(&shown.clips).len())
+    }
+
+    /// One line over the list: how many deaths, how many of their clips
+    /// are recorded, and the one way to record them.
+    fn head(&self, shown: &ClipsShown, deaths: usize, cx: &Context<Self>) -> Div {
+        let recorded = shown.kept.iter().flatten().count();
+        let planned = shown.clips.plan.clips.len();
+        let clips = if recorded == 0 {
+            "no clips yet".to_owned()
         } else {
-            style::row().child(
-                style::main_button("record-clips", "Record this match's clips")
-                    .on_click(cx.listener(|panel, _, _, cx| panel.record(cx))),
-            )
+            format!("{recorded} of {planned} clips")
         };
-        let said = self.said.clone().map(|said| style::note(said, cx));
+        let action = if shown.recording {
+            style::note("Recording in CS2", cx).into_any_element()
+        } else {
+            style::small(style::quiet_button("record-clips", "Record clips"))
+                .icon(Ic::Video)
+                .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
+                .into_any_element()
+        };
+        let line = style::row()
+            .w_full()
+            .px_4()
+            .items_center()
+            .justify_between()
+            .child(style::note(
+                format!("{} \u{b7} {clips}", deaths_counted(deaths)),
+                cx,
+            ))
+            .child(action);
+        let said = self.said.clone().map(|said| style::said_note(said, cx));
         style::column()
+            .w_full()
+            .flex_none()
             .gap_2()
-            .child(summary)
-            .child(button)
+            .child(line)
             .children(said)
     }
 
-    /// What can be done with the picked death: its clips, once they are
-    /// recorded, and the game itself.
+    /// Opens one of the picked death's clips, once it is recorded.
+    fn clip_button(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        clip: usize,
+        shown: &ClipsShown,
+    ) -> Option<Button> {
+        is_recorded(clip, shown).then_some(())?;
+        let file = shown.files.get(clip).cloned()?;
+        let store = self.store.clone();
+        let button = style::small(style::quiet_button(id, label))
+            .on_click(move |_, _, _| store.ask(Ask::ShowClip(file.clone())));
+        Some(button)
+    }
+
+    /// What can be done with the picked death.
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
-        let open = |id, label, clip: usize| {
-            let file = shown.files.get(clip).cloned();
-            let kept = shown.kept.get(clip).copied().flatten().is_some();
-            let store = self.store.clone();
-            file.filter(|_| kept).map(|file| {
-                style::quiet_button(id, label)
-                    .on_click(move |_, _, _| store.ask(Ask::ShowClip(file.clone())))
-            })
-        };
         let watched = line.clone();
-        let watch = style::quiet_button("watch-in-cs2", "Watch in CS2").on_click(cx.listener(
-            move |panel, _, _, _| {
+        let watch = style::small(style::quiet_button("watch-in-cs2", "Watch in CS2"))
+            .icon(Ic::ExternalLink)
+            .on_click(cx.listener(move |panel, _, _, _| {
                 if let Some(shown) = &panel.shown {
                     panel.watch(&watched, shown);
                 }
-            },
-        ));
+            }));
+        let killers = line
+            .killer
+            .and_then(|clip| self.clip_button("open-killer-clip", "Killer's view", clip, shown));
         style::row()
-            .pl_4()
-            .pb_2()
+            .pt_2()
             .gap_2()
             .flex_wrap()
-            .children(open("open-own-clip", "My view", line.own))
-            .children(
-                line.killer
-                    .and_then(|clip| open("open-killer-clip", "Killer's view", clip)),
-            )
+            .children(self.clip_button("open-own-clip", "My view", line.own, shown))
+            .children(killers)
             .child(watch)
+    }
+
+    /// The picked death, opened in place: its clip and what to do with it.
+    fn open_row(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
+        let clip = if is_recorded(line.own, shown) {
+            format!("{} clip", line.length)
+        } else {
+            format!("{} clip, not recorded yet", line.length)
+        };
+        style::surface(cx)
+            .w_full()
+            .flex_none()
+            .px_4()
+            .py_3()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(line.title.clone()),
+            )
+            .child(style::note(clip, cx))
+            .child(self.actions(line, shown, cx))
+    }
+
+    /// A death in the list. The film is lit once its clip is recorded.
+    fn closed_row(
+        &self,
+        place: usize,
+        line: ClipLine,
+        shown: &ClipsShown,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let film_color = if is_recorded(line.own, shown) {
+            style::text_color(cx)
+        } else {
+            style::line_color(cx)
+        };
+        let title = div()
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .font_weight(FontWeight::MEDIUM)
+            .child(line.title.clone());
+        style::list_row(("clip", place), cx)
+            .child(title)
+            .child(style::icon(Ic::Film, film_color).small())
+            .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &line, cx)))
     }
 
     fn rows(&self, body: Div, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let lines = clip_lines(&shown.clips);
         if lines.is_empty() {
-            return body.child(style::note("You did not die in this match.", cx));
+            return body.child(style::note("You did not die in this match.", cx).px_4());
         }
-        lines
-            .into_iter()
-            .enumerate()
-            .fold(body, |body, (place, line)| {
-                let selected = self.selected == Some(place);
-                let views = line_state(&line, &shown.kept);
-                let picked = line.clone();
-                let row = style::flag_row(("clip", place), selected, cx)
-                    .child(style::fact_name(line.title.clone(), cx))
-                    .child(style::fact_value(views, cx))
-                    .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &picked, cx)));
-                if !selected {
-                    return body.child(row);
-                }
-                body.child(row).child(self.actions(&line, shown, cx))
-            })
+        let head = self.head(shown, lines.len(), cx);
+        let list = style::column()
+            .id("clips-list")
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .gap_1();
+        let rows = lines.into_iter().enumerate().map(|(place, line)| {
+            if self.selected == Some(place) {
+                return self.open_row(&line, shown, cx).into_any_element();
+            }
+            self.closed_row(place, line, shown, cx).into_any_element()
+        });
+        body.child(head).child(list.children(rows))
     }
+}
+
+fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
+    shown.kept.get(clip).copied().flatten().is_some()
+}
+
+fn deaths_counted(deaths: usize) -> String {
+    if deaths == 1 {
+        return "1 death".to_owned();
+    }
+    format!("{deaths} deaths")
 }
 
 impl Render for ClipsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = style::panel_body(cx);
+        let body = style::column().size_full().gap_3();
         let is_open = self.replay.borrow().is_some();
-        let body = match (&self.shown, is_open, self.settings.my_steam_id) {
+        match (&self.shown, is_open, self.settings.my_steam_id) {
             (_, false, _) => body.child(style::note(
                 "Open a match to see the clips of your deaths in it.",
                 cx,
@@ -236,15 +319,7 @@ impl Render for ClipsPanel {
             (Some(shown), true, Some(_)) if shown.clips.subject.is_none() => {
                 body.child(style::note("You did not play in this match.", cx))
             }
-            (Some(shown), true, Some(_)) => {
-                let body = body.child(self.head(shown, cx));
-                self.rows(body, shown, cx)
-            }
-        };
-        scrolling(body)
+            (Some(shown), true, Some(_)) => self.rows(body, shown, cx),
+        }
     }
-}
-
-fn scrolling(body: Div) -> Stateful<Div> {
-    body.id("clips-panel").overflow_y_scroll()
 }

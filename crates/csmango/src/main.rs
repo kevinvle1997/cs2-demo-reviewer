@@ -49,10 +49,12 @@ fn launch() -> Launch {
 fn main() {
     let launch = launch();
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(gpui_kit::assets::AllAssets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            style::install_fonts(cx);
             style::install_themes(cx);
+            workspace::bind_keys(cx);
             gpui_kit::set_trace_enabled(true);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

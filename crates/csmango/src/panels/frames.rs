@@ -3,29 +3,22 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{CheckResult, CheckStep, Redraw, check_step};
 use gpui_kit::{
-    ClipboardItem, Context, Div, Entity, FocusHandle, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window,
+    ClipboardItem, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    Window,
 };
 
 use crate::frame_loop::{Check, FrameLoop, Shown};
-use crate::panels::dock_panel;
 use crate::style;
 
 /// What a frame costs on this PC, next to the budget it has to fit in.
 pub(crate) struct FramesPanel {
-    focus_handle: FocusHandle,
     frame_loop: Entity<FrameLoop>,
 }
-
-dock_panel!(FramesPanel, name: "FramesPanel", title: "Frame time");
 
 impl FramesPanel {
     pub(crate) fn new(frame_loop: Entity<FrameLoop>, cx: &mut Context<Self>) -> Self {
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
-        Self {
-            focus_handle: cx.focus_handle(),
-            frame_loop,
-        }
+        Self { frame_loop }
     }
 
     fn check_section(&self, body: Div, cx: &Context<Self>) -> Div {
@@ -61,7 +54,7 @@ impl FramesPanel {
         let button = if reported {
             style::quiet_button("run-frame-check", "Run again")
         } else {
-            style::main_button("run-frame-check", "Run frame-time check")
+            style::quiet_button("run-frame-check", "Run frame-time check")
         };
         button.on_click(move |_, _, cx| {
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(false, cx));
@@ -75,9 +68,7 @@ impl Render for FramesPanel {
             Some(shown) => reading_facts(style::column().gap_2(), shown, cx),
             None => style::column().child(style::note("Waiting for the first frames", cx)),
         };
-        self.check_section(style::panel_body(cx).child(readings), cx)
-            .id("frames-panel")
-            .overflow_y_scroll()
+        self.check_section(style::plain_body(cx).child(readings), cx)
     }
 }
 

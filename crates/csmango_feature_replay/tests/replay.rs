@@ -133,7 +133,7 @@ fn an_open_match_has_its_scoreboard_and_the_marks_of_the_round_it_is_in() {
     );
     let nobodys_flags = FindingFilter {
         player: Some(PlayerSlot(0)),
-        flag: None,
+        ..FindingFilter::default()
     };
     replay.show_flags(nobodys_flags);
     assert_eq!(

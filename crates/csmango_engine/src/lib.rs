@@ -108,8 +108,8 @@ pub use event_facts::{
 };
 pub use facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, score};
 pub use finding::{
-    Evidence, EvidenceKind, Finding, Flag, Measure, degrees_measure, evidence_key,
-    evidence_message, flag_key, seconds_measure, units_measure,
+    Evidence, EvidenceKind, Finding, Flag, FlagTopic, Measure, degrees_measure, evidence_key,
+    evidence_message, flag_key, flag_topic, seconds_measure, units_measure,
 };
 pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
@@ -132,7 +132,7 @@ pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_ju
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
 pub use maps::{
-    MapProjection, RadarImage, fetch_radar_images, map_projection, projection_fitting,
+    MapProjection, RadarImage, fetch_radar_images, map_projection, map_title, projection_fitting,
     radar_file_name, radar_pos,
 };
 pub use metric::{Metric, MetricKind, metric_key};
@@ -157,9 +157,9 @@ pub use round_view::{
 };
 pub use rule::{Rule, RuleInput, ThresholdSpec, Unit};
 pub use scene::{
-    BombMark, BombShown, DotMark, DrawList, GrenadeMark, PanelSize, RadarPos, ReplayScene,
-    ScreenPos, ScreenRect, TestScene, ViewTransform, fill_draw_list, fill_replay_draw_list,
-    screen_pos, view_fitting,
+    BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, RadarPos,
+    ReplayScene, ScreenPos, ScreenRect, TestScene, ViewTransform, fill_draw_list,
+    fill_replay_draw_list, screen_pos, stack_labels, view_fitting,
 };
 pub use scoreboard::{PlayerRound, ScoreFacts, ScoreLine, player_rounds, scoreboard};
 pub use settings::{Settings, read_settings, save_settings};
