@@ -1,0 +1,57 @@
+use std::time::Duration;
+
+use crate::types::Bytes;
+
+/// Refuses a file before any parsing. Real match demos run to a few hundred
+/// megabytes, so two gigabytes leaves room for long overtime and still stops a
+/// file that could exhaust the worker's memory.
+pub(crate) const DEMO_SIZE_CAP: Bytes = Bytes(2 * Bytes::GIGABYTE);
+
+/// The memory one parse worker may use at its peak. A worker starts only
+/// while free memory has room for this much.
+pub(crate) const WORKER_MEMORY_CAP: Bytes = Bytes(3 * Bytes::GIGABYTE / 2);
+
+/// Open matches beyond the first are cached in at most this share of free
+/// memory, so the cache gives way before a worker or the game is squeezed.
+pub(crate) const CACHE_SHARE_OF_FREE_MEMORY: u64 = 4;
+
+/// While the app is in use, workers get one core in this many.
+pub(crate) const CORE_SHARE_IN_USE: u16 = 2;
+
+/// When the app is idle, workers leave this many cores to everything else.
+pub(crate) const CORES_KEPT_FREE_WHEN_IDLE: u16 = 1;
+
+/// The UI thread may spend this share of one refresh interval on a frame.
+pub(crate) const FRAME_BUDGET_SHARE_OF_REFRESH: u32 = 2;
+
+/// Frames remembered for a reading: 2.5 s at 240 Hz and 10 s at 60 Hz, long
+/// enough for a steady 99th percentile and short enough to follow a change.
+pub(crate) const FRAMES_REMEMBERED: usize = 600;
+
+/// The frame-time check ignores its first frames: opening the window, loading
+/// fonts and building the first layout are not what a replay frame costs.
+pub(crate) const CHECK_SETTLE: Duration = Duration::from_secs(2);
+
+/// Long enough for several thousand frames at any refresh rate, so the 99th
+/// percentile is not one unlucky frame.
+pub(crate) const CHECK_EVERY_REFRESH: Duration = Duration::from_secs(20);
+
+/// The fallback rate only needs to show that it holds.
+pub(crate) const CHECK_EVERY_SECOND_REFRESH: Duration = Duration::from_secs(10);
+
+/// 30 seconds at 500 Hz. A caller that never stops cannot grow the check
+/// past this.
+pub(crate) const CHECK_FRAMES_KEPT: usize = 15_000;
+
+/// A frame counts as late when its gap is this many halves of the gap the
+/// redraw rate asks for: one and a half refreshes, halfway to a missed one.
+pub(crate) const LATE_GAP_HALVES: u32 = 3;
+
+/// Radar images are square, this many pixels a side.
+pub(crate) const RADAR_IMAGE_SIDE: f32 = 1024.0;
+
+/// A player dot's radius in pixels of the radar image.
+pub(crate) const PLAYER_DOT_RADIUS: f32 = 9.0;
+
+/// Ten players, five a side.
+pub(crate) const TEST_SCENE_DOTS: usize = 10;

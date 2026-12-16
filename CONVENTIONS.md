@@ -1,0 +1,331 @@
+# CsMango conventions
+
+How this app's Rust is structured. Each rule says what to do and why, so it
+isn't reopened. Breaking one is a design change, not a tweak.
+
+## The process
+
+The app is a pipeline, and every feature fits into it rather than beside it.
+
+1. **Read once.** Decoding a demo builds a stored match of what the demo
+   states, with ids that never move. Never rebuild it in place: a change to
+   how it's kept bumps a format version, and the demo is decoded again in the
+   background.
+2. **Facts and judgments stay apart.** The stored match holds only what the
+   demo says. What we think of it (was this duel a whiff?) is computed by
+   rules and kept separately, stamped with the rule and thresholds that made
+   it, so what invalidates a judgment never touches the facts.
+3. **One ordered list of rules.** Every rule is one entry in one explicit
+   list, and a review queue is that list applied in order. The app never
+   changes a demo, so there is no edit list and no undo.
+4. **A view is rebuilt from the stored match.** No hidden state between
+   operations. A cache waits for a measurement that asks for it.
+5. **Say what will happen before it happens.** The check that predicts and
+   the code that performs share one plan value (`ResourcePlan`, `FramePlan`),
+   so the prediction describes exactly what gets done.
+6. **Verify by re-reading the output**, never by trusting the write.
+7. **Never skip silently.** A fallback, refusal or dropped item says why, in
+   a plain sentence that reaches the user.
+8. **A fast preview may be optimistic; the engine's result replaces it,
+   visibly.** A preview that quietly lies is worse than one that settles.
+
+## Layout and seams
+
+- The layers are crates, so Cargo enforces them, and a test over
+  `cargo metadata` (`crates/xtask/tests/layers.rs`) holds what Cargo can't:
+  - `csmango_engine`: pure Rust, no UI framework, no foreign library, no
+    file, no clock.
+  - `csmango_driver_<lib>`: the only crate that depends on that library.
+    `sysinfo` and `dirs` belong to `csmango_driver_os`, demoparser2 to
+    `csmango_driver_demoparser`.
+  - feature crates: one per feature, each owning its commands, types, errors
+    and constants. They depend on the engine only through what its `lib.rs`
+    re-exports. Why: the engine can move its insides.
+  - `csmango`: the app shell, the only crate that depends on GPUI. It never
+    links the demo driver: a demo is parsed in another process.
+  - `csmango_worker`: the worker shell, the only one that links the demo
+    driver. It links no GPUI and no async runtime.
+- No async runtime below the shells. The app shell uses GPUI's own executor.
+- Inside the engine, modules depend in one order, lowest first, as `lib.rs`
+  lists them: types and constants, plumbing (problems, words, log), the
+  driver traits, domain modules, the planners, then the entries. Why: no cycle.
+- **A trait waits for its second implementation.** Two exceptions: a seam a
+  shell injects at its edge (a driver), so a test double plugs in at one
+  place, and `Rule`, which is a trait from the first rule because the rule
+  list is built to be extended.
+
+```rust
+pub trait DemoDriver { /* plain methods, our types in and out */ }
+pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver, diagnostics: &mut Vec<String>)
+    -> Result<DemoHeader, Problem>;
+```
+
+- The driver's contract, so a second driver needn't copy the first's quirks:
+  - It fails one way: `DriverError` carrying the `Reason`.
+  - The library's types and strings stop at the driver, mapped to our enums.
+  - It reports what the file or the PC says. The engine makes the decisions.
+  - Its crate gives the engine a fixed, small set of things (open, its error
+    mapping, its build id) and does none of the engine's work.
+- A hard-to-read API (FFI, a raw C binding) sits behind one small wrapper
+  with plain methods, one module per concern. A load/free pair is a `Drop`
+  guard, never cleanup at each caller. `unsafe` lives only there.
+
+## All code
+
+- Mostly pure functions over immutable data. I/O and mutation at the edges.
+- A struct with methods is for state that has to stay consistent, or to be
+  the one place a job is done (a controller). Anything else is a function
+  over plain data.
+- Share behaviour through functions or a trait, never a base-type hierarchy
+  faked with `Deref`.
+- YAGNI: build what the current slice calls for.
+- Rule of three: don't share code until the third caller. A helper that only
+  names a step is fine with one caller: it's for reading, not sharing.
+- No `utils` or `helpers` modules. A helper lives next to its callers.
+- Remove code with no caller, unless a comment says what will call it and
+  when.
+
+## Names
+
+- Say what the thing is in plain words a newcomer would search for.
+- Name a value for what it holds, and name what an index means before using
+  it.
+- Name a type for what it is, not its place in the architecture:
+  `Demoparser2Driver`, not `Backend`. The one exception is
+  `<Action>Controller`, named for its place on purpose.
+- A function that returns something is named for what it returns
+  (`view_fitting(panel)`). A yes/no function reads as its question. State
+  facts, not judgments.
+- One term per idea, kept in the glossary below: the code's name, the user's
+  word, and what it is. Add a row the first time two names for one idea turn
+  up. Why: synonyms breed.
+
+## Comments
+
+- The default is none. Write one only for what names, types and code can't
+  say: why, an outside constraint (a file format, a library's quirk), a
+  surprise, or the reason for a bound. One line.
+- A comment that restates its name, its signature or the line below it goes.
+  `missing_docs` stays off: it asks for a doc everywhere and gets the
+  restating kind.
+- What always stays: `// SAFETY:` on every `unsafe` block, a `reason = "..."`
+  on every `#[expect]` or `#[allow]`, a tuning constant's why, and an early
+  exit's why when its condition doesn't say it.
+- A comment that needs a paragraph usually means a name or a helper is
+  missing.
+
+## Branches, functions, calls
+
+- A choice over a closed set of kinds is an `enum` and a `match` with **no
+  `_` arm**, each arm one call. Why: a new kind is a compile error at every
+  place that must handle it. A wildcard drops it silently.
+- A foreign `#[non_exhaustive]` enum needs its `_`: `#[expect(..., reason)]`
+  in that library's mapping function, and nowhere else.
+- No logic in match guards. If an arm needs a condition, its helper holds it.
+- Flat, not nested: return early, one case per block, no `else` after a
+  return.
+- Name a compound condition before testing it.
+- A loop that builds one result per item and branches to do it becomes a
+  helper that returns one result, called from `.map()`.
+- A function reads as its steps, each a call. Past about 40 lines it's doing
+  several jobs, and each becomes a helper named for its result.
+- More than three parameters become a struct of named fields, so a call reads
+  without its signature. The app crate allows five: a GPUI callback already
+  takes the window and the context, and the count includes `self`.
+- Numbers that mean different things are newtypes (`SteamId(u64)`,
+  `GameBuild(u32)`). A number that takes only a few values is an enum.
+
+## Data
+
+Three kinds of struct, and each one is plainly one of them.
+
+- **A value:** `#[derive(Clone, Debug, PartialEq)]`, public fields, no
+  getters.
+- **A holder of changing state:** private fields, `Default + PartialEq`, and
+  every change through its own `&mut self` methods. Why: the holder alone
+  shows every way it changes.
+- **Made of parts:** built once by a function named for what it makes,
+  everything worked out there, no field filled in later, no `PartialEq`.
+  Outside its layer, call its methods, not its parts.
+
+More:
+
+- Nothing replaces a part to reset it. A holder forgets through its own
+  method, named for what it forgets, and a test holds that it then equals a
+  fresh one. Destructure `Self { .. }` in the method with every field named,
+  so a field added later is a compile error until it's handled.
+- **Per-tick data is columns, not records.** Positions for every player at
+  every tick are stored and read as one column per field. Why: a match is
+  millions of rows, and a replay reads a few fields of all of them.
+- Process-wide state is a holder too, never a `static` map functions fill.
+- A library's tuple or loose map becomes a named struct where it enters our
+  code. Why: code reads fields by name, so a new field breaks nothing.
+- One map of records, not parallel maps with the same keys.
+- Related state is one small struct per concern, not a row of fields.
+- A type kept on disk is saved and loaded beside its definition.
+- A field that can grow large (a demo, a cache) gets a short `Debug`.
+- No wrapper that adds nothing over a std type or a public field.
+
+## Errors and words
+
+- A helper that can fail for several reasons returns one error type carrying
+  the reason, handled once. `Option` only when `None` has one meaning.
+- A `Problem` is a failure the user is told about: an enum variant with a
+  stable snake_case key and the facts its sentence takes. Never rename a key.
+- User-facing sentences live in a catalog file by key (`words/en.toml`).
+  Below the UI, code names a sentence by key, `Message { key, facts }`, never
+  by its text. Another language is a sibling file with the same keys and
+  placeholders.
+- A foreign library's errors become reasons in one function per library,
+  beside its driver. Its error types never cross the seam. Why: a new failure
+  is one arm, not another handler somewhere.
+- An error nothing claims is a bug: the user gets the generic sentence, and
+  the library's own text is kept beside the job as diagnostics. It is the one
+  free text the app keeps, and it never goes to the log.
+- Don't guard against states that can't happen. Let them fail loudly, with
+  `expect("why this holds")`, not a quiet `if let` that skips. `Result` is
+  for what can really happen.
+- A panic in a job takes that job, not the app: the worker boundary turns it
+  into a Problem. A demo comes from someone else's server, so it is parsed
+  where a crash or a hang can be contained: a size cap before parsing, a
+  timeout, and a process of its own.
+
+## Logging
+
+- One door: `write_log_line` in the engine. Nothing else writes a log line or
+  prints.
+- Every line is a `LogEvent` variant with its outcome (noted, skipped,
+  failed) and usual level, plus typed fields. Why: every line the app can
+  write is listed in one place.
+- A field is a number, a bool, one of our enums, or `&'static str` for text
+  the program wrote itself. Never a `String`: it may be a player's name or a
+  path, and the user's content never reaches a log.
+- What one operation did on the way (waits, counts) is tallied onto its one
+  summary line, not written as lines of its own. Why: a slow operation
+  explains itself, and reading the log is a group-by with no joins.
+
+## Controllers and jobs
+
+- One struct per user action, `<Action>Controller`, in its feature. It owns
+  the action end to end: checks the request, sends the work to the workers,
+  shapes the reply with every sentence in the user's language. Callers hand
+  it the job and never do part of it themselves.
+- It imports no UI framework. Its fields are the workers and the store.
+- Every controller returns the same shape, `Result<Reply<T>, Problem>`.
+- A UI command or handler is as thin as it can be: read the input, call the
+  controller, hand back what it returns. No shaping in the handler.
+- **Nothing on the frame path goes through a controller**, and neither does
+  plain view state (which panel is open, play or pause). A frame reads what
+  is already in memory and calls engine functions.
+- The job is a free function beside its controller, named for what it does:
+  the store, paths and plain data in, plain data out, nothing borrowed from
+  the controller.
+- Nothing blocking runs on the UI thread. Engine work goes to the workers,
+  and disk goes to a background thread.
+- A CLI calls engine functions directly, not controllers.
+
+## Constants and caches
+
+- Each crate keeps its tuning in `constants.rs`: thresholds, limits, timings,
+  versions, each with a comment saying what it bounds and why that value.
+- A limit that depends on the PC is not a constant: it is a field of the
+  resource plan, worked out from the machine facts. Nothing is tuned to one
+  machine.
+- Any other constant stays in the module that reads it. A table one module
+  reads is part of its logic.
+- A number in a comparison is always named.
+- A table's rows are a small struct named for one row, not bare tuples.
+- A cache is keyed by what its value is worked out from, never by a name
+  another value could take. Bound it, and say what it holds and how much.
+- **Stored flags, stats and tags are a cache of judgments**, kept per match
+  so a library of matches opens without re-running every rule. Each is
+  stamped with the rule and thresholds that made it, and a changed stamp
+  recomputes it.
+- A lookup that can fail remembers the value or the reason, once.
+
+## How to add one
+
+| To add | Do | Held by |
+| --- | --- | --- |
+| A Problem | One variant with its facts, one sentence under the same key, one arm in `failure_class` | Tests: every Problem has a sentence that takes exactly its facts, and no key is renamed |
+| A sentence | A key in every language file; code names it by key | A test: every language has every key, with the same placeholders |
+| A log line | One `LogEvent` variant, one arm each in `outcome` and `level` | A test: every event is one line of JSON with its level and outcome |
+| A library failure | One `Reason` if it is new, one arm in that library's mapping function | A test of what each reason means, through the engine's entries |
+| A foreign library | A driver crate that alone depends on it, and a row in the layer test's table | The layer test |
+| A limit that depends on the PC | One field of the resource plan, worked out in `plan_resources` | The planner's tests on a small PC, a large one, and one short of memory |
+| A constant | In the crate's `constants.rs`, with its why | The compiler: an unread constant is a warning, and a warning fails the build |
+| A fixture demo | One row in `crates/xtask/src/fixtures.rs` with its SHA-256 | The download checks the digest |
+
+A new pattern worth following gets a row here.
+
+## Tests
+
+- Test behaviour through the public entry points, once, at the highest layer
+  that shows it. No second copy one layer down.
+- A branch gets its own test only if it's a user promise or a past bug.
+- Structural tests are the exception: a holder's forget test, and every
+  registry's "every X has Y" test, so a registry can't drift from its
+  catalog. A new registry comes with its test.
+- Check the real output: re-read what was written.
+- A double comes in through the injected driver. Never a patch, never a mock
+  of internals.
+- **A driver that cannot run in CI gets a recorded double.** Steam, CS2 and
+  FACEIT are not there, so the driver's real replies are recorded once and
+  replayed behind the same trait.
+- A test that needs a real demo reads a fixture, is marked `#[ignore]` with
+  the command that downloads it, and runs in CI.
+- Tests use public names only.
+- Tests are named as sentences, and every assertion carries a message saying
+  what was expected.
+- No tests for fallbacks nothing real reaches, or races faked by patching.
+- A new warning fails the build. Fix it. Don't allow it.
+
+## Done
+
+Done means this passes, locally and in CI, as the same command:
+
+```
+cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
+```
+
+A written rule a lint can hold is in `[workspace.lints]` in the root
+`Cargo.toml`, with a comment naming the rule it holds. The thresholds are in
+`clippy.toml`: three parameters and 40 lines. A crate's own `clippy.toml`
+replaces the workspace one, so `crates/csmango/clippy.toml` states both: five
+parameters and 40 lines.
+
+Review holds what no lint can: named numbers, comment discipline, the
+glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
+
+## Glossary
+
+| In the code | To the user | What it is |
+| --- | --- | --- |
+| engine | | The pure crate every other crate builds on |
+| driver | | The one crate that talks to one outside library or system |
+| shell | | A program: the app window or the worker |
+| demo | demo | The `.dem` file a match was recorded to |
+| demo header | | The map and game build a demo states |
+| demo outline | | A demo's rounds and players, read without storing it |
+| `Problem` | | A failure the user is told about, by a stable key |
+| words file | | The catalog of user-facing sentences, by key |
+| `LogEvent` | | One kind of line the app can log |
+| machine facts | This PC | What the OS driver reports: threads, memory, free disk |
+| resource plan | What CsMango will use | Every limit worked out from the machine facts |
+| frame cost | frame time | UI-thread time spent drawing one frame |
+| frame budget | frame budget | Half of one display refresh |
+| frame reading | | The refresh interval and frame cost measured over recent frames |
+| redraw | | How often the replay redraws: every refresh, or every second one |
+| side | T, CT | Which side a player is on, which swaps at half time |
+| team | team | The five players together, which stays fixed |
+| fixture demo | | A public demo that tests read, downloaded and never committed |
+
+## Keeping these rules
+
+- A rule is a short rule, its example, and the why that stops it reopening.
+  No history, no dates, no work to come: that's the commit and its PR.
+- Each rule has one home. Another file that needs it points there.
+- A design choice a PR shouldn't move is written down with its why and what
+  was rejected. Reopen one only with evidence, and say what it is.
+- A correction made twice goes into the matching rule.
+- Work not merged yet lives in an issue, nowhere else.

@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["third_party"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+csmango_engine = { path = "crates/csmango_engine" }
+csmango_driver_os = { path = "crates/csmango_driver_os" }
+csmango_driver_demoparser = { path = "crates/csmango_driver_demoparser" }
+
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+strum = { version = "0.28", features = ["derive"] }
+toml = "1"
+
+[workspace.lints.rust]
+unsafe_code = "deny"                    # only csmango_driver_os may allow it, with a reason
+unreachable_pub = "warn"                # what a crate offers is offered on purpose
+
+[workspace.lints.clippy]
+wildcard_enum_match_arm = "deny"        # a closed set is matched in full
+match_wildcard_for_single_variants = "deny" # a wildcard for the last variant is still a wildcard
+unwrap_used = "deny"                    # expect("why"), or a Result
+redundant_else = "deny"                 # no else after a return
+too_many_arguments = "deny"             # past three, a struct (clippy.toml)
+too_many_lines = "deny"                 # a function reads as its steps (clippy.toml)
+allow_attributes_without_reason = "deny"
+undocumented_unsafe_blocks = "deny"
+print_stdout = "deny"                   # the log module is the one door
+print_stderr = "deny"
+dbg_macro = "deny"
+
+# The demo parser decodes with wrapping arithmetic, so it panics under overflow
+# checks, and unoptimized it takes minutes for one demo.
+[profile.dev.package.parser]
+opt-level = 3
+overflow-checks = false
+
+[profile.dev.package.csgoproto]
+opt-level = 3
+
+# Line tables only: crash reports get line numbers without full debug info.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"

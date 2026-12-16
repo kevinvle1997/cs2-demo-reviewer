@@ -1,0 +1,10 @@
+# One sentence per key. A {name} is filled from the facts of the same name.
+# A key is stored with failed jobs, so it is never renamed.
+
+demo_unreadable = "CsMango could not open that file. Check that it still exists and that you may read it."
+not_a_demo = "That file is not a CS2 demo."
+demo_truncated = "This demo is cut short after {bytes_read} bytes, so it cannot be read. Downloading it again may help."
+demo_too_large = "This file is {megabytes} MB, which is larger than any CS2 demo CsMango accepts ({limit_megabytes} MB)."
+data_folder_missing = "CsMango could not find a folder on this PC to keep its data in."
+disk_not_found = "CsMango could not tell how much free space the disk for its data has."
+unexpected = "Something went wrong that CsMango did not expect. This is a bug in CsMango, not in your file."

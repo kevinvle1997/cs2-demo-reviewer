@@ -1,0 +1,53 @@
+# cargo-deny: which licences, crates and sources the build may draw on.
+# CI runs `cargo deny check`; run it locally after `cargo install cargo-deny --locked`.
+
+# Only what the three systems the app is built for would compile is checked.
+[graph]
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = []
+
+# A licence joins this list only after it is read. GPL, AGPL and LGPL stay off it:
+# a crate offered under one of them alone fails the check.
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    # File-level copyleft: a changed MPL file is published, the app around it is not.
+    "MPL-2.0",
+]
+confidence-threshold = 0.8
+
+# Our own crates and the vendored parser say `publish = false` and are not checked.
+[licenses.private]
+ignore = true
+
+[bans]
+# GPUI alone brings several hundred crates, and two versions of one crate are common among them.
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# Every crate comes from crates.io or from a path in this repository. A git source is added by name.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

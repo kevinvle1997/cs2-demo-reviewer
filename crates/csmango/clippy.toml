@@ -1,0 +1,4 @@
+# The app crate alone: a GPUI callback already takes the window and the
+# context, so the workspace limit of three leaves one argument of our own.
+too-many-arguments-threshold = 5
+too-many-lines-threshold = 40

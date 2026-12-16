@@ -1,0 +1,20 @@
+[package]
+name = "csmango"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+csmango_engine.workspace = true
+csmango_driver_os.workspace = true
+# The Kit re-exports the GPUI it pins (gpui =0.3.0, gpui_platform =0.3.0), so
+# the app names GPUI only as `gpui_kit`. `profiler` turns on GPUI's frame
+# trace, which is where the frame-time panel gets its numbers.
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component", "assets", "profiler"] }
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["x11"] }
