@@ -9,9 +9,9 @@ use csmango_engine::{
     ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipView, Death, DriverError, Engagement,
     Evidence, EvidenceKind, Fighter, Finding, Flag, Follows, Language, MatchId, MatchModel,
     Measure, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecordingJob,
-    RecordingPlan, RoundFact, Settings, Side, Spot, TRIGGERS, Take, Team, Then, Tick,
-    WatchRequest, clip_file, clip_stem, plan_clips, record_clips, recording_passes,
-    recording_time_limit, rule_of, words_in,
+    RecordingPlan, RoundFact, Settings, Side, Spot, TRIGGERS, Take, Team, Then, Tick, WatchRequest,
+    clip_file, clip_stem, plan_clips, record_clips, recording_passes, recording_time_limit,
+    rule_of, words_in,
 };
 
 const ME: PlayerSlot = PlayerSlot(0);
@@ -311,8 +311,16 @@ fn the_two_views_of_a_death_are_recorded_in_two_passes_through_the_demo() {
         Tick(DEATH - 256 - 64),
         "the view is set a second before the first frame kept"
     );
-    assert_eq!(first.takes[1].then, Then::NextPass, "then the demo is gone through again");
-    assert_eq!(passes[1].takes[1].then, Then::Quit, "the last take closes the game");
+    assert_eq!(
+        first.takes[1].then,
+        Then::NextPass,
+        "then the demo is gone through again"
+    );
+    assert_eq!(
+        passes[1].takes[1].then,
+        Then::Quit,
+        "the last take closes the game"
+    );
 }
 
 #[test]
@@ -384,9 +392,27 @@ fn the_recorder_starts_only_with_the_game_found_closed_and_its_program_there() {
     };
     let cases = [
         (ready, Ok(vec![Take::Recorded { bytes: 1 }; 2])),
-        (RecorderFacts { game_found: false, ..ready }, Err(Problem::GameNotFound)),
-        (RecorderFacts { recorder_found: false, ..ready }, Err(Problem::RecorderNotFound)),
-        (RecorderFacts { game_running: true, ..ready }, Err(Problem::GameIsOpen)),
+        (
+            RecorderFacts {
+                game_found: false,
+                ..ready
+            },
+            Err(Problem::GameNotFound),
+        ),
+        (
+            RecorderFacts {
+                recorder_found: false,
+                ..ready
+            },
+            Err(Problem::RecorderNotFound),
+        ),
+        (
+            RecorderFacts {
+                game_running: true,
+                ..ready
+            },
+            Err(Problem::GameIsOpen),
+        ),
     ];
     for (facts, expected) in cases {
         assert_eq!(recorded_with(facts), expected, "with {facts:?}");

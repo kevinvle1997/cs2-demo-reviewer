@@ -57,6 +57,12 @@ pub struct ClipSettings {
     pub killer_view: bool,
     /// The triggers switched off, by key.
     pub triggers_off: Vec<String>,
+    /// Where HLAE is, when it is not where its installer puts it: its
+    /// folder or the program itself.
+    pub hlae_folder: Option<String>,
+    /// Where CS2 is, when Steam's own list of libraries does not lead to
+    /// it: the folder of `cs2.exe` or the program itself.
+    pub game_folder: Option<String>,
 }
 
 impl Default for ClipSettings {
@@ -67,6 +73,8 @@ impl Default for ClipSettings {
             frames_per_second: CLIP_FRAMES_PER_SECOND,
             killer_view: true,
             triggers_off: Vec::new(),
+            hlae_folder: None,
+            game_folder: None,
         }
     }
 }
@@ -184,7 +192,13 @@ fn moments(trigger: &ClipTrigger, input: &ClipInput<'_>) -> Vec<Moment> {
         Follows::Death => {
             let theirs = |death: &&Death| death.victim == input.subject;
             let moment = |death: &Death| death_moment(death, trigger.key, input.model);
-            input.model.deaths.iter().filter(theirs).map(moment).collect()
+            input
+                .model
+                .deaths
+                .iter()
+                .filter(theirs)
+                .map(moment)
+                .collect()
         }
         Follows::Flag(flag) => {
             let theirs =
@@ -247,7 +261,10 @@ fn cut(moment: &Moment, input: &ClipInput<'_>) -> Cut {
         .min(moment.at.0 - CLIP_LEAST_BEFORE_TICKS)
         .max(moment.at.0 - CLIP_MOST_BEFORE_TICKS);
     let last = moment.at.0 + ticks_of(settings.after_death_millis);
-    let round = input.rounds.iter().find(|round| round.number == moment.round);
+    let round = input
+        .rounds
+        .iter()
+        .find(|round| round.number == moment.round);
     let (start, end) = round.map_or((first, last), |round| (round.start.0, round.last.0));
     let own = ClipRequest {
         round: moment.round,

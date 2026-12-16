@@ -5,7 +5,7 @@ use csmango_engine::{DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo}
 
 use crate::files::{
     check_stored_demo, compress_demo, file_facts, folders_in, make_folder, move_into_place,
-    remove_folder, size_if_present, text_if_present, write_file,
+    remove_folder, size_if_present, text_if_present, unpack_demo, write_file,
 };
 
 const DEMOS: &str = "demos";
@@ -120,6 +120,10 @@ impl LibraryDriver for FolderLibrary {
             size: size_if_present(&kept)?.unwrap_or_default(),
             already_stored: false,
         })
+    }
+
+    fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError> {
+        unpack_demo(&self.demo_file(id), to)
     }
 
     fn bundle_folder(&self, id: MatchId) -> PathBuf {

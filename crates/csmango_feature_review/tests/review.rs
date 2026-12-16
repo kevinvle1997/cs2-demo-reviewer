@@ -27,6 +27,7 @@ fn opened() -> OpenMatch {
 fn i_am(steam_id: u64) -> Settings {
     Settings {
         my_steam_id: Some(SteamId(steam_id)),
+        ..Settings::default()
     }
 }
 

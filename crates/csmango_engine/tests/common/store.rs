@@ -46,6 +46,10 @@ impl LibraryDriver for MemoryStore {
         })
     }
 
+    fn unpack_demo(&self, _: MatchId, _: &Path) -> Result<(), DriverError> {
+        Ok(())
+    }
+
     fn bundle_folder(&self, id: MatchId) -> PathBuf {
         Path::new("bundles").join(id.hex())
     }

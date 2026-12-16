@@ -16,6 +16,7 @@ fn settings_are_none_before_they_are_kept_and_read_back_once_they_are() {
     );
     let mine = Settings {
         my_steam_id: Some(SteamId(76_561_198_000_000_001)),
+        ..Settings::default()
     };
     assert_eq!(
         save_settings(&mine, driver.as_ref(), &mut Vec::new()),

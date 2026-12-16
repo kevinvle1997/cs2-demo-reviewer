@@ -22,7 +22,6 @@ mod jobs;
 
 mod driver;
 
-
 mod bundle;
 mod gate;
 mod match_events;
@@ -81,13 +80,13 @@ pub use bundle::{
     DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp, is_current,
     manifest_from_json, manifest_json, new_manifest, plan_import,
 };
-pub use clips::{
-    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,
-    RecordingPlan, TRIGGERS, clip_stem, plan_clips,
-};
 pub use check::{
     CheckFrame, CheckReport, CheckResult, CheckStep, FrameCheck, PhaseResult, RefreshSource,
     check_step, write_check_report,
+};
+pub use clips::{
+    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,
+    RecordingPlan, TRIGGERS, clip_stem, plan_clips,
 };
 pub use decoded::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,

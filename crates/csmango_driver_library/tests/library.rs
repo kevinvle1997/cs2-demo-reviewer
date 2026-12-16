@@ -158,3 +158,20 @@ fn staging_left_behind_long_ago_is_removed_when_the_library_opens() {
     assert!(!stale.exists(), "what a dead import left is removed");
     assert!(fresh.exists(), "what an import may still be writing stays");
 }
+
+#[test]
+fn a_stored_demo_unpacks_to_the_bytes_it_came_as() {
+    let (library, root) = library("unpacked");
+    let demo = demo_bytes();
+    let id = library.match_id(&demo);
+    library.store_demo(id, &demo).expect("the demo is stored");
+    let plain = root.join("recording").join("match.dem");
+    library
+        .unpack_demo(id, &plain)
+        .expect("the stored demo unpacks into a folder that did not exist");
+    assert_eq!(
+        fs::read(&plain).expect("the unpacked demo reads"),
+        demo,
+        "the game is given the demo exactly as it was dropped"
+    );
+}

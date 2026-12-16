@@ -32,7 +32,9 @@ pub struct RecordingJob<'a> {
 /// How one clip of a run came out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Take {
-    Recorded { bytes: u64 },
+    Recorded {
+        bytes: u64,
+    },
     /// The game ran and left no file for this clip.
     Missing,
     /// The player whose eyes it wanted cannot be named to the game.

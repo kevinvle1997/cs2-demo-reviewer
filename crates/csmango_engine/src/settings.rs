@@ -35,7 +35,7 @@ pub fn save_settings(
     driver: &dyn SettingsDriver,
     diagnostics: &mut Vec<String>,
 ) -> Result<(), Problem> {
-    let json = serde_json::to_string_pretty(settings).expect("settings hold only numbers");
+    let json = serde_json::to_string_pretty(settings).expect("settings hold only numbers and text");
     driver
         .write(&json)
         .map_err(|error| problem_from(error, diagnostics))
