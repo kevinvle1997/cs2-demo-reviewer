@@ -89,6 +89,25 @@ pub struct RadarImage {
     pub png: Vec<u8>,
 }
 
+/// The prefixes the game puts before a map's own name: the kind of mode
+/// the map was made for.
+const MAP_KIND_PREFIXES: [&str; 3] = ["de_", "cs_", "ar_"];
+
+/// A map as players say it: "Inferno" for `de_inferno`. A name with no
+/// known prefix is said as it is written.
+#[must_use]
+pub fn map_title(map: &str) -> String {
+    let own_name = MAP_KIND_PREFIXES
+        .iter()
+        .find_map(|prefix| map.strip_prefix(prefix))
+        .unwrap_or(map);
+    let mut letters = own_name.chars();
+    letters.next().map_or_else(
+        || map.to_owned(),
+        |first| first.to_uppercase().chain(letters).collect(),
+    )
+}
+
 /// The file a map's radar image is kept in, or `None` for a map name that
 /// is not safe to use as a file name. Map names come out of demos.
 pub fn radar_file_name(map: &str) -> Option<String> {

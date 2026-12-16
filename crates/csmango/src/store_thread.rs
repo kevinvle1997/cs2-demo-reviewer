@@ -134,8 +134,6 @@ pub(crate) struct OpenedMatch {
     /// The map's radar image as a PNG file's bytes, if the maps folder has
     /// one. If not, it is fetched and follows as `Told::Radar`.
     pub(crate) radar_png: Option<Vec<u8>>,
-    /// How long reading the match from the library took.
-    pub(crate) read_in: Duration,
 }
 
 /// Everything that reaches the store thread: asks from the window, and news
@@ -476,8 +474,7 @@ impl Store {
         let started = Instant::now();
         match controller.open(match_id) {
             Ok(reply) => {
-                let read_in = started.elapsed();
-                self.log_opened(&reply.value, read_in);
+                self.log_opened(&reply.value, started.elapsed());
                 let map = reply.value.open.header.map.clone();
                 let radar_png = self.radar_png(&map);
                 if radar_png.is_none() {
@@ -487,7 +484,6 @@ impl Store {
                 self.tell(Told::Opened(Box::new(OpenedMatch {
                     opened: reply.value,
                     radar_png,
-                    read_in,
                 })));
             }
             Err(problem) => self.say(&problem),

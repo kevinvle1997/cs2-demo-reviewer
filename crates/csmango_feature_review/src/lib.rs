@@ -2,6 +2,7 @@
 //! match, the evidence behind each flag, whose flags it opens on, what
 //! the rules measured, and the user's word on whether a flag was right.
 
+mod constants;
 mod judge;
 mod measures;
 mod queue;
@@ -12,7 +13,7 @@ pub use judge::{
 };
 pub use measures::{MetricLine, metric_lines};
 pub use queue::{
-    QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, player_after,
-    queue_line,
+    QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, flagged_rounds,
+    player_after, queue_line,
 };
 pub use set_me::{SetMeController, kept_settings};

@@ -4,32 +4,33 @@ use std::rc::Rc;
 use csmango_engine::{AimMoment, AimView, FightEnd, Keys, PlayerSlot, Side, Tick};
 use csmango_feature_replay::Replay;
 use gpui_kit::{
-    Context, Div, Entity, FocusHandle, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, canvas, div, px, relative,
+    Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window, canvas,
+    div, px, relative,
 };
 
+use crate::panels::ReplayPanel;
 use crate::panels::aim_canvas::{
     AimPaintJob, ERROR_SHARE, KEYS_SHARE, SPEED_SHARE, error_top, paint_aim_charts, paint_spray,
     speed_top,
 };
-use crate::panels::{ReplayPanel, dock_panel};
-use crate::style;
+use crate::style::{self, Ic};
 
 /// Wide enough for the longest strip label.
-const LABEL_WIDTH: f32 = 150.0;
+const LABEL_WIDTH: f32 = 170.0;
 /// The spray is drawn in a square of this side.
 const SPRAY_SIDE: f32 = 190.0;
 
+/// The game runs this many ticks a second, on every server.
+const TICKS_A_SECOND: f64 = 64.0;
+
 /// One fight of the open match, tick by tick: the fight the flag picked
-/// in the review queue is about.
+/// in the review queue is about. It draws nothing while the moment on
+/// show is not a fight, and the window gives its room to the map.
 pub(crate) struct AimPanel {
-    focus_handle: FocusHandle,
     replay_panel: Entity<ReplayPanel>,
     /// The match on show, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
 }
-
-dock_panel!(AimPanel, name: "AimPanel", title: "Aim view");
 
 impl AimPanel {
     pub(crate) fn new(replay_panel: Entity<ReplayPanel>, cx: &mut Context<Self>) -> Self {
@@ -37,7 +38,6 @@ impl AimPanel {
         cx.observe(&replay_panel, |_, _, cx| cx.notify()).detach();
         let replay = replay_panel.read(cx).shared_replay();
         Self {
-            focus_handle: cx.focus_handle(),
             replay_panel,
             replay,
         }
@@ -57,13 +57,6 @@ impl AimPanel {
         }
     }
 
-    fn step_button(&self, id: &'static str, label: &'static str, ticks: i32) -> impl IntoElement {
-        let replay_panel = self.replay_panel.clone();
-        style::quiet_button(id, label).on_click(move |_, _, cx| {
-            replay_panel.update(cx, |panel, cx| panel.step_ticks(ticks, cx));
-        })
-    }
-
     fn header(&self, replay: &Replay, view: &AimView, cx: &Context<Self>) -> Div {
         let name = |slot: PlayerSlot| {
             let player = replay.open().players.get(usize::from(slot.0));
@@ -71,41 +64,50 @@ impl AimPanel {
         };
         let title = format!("{} against {}", name(view.player), name(view.opponent));
         let end = match view.end {
-            FightEnd::Lost => style::status("Lost the fight", style::warn_color(cx)),
-            FightEnd::Won => style::status("Won the fight", style::good_color(cx)),
+            FightEnd::Lost => style::status("Lost", style::warn_color(cx)),
+            FightEnd::Won => style::status("Won", style::good_color(cx)),
             FightEnd::Open => style::status("Nobody died", style::quiet_color(cx)),
         };
+        let shown = Tick(replay.playback().tick.floor() as i32);
+        // Inside the fight the line reads the tick on show; outside it, how
+        // long the first bullet took, when the demo knows.
+        let says = readout(view, shown)
+            .or_else(|| reaction_text(view))
+            .unwrap_or_default();
+        let replay_panel = self.replay_panel.clone();
+        let slow = style::small(style::ghost_button("replay-fight", "Replay slowly"))
+            .icon(Ic::Rewind)
+            .on_click(move |_, _, cx| replay_panel.update(cx, ReplayPanel::replay_fight_slowly));
         style::row()
             .w_full()
             .flex_none()
-            .flex_wrap()
-            .gap_2()
+            .gap_3()
+            .items_center()
             .child(style::fact_name(title, cx))
-            .child(end)
-            .child(div().flex_1())
-            .child(self.step_button("tick-back", "Tick back (,)", -1))
-            .child(self.step_button("tick-on", "Tick on (.)", 1))
-            .child(self.slow_button())
-    }
-
-    fn slow_button(&self) -> impl IntoElement {
-        let replay_panel = self.replay_panel.clone();
-        style::quiet_button("replay-fight", "Replay at 0.25x")
-            .on_click(move |_, _, cx| replay_panel.update(cx, ReplayPanel::replay_fight_slowly))
+            .child(end.text_sm())
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_right()
+                    .child(style::note(says, cx)),
+            )
+            .child(slow)
     }
 
     fn charts(&self, job: &AimPaintJob, view: &AimView, cx: &Context<Self>) -> Div {
         let label =
             |text: String, share: f32| div().h(relative(share)).child(style::note(text, cx));
-        let error = format!("Off the head, 0 to {:.0}\u{b0}", error_top(view));
-        let speed = format!("Speed, 0 to {:.0}", speed_top(view));
+        let error = format!("Off the head, to {:.0}\u{b0}", error_top(view));
+        let speed = format!("Speed, to {:.0}", speed_top(view));
         let labels = style::column()
             .w(px(LABEL_WIDTH))
             .h_full()
             .flex_none()
             .child(label(error, ERROR_SHARE))
             .child(label(speed, SPEED_SHARE))
-            .child(label("W A S D, fire".to_owned(), KEYS_SHARE));
+            .child(label("Keys and fire".to_owned(), KEYS_SHARE));
         let (chart_job, spray_job) = (job.clone(), job.clone());
         let chart = canvas(
             |_, _, _| {},
@@ -129,30 +131,25 @@ impl AimPanel {
                     .w(px(SPRAY_SIDE))
                     .h_full()
                     .flex_none()
-                    .child(style::note("Spray, against its first bullet", cx))
+                    .child(style::note("Spray from first bullet", cx))
                     .child(div().flex_1().min_h_0().child(spray)),
             )
     }
 }
 
-/// How long the first bullet took, as far as the radar tells.
-fn reaction_text(view: &AimView) -> String {
-    match view.reaction_ticks() {
-        // The game runs 64 ticks a second, on every server.
-        Some(ticks) => format!(
-            "The first bullet came {:.2} s after the radar showed them, as an estimate.",
-            f64::from(ticks) / 64.0
-        ),
-        None => "When they first saw them is not known.".to_owned(),
-    }
+/// How long the first bullet took, as far as the radar tells. Most
+/// fights have no first sight in the demo, and then nothing is said.
+fn reaction_text(view: &AimView) -> Option<String> {
+    let seconds = f64::from(view.reaction_ticks()?) / TICKS_A_SECOND;
+    Some(format!(
+        "The first bullet came {seconds:.2} s after the radar showed them, as an estimate."
+    ))
 }
 
-/// What the three strips say at the tick the replay is on.
-fn readout(view: &AimView, tick: Tick) -> String {
-    let moment = view.moments.iter().find(|moment| moment.tick == tick);
-    let Some(moment) = moment else {
-        return "The replay is outside this fight.".to_owned();
-    };
+/// What the three strips say at the tick the replay is on, while it is
+/// inside the fight.
+fn readout(view: &AimView, tick: Tick) -> Option<String> {
+    let moment = view.moments.iter().find(|moment| moment.tick == tick)?;
     let error = moment.error.map_or_else(
         || "crosshair not measured".to_owned(),
         |error| format!("crosshair {error:.1} degrees off"),
@@ -163,10 +160,10 @@ fn readout(view: &AimView, tick: Tick) -> String {
         None => format!("speed {:.0}", moment.speed),
     };
     let since_start = tick.0 - view.fight.0.0;
-    format!(
+    Some(format!(
         "Tick {since_start:+} from the first bullet: {error}, {speed}, keys {}.",
         keys_text(moment)
-    )
+    ))
 }
 
 fn keys_text(moment: &AimMoment) -> String {
@@ -196,22 +193,15 @@ impl Render for AimPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let replay = self.replay.clone();
         let replay = replay.borrow();
-        let body = style::panel_body(cx);
+        let body = style::column().size_full().px_5().py_3().gap_2();
         let Some((replay, view)) = replay
             .as_ref()
             .and_then(|replay| Some((replay, replay.aim_view()?)))
         else {
-            return body.child(style::note(
-                "Pick a flag about a fight in Review, such as a whiffed duel, or one of your \
-                 deaths in Clips, to see that fight tick by tick.",
-                cx,
-            ));
+            return body;
         };
         let job = self.paint_job(replay, view, cx);
-        let shown = Tick(replay.playback().tick.floor() as i32);
-        let says = format!("{} {}", readout(view, shown), reaction_text(view));
         body.child(self.header(replay, view, cx))
-            .child(style::note(says, cx))
             .child(self.charts(&job, view, cx))
     }
 }

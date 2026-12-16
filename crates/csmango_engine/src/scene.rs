@@ -70,6 +70,8 @@ pub struct TestScene<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DotMark {
+    /// Whose mark it is, so the window can write the player's name by it.
+    pub slot: PlayerSlot,
     pub center: ScreenPos,
     pub radius: f32,
     pub side: Side,
@@ -106,6 +108,46 @@ pub struct BombMark {
     pub shown: BombShown,
 }
 
+/// The room a player's name takes beside their dot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct LabelBox {
+    pub left: f32,
+    pub top: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl LabelBox {
+    fn bottom(&self) -> f32 {
+        self.top + self.height
+    }
+
+    fn overlaps(&self, other: &Self) -> bool {
+        let apart_sideways =
+            self.left + self.width <= other.left || other.left + other.width <= self.left;
+        let apart_upright = self.bottom() <= other.top || other.bottom() <= self.top;
+        !(apart_sideways || apart_upright)
+    }
+}
+
+/// Moves labels down until none lies over another, so the names of players
+/// who stand together read as a list. The highest label keeps its place and
+/// each one after it goes under whatever it would cover, `gap` apart.
+pub fn stack_labels(labels: &mut [LabelBox], gap: f32) {
+    let mut order: Vec<usize> = (0..labels.len()).collect();
+    order.sort_by(|a, b| labels[*a].top.total_cmp(&labels[*b].top));
+    for placed in 1..order.len() {
+        let label = order[placed];
+        let above = &order[..placed];
+        while let Some(covered) = above
+            .iter()
+            .find(|other| labels[**other].overlaps(&labels[label]))
+        {
+            labels[label].top = labels[*covered].bottom() + gap;
+        }
+    }
+}
+
 /// What the canvas draws, in order: the radar image, the areas grenades
 /// cover, the dots, the grenades in the air, then the bomb.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -132,6 +174,7 @@ pub fn fill_draw_list(scene: &TestScene<'_>, out: &mut DrawList) {
 
 fn dot_mark(dot: usize, scene: &TestScene<'_>) -> DotMark {
     DotMark {
+        slot: PlayerSlot(u8::try_from(dot).expect("the test scene has ten dots")),
         center: screen_pos(test_dot_pos(dot, scene.at), scene.view),
         radius: PLAYER_DOT_RADIUS * scene.view.scale,
         side: test_dot_side(dot),
@@ -206,6 +249,7 @@ fn replay_dot(slot: PlayerSlot, scene: &ReplayScene<'_>) -> Option<DotMark> {
     let at = radar_pos(between(&ticks.x), between(&ticks.y), scene.projection);
     let yaw = ticks.yaw[row].to_radians();
     Some(DotMark {
+        slot,
         center: screen_pos(at, scene.view),
         radius: PLAYER_DOT_RADIUS * scene.view.scale,
         side,

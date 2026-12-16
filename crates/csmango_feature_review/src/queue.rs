@@ -1,7 +1,9 @@
 use csmango_engine::{
-    Finding, FindingFilter, Flag, Message, OpenMatch, PlayerSlot, RULES, Settings, Words,
-    evidence_message, flag_key, queue_order,
+    Finding, FindingFilter, Flag, FlagTopic, Message, OpenMatch, PlayerSlot, RULES, Settings,
+    Words, evidence_message, flag_key, queue_order,
 };
+
+use crate::constants::SHORT_LIST;
 
 /// Which way a step through the queue goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,7 +29,7 @@ impl ReviewQueue {
     pub fn new(open: &OpenMatch, settings: &Settings) -> Self {
         let filter = FindingFilter {
             player: me_in(open, settings),
-            flag: None,
+            ..FindingFilter::default()
         };
         Self {
             filter,
@@ -48,6 +50,17 @@ impl ReviewQueue {
         self.selected = self.selected.filter(|finding| self.order.contains(finding));
     }
 
+    /// How many flags the queue would show on one topic, or on all of
+    /// them, for the player it shows now and whatever kind is picked.
+    pub fn count_on(&self, topic: Option<FlagTopic>, open: &OpenMatch) -> usize {
+        let filter = FindingFilter {
+            player: self.filter.player,
+            flag: None,
+            topic,
+        };
+        queue_order(&open.findings, &filter).len()
+    }
+
     /// The findings shown, the gravest first.
     pub fn order(&self) -> &[usize] {
         &self.order
@@ -63,6 +76,23 @@ impl ReviewQueue {
         if self.order.contains(&finding) {
             self.selected = Some(finding);
         }
+    }
+
+    /// Where the selected flag stands in the queue, counted from 0.
+    pub fn place(&self) -> Option<usize> {
+        let selected = self.selected?;
+        self.order.iter().position(|shown| *shown == selected)
+    }
+
+    /// The flags a list shows: the gravest few until the user asks for
+    /// the whole queue, and the whole queue too once the selected flag
+    /// lies past the few, so that stepping never leaves the list.
+    pub fn listed(&self, whole: bool) -> &[usize] {
+        let selected_lies_past = self.place().is_some_and(|place| place >= SHORT_LIST);
+        if whole || selected_lies_past {
+            return &self.order;
+        }
+        &self.order[..SHORT_LIST.min(self.order.len())]
     }
 
     /// Selects the flag after or before the selected one and returns it.
@@ -81,6 +111,15 @@ impl ReviewQueue {
         self.selected = self.order.get(to).copied();
         self.selected
     }
+}
+
+/// The rounds that hold one of these findings, as the strip of rounds
+/// marks them. A round with two of them is named twice.
+pub fn flagged_rounds(findings: &[usize], open: &OpenMatch) -> Vec<u16> {
+    findings
+        .iter()
+        .filter_map(|finding| Some(open.findings.get(*finding)?.round))
+        .collect()
 }
 
 /// The roster slot of the user in this match, if the user played in it.

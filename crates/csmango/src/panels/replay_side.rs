@@ -1,49 +1,126 @@
 //! What stands around the replay's radar: the marks under the scrub bar,
-//! the roster and the kill feed.
+//! and over the map's corners the count of players alive, the kill feed and,
+//! while they are asked for, the rosters.
 
-use csmango_engine::{KillFact, MarkerKind, PlayerSlot, RosterLine, Side};
+use csmango_engine::{KillFact, MarkerKind, PlayerSlot, RosterLine, RoundMarker, Side};
 use csmango_feature_replay::Replay;
 use gpui_kit::{App, Div, FontWeight, Hsla, ParentElement as _, Styled as _, div, px, relative};
 
 use crate::style;
 
-/// The strip of timeline marks, and each mark in it.
-const STRIP_HEIGHT: f32 = 17.0;
-const MARK_HEIGHT: f32 = 10.0;
-const MARK_WIDTH: f32 = 3.0;
-/// A flag is a square under the marks, so that a flagged kill shows both.
-const FLAG_SIZE: f32 = 6.0;
+/// The strip of timeline marks, and each mark in it. A flag is a dot wider
+/// than a kill's bar, so the flags are what the strip shows first.
+const STRIP_HEIGHT: f32 = 10.0;
+const MARK_HEIGHT: f32 = 8.0;
+const MARK_WIDTH: f32 = 2.0;
+const FLAG_SIZE: f32 = 8.0;
+/// Kills and the bomb step back behind the flags.
+const MARK_OPACITY: f32 = 0.7;
+/// The dot of a side's colour before its count of players alive.
+const ALIVE_DOT_SIZE: f32 = 9.0;
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
 /// A dead player's line stays readable and steps back.
 const DEAD_LINE_OPACITY: f32 = 0.45;
 /// A name longer than this is cut short, so a long one cannot push the
 /// numbers off the line.
-const NAME_WIDTH: f32 = 130.0;
+const NAME_WIDTH: f32 = 110.0;
 /// Wide enough for "100" in the roster's type.
 const HEALTH_WIDTH: f32 = 30.0;
+/// A roster over a corner of the map: room for a name, a weapon and the
+/// numbers, and no more of the map covered than that.
+const ROSTER_WIDTH: f32 = 340.0;
 
-/// The round's kills, bomb and turning points, each where the scrub bar
-/// above it has that moment.
+/// The round's kills, bomb and flags on one line, each where the scrub
+/// bar above it has that moment.
 pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
     let strip = div().relative().w_full().h(px(STRIP_HEIGHT)).flex_none();
-    replay.markers().iter().fold(strip, |strip, mark| {
-        let is_flag = matches!(mark.kind, MarkerKind::Flag(_));
-        let (top, width, height) = if is_flag {
-            (STRIP_HEIGHT - FLAG_SIZE, FLAG_SIZE, FLAG_SIZE)
-        } else {
-            (0.0, MARK_WIDTH, MARK_HEIGHT)
-        };
-        strip.child(
+    replay
+        .markers()
+        .iter()
+        .fold(strip, |strip, mark| strip.child(timeline_mark(mark, cx)))
+}
+
+fn timeline_mark(mark: &RoundMarker, cx: &App) -> Div {
+    let color = marker_color(mark.kind, cx);
+    let placed = div().absolute().top_px().left(relative(mark.share));
+    if is_flag(mark.kind) {
+        return placed.size(px(FLAG_SIZE)).rounded_full().bg(color);
+    }
+    placed
+        .w(px(MARK_WIDTH))
+        .h(px(MARK_HEIGHT))
+        .rounded_sm()
+        .bg(color.opacity(MARK_OPACITY))
+}
+
+fn is_flag(kind: MarkerKind) -> bool {
+    match kind {
+        MarkerKind::Flag(_) => true,
+        MarkerKind::Kill(_)
+        | MarkerKind::BombPlanted
+        | MarkerKind::BombDefused
+        | MarkerKind::BombExploded
+        | MarkerKind::Live
+        | MarkerKind::End => false,
+    }
+}
+
+/// How many of each side still stand, over the map's top left corner.
+pub(crate) fn alive_count(roster: &[RosterLine], cx: &App) -> Div {
+    style::row()
+        .absolute()
+        .top_3()
+        .left_3()
+        .px_3()
+        .py_1()
+        .gap_3()
+        .rounded_full()
+        .bg(style::overlay_color(cx))
+        .child(alive_on(Side::T, roster, cx))
+        .child(alive_on(Side::Ct, roster, cx))
+}
+
+fn alive_on(side: Side, roster: &[RosterLine], cx: &App) -> Div {
+    let alive = roster
+        .iter()
+        .filter(|line| line.side == side && line.alive)
+        .count();
+    style::row()
+        .gap_1()
+        .items_center()
+        .child(
             div()
-                .absolute()
-                .top(px(top))
-                .left(relative(mark.share))
-                .w(px(width))
-                .h(px(height))
-                .rounded_sm()
-                .bg(marker_color(mark.kind, cx)),
+                .size(px(ALIVE_DOT_SIZE))
+                .rounded_full()
+                .bg(style::side_color(side, cx)),
         )
-    })
+        .child(
+            div()
+                .text_sm()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(alive.to_string()),
+        )
+}
+
+/// One side's players over a bottom corner of the map, the T side on the
+/// left and the CT side on the right, as they are at the moment on show.
+pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side, cx: &App) -> Div {
+    let card = style::column()
+        .absolute()
+        .bottom_3()
+        .w(px(ROSTER_WIDTH))
+        .p_3()
+        .gap_1()
+        .rounded_lg()
+        .bg(style::overlay_color(cx));
+    let card = match side {
+        Side::T => card.left_3(),
+        Side::Ct => card.right_3(),
+    };
+    roster
+        .iter()
+        .filter(|line| line.side == side)
+        .fold(card, |card, line| card.child(roster_line(line, replay, cx)))
 }
 
 /// A kill has the colour of the side that lost the player.
@@ -61,25 +138,6 @@ fn marker_color(kind: MarkerKind, cx: &App) -> Hsla {
 fn player_name(replay: &Replay, slot: PlayerSlot) -> String {
     let player = replay.open().players.get(usize::from(slot.0));
     player.map(|player| player.name.clone()).unwrap_or_default()
-}
-
-/// The T side on the left and the CT side on the right, as they are at
-/// the moment on show.
-pub(crate) fn roster_columns(replay: &Replay, roster: &[RosterLine], cx: &App) -> Div {
-    let team = |side: Side| {
-        let lines = roster.iter().filter(move |line| line.side == side);
-        let column = style::column().flex_1().min_w_0().gap_1();
-        lines.fold(column, |column, line| {
-            column.child(roster_line(line, replay, cx))
-        })
-    };
-    style::row()
-        .w_full()
-        .flex_none()
-        .items_start()
-        .gap_6()
-        .child(team(Side::T))
-        .child(team(Side::Ct))
 }
 
 fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
@@ -156,8 +214,8 @@ fn health_bar(line: &RosterLine, color: Hsla, cx: &App) -> Div {
 pub(crate) fn kill_feed(replay: &Replay, cx: &App) -> Div {
     let feed = style::column()
         .absolute()
-        .top_2()
-        .right_2()
+        .top_3()
+        .right_3()
         .gap_1()
         .text_sm();
     replay

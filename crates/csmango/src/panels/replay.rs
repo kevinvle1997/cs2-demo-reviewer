@@ -4,59 +4,77 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DrawList, FindingFilter, PlaybackCommand, Redraw, RosterLine, RoundRequest, RoundTicks, Side,
-    Speed, round_share, round_time, score,
+    DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundRequest,
+    RoundTicks, Side, Speed, SteamId, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
+use gpui_kit::component::Selectable as _;
+use gpui_kit::component::button::Button;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, FocusHandle, Image, ImageFormat, IntoElement,
-    ParentElement as _, Render, RenderImage, Styled as _, Subscription, Window, canvas, div, fill,
+    App, AppContext as _, Context, Div, Entity, FontWeight, Image, ImageFormat,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, SharedString,
+    Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div,
+    fill, px,
 };
 
 use crate::frame_loop::FrameLoop;
-use crate::panels::dock_panel;
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
-use crate::panels::replay_side::{kill_feed, roster_columns, timeline_strip};
+use crate::panels::replay_side::{alive_count, kill_feed, roster_overlay, timeline_strip};
 use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
 use crate::store_thread::{Ask, OpenedMatch, StoreHandle};
-use crate::style;
+use crate::style::{self, Ic};
 
 /// The scrub bar moves in steps this fine: a thousandth of a round.
 const SCRUB_STEP: f32 = 0.001;
+const SCRUB_TO_MARKS_GAP: f32 = 2.0;
+/// The strip of rounds: a square a round, a dot over a flagged one, and a
+/// wider gap where the sides swap. Overtime has no such gap of its own.
+const ROUND_SQUARE_SIZE: f32 = 12.0;
+const ROUND_CORNER: f32 = 4.0;
+const ROUND_FLAG_SIZE: f32 = 4.0;
+const ROUND_GAP: f32 = 3.0;
+const HALF_TIME_GAP: f32 = 6.0;
+const REGULATION_ROUNDS: usize = 24;
+/// The rounds that are not on show step back behind the one that is.
+const OTHER_ROUND_OPACITY: f32 = 0.38;
+const SECONDS_A_MINUTE: u64 = 60;
+/// The speeds as the menu lists them, slowest first.
+const SPEEDS: [Speed; 5] = [
+    Speed::Quarter,
+    Speed::Half,
+    Speed::Normal,
+    Speed::Double,
+    Speed::Quadruple,
+];
 
 /// One stored match, played back on its map.
 pub(crate) struct ReplayPanel {
-    focus_handle: FocusHandle,
     frame_loop: Entity<FrameLoop>,
     store: StoreHandle,
     /// Shared with the canvas, which draws it during paint.
     replay: Rc<RefCell<Option<Replay>>>,
     radar: Option<Arc<RenderImage>>,
-    read_in: Duration,
     scrub: Entity<SliderState>,
     /// Filled again every frame and never reallocated.
     draw_list: Rc<RefCell<DrawList>>,
     /// The roster of the moment on show, refilled the same way.
     roster: Vec<RosterLine>,
-    showing: Showing,
     /// The replay moved and the scrub bar has not followed yet.
     scrub_is_stale: bool,
     tick_requested: bool,
     last_tick: Option<Instant>,
     /// The round whose ticks were asked for and have not arrived.
     asked_round: Option<u16>,
+    /// Who the user is, to ring their dot on the map.
+    me: Option<SteamId>,
+    /// The rosters lie over the map only while they are asked for.
+    shows_players: bool,
+    /// The rounds that hold a flag the review queue has in its list.
+    flagged_rounds: Vec<u16>,
     _scrubbed: Subscription,
-}
-
-dock_panel!(ReplayPanel, name: "ReplayPanel", title: "Replay");
-
-/// What the panel shows of its match.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Showing {
-    Radar,
-    Scoreboard,
 }
 
 impl ReplayPanel {
@@ -72,20 +90,20 @@ impl ReplayPanel {
             panel.command(PlaybackCommand::Scrub(value.end()), cx);
         });
         Self {
-            focus_handle: cx.focus_handle(),
             frame_loop,
             store,
             replay: Rc::default(),
             radar: placeholder_radar(cx),
-            read_in: Duration::ZERO,
             scrub,
             draw_list: Rc::default(),
             roster: Vec::new(),
-            showing: Showing::Radar,
             scrub_is_stale: false,
             tick_requested: false,
             last_tick: None,
             asked_round: None,
+            me: None,
+            shows_players: false,
+            flagged_rounds: Vec::new(),
             _scrubbed: scrubbed,
         }
     }
@@ -94,7 +112,6 @@ impl ReplayPanel {
     pub(crate) fn show_match(&mut self, opened: OpenedMatch, cx: &mut Context<Self>) {
         let map_image = opened.radar_png.and_then(|png| radar_image(png, cx));
         self.radar = map_image.or_else(|| placeholder_radar(cx));
-        self.read_in = opened.read_in;
         self.asked_round = None;
         self.scrub_is_stale = true;
         *self.replay.borrow_mut() = Replay::new(opened.opened);
@@ -145,17 +162,42 @@ impl ReplayPanel {
         cx.notify();
     }
 
+    pub(crate) fn show_me(&mut self, me: Option<SteamId>, cx: &mut Context<Self>) {
+        self.me = me;
+        cx.notify();
+    }
+
+    /// Marks on the strip of rounds those that hold a flag of the queue's list.
+    pub(crate) fn show_flagged_rounds(&mut self, rounds: Vec<u16>, cx: &mut Context<Self>) {
+        self.flagged_rounds = rounds;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_playing(&mut self, cx: &mut Context<Self>) {
+        self.command(PlaybackCommand::TogglePlaying, cx);
+    }
+
+    pub(crate) fn toggle_players(&mut self, cx: &mut Context<Self>) {
+        self.shows_players = !self.shows_players;
+        cx.notify();
+    }
+
+    /// The open match's scoreboard, for the screen that shows it alone.
+    pub(crate) fn scoreboard(&self, cx: &App) -> Option<Div> {
+        let replay = self.replay.borrow();
+        Some(scoreboard_table(replay.as_ref()?, cx))
+    }
+
     /// The match on show, for the review panel to read beside this one.
     pub(crate) fn shared_replay(&self) -> Rc<RefCell<Option<Replay>>> {
         self.replay.clone()
     }
 
-    /// Plays from a little before one of the match's flags, on the radar.
+    /// Plays from a little before one of the match's flags.
     pub(crate) fn go_to_flag(&mut self, finding: usize, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.go_to_flag(finding);
         }
-        self.showing = Showing::Radar;
         self.scrub_is_stale = true;
         self.ask_for_a_missing_round();
         cx.notify();
@@ -167,7 +209,6 @@ impl ReplayPanel {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.go_to_moment(moment);
         }
-        self.showing = Showing::Radar;
         self.scrub_is_stale = true;
         self.ask_for_a_missing_round();
         cx.notify();
@@ -296,95 +337,168 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    fn command_button(
-        &self,
+    fn icon_command(
         id: &'static str,
-        label: &'static str,
+        icon: Ic,
+        tip: &'static str,
         command: PlaybackCommand,
         cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
-        style::quiet_button(id, label)
+    ) -> Button {
+        style::icon_button(id, icon, tip)
             .on_click(cx.listener(move |panel, _, _, cx| panel.command(command, cx)))
     }
 
-    fn speed_button(
-        &self,
-        speed: Speed,
-        now: Speed,
-        cx: &Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let (id, label) = speed_label(speed);
-        let button = if speed == now {
-            style::main_button(id, label)
-        } else {
-            style::quiet_button(id, label)
-        };
-        let command = PlaybackCommand::SetSpeed(speed);
-        button.on_click(cx.listener(move |panel, _, _, cx| panel.command(command, cx)))
-    }
-
-    fn controls(&self, replay: &Replay, cx: &Context<Self>) -> Div {
-        let playback = replay.playback();
-        let play_label = if playback.playing { "Pause" } else { "Play" };
-        let speeds = [
-            Speed::Quarter,
-            Speed::Half,
-            Speed::Normal,
-            Speed::Double,
-            Speed::Quadruple,
-        ];
-        let row = style::row()
-            .gap_2()
-            .child(self.command_button(
-                "previous-round",
-                "Previous round",
-                PlaybackCommand::PreviousRound,
-                cx,
-            ))
-            .child(self.command_button(
-                "play-pause",
-                play_label,
-                PlaybackCommand::TogglePlaying,
-                cx,
-            ))
-            .child(self.command_button("next-round", "Next round", PlaybackCommand::NextRound, cx))
-            .child(div().w_4());
-        speeds.into_iter().fold(row, |row, speed| {
-            row.child(self.speed_button(speed, playback.speed, cx))
+    /// A square a round, in the colour of the side that won it, with a dot
+    /// over the rounds that hold a flag of the queue's list. A click goes
+    /// to the round.
+    fn round_strip(&self, replay: &Replay, cx: &Context<Self>) -> Div {
+        let rounds = &replay.open().rounds;
+        let now = replay.playback().round;
+        let last_of_first_half = rounds.len().min(REGULATION_ROUNDS) / 2;
+        let strip = style::row().items_end().gap(px(ROUND_GAP));
+        rounds.iter().fold(strip, |strip, round| {
+            let square = RoundSquare {
+                number: round.number,
+                winner: round.winner,
+                is_on_show: round.number == now,
+                is_flagged: self.flagged_rounds.contains(&round.number),
+            };
+            let strip = strip.child(self.round_square(square, cx));
+            if usize::from(round.number) == last_of_first_half {
+                return strip.child(div().w(px(HALF_TIME_GAP)));
+            }
+            strip
         })
     }
 
-    fn header(&self, replay: &Replay, cx: &Context<Self>) -> Div {
-        let open = replay.open();
-        let score = score(&open.rounds);
-        let title = format!("{}   {} : {}", open.header.map, score.team_a, score.team_b);
-        let (other, label) = match self.showing {
-            Showing::Radar => (Showing::Scoreboard, "Scoreboard"),
-            Showing::Scoreboard => (Showing::Radar, "Back to the replay"),
+    fn round_square(&self, round: RoundSquare, cx: &Context<Self>) -> Stateful<Div> {
+        let color = style::side_color(round.winner, cx);
+        let flag = div().size(px(ROUND_FLAG_SIZE)).rounded_full();
+        let flag = if round.is_flagged {
+            flag.bg(style::flag_color(cx))
+        } else {
+            flag
         };
-        let switch = style::quiet_button("switch-showing", label).on_click(cx.listener(
-            move |panel, _, _, cx| {
-                panel.showing = other;
-                cx.notify();
-            },
-        ));
-        style::row()
-            .gap_4()
-            .child(style::heading(title, cx))
-            .child(div().flex_1())
-            .child(style::fact_value(round_label(replay), cx))
-            .child(switch)
+        let square = div().size(px(ROUND_SQUARE_SIZE)).rounded(px(ROUND_CORNER));
+        let square = if round.is_on_show {
+            square
+                .bg(color)
+                .border_2()
+                .border_color(style::text_color(cx))
+        } else {
+            square.bg(color.opacity(OTHER_ROUND_OPACITY))
+        };
+        let number = round.number;
+        style::column()
+            .id(("round", usize::from(number)))
+            .items_center()
+            .gap(px(ROUND_GAP))
+            .cursor_pointer()
+            .child(flag)
+            .child(square)
+            .on_click(cx.listener(move |panel, _, _, cx| {
+                panel.command(PlaybackCommand::GoToRound(number), cx);
+            }))
     }
 
-    fn read_note(&self, cx: &Context<Self>) -> Div {
-        let read = format!(
-            "Read from the library in {:.1} ms",
-            self.read_in.as_secs_f64() * 1000.0
+    /// The speed the replay runs at. Its menu holds the other speeds.
+    fn speed_menu(&self, now: Speed, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let panel = cx.entity();
+        style::small(style::quiet_button("speed", speed_label(now)))
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                SPEEDS.into_iter().fold(menu, |menu, speed| {
+                    let panel = panel.clone();
+                    let item = PopupMenuItem::new(speed_label(speed))
+                        .checked(speed == now)
+                        .on_click(move |_, _, cx| {
+                            panel.update(cx, |panel, cx| {
+                                panel.command(PlaybackCommand::SetSpeed(speed), cx);
+                            });
+                        });
+                    menu.item(item)
+                })
+            })
+    }
+
+    /// The round on show and how far into it the replay is.
+    fn round_clock(replay: &Replay, cx: &App) -> Div {
+        let playback = replay.playback();
+        let into_round = round_time(playback, &replay.open().rounds).as_secs();
+        let clock = format!(
+            "{}:{:02}",
+            into_round / SECONDS_A_MINUTE,
+            into_round % SECONDS_A_MINUTE
         );
-        style::note(read, cx)
+        style::row()
+            .gap_2()
+            .items_center()
+            .pl_2()
+            .child(
+                div()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(format!("Round {}", playback.round)),
+            )
+            .child(style::mono(clock, cx))
     }
 
-    fn radar_canvas(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
+    fn play_button(playing: bool, cx: &Context<Self>) -> Button {
+        let (icon, tip) = if playing {
+            (Ic::Pause, "Pause (Space)")
+        } else {
+            (Ic::Play, "Play (Space)")
+        };
+        Button::new("play-pause")
+            .outline()
+            .icon(icon)
+            .tooltip(tip)
+            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_playing(cx)))
+    }
+
+    /// Everything that moves the replay, in one row under the scrub bar.
+    fn transport(&self, replay: &Replay, cx: &Context<Self>) -> Div {
+        let playback = replay.playback();
+        let previous = PlaybackCommand::PreviousRound;
+        let next = PlaybackCommand::NextRound;
+        let players = style::icon_button("toggle-players", Ic::Users, "Players (Tab)")
+            .selected(self.shows_players)
+            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_players(cx)));
+        style::row()
+            .w_full()
+            .items_center()
+            .gap_1()
+            .child(Self::icon_command(
+                "previous-round",
+                Ic::SkipBack,
+                "Previous round",
+                previous,
+                cx,
+            ))
+            .child(Self::play_button(playback.playing, cx))
+            .child(Self::icon_command(
+                "next-round",
+                Ic::SkipForward,
+                "Next round",
+                next,
+                cx,
+            ))
+            .child(Self::round_clock(replay, cx))
+            .child(div().flex_1())
+            .child(self.round_strip(replay, cx))
+            .child(div().flex_1())
+            .child(players)
+            .child(self.speed_menu(playback.speed, cx))
+    }
+
+    fn radar_canvas(&self, replay: &Replay, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let players = &replay.open().players;
+        let names = players
+            .iter()
+            .map(|player| SharedString::from(player.name.clone()))
+            .collect();
+        let my_place = self
+            .me
+            .and_then(|me| players.iter().position(|player| player.steam_id == me));
         let job = ReplayPaintJob {
             replay: self.replay.clone(),
             radar: self.radar.clone(),
@@ -395,42 +509,56 @@ impl ReplayPanel {
             floor: style::line_color(cx),
             good: style::good_color(cx),
             warn: style::warn_color(cx),
+            names: Rc::new(names),
+            me: my_place.and_then(|place| u8::try_from(place).ok().map(PlayerSlot)),
+            label: style::text_color(cx),
+            label_back: style::overlay_color(cx),
         };
-        let background = style::background_color(cx);
+        let background = style::surface_color(cx);
         canvas(
             |_, _, _| {},
-            move |bounds, (), window, _| {
+            move |bounds, (), window, cx| {
                 window.paint_quad(fill(bounds, background));
-                paint_replay(&job, bounds, window);
+                paint_replay(&job, bounds, window, cx);
             },
         )
         .size_full()
     }
-}
 
-impl ReplayPanel {
-    /// The radar with the kill feed over its corner, between the timeline
-    /// above it and the roster below.
-    fn radar_view(&self, replay: &Replay, body: Div, cx: &Context<Self>) -> Div {
-        let radar = div()
+    /// The map as large as its surface allows, with the count of players
+    /// alive, the kill feed and the rosters over its corners.
+    fn stage(&self, replay: &Replay, cx: &Context<Self>) -> Div {
+        let rosters = self.shows_players.then(|| {
+            [Side::T, Side::Ct].map(|side| roster_overlay(replay, &self.roster, side, cx))
+        });
+        div()
             .relative()
             .flex_1()
             .min_h_0()
-            .child(self.radar_canvas(cx))
-            .child(kill_feed(replay, cx));
-        body.child(self.controls(replay, cx))
-            .child(
-                style::column()
-                    .w_full()
-                    .flex_none()
-                    .py_2()
-                    .gap_1()
-                    .child(Slider::new(&self.scrub).horizontal())
-                    .child(timeline_strip(replay, cx)),
-            )
-            .child(radar)
-            .child(roster_columns(replay, &self.roster, cx))
-            .child(self.read_note(cx))
+            .w_full()
+            .child(self.radar_canvas(replay, cx))
+            .child(alive_count(&self.roster, cx))
+            .child(kill_feed(replay, cx))
+            .children(rosters.into_iter().flatten())
+    }
+
+    /// The scrub bar over the round's marks, and under them what moves
+    /// the replay.
+    fn controls(&self, replay: &Replay, cx: &Context<Self>) -> Div {
+        let scrub = style::column()
+            .w_full()
+            .gap(px(SCRUB_TO_MARKS_GAP))
+            .child(Slider::new(&self.scrub).horizontal())
+            .child(timeline_strip(replay, cx));
+        style::column()
+            .w_full()
+            .flex_none()
+            .px_5()
+            .pt_1()
+            .pb_4()
+            .gap_1()
+            .child(scrub)
+            .child(self.transport(replay, cx))
     }
 }
 
@@ -441,42 +569,33 @@ impl Render for ReplayPanel {
         let replay = self.replay.clone();
         let replay = replay.borrow();
         let Some(replay) = replay.as_ref() else {
-            return style::panel_body(cx).child(style::note(
-                "Pick a match from the library, or drop a demo file anywhere on this window.",
-                cx,
-            ));
+            return style::column().size_full();
         };
-        let body = style::panel_body(cx).child(self.header(replay, cx));
-        match self.showing {
-            Showing::Scoreboard => body.child(scoreboard_table(replay, cx)),
-            Showing::Radar => {
-                replay.fill_roster(&mut self.roster);
-                self.radar_view(replay, body, cx)
-            }
-        }
+        replay.fill_roster(&mut self.roster);
+        style::column()
+            .size_full()
+            .child(self.stage(replay, cx))
+            .child(self.controls(replay, cx))
     }
 }
 
-fn speed_label(speed: Speed) -> (&'static str, &'static str) {
+/// What one square of the strip of rounds shows.
+#[derive(Clone, Copy)]
+struct RoundSquare {
+    number: u16,
+    winner: Side,
+    is_on_show: bool,
+    is_flagged: bool,
+}
+
+fn speed_label(speed: Speed) -> &'static str {
     match speed {
-        Speed::Quarter => ("speed-quarter", "0.25x"),
-        Speed::Half => ("speed-half", "0.5x"),
-        Speed::Normal => ("speed-normal", "1x"),
-        Speed::Double => ("speed-double", "2x"),
-        Speed::Quadruple => ("speed-quadruple", "4x"),
+        Speed::Quarter => "0.25x",
+        Speed::Half => "0.5x",
+        Speed::Normal => "1x",
+        Speed::Double => "2x",
+        Speed::Quadruple => "4x",
     }
-}
-
-fn round_label(replay: &Replay) -> String {
-    let rounds = &replay.open().rounds;
-    let into_round = round_time(replay.playback(), rounds).as_secs();
-    format!(
-        "Round {} of {}   {}:{:02}",
-        replay.playback().round,
-        rounds.len(),
-        into_round / 60,
-        into_round % 60
-    )
 }
 
 /// A PNG file's bytes as a texture. A file that is not a picture gives none.

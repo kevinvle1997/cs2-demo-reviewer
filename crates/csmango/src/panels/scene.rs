@@ -7,12 +7,11 @@ use csmango_engine::{
     DotMark, DrawList, PanelSize, Redraw, ScreenPos, Side, TestScene, fill_draw_list, view_fitting,
 };
 use gpui_kit::{
-    App, BorderStyle, Bounds, Context, Corners, Entity, FocusHandle, Hsla, IntoElement, Pixels,
-    Point, Render, RenderImage, Styled as _, Window, canvas, fill, point, px, quad, size,
+    App, BorderStyle, Bounds, Context, Corners, Entity, Hsla, IntoElement, Pixels, Point, Render,
+    RenderImage, Styled as _, Window, canvas, fill, point, px, quad, size,
 };
 
 use crate::frame_loop::FrameLoop;
-use crate::panels::dock_panel;
 use crate::radar_image::placeholder_radar;
 use crate::style;
 
@@ -21,15 +20,12 @@ const DOT_OUTLINE: f32 = 1.5;
 /// Ten dots moving over a radar image: what a replay frame will draw, with
 /// no demo behind it yet.
 pub(crate) struct ScenePanel {
-    focus_handle: FocusHandle,
     frame_loop: Entity<FrameLoop>,
     radar: Option<Arc<RenderImage>>,
     /// Filled again every frame and never reallocated.
     draw_list: Rc<RefCell<DrawList>>,
     tick_requested: bool,
 }
-
-dock_panel!(ScenePanel, name: "ScenePanel", title: "Test scene");
 
 /// Everything one frame's paint needs, gathered before the canvas runs.
 struct ScenePaint {
@@ -46,7 +42,6 @@ impl ScenePanel {
     pub(crate) fn new(frame_loop: Entity<FrameLoop>, cx: &mut Context<Self>) -> Self {
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
         Self {
-            focus_handle: cx.focus_handle(),
             frame_loop,
             radar: placeholder_radar(cx),
             draw_list: Rc::default(),

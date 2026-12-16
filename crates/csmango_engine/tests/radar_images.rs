@@ -5,7 +5,7 @@ use std::cell::RefCell;
 
 use csmango_engine::{
     ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Problem, RadarImage, Reason,
-    fetch_radar_images, radar_file_name,
+    fetch_radar_images, map_title, radar_file_name,
 };
 
 const PNG_START: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
@@ -139,5 +139,20 @@ fn a_map_name_that_is_not_a_plain_word_gets_no_file() {
     );
     for name in ["", "../secrets", "de mirage", "maps/de_mirage", "de.mirage"] {
         assert_eq!(radar_file_name(name), None, "not a file name: {name:?}");
+    }
+}
+
+#[test]
+fn a_map_is_titled_as_players_say_it() {
+    let said = [
+        ("de_inferno", "Inferno"),
+        ("cs_office", "Office"),
+        ("ar_shoots", "Shoots"),
+        ("workshop_map", "Workshop_map"),
+        ("de_", "de_"),
+        ("", ""),
+    ];
+    for (map, title) in said {
+        assert_eq!(map_title(map), title, "the title of {map:?}");
     }
 }

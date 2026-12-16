@@ -1,33 +1,24 @@
 use csmango_engine::{Bytes, Language, Machine, Problem, WorkerPlan, problem_message, words_in};
-use gpui_kit::{
-    Context, Div, Entity, FocusHandle, IntoElement, ParentElement as _, Render, Window,
-};
+use gpui_kit::{Context, Div, Entity, IntoElement, ParentElement as _, Render, Window};
 
 use crate::machine_reading::MachineReading;
-use crate::panels::dock_panel;
 use crate::style;
 
 /// The PC as the app found it, and the limits the engine worked out from it.
 pub(crate) struct MachinePanel {
-    focus_handle: FocusHandle,
     machine: Entity<MachineReading>,
 }
-
-dock_panel!(MachinePanel, name: "MachinePanel", title: "This PC");
 
 impl MachinePanel {
     pub(crate) fn new(machine: Entity<MachineReading>, cx: &mut Context<Self>) -> Self {
         cx.observe(&machine, |_, _, cx| cx.notify()).detach();
-        Self {
-            focus_handle: cx.focus_handle(),
-            machine,
-        }
+        Self { machine }
     }
 }
 
 impl Render for MachinePanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = style::panel_body(cx);
+        let body = style::plain_body(cx);
         match self.machine.read(cx) {
             MachineReading::Reading => body.child(style::note("Reading this PC", cx)),
             MachineReading::Failed(problem) => body.child(style::note(sentence(problem), cx)),

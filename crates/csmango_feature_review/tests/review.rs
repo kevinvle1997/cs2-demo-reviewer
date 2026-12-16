@@ -7,13 +7,13 @@ use std::cell::RefCell;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    DriverError, FindingFilter, Flag, Judgments, Language, OpenMatch, PlayerSlot, Problem, RULES,
-    Reason, Settings, SettingsDriver, SteamId, Verdict, open_match, words_in,
+    DriverError, FindingFilter, Flag, FlagTopic, Judgments, Language, OpenMatch, PlayerSlot,
+    Problem, RULES, Reason, Settings, SettingsDriver, SteamId, Verdict, open_match, words_in,
 };
 use csmango_feature_review::{
     JudgeController, MetricLine, ReviewQueue, SetMeController, Step, evidence_sentences,
-    flag_after, judge_request, judged_line, kept_judgments, kept_settings, metric_lines,
-    player_after, queue_line, verdict_of,
+    flag_after, flagged_rounds, judge_request, judged_line, kept_judgments, kept_settings,
+    metric_lines, player_after, queue_line, verdict_of,
 };
 
 /// The hand-written demo, stored and opened: its one finding is the CT in
@@ -76,8 +76,8 @@ fn stepping_selects_the_first_flag_then_stops_at_the_ends_and_a_filter_keeps_wha
     );
     assert_eq!(queue.step(Step::Previous), Some(0), "and so does the first");
     let team_flashes_only = FindingFilter {
-        player: None,
         flag: Some(Flag::TeamFlash),
+        ..FindingFilter::default()
     };
     queue.set_filter(team_flashes_only, &open);
     assert_eq!(
@@ -267,5 +267,114 @@ fn what_the_rules_measured_for_a_player_reads_as_a_share_of_a_count() {
         metric_lines(&open, PlayerSlot(3), &words),
         [],
         "someone who never fired has nothing measured"
+    );
+}
+
+/// The hand-written match with its one finding seven times over, in rounds
+/// 1 to 7, so that a queue is longer than its short list.
+fn opened_with_seven_flags() -> OpenMatch {
+    let mut open = opened();
+    let finding = open.findings[0].clone();
+    open.findings = (1..=7)
+        .map(|round| {
+            let mut finding = finding.clone();
+            finding.round = round;
+            finding
+        })
+        .collect();
+    open
+}
+
+#[test]
+fn a_list_opens_on_the_gravest_five_and_holds_the_whole_queue_when_asked_or_stepped_past_them() {
+    let open = opened_with_seven_flags();
+    let mut queue = ReviewQueue::new(&open, &Settings::default());
+    assert_eq!(queue.order().len(), 7, "the queue has every flag");
+    assert_eq!(
+        queue.listed(false),
+        &queue.order()[..5],
+        "the list opens on five"
+    );
+    assert_eq!(
+        queue.listed(true),
+        queue.order(),
+        "and holds all of them when asked"
+    );
+    assert_eq!(queue.place(), None, "nothing is selected at first");
+    for _ in 0..5 {
+        queue.step(Step::Next);
+    }
+    assert_eq!(queue.place(), Some(4), "five steps reach the fifth flag");
+    assert_eq!(
+        queue.listed(false).len(),
+        5,
+        "which the short list still holds"
+    );
+    queue.step(Step::Next);
+    assert_eq!(
+        (queue.place(), queue.listed(false).len()),
+        (Some(5), 7),
+        "a step past the short list shows the whole queue"
+    );
+    let one_flag = ReviewQueue::new(&opened(), &Settings::default());
+    assert_eq!(
+        one_flag.listed(false).len(),
+        1,
+        "a short queue is listed whole"
+    );
+}
+
+#[test]
+fn the_strip_of_rounds_marks_the_rounds_of_the_flags_a_list_holds() {
+    let open = opened_with_seven_flags();
+    let queue = ReviewQueue::new(&open, &Settings::default());
+    let mut rounds = flagged_rounds(queue.listed(false), &open);
+    rounds.sort_unstable();
+    assert_eq!(rounds.len(), 5, "one round a listed flag");
+    let mut every_round = flagged_rounds(queue.order(), &open);
+    every_round.sort_unstable();
+    assert_eq!(
+        every_round,
+        [1, 2, 3, 4, 5, 6, 7],
+        "and every round for the whole queue"
+    );
+    assert!(
+        flagged_rounds(&[99], &open).is_empty(),
+        "a finding the match does not have marks no round"
+    );
+}
+
+#[test]
+fn the_count_on_a_topic_follows_the_player_shown_and_not_the_kind_picked() {
+    let open = opened_with_seven_flags();
+    let mut queue = ReviewQueue::new(&open, &Settings::default());
+    assert_eq!(
+        (
+            queue.count_on(None, &open),
+            queue.count_on(Some(FlagTopic::Positioning), &open),
+            queue.count_on(Some(FlagTopic::Aim), &open)
+        ),
+        (7, 7, 0),
+        "seven untraded deaths are seven flags, all on positioning"
+    );
+    let team_flashes_only = FindingFilter {
+        flag: Some(Flag::TeamFlash),
+        ..FindingFilter::default()
+    };
+    queue.set_filter(team_flashes_only, &open);
+    assert_eq!(
+        (queue.order().len(), queue.count_on(None, &open)),
+        (0, 7),
+        "a kind that hides them all leaves the count as it was"
+    );
+    let nobody = FindingFilter {
+        player: Some(PlayerSlot(9)),
+        ..FindingFilter::default()
+    };
+    queue.set_filter(nobody, &open);
+    assert_eq!(
+        queue.count_on(None, &open),
+        0,
+        "a player with no flags counts none"
     );
 }

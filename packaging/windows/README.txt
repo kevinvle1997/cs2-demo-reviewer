@@ -6,58 +6,71 @@ Windows may ask before running an unsigned program: choose "More info",
 then "Run anyway".
 
 csmango.exe
-    The window. Drop one or more .dem files anywhere on it and each one
-    is imported in the background: the left panel lists what is waiting
-    and which stage the current demo is in, then the match itself with
-    its map and score. Click a match to open it. The middle of the
-    window replays it from above: one dot per player, play and pause,
-    five speeds, a bar to scrub through the round, and buttons for the
-    previous and next round. Around the radar: marks under the bar for
-    each death and the bomb, the last kills over the corner, smokes,
-    fires, flashes, grenades in the air and the bomb on the map, and
-    under it both teams with weapon, armor, money and health. The
-    Scoreboard button shows kills, deaths, assists, damage a round,
-    headshots and KAST.
+    The window. A sidebar on the left leads around it, and it folds
+    down to its icons with the button at its foot.
 
-    Under the library is the review queue: the moments of the open
-    match that are worth a second look, the gravest first. For now it
+    Matches is the opening page. Drop one or more .dem files anywhere
+    on the window and each one is imported in the background: the page
+    lists what is waiting and which stage the current demo is in, then
+    the match itself with its map and score. Click a match to open it.
+
+    An open match adds its own entries to the sidebar: Review, Deaths
+    and Scoreboard, with how many flags and deaths there are.
+
+    Review and Deaths show the match from above on most of the window:
+    one dot per player with the name beside it, your own dot ringed,
+    smokes, fires, flashes, grenades in the air, the bomb, how many are
+    alive on each side and the last kills. Under the map is one row to
+    move it: the bar to scrub through the round with marks for each
+    death and the bomb, previous and next round, play and pause, a
+    square for every round (click one to go there; a dot over it means
+    a flag of the list is in that round), the players button and the
+    speed. Space plays and pauses, the comma and the full stop step one
+    tick back and on, and Tab or the players button lays both teams
+    over the map with weapon, armor, money and health.
+
+    Review lists the moments of the match that are worth a second
+    look, the gravest five first, with "Show N more" for the rest. It
     flags deaths nobody traded, flashes that blinded a teammate, flashes
-    and HE grenades that did nothing, and dying in the same spot to the
-    same angle again. Click a flag and the replay plays from five
-    seconds before it, with what was measured written under the flag.
-    N goes to the next flag and P to the one before. The two buttons at
-    the top step through the players and the kinds of flag; with a
-    player picked, "This is me" makes the queue open on your own flags
-    from then on. Flags are also the violet squares under the bar.
+    and HE grenades that did nothing, dying in the same spot to the same
+    angle again, and four things about aim: whiffed the duel, shot
+    while moving, spray drifted off, and crosshair far from the enemy.
+    Click a flag and the replay plays from five seconds before it, with
+    what was measured written under the flag. N goes to the next flag
+    and P to the one before. The thumbs, or R and W, say whether a flag
+    was right or wrong: those answers are what the flags get tuned with.
+    The two menus over the list pick whose flags and which kind; with a
+    player picked, "This is me" makes the list open on your own flags
+    from then on. Under Review in the sidebar, Positioning, Utility and
+    Aim show the flags on that topic alone. The button at the right of
+    the menus shows one flag at a time instead of the list.
 
-    Four flags are about aim: whiffed the duel, shot while moving,
-    spray drifted off, and crosshair far from the enemy. Click one, or
-    a death nobody traded, and the Aim view under the replay shows that
-    fight: how far the crosshair was from the enemy's head, your speed
-    with each bullet on it, the keys held, and the spray. The comma and
-    the full stop step one tick back and on, and "Replay at 0.25x"
-    plays the fight again slowly. Press R if a flag was right and W if
-    it was wrong: those answers are what the flags get tuned with. With
-    a player picked, the queue also shows how many of their bullets
-    were fired standing still and how many landed.
+    When the moment on show is a fight, the Aim view opens under the
+    map: how far the crosshair was from the enemy's head, your speed
+    with each bullet on it, the keys held, and the spray. "Replay
+    slowly" plays the fight again at a quarter speed.
 
-    A match imported with an earlier build has to be dropped on the
-    window again before it opens.
-
-    The Clips tab beside Review lists every death of yours in the open
-    match, once you have picked yourself in Review and pressed "This is
-    me". Click a death to play the replay of it. "Watch in CS2" opens
-    the game on that moment, and "Record this match's clips" makes two
-    videos of each death, one from your eyes and one from the killer's.
-    Both need CS2 closed, FACEIT's anti-cheat closed, and HLAE installed
+    Deaths lists every death of yours in the open match, once you have
+    picked yourself in Review and pressed "This is me". Click a death to
+    play the replay of it. "Watch in CS2" opens the game on that moment,
+    and "Record clips" makes two videos of each death, one from your
+    eyes and one from the killer's. Both need CS2 closed, FACEIT's
+    anti-cheat closed, and HLAE installed
     (github.com/advancedfx/advancedfx/releases). Recording has not been
     tried on a real PC yet: docs/slices/slice-8.md in the repository
     says what to try and in which order. Clips are kept in the clips
     folder below.
 
-    The right side still shows this PC's
-    processor threads, memory and free disk, and what a frame costs next
-    to the budget it has to fit in.
+    Scoreboard shows kills, deaths, assists, damage a round, headshots
+    and KAST.
+
+    Settings holds the look (the system's, Mango Cream or Mango Night),
+    this PC's processor threads, memory and free disk, and what a frame
+    costs next to the budget it has to fit in, with the frame-time
+    check.
+
+    A match imported with an earlier build has to be dropped on the
+    window again before it opens.
 
     A demo that cannot be imported stays in the list with the reason.
     "Clear failed imports" removes those lines.

@@ -2,19 +2,19 @@
 //! ask for "a heading" or "the T side's colour" here, so the look of the app
 //! is changed in this file and nowhere else.
 
+use std::borrow::Cow;
+
 use csmango_engine::{GrenadeKind, Side};
+pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::{ActiveTheme as _, Theme, ThemeMode, ThemeRegistry, h_flex, v_flex};
+use gpui_kit::component::kbd::Kbd;
+use gpui_kit::component::{
+    ActiveTheme as _, Icon, Sizable as _, Theme, ThemeMode, ThemeRegistry, h_flex, v_flex,
+};
 use gpui_kit::{
     App, Div, ElementId, FontWeight, Hsla, InteractiveElement as _, ParentElement as _,
     SharedString, Stateful, Styled as _, Window, div, px, rgb,
 };
-
-pub(crate) mod dock {
-    pub(crate) use gpui_kit::component::dock::{
-        BasePanel, DockArea, DockLayout, DockPlacement, DockSkin, Panel, PanelEvent, panel_handle,
-    };
-}
 
 const MANGO_CREAM: &str = include_str!("../themes/csmango-warm-cream.json");
 const MANGO_NIGHT: &str = include_str!("../themes/csmango-warm-night.json");
@@ -22,6 +22,20 @@ const LIGHT_THEME: &str = "Mango Cream";
 const DARK_THEME: &str = "Mango Night";
 
 const HEADING_FONT: &str = "Bricolage Grotesque";
+
+/// DM Sans for text, Bricolage Grotesque for headings and IBM Plex Mono for
+/// numbers that line up, each in the weights the app sets.
+const FONT_FILES: [&[u8]; 9] = [
+    include_bytes!("../fonts/DMSans-Regular.ttf"),
+    include_bytes!("../fonts/DMSans-Medium.ttf"),
+    include_bytes!("../fonts/DMSans-SemiBold.ttf"),
+    include_bytes!("../fonts/DMSans-Bold.ttf"),
+    include_bytes!("../fonts/BricolageGrotesque-Regular.ttf"),
+    include_bytes!("../fonts/BricolageGrotesque-Medium.ttf"),
+    include_bytes!("../fonts/BricolageGrotesque-SemiBold.ttf"),
+    include_bytes!("../fonts/BricolageGrotesque-Bold.ttf"),
+    include_bytes!("../fonts/IBMPlexMono-Regular.ttf"),
+];
 
 // "This duel" orange and "your usual" blue from the palette: the two colours
 // measured to stay apart from each other and from both backgrounds.
@@ -70,25 +84,39 @@ pub(crate) fn install_themes(cx: &mut App) {
     Theme::sync_system_appearance(None, cx);
 }
 
-pub(crate) fn follow_system_theme(window: &mut Window, cx: &mut App) {
-    Theme::sync_system_appearance(Some(window), cx);
+/// The look's own typefaces travel with the program, so headings, text and
+/// numbers keep their voices on a PC that has none of them installed.
+pub(crate) fn install_fonts(cx: &mut App) {
+    let fonts = FONT_FILES.iter().map(|file| Cow::Borrowed(*file)).collect();
+    cx.text_system()
+        .add_fonts(fonts)
+        .expect("the font files built into the app load");
 }
 
-pub(crate) fn switch_theme(cx: &mut App) {
-    let other = if cx.theme().is_dark() {
-        ThemeMode::Light
-    } else {
-        ThemeMode::Dark
-    };
-    Theme::change(other, None, cx);
+/// Which of the two themes the window wears.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ThemeChoice {
+    /// Mango Cream by day and Mango Night by night, as the system says.
+    System,
+    Cream,
+    Night,
 }
 
-/// The label for the button that switches to the other theme.
-pub(crate) fn other_theme_name(cx: &App) -> &'static str {
-    if cx.theme().is_dark() {
-        LIGHT_THEME
-    } else {
-        DARK_THEME
+pub(crate) fn theme_choice_name(choice: ThemeChoice) -> &'static str {
+    match choice {
+        ThemeChoice::System => "Match the system",
+        ThemeChoice::Cream => LIGHT_THEME,
+        ThemeChoice::Night => DARK_THEME,
+    }
+}
+
+/// Wears the chosen theme now. The window calls this again when the system
+/// changes its appearance, which only the first choice follows.
+pub(crate) fn show_theme(choice: ThemeChoice, window: &mut Window, cx: &mut App) {
+    match choice {
+        ThemeChoice::System => Theme::sync_system_appearance(Some(window), cx),
+        ThemeChoice::Cream => Theme::change(ThemeMode::Light, Some(window), cx),
+        ThemeChoice::Night => Theme::change(ThemeMode::Dark, Some(window), cx),
     }
 }
 
@@ -169,16 +197,17 @@ pub(crate) fn quiet_button(id: &'static str, label: impl Into<SharedString>) -> 
     Button::new(id).outline().label(label)
 }
 
-pub(crate) fn top_bar(cx: &App) -> Div {
-    h_flex()
-        .w_full()
-        .px_4()
-        .py_2()
-        .gap_3()
+/// The app's mark: a crosshair on the look's one loud colour.
+pub(crate) fn app_mark(cx: &App) -> Div {
+    div()
+        .size_7()
+        .flex_none()
+        .rounded(cx.theme().radius)
+        .bg(cx.theme().primary)
+        .flex()
         .items_center()
-        .bg(cx.theme().background)
-        .border_b_1()
-        .border_color(cx.theme().border)
+        .justify_center()
+        .child(icon(Ic::Crosshair, cx.theme().primary_foreground).size_4())
 }
 
 pub(crate) fn app_name(cx: &App) -> Div {
@@ -196,15 +225,6 @@ pub(crate) fn column() -> Div {
 
 pub(crate) fn row() -> Div {
     h_flex()
-}
-
-pub(crate) fn panel_body(cx: &App) -> Div {
-    v_flex()
-        .size_full()
-        .p_4()
-        .gap_2()
-        .bg(cx.theme().background)
-        .text_color(cx.theme().foreground)
 }
 
 pub(crate) fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
@@ -236,54 +256,45 @@ pub(crate) fn fact_value(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// A row of a list that can be clicked: a name on the left, a value on the
-/// right, and a tint under the pointer.
+/// A row of a list that can be clicked. It has no line around it: the
+/// tint under the pointer is what says it can be picked.
 pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
-    let under_pointer = cx.theme().muted;
+    let under_pointer = cx.theme().sidebar_accent;
     h_flex()
         .id(id)
         .w_full()
-        .px_2()
-        .py_1()
-        .gap_4()
-        .justify_between()
-        .rounded_md()
+        .flex_none()
+        .px_4()
+        .py_2()
+        .gap_3()
+        .items_center()
+        .rounded(cx.theme().radius_lg)
         .cursor_pointer()
         .hover(move |row| row.bg(under_pointer))
 }
 
-/// A row of the review queue: what was flagged over whom and when, with
-/// the flag's colour down its left edge. The selected row stays tinted.
-pub(crate) fn flag_row(id: impl Into<ElementId>, selected: bool, cx: &App) -> Stateful<Div> {
-    let tint = cx.theme().muted;
-    let row = v_flex()
-        .id(id)
-        .w_full()
-        .px_2()
-        .py_1()
-        .border_l_4()
-        .border_color(flag_color(cx))
-        .rounded_md()
-        .cursor_pointer()
-        .hover(move |row| row.bg(tint));
-    if selected { row.bg(tint) } else { row }
-}
-
-/// The sentences behind the selected flag, set in under its row.
-pub(crate) fn evidence(sentences: Vec<String>, cx: &App) -> Div {
-    let block = v_flex().w_full().pl_4().pr_2().pb_2().gap_1();
-    sentences
-        .into_iter()
-        .fold(block, |block, sentence| block.child(note(sentence, cx)))
+/// What the app has to say about the thing above it, once, where it applies.
+pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .mx_4()
+        .px_3()
+        .py_2()
+        .rounded(cx.theme().radius)
+        .bg(cx.theme().sidebar_accent)
+        .child(note(said, cx))
 }
 
 /// A name on the left and its value on the right.
-pub(crate) fn fact(name: &'static str, value: impl Into<SharedString>, cx: &App) -> Div {
+pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
     h_flex()
         .w_full()
         .justify_between()
         .gap_4()
-        .child(div().text_color(cx.theme().muted_foreground).child(name))
+        .child(
+            div()
+                .text_color(cx.theme().muted_foreground)
+                .child(name.into()),
+        )
         .child(
             div()
                 .font_weight(FontWeight::MEDIUM)
@@ -305,4 +316,98 @@ pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
                 .text_color(color)
                 .child(text.into()),
         )
+}
+
+/// The surface the thing under review sits on: the one raised area a screen has.
+pub(crate) fn surface(cx: &App) -> Div {
+    let card = div().bg(cx.theme().group_box).rounded(cx.theme().radius_lg);
+    if cx.theme().is_dark() {
+        card.border_1().border_color(cx.theme().border)
+    } else {
+        card.shadow_sm()
+    }
+}
+
+pub(crate) fn surface_color(cx: &App) -> Hsla {
+    cx.theme().group_box
+}
+
+pub(crate) fn tint_color(cx: &App) -> Hsla {
+    cx.theme().sidebar_accent
+}
+
+pub(crate) fn text_color(cx: &App) -> Hsla {
+    cx.theme().foreground
+}
+
+/// A screen's own title.
+pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .font_family(HEADING_FONT)
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(26.))
+        .text_color(cx.theme().foreground)
+        .child(text.into())
+}
+
+/// The title of the thing a panel is about.
+pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .font_family(HEADING_FONT)
+        .font_weight(FontWeight::BOLD)
+        .text_size(px(20.))
+        .line_height(px(26.))
+        .text_color(cx.theme().foreground)
+        .child(text.into())
+}
+
+/// A number that has to line up or be read while it changes.
+pub(crate) fn mono(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .child(text.into())
+}
+
+pub(crate) fn icon(name: Ic, color: Hsla) -> Icon {
+    Icon::new(name).text_color(color)
+}
+
+/// A control that is only its icon; its name is in its tooltip.
+pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
+    Button::new(id).ghost().icon(name).tooltip(tip)
+}
+
+/// A control that steps back until it is wanted: words, no outline.
+pub(crate) fn ghost_button(id: &'static str, label: impl Into<SharedString>) -> Button {
+    Button::new(id).ghost().label(label)
+}
+
+pub(crate) fn small(button: Button) -> Button {
+    button.small()
+}
+
+/// A key and what it does, for the one line of hints a screen has.
+pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
+    h_flex()
+        .gap_1()
+        .items_center()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .child(Kbd::label(key).outline())
+        .child(does)
+}
+
+/// How many things a sidebar entry leads to, said quietly beside it.
+pub(crate) fn count(count: usize, cx: &App) -> Div {
+    div()
+        .text_xs()
+        .text_color(cx.theme().muted_foreground)
+        .child(count.to_string())
+}
+
+/// A panel's content when the screen, not the panel, owns the padding.
+pub(crate) fn plain_body(cx: &App) -> Div {
+    v_flex().w_full().gap_2().text_color(cx.theme().foreground)
 }

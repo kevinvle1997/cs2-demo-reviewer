@@ -3,10 +3,10 @@ mod common;
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use common::{eventful_demo, facts_of, kill};
 use csmango_engine::{
-    DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, ImportOutcome, LibraryDriver,
-    MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, Side, SteamId, TableSpec,
-    ThresholdSpec, Tick, finding_key, flag_markers, flag_start, manifest_from_json, manifest_json,
-    match_model, open_match, queue_order, run_rules, shows,
+    DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagTopic, ImportOutcome,
+    LibraryDriver, MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, Side, SteamId,
+    TableSpec, ThresholdSpec, Tick, finding_key, flag_markers, flag_start, flag_topic,
+    manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -239,7 +239,7 @@ fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() 
     );
     let only_the_ct = FindingFilter {
         player: Some(PlayerSlot(2)),
-        flag: None,
+        ..FindingFilter::default()
     };
     assert_eq!(
         queue_order(&found, &only_the_ct).len(),
@@ -247,14 +247,42 @@ fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() 
         "a player filter shows that player's flags alone"
     );
     let only_team_flashes = FindingFilter {
-        player: None,
         flag: Some(Flag::TeamFlash),
+        ..FindingFilter::default()
     };
     assert!(
         !found
             .iter()
             .any(|finding| shows(&only_team_flashes, finding)),
         "a flag filter hides every other flag"
+    );
+}
+
+#[test]
+fn a_topic_filter_shows_the_flags_on_that_topic_alone() {
+    let facts = two_deaths();
+    let found = run_rules(RULES, &facts).findings;
+    let on = |topic| FindingFilter {
+        topic: Some(topic),
+        ..FindingFilter::default()
+    };
+    assert_eq!(
+        queue_order(&found, &on(FlagTopic::Positioning)).len(),
+        2,
+        "both untraded deaths are about positioning"
+    );
+    assert!(
+        queue_order(&found, &on(FlagTopic::Aim)).is_empty(),
+        "and neither is about aim"
+    );
+    assert_eq!(
+        (
+            flag_topic(Flag::RepeatedDeathSpot),
+            flag_topic(Flag::HeNoEffect),
+            flag_topic(Flag::WhiffedDuel)
+        ),
+        (FlagTopic::Positioning, FlagTopic::Utility, FlagTopic::Aim),
+        "a death spot is positioning, a grenade is utility, a duel is aim"
     );
 }
 

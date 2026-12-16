@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    DrawList, PanelSize, RadarPos, ScreenPos, Side, TestScene, fill_draw_list, screen_pos,
-    view_fitting,
+    DrawList, LabelBox, PanelSize, RadarPos, ScreenPos, Side, TestScene, fill_draw_list,
+    screen_pos, stack_labels, view_fitting,
 };
 
 #[test]
@@ -87,4 +87,40 @@ fn refilling_a_draw_list_reuses_its_buffer() {
         buffer,
         "the second frame allocated nothing"
     );
+}
+
+fn label(left: f32, top: f32) -> LabelBox {
+    LabelBox {
+        left,
+        top,
+        width: 60.0,
+        height: 16.0,
+    }
+}
+
+#[test]
+fn names_of_players_who_stand_together_stack_and_the_rest_stay_put() {
+    let mut labels = [
+        label(100.0, 108.0),
+        label(110.0, 100.0),
+        label(105.0, 104.0),
+        label(400.0, 104.0),
+    ];
+    stack_labels(&mut labels, 3.0);
+    assert_eq!(labels[1].top, 100.0, "the highest label keeps its place");
+    assert_eq!(labels[2].top, 119.0, "the next goes under it, a gap apart");
+    assert_eq!(labels[0].top, 138.0, "and the third under the second");
+    assert_eq!(
+        labels[3],
+        label(400.0, 104.0),
+        "a label on its own is not moved"
+    );
+}
+
+#[test]
+fn labels_that_only_touch_are_left_where_they_are() {
+    let mut labels = [label(0.0, 0.0), label(60.0, 0.0), label(0.0, 16.0)];
+    let before = labels;
+    stack_labels(&mut labels, 3.0);
+    assert_eq!(labels, before, "side by side and one under the other");
 }
