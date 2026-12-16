@@ -62,6 +62,8 @@ pub trait LibraryDriver {
     /// reads it back to check.
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError>;
     /// Where a match's bundle is kept, whether or not it has one yet.
+    /// Writes a stored demo out as the plain file the game plays.
+    fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     fn bundle_folder(&self, id: MatchId) -> PathBuf;
     /// The manifest of a stored match, or `None` if the match has no bundle.
     fn manifest(&self, id: MatchId) -> Result<Option<String>, DriverError>;
@@ -152,7 +154,8 @@ pub trait MachineDriver {
     fn facts(&self, folder: &Path) -> Result<MachineFacts, DriverError>;
 }
 
-/// The seam for the settings file: one small text, read and replaced whole.
+/// The seam for a small file of the user's own: the settings, or their
+/// judgments. One text, read and replaced whole.
 pub trait SettingsDriver {
     /// `None` when no settings were ever kept.
     fn read(&self) -> Result<Option<String>, DriverError>;
@@ -194,6 +197,14 @@ pub enum Reason {
     SettingsFailed(String),
     /// Another running app holds this data folder.
     AlreadyRunning,
+    /// Clips are recorded in CS2, which runs on Windows only.
+    ClipsNeedWindows,
+    GameNotFound,
+    RecorderNotFound,
+    /// The recorder or the game could not be started, with the system's text.
+    RecorderFailed(String),
+    /// The game ran past its limit and was stopped.
+    RecorderTimedOut,
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -215,6 +226,11 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::DownloadFailed(text) => noted(text, Problem::DownloadFailed, diagnostics),
         Reason::SettingsFailed(text) => noted(text, Problem::SettingsNotKept, diagnostics),
         Reason::AlreadyRunning => Problem::AlreadyRunning,
+        Reason::ClipsNeedWindows => Problem::ClipsNeedWindows,
+        Reason::GameNotFound => Problem::GameNotFound,
+        Reason::RecorderNotFound => Problem::RecorderNotFound,
+        Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
+        Reason::RecorderTimedOut => Problem::RecordingTimedOut,
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

@@ -1,9 +1,16 @@
 //! The review feature: the ranked queue of what the rules flagged in one
-//! match, the evidence behind each flag, and whose flags it opens on.
+//! match, the evidence behind each flag, whose flags it opens on, what
+//! the rules measured, and the user's word on whether a flag was right.
 
+mod judge;
+mod measures;
 mod queue;
 mod set_me;
 
+pub use judge::{
+    JudgeController, JudgeRequest, judge_request, judged_line, kept_judgments, verdict_of,
+};
+pub use measures::{MetricLine, metric_lines};
 pub use queue::{
     QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, player_after,
     queue_line,

@@ -55,6 +55,9 @@ pub enum PlaybackCommand {
         round: u16,
         tick: Tick,
     },
+    /// A whole number of ticks on, or back when negative, and paused
+    /// there: how a duel is stepped through.
+    Step(i32),
 }
 
 /// Where a replay enters a round: a moment before it goes live, so that the
@@ -122,6 +125,24 @@ pub fn apply(playback: Playback, command: PlaybackCommand, rounds: &[RoundFact])
             at_round(playback, playback.round.saturating_sub(1), rounds)
         }
         PlaybackCommand::PlayFrom { round, tick } => played_from(playback, (round, tick), rounds),
+        PlaybackCommand::Step(ticks) => stepped(playback, ticks, rounds),
+    }
+}
+
+/// Paused on a whole tick, `ticks` away from the one shown and inside
+/// the round.
+fn stepped(playback: Playback, ticks: i32, rounds: &[RoundFact]) -> Playback {
+    let Some(round) = round_numbered(playback.round, rounds) else {
+        return playback;
+    };
+    let shown = playback.tick.floor() as i32;
+    let tick = shown
+        .saturating_add(ticks)
+        .clamp(round.start.0, round.last.0);
+    Playback {
+        tick: f64::from(tick),
+        playing: false,
+        ..playback
     }
 }
 

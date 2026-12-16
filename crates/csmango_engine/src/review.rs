@@ -9,14 +9,19 @@ use crate::bundle::RuleStamp;
 use crate::constants::{FLAG_LEAD_IN, LOST_ROUND_WEIGHT, TICKS_PER_SECOND};
 use crate::facts::{MatchFacts, RoundFact};
 use crate::finding::{Finding, Flag};
+use crate::metric::Metric;
 use crate::model::match_model;
 use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{Rule, RuleInput};
+use crate::rule_counter_strafe::CounterStrafe;
+use crate::rule_crosshair_far::CrosshairFar;
 use crate::rule_no_effect_utility::NoEffectUtility;
 use crate::rule_repeated_death_spot::RepeatedDeathSpot;
+use crate::rule_spray_control::SprayControl;
 use crate::rule_team_flash::TeamFlash;
 use crate::rule_untraded_death::UntradedDeath;
+use crate::rule_whiffed_duel::WhiffedDuel;
 use crate::scoreboard::PlayerRound;
 use crate::types::{PlayerSlot, Tick};
 
@@ -27,6 +32,10 @@ pub static RULES: &[&dyn Rule] = &[
     &TeamFlash,
     &NoEffectUtility,
     &RepeatedDeathSpot,
+    &CounterStrafe,
+    &SprayControl,
+    &CrosshairFar,
+    &WhiffedDuel,
 ];
 
 pub fn rule_stamps(rules: &[&dyn Rule]) -> Vec<RuleStamp> {
@@ -68,8 +77,10 @@ pub struct RuleRun {
     /// Ranked, and sorted by key, so that the same match always gives the
     /// same list.
     pub findings: Vec<Finding>,
+    /// Sorted by kind, then player.
+    pub metrics: Vec<Metric>,
     /// The rules that broke. A broken rule costs its own findings and
-    /// nobody else's.
+    /// metrics and nobody else's.
     pub failed: Vec<&'static str>,
 }
 
@@ -84,11 +95,16 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts) -> RuleRun {
     let mut run = RuleRun::default();
     for rule in rules {
         let limits: Vec<f32> = rule.thresholds().iter().map(|spec| spec.default).collect();
-        match catch_unwind(AssertUnwindSafe(|| rule.run(&input, &limits))) {
-            Ok(found) => run.findings.extend(found),
+        let both = || (rule.run(&input, &limits), rule.measure(&input, &limits));
+        match catch_unwind(AssertUnwindSafe(both)) {
+            Ok((found, measured)) => {
+                run.findings.extend(found);
+                run.metrics.extend(measured);
+            }
             Err(_) => run.failed.push(rule.key()),
         }
     }
+    run.metrics.sort_unstable();
     for finding in &mut run.findings {
         finding.severity = severity(finding, &model.player_rounds);
     }
@@ -105,9 +121,9 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts) -> RuleRun {
 pub fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
-        Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot => 4.0,
-        Flag::UntradedDeathTeammateClose => 3.0,
-        Flag::TeamFlash => 2.0,
+        Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,
+        Flag::UntradedDeathTeammateClose | Flag::ShotWhileMoving => 3.0,
+        Flag::TeamFlash | Flag::CrosshairFar | Flag::SprayDrift => 2.0,
         Flag::FlashNoEffect | Flag::HeNoEffect => 1.0,
     }
 }

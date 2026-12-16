@@ -138,10 +138,47 @@ fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
     assert_everyone_is_alive_when_round_one_goes_live(&facts);
     assert_the_events_of_the_match_are_all_there(&facts);
     assert_the_scoreboard_matches_the_known_one(&facts);
+    assert_the_aim_facts_are_there(&facts);
     assert_the_rules_flag_what_they_flagged_before(&facts);
 }
 
-/// Not ground truth: what the four rules flag in this match at their
+/// What the aim view is built from: where each bullet left and how, the
+/// keys held, who crouched, and who had whom on the radar.
+fn assert_the_aim_facts_are_there(facts: &MatchFacts) {
+    let shots = &facts.events.shots;
+    let with_a_bullet = shots.iter().filter(|shot| shot.bullet.is_some()).count();
+    assert!(
+        with_a_bullet * 2 > shots.len(),
+        "most shots are from guns and each of those has its bullet: {with_a_bullet} of {}",
+        shots.len()
+    );
+    let any = |held: fn(&csmango_engine::RoundTicks) -> bool| facts.ticks.iter().all(held);
+    assert!(
+        any(|round| round.keys.iter().any(|keys| *keys != 0)),
+        "someone holds a key in every round"
+    );
+    let spotted_in =
+        |round: &&csmango_engine::RoundTicks| round.spotted_by.iter().any(|by| *by != 0);
+    let rounds_with_a_sighting = facts.ticks.iter().filter(spotted_in).count();
+    assert!(
+        rounds_with_a_sighting * 2 > facts.ticks.len(),
+        "someone is on an enemy's radar in most rounds: {rounds_with_a_sighting} of {}",
+        facts.ticks.len()
+    );
+    assert!(
+        facts.ticks.iter().any(|round| round.duck.contains(&255)),
+        "someone crouches all the way down in the match"
+    );
+    assert!(
+        facts
+            .ticks
+            .iter()
+            .any(|round| round.airborne.contains(&true)),
+        "someone jumps in the match"
+    );
+}
+
+/// Not ground truth: what the rules flag in this match at their
 /// default thresholds, pinned so that a change to a rule, to the model or
 /// to the decode that moves a flag has to say so here.
 fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
@@ -164,8 +201,12 @@ fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
             count(Flag::FlashNoEffect),
             count(Flag::HeNoEffect),
             count(Flag::RepeatedDeathSpot),
+            count(Flag::ShotWhileMoving),
+            count(Flag::SprayDrift),
+            count(Flag::CrosshairFar),
+            count(Flag::WhiffedDuel),
         ],
-        [14, 34, 3, 0, 5, 11, 5],
+        [14, 34, 3, 0, 5, 11, 5, 4, 2, 19, 2],
         "the flags of the match, by kind"
     );
     assert_eq!(

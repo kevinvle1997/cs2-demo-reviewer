@@ -66,7 +66,7 @@ pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
 
 /// Bumped when a stored table changes in a way an older reader cannot
 /// follow. Columns may be added within a version.
-pub(crate) const SCHEMA_VERSION: u32 = 3;
+pub(crate) const SCHEMA_VERSION: u32 = 4;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of
@@ -152,3 +152,92 @@ pub(crate) const LOST_ROUND_WEIGHT: f32 = 1.5;
 /// Going to a flag starts the replay this long before it, enough to see
 /// how the moment came about.
 pub(crate) const FLAG_LEAD_IN: Duration = Duration::from_secs(5);
+
+/// Bullets a quarter of a second apart or less are one spray. An AK fires
+/// every tenth of a second, and a tap comes slower than four a second.
+pub(crate) const SPRAY_GAP_TICKS: i32 = 16;
+
+/// A bullet that missed everyone was meant for the enemy nearest its way
+/// if that enemy was within this many degrees of it. Farther off, it was
+/// meant for nobody: fired through a smoke, at a sound, or at a wall.
+pub(crate) const TARGET_CONE_DEGREES: f32 = 10.0;
+
+/// Two enemies who stop shooting at each other for three seconds are no
+/// longer in the same fight: the next bullet starts a new one.
+pub(crate) const ENGAGEMENT_GAP_TICKS: i32 = 192;
+
+/// How far back from a fight's first bullet its first sight is looked
+/// for: five seconds, longer than anyone holds an enemy in view unshot.
+pub(crate) const SEEN_LOOK_BACK_TICKS: i32 = 320;
+
+/// The radar's own check comes and goes. A quarter of a second off it
+/// does not count as having lost sight.
+pub(crate) const SEEN_GAP_TICKS: i32 = 16;
+
+/// Crosshair placement is read half a second before a fight's first
+/// bullet: late enough that the player is already holding their angle,
+/// early enough that the flick to the enemy has not begun.
+pub(crate) const CROSSHAIR_LEAD_TICKS: i32 = 32;
+
+/// A gun is accurate while its holder moves slower than about a third of
+/// the fastest it lets them run. The game's own rule, as players know it:
+/// 34% of top speed.
+pub(crate) const ACCURATE_SPEED_SHARE: f32 = 0.34;
+
+/// The aim view opens a second before its fight begins, enough to see how
+/// the player came into it.
+pub(crate) const AIM_VIEW_LEAD_TICKS: i32 = 64;
+
+/// The aim view runs on a quarter of a second past the fight's last
+/// bullet or death, so that the end does not sit on the view's edge.
+pub(crate) const AIM_VIEW_TAIL_TICKS: i32 = 16;
+
+/// A clip starts three seconds before its duel begins: long enough to see
+/// how the player came to the fight, as asked for with clips whose length
+/// follows the moment. A setting; this is what it starts at.
+pub(crate) const CLIP_BEFORE_DUEL_MILLIS: u32 = 3_000;
+
+/// A clip runs two seconds past the death, enough to see what the killer
+/// did next. A setting; this is what it starts at.
+pub(crate) const CLIP_AFTER_DEATH_MILLIS: u32 = 2_000;
+
+/// However short the duel, a clip shows at least four seconds before the
+/// death: a death with no fight before it still needs its run-up.
+pub(crate) const CLIP_LEAST_BEFORE_TICKS: i32 = 256;
+
+/// However long the duel, a clip shows at most twelve seconds before the
+/// death. A fight that dragged on is watched in the replay.
+pub(crate) const CLIP_MOST_BEFORE_TICKS: i32 = 768;
+
+/// Two moments of one player against one opponent that come within a
+/// second of each other are one clip: a clip belongs to a moment, and
+/// two flags on one death share its recording.
+pub(crate) const CLIP_MERGE_GAP_TICKS: i32 = 64;
+
+/// Clips are recorded at 120 frames a second, so that quarter speed still
+/// shows 30. A setting; this is what it starts at.
+pub(crate) const CLIP_FRAMES_PER_SECOND: u16 = 120;
+
+/// The recorder jumps to a second before a clip's first frame and lets
+/// the game play up to it, so that the jump itself is never in the clip.
+pub(crate) const CAPTURE_LEAD_TICKS: i32 = 64;
+
+/// A jump lands a quarter of a second before the first command of a clip
+/// is due, so that the command is not skipped by landing on its tick.
+pub(crate) const JUMP_MARGIN_TICKS: i32 = 16;
+
+/// The recorder skips ahead only when the next clip is more than three
+/// seconds away. Nearer than that, playing on is quicker than a jump.
+pub(crate) const WORTH_A_JUMP_TICKS: i32 = 192;
+
+/// Clips are MP4 files: every player on Windows opens them.
+pub(crate) const CLIP_FILE_ENDING: &str = "mp4";
+
+/// Starting CS2 and loading a demo takes about a minute on a hard disk
+/// and less on any SSD. Three minutes is a game that will not come up.
+pub(crate) const GAME_LAUNCH_ALLOWANCE: Duration = Duration::from_secs(180);
+
+/// Capture may run frame by frame, far slower than the demo plays on a
+/// slow PC. Twenty times a clip's length is longer than any PC that runs
+/// CS2 should need, and short enough to notice a hung game the same day.
+pub(crate) const RECORDING_SLOWDOWN: f64 = 20.0;

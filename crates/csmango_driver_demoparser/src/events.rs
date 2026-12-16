@@ -1,14 +1,15 @@
 use csmango_engine::{
-    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedEvents, DecodedGrenadeEvent,
-    DecodedKill, DecodedPurchase, DecodedShot, GrenadeKind, GrenadeMoment, RoundEvent,
-    RoundEventKind, Side, SteamId, Tick,
+    BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedEvents,
+    DecodedGrenadeEvent, DecodedKill, DecodedPurchase, DecodedShot, GrenadeKind, GrenadeMoment,
+    RoundEvent, RoundEventKind, Side, SteamId, Tick,
 };
 use parser::second_pass::game_events::GameEvent;
 use parser::second_pass::variants::Variant;
 
 use crate::request::{
-    BLIND_EVENT, DAMAGE_EVENT, FREEZE_END_EVENT, KILL_EVENT, PURCHASE_EVENT, ROUND_END_EVENT,
-    ROUND_OFFICIALLY_ENDED_EVENT, ROUND_START_EVENT, ROUNDS_PLAYED_FIELD, SHOT_EVENT,
+    BLIND_EVENT, BULLET_EVENT, DAMAGE_EVENT, FREEZE_END_EVENT, KILL_EVENT, PURCHASE_EVENT,
+    ROUND_END_EVENT, ROUND_OFFICIALLY_ENDED_EVENT, ROUND_START_EVENT, ROUNDS_PLAYED_FIELD,
+    SHOT_EVENT,
 };
 
 pub(crate) fn round_events(events: &[GameEvent]) -> Vec<RoundEvent> {
@@ -77,10 +78,12 @@ fn kill(event: &GameEvent) -> DecodedKill {
 /// is tick order.
 pub(crate) fn other_events(events: &[GameEvent]) -> DecodedEvents {
     let mut decoded = DecodedEvents::default();
+    let mut bullets = Vec::new();
     for event in events {
         match event.name.as_str() {
             DAMAGE_EVENT => decoded.damages.extend(damage(event)),
             SHOT_EVENT => decoded.shots.extend(shot(event)),
+            BULLET_EVENT => bullets.extend(bullet(event)),
             BLIND_EVENT => decoded.blinds.extend(blind(event)),
             PURCHASE_EVENT => decoded.purchases.extend(purchase(event)),
             name => {
@@ -89,7 +92,44 @@ pub(crate) fn other_events(events: &[GameEvent]) -> DecodedEvents {
             }
         }
     }
+    give_bullets(&mut decoded.shots, &bullets);
     decoded
+}
+
+/// A bullet with who fired it and when.
+struct FiredBullet {
+    tick: Tick,
+    shooter: SteamId,
+    bullet: Bullet,
+}
+
+fn bullet(event: &GameEvent) -> Option<FiredBullet> {
+    Some(FiredBullet {
+        tick: Tick(event.tick),
+        shooter: steam_id(event, "user_steamid")?,
+        bullet: Bullet {
+            x: float(event, "origin_x")?,
+            y: float(event, "origin_y")?,
+            z: float(event, "origin_z")?,
+            pitch: float(event, "angles_x")?,
+            yaw: float(event, "angles_y")?,
+            inaccuracy: float(event, "inaccuracy").unwrap_or(0.0),
+            recoil_index: float(event, "recoil_index").unwrap_or(0.0),
+        },
+    })
+}
+
+/// Gives each shot the bullet its shooter fired in the same tick. Both
+/// lists are in tick order. A shotgun's pellets are one bullet here.
+fn give_bullets(shots: &mut [DecodedShot], bullets: &[FiredBullet]) {
+    for shot in shots {
+        let first = bullets.partition_point(|fired| fired.tick < shot.tick);
+        let same_tick = bullets.get(first..).unwrap_or_default().iter();
+        shot.bullet = same_tick
+            .take_while(|fired| fired.tick == shot.tick)
+            .find(|fired| fired.shooter == shot.shooter)
+            .map(|fired| fired.bullet);
+    }
 }
 
 /// A hit on nobody the demo names is a hit on a bot, and is left out.
@@ -111,6 +151,7 @@ fn shot(event: &GameEvent) -> Option<DecodedShot> {
         tick: Tick(event.tick),
         shooter: steam_id(event, "user_steamid")?,
         weapon: text(event, "weapon").unwrap_or_default().to_owned(),
+        bullet: None,
     })
 }
 

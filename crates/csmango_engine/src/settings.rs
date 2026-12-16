@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::clips::ClipSettings;
 use crate::driver::{SettingsDriver, problem_from};
 use crate::problem::Problem;
 use crate::types::SteamId;
@@ -11,6 +12,9 @@ pub struct Settings {
     /// Whose flags the review queue opens on.
     #[serde(default)]
     pub my_steam_id: Option<SteamId>,
+    /// How clips are cut and recorded.
+    #[serde(default)]
+    pub clips: ClipSettings,
 }
 
 /// The settings as kept. A file that was never written, or that this
@@ -31,7 +35,7 @@ pub fn save_settings(
     driver: &dyn SettingsDriver,
     diagnostics: &mut Vec<String>,
 ) -> Result<(), Problem> {
-    let json = serde_json::to_string_pretty(settings).expect("settings hold only numbers");
+    let json = serde_json::to_string_pretty(settings).expect("settings hold only numbers and text");
     driver
         .write(&json)
         .map_err(|error| problem_from(error, diagnostics))

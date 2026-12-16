@@ -81,6 +81,20 @@ pub(crate) fn compress_demo(demo: &[u8], file: &Path) -> Result<(), DriverError>
     compressed.map_err(|error| write_failed(file, &error))
 }
 
+/// Writes a stored demo out uncompressed, making the folder it goes in.
+pub(crate) fn unpack_demo(stored: &Path, to: &Path) -> Result<(), DriverError> {
+    if let Some(folder) = to.parent() {
+        make_folder(folder)?;
+    }
+    let mut demo = File::open(stored)
+        .and_then(zstd::stream::Decoder::new)
+        .map_err(|error| read_failed(stored, &error))?;
+    let written = File::create(to).and_then(|mut out| io::copy(&mut demo, &mut out));
+    written
+        .map(|_| ())
+        .map_err(|error| write_failed(to, &error))
+}
+
 /// Reads a stored demo back and checks it is the demo the match ID names.
 pub(crate) fn check_stored_demo(file: &Path, id: MatchId) -> Result<(), DriverError> {
     let mut hasher = blake3::Hasher::new();

@@ -104,6 +104,7 @@ fn shots_blinds_and_purchases_get_their_rounds_and_slots_too() {
         tick: Tick(119),
         shooter: SteamId(2),
         weapon: "weapon_ak47".to_owned(),
+        bullet: None,
     }];
     demo.events.blinds = vec![DecodedBlind {
         tick: Tick(125),

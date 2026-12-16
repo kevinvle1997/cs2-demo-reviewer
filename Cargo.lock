@@ -1360,6 +1360,7 @@ dependencies = [
  "csmango_driver_parquet",
  "csmango_driver_sqlite",
  "csmango_engine",
+ "csmango_feature_clips",
  "csmango_feature_import",
  "csmango_feature_library",
  "csmango_feature_replay",
@@ -1429,6 +1430,13 @@ dependencies = [
  "serde_json",
  "strum 0.28.0",
  "toml 1.2.3+spec-1.1.0",
+]
+
+[[package]]
+name = "csmango_feature_clips"
+version = "0.1.0"
+dependencies = [
+ "csmango_engine",
 ]
 
 [[package]]

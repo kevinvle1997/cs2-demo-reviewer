@@ -1,5 +1,6 @@
 use std::rc::Rc;
 
+use csmango_engine::{Settings, Verdict};
 use csmango_feature_review::Step;
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
@@ -11,9 +12,10 @@ use crate::Launch;
 use crate::frame_loop::FrameLoop;
 use crate::machine_reading::start_machine_reading;
 use crate::panels::{
-    FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ReviewPanel, ScenePanel,
+    AimPanel, ClipsPanel, FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ReviewPanel,
+    ScenePanel,
 };
-use crate::store_thread::{Ask, StoreHandle, Told, start_store_thread};
+use crate::store_thread::{Ask, OpenedMatch, StoreHandle, Told, start_store_thread};
 use crate::style;
 use crate::style::dock::{DockArea, DockLayout, DockPlacement, DockSkin, panel_handle};
 
@@ -22,6 +24,8 @@ const LIBRARY_DOCK_WIDTH: Pixels = px(320.);
 const MACHINE_PANEL_HEIGHT: Pixels = px(290.);
 /// Room for a handful of matches and an import above the review queue.
 const LIBRARY_PANEL_HEIGHT: Pixels = px(250.);
+/// Room for the aim view's three strips under the replay.
+const AIM_PANEL_HEIGHT: Pixels = px(330.);
 
 /// The window's content: a bar over a dock. The library is on the left, the
 /// replay in the middle, and on the right the two panels that say how this
@@ -41,6 +45,26 @@ struct Library {
     list: Entity<LibraryPanel>,
     replay: Entity<ReplayPanel>,
     review: Entity<ReviewPanel>,
+    clips: Entity<ClipsPanel>,
+    aim: Entity<AimPanel>,
+}
+
+impl Library {
+    /// A match was opened: the replay takes it, and the panels that read
+    /// the replay's match show their part of it.
+    fn show_match(&self, opened: OpenedMatch, cx: &mut Context<Workspace>) {
+        self.replay
+            .update(cx, |replay, cx| replay.show_match(opened, cx));
+        self.review.update(cx, ReviewPanel::show_match);
+        self.clips.update(cx, ClipsPanel::show_match);
+    }
+
+    fn show_settings(&self, settings: &Settings, cx: &mut Context<Workspace>) {
+        self.clips
+            .update(cx, |clips, cx| clips.show_settings(settings.clone(), cx));
+        self.review
+            .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
+    }
 }
 
 impl Workspace {
@@ -100,15 +124,17 @@ impl Workspace {
             Told::Said(said) => library
                 .list
                 .update(cx, |list, cx| list.show_sentence(said, cx)),
-            Told::Opened(opened) => {
-                library
-                    .replay
-                    .update(cx, |replay, cx| replay.show_match(*opened, cx));
-                library.review.update(cx, ReviewPanel::show_match);
-            }
-            Told::Settings(settings) => library
+            Told::Opened(opened) => library.show_match(*opened, cx),
+            Told::Settings(settings) => library.show_settings(&settings, cx),
+            Told::Clips(shown) => library
+                .clips
+                .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
+            Told::ClipsSaid(said) => library
+                .clips
+                .update(cx, |clips, cx| clips.show_said(said, cx)),
+            Told::Judgments(judgments) => library
                 .review
-                .update(cx, |review, cx| review.show_settings(settings, cx)),
+                .update(cx, |review, cx| review.show_judgments(judgments, cx)),
             Told::Round { request, ticks } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),
@@ -121,8 +147,10 @@ impl Workspace {
         }
     }
 
-    /// N goes to the next flag of the review queue and P to the one before,
-    /// wherever in the window the keys are pressed.
+    /// The keys that work wherever in the window they are pressed: N and
+    /// P go to the next flag of the review queue and the one before, the
+    /// comma and the full stop step the replay a tick back and on, and R
+    /// and W say the selected flag was right or wrong.
     fn key_pressed(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = &self.library else {
             return;
@@ -130,14 +158,16 @@ impl Workspace {
         if event.keystroke.modifiers.modified() {
             return;
         }
-        let step = match event.keystroke.key.as_str() {
-            "n" => Step::Next,
-            "p" => Step::Previous,
-            _ => return,
-        };
-        library
-            .review
-            .update(cx, |review, cx| review.step(step, cx));
+        let (review, replay) = (&library.review, &library.replay);
+        match event.keystroke.key.as_str() {
+            "n" => review.update(cx, |review, cx| review.step(Step::Next, cx)),
+            "p" => review.update(cx, |review, cx| review.step(Step::Previous, cx)),
+            "," => replay.update(cx, |replay, cx| replay.step_ticks(-1, cx)),
+            "." => replay.update(cx, |replay, cx| replay.step_ticks(1, cx)),
+            "r" => review.update(cx, |review, cx| review.judge_selected(Verdict::Right, cx)),
+            "w" => review.update(cx, |review, cx| review.judge_selected(Verdict::Wrong, cx)),
+            _ => {}
+        }
     }
 
     /// The test scene's own button. The replay has its controls in its panel.
@@ -165,7 +195,7 @@ struct SidePanels {
     frames: Entity<FramesPanel>,
 }
 
-/// The library on the left and the replay in the middle.
+/// The library on the left, and in the middle the replay over the aim view.
 fn place_library(
     area: &mut DockArea,
     library: &Library,
@@ -178,12 +208,22 @@ fn place_library(
             Some(LIBRARY_PANEL_HEIGHT),
         )
         .child(
-            DockLayout::tabs().panel_view(panel_handle(library.review.clone()), cx),
+            DockLayout::tabs()
+                .panel_view(panel_handle(library.review.clone()), cx)
+                .panel_view(panel_handle(library.clips.clone()), cx),
             None,
         );
     area.set_dock(DockPlacement::Left, list, window, cx);
     area.set_dock_size(DockPlacement::Left, LIBRARY_DOCK_WIDTH, window, cx);
-    let replay = DockLayout::tabs().panel_view(panel_handle(library.replay.clone()), cx);
+    let replay = DockLayout::v_split()
+        .child(
+            DockLayout::tabs().panel_view(panel_handle(library.replay.clone()), cx),
+            None,
+        )
+        .child(
+            DockLayout::tabs().panel_view(panel_handle(library.aim.clone()), cx),
+            Some(AIM_PANEL_HEIGHT),
+        );
     area.set_center(replay, window, cx);
 }
 
@@ -218,6 +258,8 @@ fn open_library_panels(
     Library {
         list: cx.new(|cx| LibraryPanel::new(store.clone(), cx)),
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
+        clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
+        aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         replay,
         store,
     }

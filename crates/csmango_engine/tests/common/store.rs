@@ -20,6 +20,8 @@ pub(crate) struct MemoryStore {
     pub(crate) files: RefCell<BTreeMap<PathBuf, Vec<RowGroup>>>,
     /// When set, every flag column reads back inverted.
     pub(crate) misreads: bool,
+    /// Where demos were unpacked to, in the order they were asked for.
+    pub(crate) unpacked: RefCell<Vec<PathBuf>>,
 }
 
 impl LibraryDriver for MemoryStore {
@@ -44,6 +46,11 @@ impl LibraryDriver for MemoryStore {
             size: Bytes(demo.len() as u64),
             already_stored,
         })
+    }
+
+    fn unpack_demo(&self, _: MatchId, to: &Path) -> Result<(), DriverError> {
+        self.unpacked.borrow_mut().push(to.to_path_buf());
+        Ok(())
     }
 
     fn bundle_folder(&self, id: MatchId) -> PathBuf {
@@ -161,8 +168,17 @@ pub(crate) fn import(
     store: &MemoryStore,
     driver_version: &'static str,
 ) -> Result<ImportOutcome, Problem> {
+    import_of(store, eventful_demo(), driver_version)
+}
+
+/// A demo of the test's own under a driver build of its choosing.
+pub(crate) fn import_of(
+    store: &MemoryStore,
+    demo: DecodedDemo,
+    driver_version: &'static str,
+) -> Result<ImportOutcome, Problem> {
     let driver = BuiltBy {
-        demo: Scripted(eventful_demo()),
+        demo: Scripted(demo),
         driver_version,
     };
     let drivers = ImportDrivers {

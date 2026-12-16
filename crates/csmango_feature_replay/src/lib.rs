@@ -6,4 +6,4 @@ mod replay;
 
 pub use fetch_radar_images::FetchRadarImagesController;
 pub use open_match::{OpenMatchController, Opened, load_round};
-pub use replay::{Replay, ReplayPaint};
+pub use replay::{Replay, ReplayMoment, ReplayPaint};

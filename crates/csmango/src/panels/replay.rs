@@ -7,7 +7,7 @@ use csmango_engine::{
     DrawList, FindingFilter, PlaybackCommand, Redraw, RosterLine, RoundRequest, RoundTicks, Side,
     Speed, round_share, round_time, score,
 };
-use csmango_feature_replay::Replay;
+use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, FocusHandle, Image, ImageFormat, IntoElement,
@@ -159,6 +159,39 @@ impl ReplayPanel {
         self.scrub_is_stale = true;
         self.ask_for_a_missing_round();
         cx.notify();
+    }
+
+    /// Plays from a moment of the match and shows its fight in the Aim
+    /// view: a death picked in the clips list.
+    pub(crate) fn go_to_moment(&mut self, moment: &ReplayMoment, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.go_to_moment(moment);
+        }
+        self.showing = Showing::Radar;
+        self.scrub_is_stale = true;
+        self.ask_for_a_missing_round();
+        cx.notify();
+    }
+
+    /// Steps whole ticks on or back and pauses there.
+    pub(crate) fn step_ticks(&mut self, ticks: i32, cx: &mut Context<Self>) {
+        self.command(PlaybackCommand::Step(ticks), cx);
+    }
+
+    /// Plays the fight on show in the aim view again from its start, at a
+    /// quarter of the speed.
+    pub(crate) fn replay_fight_slowly(&mut self, cx: &mut Context<Self>) {
+        let from = self.replay.borrow().as_ref().and_then(|replay| {
+            let view = replay.aim_view()?;
+            Some(PlaybackCommand::PlayFrom {
+                round: view.round,
+                tick: view.first,
+            })
+        });
+        if let Some(from) = from {
+            self.command(PlaybackCommand::SetSpeed(Speed::Quarter), cx);
+            self.command(from, cx);
+        }
     }
 
     /// Marks on the timeline the flags the review queue shows.

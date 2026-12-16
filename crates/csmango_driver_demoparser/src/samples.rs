@@ -1,12 +1,13 @@
 use ahash::AHashMap;
-use csmango_engine::{DriverError, Presence, Tick, TickSample, TickSamples};
+use csmango_engine::{DriverError, Presence, SteamId, Tick, TickSample, TickSamples};
 use parser::parse_demo::DemoOutput;
 use parser::second_pass::variants::{StrDict, VarVec};
 
 use crate::failure::unclaimed;
 use crate::request::{
-    ALIVE, ARMOR, DEFUSER, FLASH_SECONDS, HEALTH, HELMET, MONEY, PITCH, PLACE, SCOPED, TEAM,
-    VELOCITY_X, VELOCITY_Y, VELOCITY_Z, WEAPON, X, Y, YAW, Z,
+    AIRBORNE, ALIVE, ARMOR, DEFUSER, DUCK, FLASH_SECONDS, HEALTH, HELMET, KEYS, MONEY, PITCH,
+    PLACE, SCOPED, SPOTTED_BY, TEAM, VELOCITY_X, VELOCITY_Y, VELOCITY_Z, WALKING, WEAPON, X, Y,
+    YAW, Z,
 };
 
 /// demoparser2 adds these two to every tick pass, under these names.
@@ -22,7 +23,8 @@ pub(crate) fn samples(output: &DemoOutput) -> Result<TickSamples, DriverError> {
     let mut samples = TickSamples::default();
     let columns = Columns::of(output, &mut samples)?;
     for row in 0..columns.tick.len() {
-        if let Some(sample) = columns.sample(row) {
+        if let Some(mut sample) = columns.sample(row) {
+            sample.spotted_by = columns.spotted_by(row, &mut samples);
             samples.push(&sample);
         }
     }
@@ -46,6 +48,11 @@ struct Columns<'a> {
     place: NameColumn<'a>,
     alive: &'a [Option<bool>],
     team: &'a [Option<u32>],
+    duck: &'a [Option<f32>],
+    airborne: &'a [Option<bool>],
+    walking: &'a [Option<bool>],
+    keys: [&'a [Option<bool>]; 8],
+    spotted_by: &'a [Vec<u64>],
 }
 
 impl<'a> Columns<'a> {
@@ -72,7 +79,31 @@ impl<'a> Columns<'a> {
             place: named.names(PLACE, samples)?,
             alive: named.flags(ALIVE)?,
             team: named.counts(TEAM)?,
+            duck: named.floats(DUCK)?,
+            airborne: named.flags(AIRBORNE)?,
+            walking: named.flags(WALKING)?,
+            keys: named.keys()?,
+            spotted_by: named.id_lists(SPOTTED_BY)?,
         })
+    }
+
+    /// Who has the row's player on their radar, as bits of the samples'
+    /// own list of spotters.
+    fn spotted_by(&self, row: usize, samples: &mut TickSamples) -> u32 {
+        let spotters = self.spotted_by.get(row).map_or(&[][..], Vec::as_slice);
+        spotters
+            .iter()
+            .filter_map(|spotter| samples.spotter_bit(SteamId(*spotter)))
+            .fold(0, |bits, bit| bits | bit)
+    }
+
+    /// The keys held down in a row, one bit each in the engine's order.
+    fn keys(&self, row: usize) -> u8 {
+        let held = |(place, key): (usize, &&[Option<bool>])| {
+            at(key, row).unwrap_or(false).then_some(1_u8 << place)
+        };
+        let bits = self.keys.iter().enumerate().filter_map(held);
+        bits.fold(0, |keys, bit| keys | bit)
     }
 
     /// One row as the engine's, unless the row has no tick.
@@ -96,8 +127,19 @@ impl<'a> Columns<'a> {
             place: self.place.at(row),
             alive: at(self.alive, row).unwrap_or(false),
             presence: presence(at(self.team, row), &position),
+            duck: duck(at(self.duck, row)),
+            airborne: at(self.airborne, row).unwrap_or(false),
+            walking: at(self.walking, row).unwrap_or(false),
+            keys: self.keys(row),
+            // Set by the caller, who holds the list the bits point into.
+            spotted_by: 0,
         })
     }
+}
+
+/// The game's crouch amount, from 0 to 1, as the engine's 0 to 255.
+fn duck(amount: Option<f32>) -> u8 {
+    (amount.unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
 /// A whole number as the narrower type the engine keeps it in. What does
@@ -219,6 +261,23 @@ impl<'a> Named<'a> {
         match self.columns.get(name) {
             None => Ok(&[]),
             Some(VarVec::Bool(values)) => Ok(values),
+            Some(_) => Err(wrong_type(name)),
+        }
+    }
+
+    fn keys(&self) -> Result<[&'a [Option<bool>]; 8], DriverError> {
+        let mut keys: [&'a [Option<bool>]; 8] = [&[]; 8];
+        for (key, name) in keys.iter_mut().zip(KEYS) {
+            *key = self.flags(name)?;
+        }
+        Ok(keys)
+    }
+
+    /// A column that holds a list of Steam IDs in each row.
+    fn id_lists(&self, name: &str) -> Result<&'a [Vec<u64>], DriverError> {
+        match self.columns.get(name) {
+            None => Ok(&[]),
+            Some(VarVec::U64Vec(values)) => Ok(values),
             Some(_) => Err(wrong_type(name)),
         }
     }

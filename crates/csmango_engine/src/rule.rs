@@ -1,9 +1,10 @@
 //! What a rule is. A rule reads the fact tables and the model of one
-//! match and returns findings. It holds no state and reaches nothing
-//! else, so the same match always gives the same findings.
+//! match and returns findings, metrics or both. It holds no state and
+//! reaches nothing else, so the same match always gives the same results.
 
 use crate::facts::MatchFacts;
 use crate::finding::{Finding, Flag};
+use crate::metric::{Metric, MetricKind};
 use crate::model::MatchModel;
 use crate::table::TableSpec;
 
@@ -15,6 +16,9 @@ pub enum Unit {
     Units,
     Count,
     Health,
+    Degrees,
+    /// A part of a whole, from 0 to 1.
+    Share,
 }
 
 /// A number a rule compares against, declared so that it can be shown,
@@ -51,4 +55,13 @@ pub trait Rule: Sync {
     /// `limits` holds one value per declared threshold, in declared order.
     /// The severity of what comes back is the ranker's to set.
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding>;
+    /// Every metric the rule can measure. Most rules measure none.
+    fn metrics(&self) -> &'static [MetricKind] {
+        &[]
+    }
+    /// One metric of each kind for each player it has something to count
+    /// for, with the same limits as `run`.
+    fn measure(&self, _input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Metric> {
+        Vec::new()
+    }
 }

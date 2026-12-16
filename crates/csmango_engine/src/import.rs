@@ -22,6 +22,7 @@ use crate::facts::{
 };
 use crate::finding::{FINDINGS, Finding, findings_from, findings_table};
 use crate::jobs::ImportStage;
+use crate::metric::{METRICS, Metric, metrics_from, metrics_table};
 use crate::problem::Problem;
 use crate::review::{RULES, RuleRun, rule_stamps, run_rules};
 use crate::table::{Damage, RowGroup, StoredTable, TableSpec};
@@ -211,6 +212,7 @@ fn write_bundle<'a>(
     manifest.rules.clone_from(&run.today.rules);
     let mut stored = fact_tables(facts);
     stored.push(findings_table(&found.findings));
+    stored.push(metrics_table(&found.metrics));
     for table in stored {
         let file = folder.join(table.spec.file);
         tables.write_table(&TableWrite {
@@ -257,7 +259,11 @@ fn check_and_commit(
         .map_err(|error| problem_from(error, diagnostics))?;
     let findings =
         read_findings(&staged.folder, tables).map_err(|error| problem_from(error, diagnostics))?;
-    let reads_as_written = read_back == *staged.facts && findings == staged.found.findings;
+    let metrics =
+        read_metrics(&staged.folder, tables).map_err(|error| problem_from(error, diagnostics))?;
+    let found = staged.found;
+    let reads_as_written =
+        read_back == *staged.facts && findings == found.findings && metrics == found.metrics;
     if !reads_as_written {
         return Err(Problem::StoredMatchDiffers);
     }
@@ -302,9 +308,14 @@ pub struct OpenMatch {
     pub names: Vec<String>,
     /// What the rules flagged, ranked, in the order of their keys.
     pub findings: Vec<Finding>,
+    /// What the rules measured, by kind, then player.
+    pub metrics: Vec<Metric>,
 }
 
-/// Opens a match the library holds without reading a tick.
+/// Opens a match the library holds. Its ticks are read only when its
+/// findings come from other rules than today's: then the rules run again
+/// here, in memory, and the bundle is left as it is for the library's
+/// catch-up to rewrite.
 pub fn open_match(
     match_id: MatchId,
     drivers: StoreDrivers<'_>,
@@ -313,22 +324,44 @@ pub fn open_match(
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
         let folder = drivers.library.bundle_folder(match_id);
+        let header = DemoHeader {
+            map: manifest.map,
+            game_build: manifest.decode.game_build,
+        };
+        if manifest.rules != rule_stamps(RULES) {
+            let facts = read_facts(&folder, header, drivers.tables)?;
+            let found = run_rules(RULES, &facts);
+            return Ok(opened(match_id, facts, found));
+        }
         let events = read_events(&folder, drivers.tables)?;
         Ok(OpenMatch {
             match_id,
-            header: DemoHeader {
-                map: manifest.map,
-                game_build: manifest.decode.game_build,
-            },
+            header,
             players: events.players,
             rounds: events.rounds,
             kills: events.kills,
             events: events.events,
             names: events.names,
             findings: read_findings(&folder, drivers.tables)?,
+            metrics: read_metrics(&folder, drivers.tables)?,
         })
     };
     read().map_err(|error| problem_from(error, diagnostics))
+}
+
+/// A match whose rules were just run, without its ticks.
+fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
+    OpenMatch {
+        match_id,
+        header: facts.header,
+        players: facts.players,
+        rounds: facts.rounds,
+        kills: facts.kills,
+        events: facts.events,
+        names: facts.names,
+        findings: found.findings,
+        metrics: found.metrics,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -442,6 +475,12 @@ fn read_events(folder: &Path, tables: &dyn TableDriver) -> Result<Events, Driver
 fn read_findings(folder: &Path, tables: &dyn TableDriver) -> Result<Vec<Finding>, DriverError> {
     only_group(read_all(folder, &FINDINGS, tables)?)
         .and_then(findings_from)
+        .map_err(|damage| damaged(folder, damage))
+}
+
+fn read_metrics(folder: &Path, tables: &dyn TableDriver) -> Result<Vec<Metric>, DriverError> {
+    only_group(read_all(folder, &METRICS, tables)?)
+        .and_then(metrics_from)
         .map_err(|damage| damaged(folder, damage))
 }
 

@@ -6,7 +6,7 @@ use crate::constants::{
     FIRE_RADIUS, GRENADE_DOT_RADIUS, KILL_FEED_ROWS, SMOKE_LIFE_TICKS, SMOKE_RADIUS,
 };
 use crate::decoded::{BombMoment, GrenadeKind, Presence};
-use crate::event_facts::{BombFact, EventFacts, GrenadeFact, GrenadePaths};
+use crate::event_facts::{BombFact, DamageFact, EventFacts, GrenadeFact, GrenadePaths, ShotFact};
 use crate::facts::{KillFact, PlayerFact, RoundFact, RoundTicks};
 use crate::finding::Flag;
 use crate::maps::{MapProjection, radar_pos};
@@ -18,6 +18,8 @@ use crate::types::{PlayerSlot, Side, Tick};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoundEvents<'a> {
     pub kills: &'a [KillFact],
+    pub shots: &'a [ShotFact],
+    pub damages: &'a [DamageFact],
     pub grenades: &'a [GrenadeFact],
     pub bomb: &'a [BombFact],
     /// Every round's flights: a grenade names its rows.
@@ -33,13 +35,15 @@ pub fn round_events<'a>(
 ) -> RoundEvents<'a> {
     RoundEvents {
         kills: of_round(kills, round, |kill| kill.round),
+        shots: of_round(&events.shots, round, |shot| shot.round),
+        damages: of_round(&events.damages, round, |hit| hit.round),
         grenades: of_round(&events.grenades, round, |grenade| grenade.round),
         bomb: of_round(&events.bomb, round, |event| event.round),
         paths: &events.paths,
     }
 }
 
-fn of_round<T>(rows: &[T], round: u16, round_of: impl Fn(&T) -> u16) -> &[T] {
+pub(crate) fn of_round<T>(rows: &[T], round: u16, round_of: impl Fn(&T) -> u16) -> &[T] {
     let first = rows.partition_point(|row| round_of(row) < round);
     let end = rows.partition_point(|row| round_of(row) <= round);
     rows.get(first..end).unwrap_or_default()

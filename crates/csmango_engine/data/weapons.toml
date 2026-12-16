@@ -1,0 +1,65 @@
+# The weapon table: what the rules need to know about each gun, keyed by
+# the game build it holds from. A match is judged with the table of the
+# newest build that is not newer than its own.
+#
+# A gun is named as the game names it when it fires, without "weapon_".
+# The M4A4 is "m4a1" there, and the SG 553 is "sg556".
+#
+# speed is how fast its holder runs, in units a second. scoped_speed is
+# the same while looking down the scope, where that differs.
+#
+# Where the numbers come from: the fastest steady ground speed with each
+# gun in hand, read from the stored ticks of three matches of December
+# 2026 (a Valve, a FACEIT and an HLTV demo), agrees to the unit for every
+# gun marked "measured". The others are the game's long-standing values
+# and no match here held them.
+
+[[builds]]
+since = 0
+
+[builds.guns]
+# Pistols
+glock = { class = "pistol", speed = 240 }          # measured
+usp_silencer = { class = "pistol", speed = 240 }   # measured
+hkp2000 = { class = "pistol", speed = 240 }
+p250 = { class = "pistol", speed = 240 }           # measured
+elite = { class = "pistol", speed = 240 }          # measured
+fiveseven = { class = "pistol", speed = 240 }      # measured
+tec9 = { class = "pistol", speed = 240 }           # measured
+cz75a = { class = "pistol", speed = 240 }
+deagle = { class = "pistol", speed = 230 }         # measured
+revolver = { class = "pistol", speed = 220 }
+
+# Submachine guns
+mac10 = { class = "smg", speed = 240 }             # measured
+mp9 = { class = "smg", speed = 240 }               # measured
+mp7 = { class = "smg", speed = 220 }               # measured
+mp5sd = { class = "smg", speed = 235 }
+ump45 = { class = "smg", speed = 230 }
+p90 = { class = "smg", speed = 230 }
+bizon = { class = "smg", speed = 240 }
+
+# Rifles
+ak47 = { class = "rifle", speed = 215 }            # measured
+m4a1 = { class = "rifle", speed = 225 }            # measured
+m4a1_silencer = { class = "rifle", speed = 225 }   # measured
+galilar = { class = "rifle", speed = 215 }         # measured
+famas = { class = "rifle", speed = 220 }           # measured
+sg556 = { class = "rifle", speed = 210, scoped_speed = 150 }
+aug = { class = "rifle", speed = 220, scoped_speed = 150 }
+
+# Sniper rifles
+ssg08 = { class = "sniper", speed = 230 }          # measured, scoped too
+awp = { class = "sniper", speed = 200, scoped_speed = 100 }  # measured
+scar20 = { class = "sniper", speed = 215, scoped_speed = 120 }
+g3sg1 = { class = "sniper", speed = 215, scoped_speed = 120 }
+
+# Shotguns
+nova = { class = "shotgun", speed = 220 }
+xm1014 = { class = "shotgun", speed = 215 }
+mag7 = { class = "shotgun", speed = 225 }
+sawedoff = { class = "shotgun", speed = 210 }
+
+# Machine guns
+m249 = { class = "machine_gun", speed = 195 }
+negev = { class = "machine_gun", speed = 150 }

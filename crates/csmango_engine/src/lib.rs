@@ -28,26 +28,45 @@ mod match_events;
 mod match_facts;
 
 mod resources;
-mod settings;
 
 mod frames;
 mod maps;
 mod playback;
 mod scene;
 
+mod aim;
+mod weapons;
+
 mod finding;
+mod judgment;
 mod round_view;
 mod scoreboard;
 
+mod shots;
+
+mod engagements;
+
+mod aim_view;
+
+mod metric;
 mod model;
 mod rule;
 
+mod rule_counter_strafe;
+mod rule_crosshair_far;
 mod rule_no_effect_utility;
 mod rule_repeated_death_spot;
+mod rule_spray_control;
 mod rule_team_flash;
 mod rule_untraded_death;
+mod rule_whiffed_duel;
 
 mod review;
+
+mod clips;
+mod settings;
+
+mod recording;
 
 mod check;
 
@@ -55,6 +74,8 @@ mod engine;
 mod import;
 mod index;
 
+pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
+pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
 pub use bundle::{
     DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp, is_current,
     manifest_from_json, manifest_json, new_manifest, plan_import,
@@ -63,11 +84,15 @@ pub use check::{
     CheckFrame, CheckReport, CheckResult, CheckStep, FrameCheck, PhaseResult, RefreshSource,
     check_step, write_check_report,
 };
+pub use clips::{
+    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,
+    RecordingPlan, TRIGGERS, clip_stem, plan_clips,
+};
 pub use decoded::{
-    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
+    BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, GrenadeKind,
-    GrenadeMoment, Presence, ProjectileSamples, RoundEvent, RoundEventKind, SampleAt, TickSample,
-    TickSamples,
+    GrenadeMoment, Keys, Presence, ProjectileSamples, RoundEvent, RoundEventKind, SampleAt,
+    TickSample, TickSamples,
 };
 pub use demo::{DemoHeader, DemoOutline, DemoPlayer};
 pub use driver::{
@@ -75,6 +100,7 @@ pub use driver::{
     Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker, SettingsDriver,
     StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent, problem_from,
 };
+pub use engagements::{Engagement, Fighter, round_engagements};
 pub use engine::{Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine};
 pub use event_facts::{
     BlindFact, BombFact, DamageFact, EventFacts, GrenadeFact, GrenadePaths, PurchaseFact, ShotFact,
@@ -82,8 +108,8 @@ pub use event_facts::{
 };
 pub use facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, score};
 pub use finding::{
-    Evidence, EvidenceKind, Finding, Flag, Measure, evidence_key, evidence_message, flag_key,
-    seconds_measure, units_measure,
+    Evidence, EvidenceKind, Finding, Flag, Measure, degrees_measure, evidence_key,
+    evidence_message, flag_key, seconds_measure, units_measure,
 };
 pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
@@ -102,18 +128,24 @@ pub use jobs::{
     job_state_from_json, job_state_json, new_jobs, next_job, resumed_jobs, supervise, supervised,
     worker_line_from, worker_line_text,
 };
+pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
 pub use maps::{
     MapProjection, RadarImage, fetch_radar_images, map_projection, projection_fitting,
     radar_file_name, radar_pos,
 };
-pub use model::{Blinded, Death, GrenadeEffect, MatchModel, Spot, match_model};
+pub use metric::{Metric, MetricKind, metric_key};
+pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,
 };
 pub use problem::{FailureClass, Problem, failure_class};
+pub use recording::{
+    Pass, RecorderDriver, RecorderFacts, RecordingJob, Take, TakeSteps, Then, WatchRequest,
+    clip_file, record_clips, recorder_ready, recording_passes, recording_time_limit,
+};
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
 pub use review::{
     FindingFilter, FindingKey, RULES, RuleRun, finding_key, flag_markers, flag_start, flag_weight,
@@ -131,8 +163,10 @@ pub use scene::{
 };
 pub use scoreboard::{PlayerRound, ScoreFacts, ScoreLine, player_rounds, scoreboard};
 pub use settings::{Settings, read_settings, save_settings};
+pub use shots::{AimRound, Hit, Shot, round_shots};
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
+pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

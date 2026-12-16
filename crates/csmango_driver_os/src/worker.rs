@@ -53,7 +53,7 @@ fn not_started(worker: &WorkerProgram, error: &std::io::Error) -> DriverError {
 /// On Windows a console program started by a window program opens a console
 /// window of its own unless it is told not to.
 #[cfg(windows)]
-fn without_a_console_window(command: &mut Command) {
+pub(crate) fn without_a_console_window(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     /// `CREATE_NO_WINDOW` from the Windows process creation flags.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -61,7 +61,7 @@ fn without_a_console_window(command: &mut Command) {
 }
 
 #[cfg(not(windows))]
-fn without_a_console_window(_command: &mut Command) {}
+pub(crate) fn without_a_console_window(_command: &mut Command) {}
 
 fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
     for line in BufReader::new(said).lines() {

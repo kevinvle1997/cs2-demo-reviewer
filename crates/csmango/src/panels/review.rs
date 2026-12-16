@@ -1,10 +1,13 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::{FindingFilter, Language, OpenMatch, Settings, Words, words_in};
+use csmango_engine::{
+    FindingFilter, Judgments, Language, OpenMatch, Settings, Verdict, Words, words_in,
+};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    ReviewQueue, Step, evidence_sentences, flag_after, flag_title, player_after, queue_line,
+    ReviewQueue, Step, evidence_sentences, flag_after, flag_title, judge_request, judged_line,
+    metric_lines, player_after, queue_line, verdict_of,
 };
 use gpui_kit::{
     Context, Div, Entity, FocusHandle, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -26,6 +29,8 @@ pub(crate) struct ReviewPanel {
     /// `None` until a match is open.
     queue: Option<ReviewQueue>,
     settings: Settings,
+    /// What the user has said of flags so far, in every match.
+    judgments: Judgments,
     words: Words,
 }
 
@@ -45,6 +50,7 @@ impl ReviewPanel {
             replay,
             queue: None,
             settings: Settings::default(),
+            judgments: Judgments::default(),
             words: words_in(Language::English),
         }
     }
@@ -65,6 +71,40 @@ impl ReviewPanel {
     /// on; the queue on show keeps the filter the user gave it.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
         self.settings = settings;
+        cx.notify();
+    }
+
+    /// The judgments as kept, after the start and after each new one.
+    pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
+        self.judgments = judgments;
+        cx.notify();
+    }
+
+    /// Says the selected flag was right or wrong. Saying it twice says
+    /// it once, so a key held down cannot undo itself.
+    pub(crate) fn judge_selected(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
+        self.judge(Some(verdict), cx);
+    }
+
+    /// What a verdict button does: says its verdict, or takes it back if
+    /// it is the one already said.
+    fn press_verdict(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
+        let said = self.queue.as_ref().and_then(|queue| {
+            let replay = self.replay.borrow();
+            verdict_of(&self.judgments, replay.as_ref()?.open(), queue.selected()?)
+        });
+        self.judge((said != Some(verdict)).then_some(verdict), cx);
+    }
+
+    fn judge(&mut self, verdict: Option<Verdict>, cx: &mut Context<Self>) {
+        let selected = self.queue.as_ref().and_then(ReviewQueue::selected);
+        let request = selected.and_then(|finding| {
+            let replay = self.replay.borrow();
+            judge_request(replay.as_ref()?.open(), finding, verdict)
+        });
+        if let Some(request) = request {
+            self.store.ask(Ask::Judge(Box::new(request)));
+        }
         cx.notify();
     }
 
@@ -154,6 +194,49 @@ impl ReviewPanel {
         )
     }
 
+    /// What the rules measured for the player the queue is filtered to.
+    fn measures(
+        &self,
+        body: Div,
+        queue: &ReviewQueue,
+        open: &OpenMatch,
+        cx: &Context<Self>,
+    ) -> Div {
+        let Some(player) = queue.filter().player else {
+            return body;
+        };
+        let lines = metric_lines(open, player, &self.words);
+        lines.into_iter().fold(body, |body, line| {
+            body.child(
+                style::row()
+                    .w_full()
+                    .justify_between()
+                    .gap_4()
+                    .child(style::fact_value(line.name, cx))
+                    .child(style::fact_name(line.value, cx)),
+            )
+        })
+    }
+
+    /// The two buttons under a selected flag's evidence, with the one the
+    /// user already picked standing out.
+    fn verdict_buttons(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
+        let button = |id, label, verdict| {
+            let button = if said == Some(verdict) {
+                style::main_button(id, label)
+            } else {
+                style::quiet_button(id, label)
+            };
+            button.on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
+        };
+        style::row()
+            .pl_4()
+            .pb_2()
+            .gap_2()
+            .child(button("judge-right", "Right (R)", Verdict::Right))
+            .child(button("judge-wrong", "Wrong (W)", Verdict::Wrong))
+    }
+
     fn steps(&self, queue: &ReviewQueue, cx: &Context<Self>) -> Div {
         let shown = queue.order().len();
         let place = queue
@@ -185,8 +268,14 @@ impl ReviewPanel {
                 return body;
             };
             let line = queue_line(finding, open, &self.words);
+            let said = verdict_of(&self.judgments, open, index);
+            let title = match said {
+                Some(Verdict::Right) => format!("{} (judged right)", line.title),
+                Some(Verdict::Wrong) => format!("{} (judged wrong)", line.title),
+                None => line.title,
+            };
             let row = style::flag_row(("flag", index), selected, cx)
-                .child(style::fact_name(line.title, cx))
+                .child(style::fact_name(title, cx))
                 .child(style::fact_value(
                     format!("{}, {}", line.who, line.when),
                     cx,
@@ -196,7 +285,9 @@ impl ReviewPanel {
                 return body.child(row);
             }
             let sentences = evidence_sentences(finding, open, &self.words);
-            body.child(row).child(style::evidence(sentences, cx))
+            body.child(row)
+                .child(style::evidence(sentences, cx))
+                .child(self.verdict_buttons(said, cx))
         })
     }
 }
@@ -209,9 +300,11 @@ impl Render for ReviewPanel {
         let body = match (replay.as_ref(), &self.queue) {
             (Some(replay), Some(queue)) => {
                 let open = replay.open();
-                let body = body
-                    .child(self.filters(queue, open, cx))
-                    .child(self.steps(queue, cx));
+                let body = body.child(self.filters(queue, open, cx));
+                let body = self
+                    .measures(body, queue, open, cx)
+                    .child(self.steps(queue, cx))
+                    .child(style::note(judged_line(&self.judgments), cx));
                 self.rows(body, queue, open, cx)
             }
             (_, _) => body.child(style::note(
