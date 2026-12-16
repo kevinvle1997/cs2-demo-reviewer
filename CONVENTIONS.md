@@ -398,6 +398,13 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | pass | | One run forwards through a demo by the recorder. Two clips of the same ticks need two |
 | take | | One clip of a run as it came out: recorded, missing or skipped |
 | recorder | | The driver that starts the game and records a plan's clips in it |
+| screen | | What the window shows beside the sidebar, one at a time: Matches, Review, Deaths, Scoreboard or Settings |
+| sidebar | | The way around the app at the left: the library, the open match's own screens with their counts, and Settings. It folds down to its icons |
+| stage | | The map and the one row that moves it, on the screens that play the match |
+| strip of rounds | | A square for every round in the colour of the side that won it, with a dot over a round that holds a listed flag |
+| short list | | The gravest five flags a list opens on, until the user asks for the rest or steps past them |
+| flag topic | Positioning, Utility, Aim | What a flag is about. Every flag has one, and the queue's filter can show one alone |
+| one at a time | | The review queue shown as one flag with its place in the queue, in place of the list |
 
 ## Keeping these rules
 
