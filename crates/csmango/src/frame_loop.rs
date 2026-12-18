@@ -4,11 +4,12 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     CheckFrame, CheckReport, CheckResult, CheckStep, Frame, FrameCheck, FramePlan, FrameReading,
-    FrameTimes, LogEvent, MachineFacts, Redraw, check_step, plan_frames, refresh_interval,
-    write_check_report,
+    FrameTimes, LogEvent, MachineFacts, PowerUse, Redraw, WindowPlace, check_step, plan_frames,
+    refresh_interval, write_check_report,
 };
 use gpui_kit::{
-    AppContext as _, Context, Entity, FrameEvent, FrameTiming, FrameTimingCollector, WindowId,
+    App, AppContext as _, Context, Entity, FrameEvent, FrameTiming, FrameTimingCollector,
+    PowerMode, Window, WindowId,
 };
 
 use crate::log_file::append_log;
@@ -48,6 +49,33 @@ pub(crate) enum Check {
     },
 }
 
+/// What the window was doing at the last tick, which the frames drawn since
+/// are counted under.
+struct Surroundings {
+    window: WindowPlace,
+    power: PowerUse,
+}
+
+impl Surroundings {
+    fn read(window: &Window, cx: &App) -> Self {
+        Self {
+            window: if window.is_window_active() {
+                WindowPlace::InFront
+            } else {
+                WindowPlace::Behind
+            },
+            power: power_use(cx.power_mode()),
+        }
+    }
+}
+
+fn power_use(mode: PowerMode) -> PowerUse {
+    match mode {
+        PowerMode::LowPower => PowerUse::Saving,
+        PowerMode::Unknown | PowerMode::Balanced | PowerMode::HighPower => PowerUse::Normal,
+    }
+}
+
 /// A frame that was drawn and is waiting to be handed to the display.
 struct DrawnFrame {
     frame: Frame,
@@ -69,6 +97,7 @@ pub(crate) struct FrameLoop {
     last_tick: Option<Instant>,
     shown: Option<Shown>,
     shown_at: Option<Instant>,
+    surroundings: Surroundings,
     check: Check,
 }
 
@@ -87,6 +116,10 @@ impl FrameLoop {
             last_tick: None,
             shown: None,
             shown_at: None,
+            surroundings: Surroundings {
+                window: WindowPlace::InFront,
+                power: PowerUse::Normal,
+            },
             check: Check::NotRun,
         }
     }
@@ -144,10 +177,11 @@ impl FrameLoop {
     }
 
     /// Called once before each frame of the playing scene, outside the draw.
-    pub(crate) fn tick(&mut self, now: Instant, cx: &mut Context<Self>) {
+    pub(crate) fn tick(&mut self, now: Instant, window: &Window, cx: &mut Context<Self>) {
         if !self.playing {
             return;
         }
+        self.surroundings = Surroundings::read(window, cx);
         if let Some(last_tick) = self.last_tick {
             self.played += now.duration_since(last_tick);
         }
@@ -228,6 +262,8 @@ impl FrameLoop {
             let frame = CheckFrame {
                 frame: drawn.frame,
                 present,
+                window: self.surroundings.window,
+                power: self.surroundings.power,
             };
             frames.note_frame(redraw, frame);
         }

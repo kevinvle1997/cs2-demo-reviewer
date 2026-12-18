@@ -47,6 +47,10 @@ pub(crate) const CHECK_FRAMES_KEPT: usize = 15_000;
 /// redraw rate asks for: one and a half refreshes, halfway to a missed one.
 pub(crate) const LATE_GAP_HALVES: u32 = 3;
 
+/// The check passes only if at most this share of a phase's frames, in
+/// percent, came late: the same 1 in 100 the frame cost is judged at.
+pub(crate) const LATE_FRAMES_ALLOWED_PERCENT: u32 = 1;
+
 /// Radar images are square, this many pixels a side.
 pub(crate) const RADAR_IMAGE_SIDE: f32 = 1024.0;
 

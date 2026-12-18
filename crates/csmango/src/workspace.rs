@@ -242,6 +242,8 @@ impl Workspace {
         let frame_loop = cx.new(|_| FrameLoop::new(window_id, machine.clone()));
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
         let shows = if launch.check_and_quit {
+            // Started from a console, the window can open behind it.
+            window.activate_window();
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
             Shows::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
         } else {

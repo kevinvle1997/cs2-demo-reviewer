@@ -59,9 +59,9 @@ impl ScenePanel {
         let redraw = frame_loop.redraw(Instant::now());
         self.tick_requested = true;
         let panel = cx.weak_entity();
-        let tick = move |_: &mut Window, cx: &mut App| {
+        let tick = move |window: &mut Window, cx: &mut App| {
             // The panel can be gone by the next frame; then there is no scene to move.
-            panel.update(cx, |panel, cx| panel.tick(cx)).ok();
+            panel.update(cx, |panel, cx| panel.tick(window, cx)).ok();
         };
         match redraw {
             Redraw::EveryRefresh => window.on_next_frame(tick),
@@ -71,10 +71,11 @@ impl ScenePanel {
         }
     }
 
-    fn tick(&mut self, cx: &mut Context<Self>) {
+    fn tick(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.tick_requested = false;
-        self.frame_loop
-            .update(cx, |frame_loop, cx| frame_loop.tick(Instant::now(), cx));
+        self.frame_loop.update(cx, |frame_loop, cx| {
+            frame_loop.tick(Instant::now(), window, cx);
+        });
         cx.notify();
     }
 }

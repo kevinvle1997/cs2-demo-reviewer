@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, CheckFrame, CheckReport, CheckStep, Frame, FrameCheck, MachineFacts, Redraw,
-    RefreshSource, check_step, write_check_report,
+    Bytes, CheckFrame, CheckReport, CheckResult, CheckStep, CheckVerdict, Frame, FrameCheck,
+    MachineFacts, PowerUse, Redraw, RefreshSource, WindowPlace, check_step, write_check_report,
 };
 
 fn frame(gap_micros: u64, cost_micros: u64) -> CheckFrame {
@@ -12,7 +12,28 @@ fn frame(gap_micros: u64, cost_micros: u64) -> CheckFrame {
             cost: Duration::from_micros(cost_micros),
         },
         present: Duration::from_micros(200),
+        window: WindowPlace::InFront,
+        power: PowerUse::Normal,
     }
+}
+
+fn report_text(result: &CheckResult) -> String {
+    let machine = MachineFacts {
+        threads: 16,
+        memory_total: Bytes(32 * Bytes::GIGABYTE),
+        memory_free: Bytes(20 * Bytes::GIGABYTE),
+        disk_free: Bytes(400 * Bytes::GIGABYTE),
+    };
+    let report = CheckReport {
+        app_version: "0.1.0",
+        build: "release",
+        system: "windows x86_64",
+        machine: Some(&machine),
+        result,
+    };
+    let mut text = String::new();
+    write_check_report(&mut text, &report).expect("writing to a String cannot fail");
+    text
 }
 
 fn check_at_144_hz(cost_micros: u64) -> FrameCheck {
@@ -86,7 +107,13 @@ fn a_frame_cost_under_half_a_refresh_is_within_budget() {
         "0.9 ms is under 3.47 ms"
     );
     assert_eq!(result.every_refresh.frames, 2880, "every frame is counted");
+    assert_eq!(result.every_refresh.expected_frames, 2880, "20 s at 144 Hz");
     assert_eq!(result.every_refresh.late_frames, 0, "no gap ran long");
+    assert_eq!(
+        result.verdict,
+        CheckVerdict::WithinBudget,
+        "fast and on time"
+    );
 }
 
 #[test]
@@ -102,6 +129,11 @@ fn a_frame_cost_over_half_a_refresh_is_over_budget() {
     assert_eq!(
         result.plan.redraw,
         Redraw::EverySecondRefresh,
+        "4 ms is over 3.47 ms"
+    );
+    assert_eq!(
+        result.verdict,
+        CheckVerdict::OverBudget,
         "4 ms is over 3.47 ms"
     );
 }
@@ -137,21 +169,6 @@ fn the_report_states_the_display_the_budget_both_phases_and_the_result() {
     let result = check_at_144_hz(900)
         .result(None)
         .expect("frames were measured");
-    let machine = MachineFacts {
-        threads: 16,
-        memory_total: Bytes(32 * Bytes::GIGABYTE),
-        memory_free: Bytes(20 * Bytes::GIGABYTE),
-        disk_free: Bytes(400 * Bytes::GIGABYTE),
-    };
-    let report = CheckReport {
-        app_version: "0.1.0",
-        build: "release",
-        system: "windows x86_64",
-        machine: Some(&machine),
-        result: &result,
-    };
-    let mut text = String::new();
-    write_check_report(&mut text, &report).expect("writing to a String cannot fail");
     let expected = "\
 CsMango frame-time check (Spike A)
 App           0.1.0, release build
@@ -161,17 +178,121 @@ Display       144.0 Hz, 6.94 ms a refresh, measured from the gaps between frames
 Frame budget  3.47 ms, half a refresh
 
 Redrawing every refresh
-  Frames      2880 in 20.0 s
+  Frames      2880 in 20.0 s, 2880 expected
   Frame cost  p50 0.90 ms, p99 0.90 ms, worst 0.90 ms
   Present     p50 0.20 ms, p99 0.20 ms
   Frame gap   p50 6.94 ms, p99 6.94 ms, 0 late
 Redrawing every second refresh
-  Frames      720 in 10.0 s
+  Frames      720 in 10.0 s, 720 expected
   Frame cost  p50 0.90 ms, p99 0.90 ms, worst 0.90 ms
   Present     p50 0.20 ms, p99 0.20 ms
   Frame gap   p50 13.89 ms, p99 13.89 ms, 0 late
 
-Result        Within budget. The 99th percentile frame cost is 26% of the budget.
+Result        Within budget. The 99th percentile frame cost is 26% of the budget, and frames kept pace with the display.
 ";
-    assert_eq!(text, expected, "the report that gets pasted back");
+    assert_eq!(
+        report_text(&result),
+        expected,
+        "the report that gets pasted back"
+    );
+}
+
+/// Kevin's first Windows run (240 Hz, 2026-12-18): cheap frames, but a third
+/// of them 33 ms apart, which once read "Within budget".
+fn check_held_to_30_fps_at_240_hz(window: WindowPlace) -> FrameCheck {
+    let mut check = FrameCheck::default();
+    let held = CheckFrame {
+        window,
+        ..frame(33_333, 590)
+    };
+    for _ in 0..1435 {
+        check.note_frame(Redraw::EveryRefresh, frame(4167, 190));
+    }
+    for _ in 0..425 {
+        check.note_frame(Redraw::EveryRefresh, held);
+    }
+    for _ in 0..151 {
+        check.note_frame(Redraw::EverySecondRefresh, frame(66_667, 390));
+    }
+    check
+}
+
+#[test]
+fn frames_that_come_late_fail_the_check_even_when_they_are_cheap() {
+    let result = check_held_to_30_fps_at_240_hz(WindowPlace::InFront)
+        .result(Some(Duration::from_micros(4167)))
+        .expect("frames were measured");
+    assert_eq!(
+        result.plan.redraw,
+        Redraw::EveryRefresh,
+        "0.59 ms fits the 2.08 ms budget"
+    );
+    assert_eq!(
+        result.verdict,
+        CheckVerdict::FramesLate,
+        "425 of 1860 frames is far more than 1 in 100"
+    );
+    let text = report_text(&result);
+    assert!(
+        text.contains("  Frames      1860 in 20.1 s, 4835 expected\n"),
+        "the frames a 240 Hz display would have shown: {text}"
+    );
+    assert!(
+        text.ends_with(
+            "Result        Frames late. Drawing fits: the 99th percentile frame cost is 28% of the budget. \
+But 425 of 1860 frames came late at every refresh and 151 of 151 at every second refresh, \
+so frames did not keep pace with the display.\n"
+        ),
+        "the verdict names the late frames and no outside cause: {text}"
+    );
+}
+
+#[test]
+fn one_late_frame_in_a_hundred_still_passes() {
+    let mut check = FrameCheck::default();
+    for _ in 0..99 {
+        check.note_frame(Redraw::EveryRefresh, frame(6944, 900));
+    }
+    check.note_frame(Redraw::EveryRefresh, frame(13_888, 900));
+    let result = check.result(None).expect("frames were measured");
+    assert_eq!(
+        result.every_refresh.late_frames, 1,
+        "one refresh was missed"
+    );
+    assert_eq!(
+        result.verdict,
+        CheckVerdict::WithinBudget,
+        "1 in 100 is the allowance"
+    );
+}
+
+#[test]
+fn the_report_says_when_the_window_was_behind_or_the_pc_was_saving_power() {
+    let mut check = check_held_to_30_fps_at_240_hz(WindowPlace::Behind);
+    check.note_frame(
+        Redraw::EverySecondRefresh,
+        CheckFrame {
+            power: PowerUse::Saving,
+            ..frame(8333, 390)
+        },
+    );
+    let result = check
+        .result(Some(Duration::from_micros(4167)))
+        .expect("frames were measured");
+    assert_eq!(result.every_refresh.frames_behind, 425, "the held frames");
+    let text = report_text(&result);
+    assert!(
+        text.contains(
+            "Note          425 frames were drawn while the window was not in front. \
+Run the check again and leave the window in front.\n"
+        ),
+        "a disturbed run is named as one: {text}"
+    );
+    assert!(
+        text.ends_with(
+            "Note          1 frame was drawn while the PC was saving power, \
+which slows redrawing on purpose. Turn energy saver off and run the check again.\n"
+        ),
+        "power saving is named too: {text}"
+    );
 }

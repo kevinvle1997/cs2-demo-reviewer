@@ -320,7 +320,7 @@ impl ReplayPanel {
         self.tick_requested = false;
         let now = Instant::now();
         self.frame_loop
-            .update(cx, |frame_loop, cx| frame_loop.tick(now, cx));
+            .update(cx, |frame_loop, cx| frame_loop.tick(now, window, cx));
         let elapsed = self
             .last_tick
             .map_or(Duration::ZERO, |last| now.duration_since(last));

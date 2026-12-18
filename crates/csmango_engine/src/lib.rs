@@ -81,8 +81,8 @@ pub use bundle::{
     manifest_from_json, manifest_json, new_manifest, plan_import,
 };
 pub use check::{
-    CheckFrame, CheckReport, CheckResult, CheckStep, FrameCheck, PhaseResult, RefreshSource,
-    check_step, write_check_report,
+    CheckFrame, CheckReport, CheckResult, CheckStep, CheckVerdict, FrameCheck, PhaseResult,
+    PowerUse, RefreshSource, WindowPlace, check_step, write_check_report,
 };
 pub use clips::{
     ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,

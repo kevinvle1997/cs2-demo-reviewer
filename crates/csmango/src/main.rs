@@ -73,6 +73,10 @@ fn open_main_window(launch: Launch, cx: &mut App) {
             ..TitlebarOptions::default()
         }),
         window_bounds: Some(WindowBounds::centered(None, size(px(1440.), px(900.)), cx)),
+        // GPUI holds a window that is not in front to 30 fps by default. A
+        // replay watched on a second monitor must stay smooth, and an idle
+        // window asks for no frames anyway, so the limit saves nothing here.
+        inactive_frame_interval: None,
         ..WindowOptions::default()
     };
     gpui_kit::open_window(options, cx, move |window, cx| {
