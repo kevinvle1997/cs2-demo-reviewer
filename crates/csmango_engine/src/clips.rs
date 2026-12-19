@@ -68,6 +68,10 @@ pub struct ClipSettings {
     pub record_by_itself: bool,
     /// How long the PC must go without a key press or a mouse move first.
     pub idle_minutes: u16,
+    /// Whether a clip is stretched to 16:9, as a 4:3 game looks stretched
+    /// on a wide screen. The game renders 4:3 and the screen stretches it;
+    /// the recording holds only what the game rendered.
+    pub stretch_to_wide: bool,
 }
 
 impl Default for ClipSettings {
@@ -82,6 +86,7 @@ impl Default for ClipSettings {
             game_folder: None,
             record_by_itself: true,
             idle_minutes: 5,
+            stretch_to_wide: false,
         }
     }
 }
