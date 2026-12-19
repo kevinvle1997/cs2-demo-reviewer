@@ -1,8 +1,9 @@
 use rusqlite::Connection;
 
 /// Raised with every change to the tables below. An index file of another
-/// version is emptied and filled again from the library.
-const INDEX_VERSION: i64 = 1;
+/// version is emptied and filled again from the library, but for version 1,
+/// which is brought up to this one.
+const INDEX_VERSION: i64 = 2;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -24,8 +25,25 @@ const TABLES: &str = "
     ) STRICT;
 ";
 
+/// Each player's line of a match, new in version 2.
+const PLAYERS_TABLE: &str = "
+    CREATE TABLE match_players (
+        match_id TEXT NOT NULL,
+        slot INTEGER NOT NULL,
+        steam_id INTEGER NOT NULL,
+        team INTEGER NOT NULL,
+        kills INTEGER NOT NULL,
+        deaths INTEGER NOT NULL,
+        damage INTEGER NOT NULL,
+        rounds INTEGER NOT NULL,
+        flags INTEGER NOT NULL,
+        PRIMARY KEY (match_id, slot)
+    ) STRICT;
+";
+
 const DROP_TABLES: &str = "
     DROP TABLE IF EXISTS matches;
+    DROP TABLE IF EXISTS match_players;
     DROP TABLE IF EXISTS jobs;
 ";
 
@@ -38,7 +56,19 @@ pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     if version == INDEX_VERSION {
         return Ok(());
     }
+    if version == 1 {
+        return from_version_1(connection);
+    }
     connection.execute_batch(DROP_TABLES)?;
     connection.execute_batch(TABLES)?;
+    connection.execute_batch(PLAYERS_TABLE)?;
+    connection.pragma_update(None, "user_version", INDEX_VERSION)
+}
+
+/// Version 1 had no players' lines. Its matches keep the time they were
+/// added and lose their digest, so the next listing reads them again.
+fn from_version_1(connection: &Connection) -> rusqlite::Result<()> {
+    connection.execute_batch(PLAYERS_TABLE)?;
+    connection.execute("UPDATE matches SET manifest_digest = ''", [])?;
     connection.pragma_update(None, "user_version", INDEX_VERSION)
 }
