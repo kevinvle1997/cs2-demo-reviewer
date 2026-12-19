@@ -171,6 +171,58 @@ fn a_step_moves_whole_ticks_pauses_and_stays_inside_the_round() {
     assert_eq!(on.speed, Speed::Quarter, "the speed is kept");
 }
 
+#[test]
+fn a_skip_moves_whole_seconds_keeps_playing_and_stays_inside_the_round() {
+    let rounds = facts().rounds;
+    let playing = Playback {
+        round: 1,
+        tick: 100.5,
+        speed: Speed::Normal,
+        playing: true,
+    };
+    let skipped = |from, seconds| apply(from, PlaybackCommand::Skip(seconds), &rounds);
+    let on = skipped(playing, 1);
+    assert_eq!(
+        (on.tick, on.playing),
+        (164.5, true),
+        "one second is 64 ticks on, still playing"
+    );
+    assert_eq!(skipped(on, -1).tick, 100.5, "and one back");
+    assert_eq!(skipped(on, -60).tick, 10.0, "never before the round");
+    assert_eq!(skipped(on, 60).tick, 200.0, "never past it");
+    let paused = Playback {
+        playing: false,
+        ..playing
+    };
+    assert!(!skipped(paused, 1).playing, "a paused replay stays paused");
+}
+
+#[test]
+fn faster_and_slower_move_one_speed_and_stop_at_the_ends() {
+    let rounds = facts().rounds;
+    let at = |speed| Playback {
+        round: 1,
+        tick: 100.0,
+        speed,
+        playing: true,
+    };
+    let faster = |speed| apply(at(speed), PlaybackCommand::Faster, &rounds).speed;
+    let slower = |speed| apply(at(speed), PlaybackCommand::Slower, &rounds).speed;
+    assert_eq!(faster(Speed::Normal), Speed::Double, "one speed up");
+    assert_eq!(slower(Speed::Normal), Speed::Half, "one speed down");
+    assert_eq!(
+        (faster(Speed::Quadruple), slower(Speed::Quarter)),
+        (Speed::Quadruple, Speed::Quarter),
+        "the fastest and the slowest stay where they are"
+    );
+    let moved = apply(at(Speed::Half), PlaybackCommand::Faster, &rounds);
+    assert_eq!(
+        (moved.tick, moved.playing),
+        (100.0, true),
+        "a change of speed moves nothing else"
+    );
+}
+
 /// A settings-style file kept in memory.
 #[derive(Default)]
 struct Kept(RefCell<Option<String>>);

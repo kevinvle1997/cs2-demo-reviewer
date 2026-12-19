@@ -214,11 +214,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Steps whole ticks on or back and pauses there.
-    pub(crate) fn step_ticks(&mut self, ticks: i32, cx: &mut Context<Self>) {
-        self.command(PlaybackCommand::Step(ticks), cx);
-    }
-
     /// Plays the fight on show in the aim view again from its start, at a
     /// quarter of the speed.
     pub(crate) fn replay_fight_slowly(&mut self, cx: &mut Context<Self>) {
@@ -243,7 +238,13 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    fn command(&mut self, command: PlaybackCommand, cx: &mut Context<Self>) {
+    /// Puts away the players over the map.
+    pub(crate) fn hide_players(&mut self, cx: &mut Context<Self>) {
+        self.shows_players = false;
+        cx.notify();
+    }
+
+    pub(crate) fn command(&mut self, command: PlaybackCommand, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.command(command);
         }

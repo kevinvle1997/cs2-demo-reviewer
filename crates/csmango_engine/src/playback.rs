@@ -58,6 +58,33 @@ pub enum PlaybackCommand {
     /// A whole number of ticks on, or back when negative, and paused
     /// there: how a duel is stepped through.
     Step(i32),
+    /// A whole number of seconds on, or back when negative, playing or
+    /// paused as it was: how the arrow keys move through a round.
+    Skip(i32),
+    /// One speed up, or down. At the fastest and the slowest nothing
+    /// changes.
+    Faster,
+    Slower,
+}
+
+/// The speed one step up, the fastest for itself.
+fn speed_above(speed: Speed) -> Speed {
+    match speed {
+        Speed::Quarter => Speed::Half,
+        Speed::Half => Speed::Normal,
+        Speed::Normal => Speed::Double,
+        Speed::Double | Speed::Quadruple => Speed::Quadruple,
+    }
+}
+
+/// The speed one step down, the slowest for itself.
+fn speed_below(speed: Speed) -> Speed {
+    match speed {
+        Speed::Quarter | Speed::Half => Speed::Quarter,
+        Speed::Normal => Speed::Half,
+        Speed::Double => Speed::Normal,
+        Speed::Quadruple => Speed::Double,
+    }
 }
 
 /// Where a replay enters a round: a moment before it goes live, so that the
@@ -126,6 +153,28 @@ pub fn apply(playback: Playback, command: PlaybackCommand, rounds: &[RoundFact])
         }
         PlaybackCommand::PlayFrom { round, tick } => played_from(playback, (round, tick), rounds),
         PlaybackCommand::Step(ticks) => stepped(playback, ticks, rounds),
+        PlaybackCommand::Skip(seconds) => skipped(playback, seconds, rounds),
+        PlaybackCommand::Faster => Playback {
+            speed: speed_above(playback.speed),
+            ..playback
+        },
+        PlaybackCommand::Slower => Playback {
+            speed: speed_below(playback.speed),
+            ..playback
+        },
+    }
+}
+
+/// Some seconds of the match away from the moment shown and inside the
+/// round, playing or paused as it was.
+fn skipped(playback: Playback, seconds: i32, rounds: &[RoundFact]) -> Playback {
+    let Some(round) = round_numbered(playback.round, rounds) else {
+        return playback;
+    };
+    let tick = playback.tick + f64::from(seconds) * TICKS_PER_SECOND;
+    Playback {
+        tick: tick.clamp(f64::from(round.start.0), f64::from(round.last.0)),
+        ..playback
     }
 }
 
