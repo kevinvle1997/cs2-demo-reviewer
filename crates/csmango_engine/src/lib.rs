@@ -168,10 +168,6 @@ pub use playback::{
     speed_factor,
 };
 pub use problem::{FailureClass, Problem, failure_class};
-pub use video::{
-    ClipClock, FrameStream, FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH,
-    PlayerSpeed, VideoAsk, VideoDriver, VideoFrame,
-};
 pub use recorder_setup::{
     FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE, HLAE_PROGRAM, HLAE_RELEASE_URL, SetupDrivers, ffmpeg_file,
     hlae_archive_url, hlae_files, set_up_recorder,
@@ -204,5 +200,9 @@ pub use table::{
 };
 pub use tuning::{ThresholdOf, ThresholdRow, Tuning, UNTUNED, rule_limits, threshold_rows};
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
+pub use video::{
+    ClipClock, FrameStream, FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH,
+    PlayerSpeed, VideoAsk, VideoDriver, VideoFrame,
+};
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

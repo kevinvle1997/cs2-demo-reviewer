@@ -117,6 +117,8 @@ pub(crate) struct ClipsShown {
     pub(crate) kept: Vec<Option<u64>>,
     /// The recorder is running, for this match or another.
     pub(crate) recording: bool,
+    /// The HLAE folder the app sets up, whose FFmpeg reads clips back.
+    pub(crate) tools: PathBuf,
 }
 
 /// What the store thread tells the window.
@@ -426,6 +428,7 @@ impl Store {
             files,
             clips,
             recording: self.recording,
+            tools: self.data_folder.join(TOOLS_FOLDER),
         })));
     }
 

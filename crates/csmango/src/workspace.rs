@@ -22,7 +22,8 @@ use crate::panels::{
     ReplayPanel, ReviewPanel, ScenePanel, ThresholdsPanel,
 };
 use crate::store_thread::{
-    Ask, CatchUpShown, OpenedMatch, Retuned, StoreHandle, Told, UserData, start_store_thread,
+    Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told, UserData,
+    start_store_thread,
 };
 use crate::style::{self, Ic, ThemeChoice};
 
@@ -222,6 +223,15 @@ impl Library {
 
     /// Notes go beside the replay, the focus on its screen and over the
     /// review queue.
+    fn show_clips_said(&self, said: String, cx: &mut Context<Workspace>) {
+        self.clips.update(cx, |clips, cx| clips.show_said(said, cx));
+    }
+
+    fn show_recorder(&self, shown: RecorderShown, cx: &mut Context<Workspace>) {
+        self.clips
+            .update(cx, |clips, cx| clips.show_recorder(shown, cx));
+    }
+
     fn show_user_data(&self, data: UserData, cx: &mut Context<Workspace>) {
         match data {
             UserData::Notes(notes) => self
@@ -359,12 +369,8 @@ impl Workspace {
             Told::Clips(shown) => library
                 .clips
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
-            Told::ClipsSaid(said) => library
-                .clips
-                .update(cx, |clips, cx| clips.show_said(said, cx)),
-            Told::Recorder(shown) => library
-                .clips
-                .update(cx, |clips, cx| clips.show_recorder(shown, cx)),
+            Told::ClipsSaid(said) => library.show_clips_said(said, cx),
+            Told::Recorder(shown) => library.show_recorder(shown, cx),
             Told::Judgments(judgments) => library
                 .review
                 .update(cx, |review, cx| review.show_judgments(judgments, cx)),

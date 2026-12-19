@@ -11,7 +11,7 @@ use gpui_kit::{
     Render, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
-use crate::panels::ReplayPanel;
+use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
 use crate::store_thread::{Ask, ClipsShown, RecorderShown, StoreHandle, WatchMoment};
 use crate::style::{self, Ic};
 
@@ -276,6 +276,32 @@ impl ClipsPanel {
         Some(button)
     }
 
+    /// Plays the picked death's recorded clips side by side over the map.
+    fn play(&self, line: &ClipLine, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let views = [("My view", Some(line.own)), ("Killer's view", line.killer)];
+        let clips = views
+            .into_iter()
+            .filter_map(|(label, clip)| {
+                let clip = clip.filter(|clip| is_recorded(*clip, shown))?;
+                let file = shown.files.get(clip)?.clone();
+                Some(ClipToPlay { label, file })
+            })
+            .collect::<Vec<_>>();
+        if clips.is_empty() {
+            return;
+        }
+        let play = ClipsToPlay {
+            title: line.title.clone().into(),
+            clips,
+            tools: shown.tools.clone(),
+        };
+        self.replay_panel
+            .update(cx, |panel, cx| panel.play_clips(play, window, cx));
+    }
+
     /// What can be done with the picked death.
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let watched = line.clone();
@@ -289,10 +315,17 @@ impl ClipsPanel {
         let killers = line
             .killer
             .and_then(|clip| self.clip_button("open-killer-clip", "Killer's view", clip, shown));
+        let played = line.clone();
+        let play = is_recorded(line.own, shown).then(|| {
+            style::small(style::main_button("play-clips", "Play here"))
+                .icon(Ic::Play)
+                .on_click(cx.listener(move |panel, _, window, cx| panel.play(&played, window, cx)))
+        });
         style::row()
             .pt_2()
             .gap_2()
             .flex_wrap()
+            .children(play)
             .children(self.clip_button("open-own-clip", "My view", line.own, shown))
             .children(killers)
             .child(watch)
