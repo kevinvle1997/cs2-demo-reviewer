@@ -308,3 +308,19 @@ Two changes make them easier to reach:
 Calls made here, Claude's proposal: the card goes first in Settings
 because recording needs a one-time setup there; the idle time stays a
 settings-file value (5 minutes) shown in the sentence, not a slider.
+
+# CS2 stopped with "Failed to connect with local Steam Client process" (December 19, 2026)
+
+Your first real recording run on Windows stopped there. The cause: the
+recorder started CS2 through HLAE's custom loader, which starts
+`cs2.exe` directly. When Steam starts a game it hands it the app ID in
+environment variables; without them the game cannot find the Steam
+client and quits. HLAE's own CS2 launcher (`hlae/LaunchCs2.cs` in
+advancedfx) sets `SteamPath`, `SteamClientLaunch=1`, `SteamGameId=730`,
+`SteamAppId=730` and `SteamOverlayGameId=730`; the custom loader sets
+none of them. CsMango now sets the same five on HLAE, which passes its
+environment on to the game.
+
+Steam itself also has to be open and signed in. Record clips and Watch
+in CS2 now check for `steam.exe` first and, when it is not running, say
+"Steam is not open" instead of starting a game that would quit.

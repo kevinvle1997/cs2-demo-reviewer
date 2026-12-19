@@ -188,7 +188,30 @@ pub struct HlaePlaces {
     pub hlae: PathBuf,
     /// `cs2.exe`.
     pub game: PathBuf,
+    /// Steam's own folder, when the registry names it.
+    pub steam: Option<PathBuf>,
 }
+
+/// What Steam itself sets when it starts CS2, and what HLAE's own CS2
+/// launcher sets in its place (`hlae/LaunchCs2.cs`). Without the app ID
+/// the game cannot find the Steam client and stops at once with "Failed
+/// to connect with local Steam Client process". HLAE passes its own
+/// environment on to the game, so these are set on HLAE.
+pub fn steam_environment(places: &HlaePlaces) -> Vec<(&'static str, OsString)> {
+    let mut variables = vec![
+        ("SteamClientLaunch", OsString::from("1")),
+        ("SteamGameId", OsString::from(CS2_APP_ID)),
+        ("SteamAppId", OsString::from(CS2_APP_ID)),
+        ("SteamOverlayGameId", OsString::from(CS2_APP_ID)),
+    ];
+    if let Some(steam) = &places.steam {
+        variables.insert(0, ("SteamPath", steam.clone().into_os_string()));
+    }
+    variables
+}
+
+/// CS2's app ID on Steam.
+const CS2_APP_ID: &str = "730";
 
 /// The arguments HLAE is started with so that it starts CS2 with its hook
 /// loaded, off Valve's secured servers, and runs `entry`.
