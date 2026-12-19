@@ -139,7 +139,7 @@ impl Render for RecordingPanel {
             .children(waiting)
             .child(setting(
                 "Where your clips are",
-                "Open a match and go to Deaths (key 3). Record clips is over the list of your deaths; pick a death and press Play here to watch both views.".to_owned(),
+                "Open a match and go to Deaths & clips (key 3). Record clips is over the list of your deaths; pick a death and press Play here to watch both views.".to_owned(),
                 div(),
                 cx,
             ))

@@ -299,7 +299,7 @@ Two changes make them easier to reach:
 - **Settings has a Clips card, first.** It holds **Set up recording**
   (or "Ready" once HLAE and FFmpeg are there), **Record by itself** with
   On and Off (it writes `clips.record_by_itself`), and a line that says
-  where the clips are: open a match, go to Deaths (key 3), **Record
+  where the clips are: open a match, go to Deaths & clips (key 3), **Record
   clips** over the list, pick a death, **Play here**. The palette has
   "Settings: Clips". The Deaths screen keeps its own buttons.
 - **The sidebar entry reads "Deaths & clips"**, and so does the palette's
