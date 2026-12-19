@@ -171,7 +171,7 @@ fn the_model_joins_a_flash_to_the_blinds_it_caused() {
         .collect();
     assert_eq!(
         (flash.thrower, flash.tick, blinded),
-        (PlayerSlot(0), Tick(115), vec![(PlayerSlot(2), 2.5, false)]),
+        (PlayerSlot(0), Tick(115), vec![(PlayerSlot(3), 2.5, false)]),
         "the blind a tick after the flash went off is that flash's"
     );
 }

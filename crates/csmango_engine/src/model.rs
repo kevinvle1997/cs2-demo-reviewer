@@ -8,11 +8,12 @@ use crate::decoded::GrenadeKind;
 use crate::engagements::{Engagement, Fighter, round_engagements};
 use crate::event_facts::{BlindFact, DamageFact, GrenadeFact};
 use crate::facts::{KillFact, MatchFacts, RoundFact, RoundTicks};
+use crate::gear::{Gear, match_gear};
 use crate::round_view::of_round;
 use crate::scoreboard::{PlayerRound, ScoreFacts, player_rounds, round_kills, team_of};
 use crate::shots::{AimRound, Shot, round_shots};
 use crate::types::{PlayerSlot, Side, Team, Tick};
-use crate::weapons::weapon_table;
+use crate::weapons::{WeaponTable, weapon_table};
 
 /// One kill, seen from the player who died, with what the rules ask of it.
 #[derive(Clone, Debug, PartialEq)]
@@ -81,6 +82,8 @@ pub struct MatchModel {
     pub shots: Vec<Shot>,
     /// By round, then by when each began.
     pub engagements: Vec<Engagement>,
+    /// What each player had, by round then slot.
+    pub gear: Vec<Gear>,
 }
 
 /// A fight that ended with one of the two killing the other, seen from
@@ -135,8 +138,10 @@ pub fn match_model(facts: &MatchFacts) -> MatchModel {
         kills: &facts.kills,
         damages: &facts.events.damages,
     };
-    let (shots, engagements) = aim_model(facts, &teams);
+    let guns = weapon_table(facts.header.game_build);
+    let (shots, engagements) = aim_model(facts, &teams, &guns);
     MatchModel {
+        gear: match_gear(facts, &guns),
         player_rounds: player_rounds(score_facts),
         deaths: deaths(facts, &teams),
         grenades: grenade_effects(facts, &teams),
@@ -147,15 +152,18 @@ pub fn match_model(facts: &MatchFacts) -> MatchModel {
 }
 
 /// The shots and the engagements of every round.
-fn aim_model(facts: &MatchFacts, teams: &[Team]) -> (Vec<Shot>, Vec<Engagement>) {
-    let guns = weapon_table(facts.header.game_build);
+fn aim_model(
+    facts: &MatchFacts,
+    teams: &[Team],
+    guns: &WeaponTable,
+) -> (Vec<Shot>, Vec<Engagement>) {
     let (mut shots, mut engagements) = (Vec::new(), Vec::new());
     for round in &facts.rounds {
         let Some(ticks) = round_ticks(&facts.ticks, round.number) else {
             continue;
         };
         let input = AimRound {
-            guns: &guns,
+            guns,
             teams,
             round,
             kills: of_round(&facts.kills, round.number, |kill| kill.round),
@@ -197,7 +205,7 @@ fn deaths(facts: &MatchFacts, teams: &[Team]) -> Vec<Death> {
     deaths
 }
 
-fn round_ticks(ticks: &[RoundTicks], round: u16) -> Option<&RoundTicks> {
+pub(crate) fn round_ticks(ticks: &[RoundTicks], round: u16) -> Option<&RoundTicks> {
     let at_its_place = ticks.get(usize::from(round).checked_sub(1)?);
     at_its_place
         .filter(|ticks| ticks.round == round)

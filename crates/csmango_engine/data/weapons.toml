@@ -63,3 +63,42 @@ sawedoff = { class = "shotgun", speed = 210 }
 # Machine guns
 m249 = { class = "machine_gun", speed = 195 }
 negev = { class = "machine_gun", speed = 150 }
+
+# The names the game shows for each gun, as the tick columns and the buy
+# menu give them, keyed to the names above. The round stories and the
+# buy rules read a player's gun by these.
+[builds.shown]
+"Glock-18" = "glock"
+"USP-S" = "usp_silencer"
+"P2000" = "hkp2000"
+"P250" = "p250"
+"Dual Berettas" = "elite"
+"Five-SeveN" = "fiveseven"
+"Tec-9" = "tec9"
+"CZ75-Auto" = "cz75a"
+"Desert Eagle" = "deagle"
+"R8 Revolver" = "revolver"
+"MAC-10" = "mac10"
+"MP9" = "mp9"
+"MP7" = "mp7"
+"MP5-SD" = "mp5sd"
+"UMP-45" = "ump45"
+"P90" = "p90"
+"PP-Bizon" = "bizon"
+"AK-47" = "ak47"
+"M4A4" = "m4a1"
+"M4A1-S" = "m4a1_silencer"
+"Galil AR" = "galilar"
+"FAMAS" = "famas"
+"SG 553" = "sg556"
+"AUG" = "aug"
+"SSG 08" = "ssg08"
+"AWP" = "awp"
+"SCAR-20" = "scar20"
+"G3SG1" = "g3sg1"
+"Nova" = "nova"
+"XM1014" = "xm1014"
+"MAG-7" = "mag7"
+"Sawed-Off" = "sawedoff"
+"M249" = "m249"
+"Negev" = "negev"

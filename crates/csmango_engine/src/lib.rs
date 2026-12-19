@@ -36,6 +36,7 @@ mod playback;
 mod scene;
 
 mod aim;
+mod gear;
 mod weapons;
 
 mod backup;
@@ -44,6 +45,7 @@ mod habits;
 mod judgment;
 mod kept;
 mod notes;
+mod round_story;
 mod round_view;
 mod scoreboard;
 
@@ -57,13 +59,18 @@ mod metric;
 mod model;
 mod rule;
 
+mod rule_bad_buy;
+mod rule_bomb_clock;
 mod rule_counter_strafe;
 mod rule_crosshair_far;
+mod rule_died_flashed;
 mod rule_no_effect_utility;
+mod rule_off_guard;
 mod rule_repeated_death_spot;
 mod rule_spray_control;
 mod rule_team_flash;
 mod rule_untraded_death;
+mod rule_unused_utility;
 mod rule_whiffed_duel;
 
 mod review;
@@ -122,6 +129,7 @@ pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
 };
 pub use gate::{GateCheck, check_facts};
+pub use gear::{Buy, Gear, is_pistol_round, team_buy};
 pub use habits::{Focus, FocusPlan, HabitChange, HabitChangeAt, Habits, read_habits, save_habits};
 pub use import::{
     Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
@@ -162,6 +170,7 @@ pub use review::{
     FindingFilter, FindingKey, RULES, RuleRun, finding_key, flag_markers, flag_start, flag_weight,
     queue_order, rule_of, rule_stamps, run_rules, shows,
 };
+pub use round_story::{Clutch, Opening, Plant, RoundStory, StoryLines, round_story, story_lines};
 pub use round_view::{
     EventScene, MarkerKind, RosterAt, RosterLine, RoundEvents, RoundMarker, bomb_carrier,
     bookmark_markers, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,

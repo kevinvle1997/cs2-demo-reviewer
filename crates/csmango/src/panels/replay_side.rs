@@ -253,3 +253,29 @@ fn feed_line(kill: &KillFact, replay: &Replay, cx: &App) -> Div {
         .child(style::note(how, cx))
         .child(named(kill.victim))
 }
+
+/// What happened in the round on show: its tags, then its story in a few
+/// quiet sentences. Nothing while the round's ticks are being read.
+pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
+    let story = replay.story()?;
+    let tags = story
+        .tags
+        .iter()
+        .fold(style::row().gap_1().flex_wrap(), |row, tag| {
+            row.child(
+                div()
+                    .px_2()
+                    .rounded_full()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .bg(style::tint_color(cx))
+                    .text_color(style::text_color(cx))
+                    .child(tag.clone()),
+            )
+        });
+    let told = div()
+        .text_sm()
+        .text_color(style::quiet_color(cx))
+        .child(story.sentences.join(" "));
+    Some(style::column().w_full().gap_1().child(tags).child(told))
+}

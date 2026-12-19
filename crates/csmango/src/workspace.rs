@@ -109,7 +109,7 @@ struct TopicName {
     label: &'static str,
 }
 
-const TOPICS: [TopicName; 3] = [
+const TOPICS: [TopicName; 4] = [
     TopicName {
         topic: FlagTopic::Positioning,
         label: "Positioning",
@@ -121,6 +121,10 @@ const TOPICS: [TopicName; 3] = [
     TopicName {
         topic: FlagTopic::Aim,
         label: "Aim",
+    },
+    TopicName {
+        topic: FlagTopic::Decisions,
+        label: "Decisions",
     },
 ];
 

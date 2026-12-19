@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    AimAsk, AimRound, AimView, DrawList, EventScene, Finding, FindingFilter, KillFact,
+    AimAsk, AimRound, AimView, DrawList, EventScene, Finding, FindingFilter, KillFact, Language,
     MapProjection, Metric, OpenMatch, Playback, PlaybackCommand, PlayerSlot, ReplayScene, RosterAt,
     RosterLine, RoundEvents, RoundMarker, RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side,
-    Team, Tick, ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply, bookmark_markers,
-    fill_event_marks, fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed,
-    map_projection, playback_at_round, projection_fitting, round_events, round_markers, scoreboard,
-    weapon_table,
+    StoryLines, Team, Tick, ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply,
+    bookmark_markers, fill_event_marks, fill_replay_draw_list, fill_roster, flag_markers,
+    flag_start, kill_feed, map_projection, playback_at_round, projection_fitting, round_events,
+    round_markers, round_story, scoreboard, story_lines, weapon_table, words_in,
 };
 
 use crate::open_match::Opened;
@@ -39,6 +39,8 @@ pub struct Replay {
     aim: Option<AimView>,
     /// The moments of the match the user marked, by round.
     bookmarks: Vec<(u16, Tick)>,
+    /// The story of the round whose ticks are held, told once they arrive.
+    story: StoryLines,
 }
 
 /// A moment of the open match to play from, with the fight to show
@@ -75,9 +77,11 @@ impl Replay {
             asked: None,
             aim: None,
             bookmarks: Vec::new(),
+            story: StoryLines::default(),
             open: opened.open,
         };
         replay.mark_round();
+        replay.tell_round();
         Some(replay)
     }
 
@@ -284,6 +288,22 @@ impl Replay {
         }
         self.ticks = ticks;
         self.view_fight();
+        self.tell_round();
+    }
+
+    /// Tells the story of the round whose ticks are held.
+    fn tell_round(&mut self) {
+        let story = round_story(&self.open, &self.ticks, &self.guns);
+        let words = words_in(Language::English);
+        self.story = story.map_or_else(StoryLines::default, |story| {
+            story_lines(&story, &self.open, &words)
+        });
+    }
+
+    /// The tags and sentences of the round on show. Empty while its ticks
+    /// are still being read.
+    pub fn story(&self) -> Option<&StoryLines> {
+        self.missing_round().is_none().then_some(&self.story)
     }
 
     /// Refills `out` with this moment's players, grenades and bomb. While
