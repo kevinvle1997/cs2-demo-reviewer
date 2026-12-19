@@ -222,8 +222,86 @@ set aside, 3 notes with their dots, the focus over the queue.
 ## Not in part 2
 
 - The remaining MVP flags (A2, A4, A6, A10, A11) and round tags and
-  stories (F1, F2): part 3.
+  stories (F1, F2): part 3, below.
 - Done and Saved marks, undo, and the offer to tune a rule after "not a
   mistake" (RQ10, RQ11).
 - Set-aside flags still show as dots on the timeline.
 - A trend for the focus across matches (needs H1).
+
+# Part 3: the last MVP flags, round tags and round stories
+
+## What it does
+
+- Five more rules, seven more flags. All Claude's proposals, numbers
+  included, tunable on the Thresholds screen like the others.
+
+  | Rule | Flag | When | Default |
+  |---|---|---|---|
+  | `died_flashed` (A2) | Died while flashed | killed by an enemy with more of the blind left than the limit; shows whose flash | 0.5 s left |
+  | `unused_utility` (A4) | Died with utility unused | killed with grenades bought this round not thrown (kept from earlier rounds are not known, so left out; capped at what a player can carry) | 2 grenades |
+  | `bad_buy` (A6) | Bought alone on a team eco | spent at least the limit while the side's buy reads as an eco; not on pistol rounds | $2500 |
+  | `bad_buy` (A6) | Rifle without armor | bought a rifle or sniper and had no armor at any point while buying | none |
+  | `bomb_clock` (A10) | Defuse started too late without a kit | a kitless defuse begun with under 10 s on a 40 s bomb; once per player per round | none |
+  | `bomb_clock` (A10) | Round lost on time | the round ended `time_ran_out` with no plant: each terrorist still alive, when at least the limit were | 2 alive |
+  | `off_guard` (A11) | Died with a grenade out | a grenade in hand the tick before the death | none |
+
+- A fourth topic, **Decisions**, under Review in the sidebar (buys and
+  the bomb clock). Dying flashed and with a grenade out count as
+  Positioning, unused grenades as Utility.
+- **Gear** (engine `gear.rs`): each player's best gun held while alive,
+  spend, armor while buying, and the rifle bought, per round. A side's
+  buy: 4 or more rifles is a full buy, 3 or more guns a force, else an
+  eco; rounds 1 and 13 are pistol rounds.
+- **Round stories** (engine `round_story.rs`, F1 and F2): over the scrub
+  bar, tags (each side's buy, the opening kill's side, the plant site, a
+  clutch, how it ended) and a few sentences, all from the words file.
+  The story is told when the round's ticks arrive, so nothing new is
+  stored and old matches get stories too.
+
+## Calls made in part 3
+
+18. **Reloading is left out of A11**: the demo does not say when a
+    player reloads. Only the grenade-in-hand half is built.
+19. **The parser repeats purchases.** demoparser2 rebuilds buys from a
+    player's buy history, which the game sends again (at a death, say),
+    so the same items show up a second time at one tick. A batch of two
+    or more items at one tick that were all bought already this round
+    is dropped; a refunded item is dropped too. On the Valve Mirage demo
+    this took "died with utility unused" from 17 to 9 and fixed spends
+    like $9100 for one player.
+20. **Buy flags sit at the end of the freeze time**, keyed to no event,
+    one per player per round.
+21. **A clutch** is the first moment the winning side is down to one
+    player with an enemy still alive. A round where that player died
+    but the bomb still won it counts.
+22. **Weapon names in stories** are the names the game shows (AK-47),
+    from a new `shown` table in `data/weapons.toml`. A kill by a knife or
+    a grenade gets a sentence with no weapon.
+23. **The eventful test demo's blind moved** from the CT who dies to the
+    other CT, so the older tests keep one finding each; the blind-death
+    case has its own scenarios.
+
+## Tests (part 3)
+
+- `csmango_engine/tests/decisions/mod.rs`: scenarios for every new rule,
+  on both sides of every threshold, read from hand-written demos (the
+  scenario runner now takes a demo and gear of its own), including the
+  repeated-purchase case.
+- `csmango_driver_demoparser/tests/demos.rs`: the Valve Mirage flags by
+  kind pinned with the seven new ones: 4, 9, 10, 7, 0, 0, 3.
+- `csmango_feature_replay/tests/replay.rs`: round 1 of the test demo is
+  told in four tags and five sentences; every buy, plant and end fills
+  its sentences.
+
+Tried in the cloud box on the Valve Mirage demo: Review counts 131
+flags (Decisions 17), round 1 reads "Pistol round, Opening kill to T,
+Planted on A" with its sentences, and the first Decisions flag opens
+round 2 told as "T full buy, CT eco". Screenshots 08 and 09 in the
+project files.
+
+## Not in part 3
+
+- Reloading for A11.
+- Stories for a whole match (only rounds), and tags in the round strip.
+- Done and Saved marks, undo, the tune offer (RQ10, RQ11); set-aside
+  flags still dotted on the timeline.
