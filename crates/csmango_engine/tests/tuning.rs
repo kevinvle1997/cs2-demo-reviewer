@@ -5,13 +5,15 @@ use std::time::Duration;
 use common::store::{BuiltBy, MemoryStore, drivers_of, import, match_id};
 use common::{Scripted, eventful_demo, facts_of};
 use csmango_engine::{
-    CatchUpOutcome, ImportDrivers, LibraryDriver, MatchAsk, MatchFacts, RULES, ThresholdOf,
-    Tuning, UNTUNED, catch_up_match, manifest_from_json, manifest_json, open_match, rule_limits,
+    CatchUpOutcome, ImportDrivers, LibraryDriver, MatchAsk, MatchFacts, RULES, ThresholdOf, Tuning,
+    UNTUNED, catch_up_match, manifest_from_json, manifest_json, open_match, rule_limits,
     rule_stamps, run_rules, settings_from_json, stale_matches, threshold_rows,
 };
 
 fn facts() -> MatchFacts {
-    facts_of(eventful_demo()).0.expect("the demo passes the gate")
+    facts_of(eventful_demo())
+        .0
+        .expect("the demo passes the gate")
 }
 
 /// The first threshold of the rule list.
@@ -70,7 +72,11 @@ fn a_moved_threshold_is_kept_inside_its_range_and_forgotten_at_its_default() {
     let spec = threshold.spec;
     let mut tuning = Tuning::default();
     tuning.set(threshold, spec.max + 1000.0);
-    assert_eq!(tuning.value(threshold.rule, spec), spec.max, "held to the top");
+    assert_eq!(
+        tuning.value(threshold.rule, spec),
+        spec.max,
+        "held to the top"
+    );
     tuning.set(threshold, f32::NAN);
     assert_eq!(
         tuning.value(threshold.rule, spec),
@@ -81,7 +87,11 @@ fn a_moved_threshold_is_kept_inside_its_range_and_forgotten_at_its_default() {
     tuning.set(threshold, spec.min);
     assert!(!tuning.is_untuned());
     tuning.forget();
-    assert_eq!(tuning, Tuning::default(), "forgetting equals a fresh tuning");
+    assert_eq!(
+        tuning,
+        Tuning::default(),
+        "forgetting equals a fresh tuning"
+    );
 }
 
 #[test]
@@ -154,7 +164,10 @@ fn a_stale_match_catches_up_by_running_the_rules_again_and_is_then_current() {
         matches!(catch_up(&store, &tuning), CatchUpOutcome::Analyzed(_)),
         "same decode, so only the rules run"
     );
-    assert_eq!(stale_matches(library, &tuning, &mut Vec::new()), Ok(Vec::new()));
+    assert_eq!(
+        stale_matches(library, &tuning, &mut Vec::new()),
+        Ok(Vec::new())
+    );
     assert_eq!(catch_up(&store, &tuning), CatchUpOutcome::AlreadyCurrent);
     let ask = MatchAsk {
         match_id: match_id(&store),
@@ -191,5 +204,8 @@ fn a_match_stored_by_an_older_schema_is_decoded_again_from_its_stored_demo() {
         matches!(catch_up(&store, &UNTUNED), CatchUpOutcome::Decoded { .. }),
         "its tables cannot be read, so its demo is decoded again"
     );
-    assert_eq!(stale_matches(&store, &UNTUNED, &mut Vec::new()), Ok(Vec::new()));
+    assert_eq!(
+        stale_matches(&store, &UNTUNED, &mut Vec::new()),
+        Ok(Vec::new())
+    );
 }

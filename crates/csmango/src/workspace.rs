@@ -226,6 +226,7 @@ impl Library {
         self.replay
             .update(cx, |replay, cx| replay.show_retuned(retuned, cx));
         self.review.update(cx, ReviewPanel::findings_changed);
+        self.clips.update(cx, ClipsPanel::findings_changed);
         self.thresholds.update(cx, |_, cx| cx.notify());
     }
 

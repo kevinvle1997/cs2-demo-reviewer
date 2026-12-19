@@ -73,6 +73,12 @@ impl ClipsPanel {
         cx.notify();
     }
 
+    /// The open match's flags were made again: clips of whiffed duels
+    /// follow them.
+    pub(crate) fn findings_changed(&mut self, _: &mut Context<Self>) {
+        self.ask_for_the_plan();
+    }
+
     fn ask_for_the_plan(&self) {
         let replay = self.replay.borrow();
         let request = replay

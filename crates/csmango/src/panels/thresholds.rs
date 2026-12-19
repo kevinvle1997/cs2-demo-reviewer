@@ -8,6 +8,7 @@ use csmango_feature_replay::Replay;
 use csmango_feature_review::{
     RuleThresholds, ThresholdLine, Tune, rule_thresholds, threshold_step,
 };
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement as _, Render,
@@ -163,16 +164,16 @@ impl ThresholdsPanel {
             .child(control)
     }
 
-    fn reset_button(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.tuning.is_untuned() {
-            return None;
-        }
+    /// Always there, so the page does not shift under a slider being
+    /// dragged when the first threshold moves.
+    fn reset_button(&self, cx: &mut Context<Self>) -> Div {
         let button = style::small(style::ghost_button(
             "reset-thresholds",
             "Put every threshold back",
         ))
+        .disabled(self.tuning.is_untuned())
         .on_click(cx.listener(|panel, _, _, cx| panel.reset(cx)));
-        Some(style::row().child(button))
+        style::row().child(button)
     }
 }
 
@@ -190,7 +191,7 @@ impl Render for ThresholdsPanel {
         style::column()
             .gap_5()
             .child(intro(cx))
-            .children(self.reset_button(cx))
+            .child(self.reset_button(cx))
             .children(blocks)
     }
 }

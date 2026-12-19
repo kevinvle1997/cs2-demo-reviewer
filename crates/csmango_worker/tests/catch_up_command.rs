@@ -4,7 +4,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use common::{VALVE_FIXTURE, run_worker};
+use common::{Ran, VALVE_FIXTURE, run_worker};
 
 fn scratch_folder(test: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
@@ -54,20 +54,26 @@ fn a_moved_threshold_makes_a_stored_match_catch_up_once() {
         "no settings file means the defaults the import used, got:\n{}",
         current.out
     );
-    fs::write(&settings, r#"{"thresholds": {"untraded_death.trade_window": 2.0}}"#)
-        .expect("the settings file is written");
-    let analyzed = run_worker(&catch_up);
-    assert_eq!(analyzed.exit, ExitCode::SUCCESS, "{}", analyzed.err);
-    assert!(
-        analyzed.out.contains("Rules ran again over the stored tables"),
-        "got:\n{}",
-        analyzed.out
-    );
-    assert!(
-        analyzed.err.contains(r#""event":"match_analyzed_again""#),
-        "got: {}",
-        analyzed.err
-    );
+    fs::write(
+        &settings,
+        r#"{"thresholds": {"untraded_death.trade_window": 2.0}}"#,
+    )
+    .expect("the settings file is written");
+    assert_rules_ran_again(&run_worker(&catch_up));
     let again = run_worker(&catch_up);
     assert!(again.out.contains("Already current"), "got:\n{}", again.out);
+}
+
+fn assert_rules_ran_again(ran: &Ran) {
+    assert_eq!(ran.exit, ExitCode::SUCCESS, "{}", ran.err);
+    assert!(
+        ran.out.contains("Rules ran again over the stored tables"),
+        "got:\n{}",
+        ran.out
+    );
+    assert!(
+        ran.err.contains(r#""event":"match_analyzed_again""#),
+        "got: {}",
+        ran.err
+    );
 }
