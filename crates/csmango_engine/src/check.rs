@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use crate::constants::{
     CHECK_EVERY_REFRESH, CHECK_EVERY_SECOND_REFRESH, CHECK_FRAMES_KEPT, CHECK_SETTLE,
-    LATE_GAP_HALVES,
+    LATE_FRAMES_ALLOWED_PERCENT, LATE_GAP_HALVES,
 };
 use crate::frames::{Frame, FramePlan, Redraw, percentile, plan_frames, sorted};
 use crate::machine::MachineFacts;
@@ -30,13 +30,32 @@ pub fn check_step(elapsed: Duration) -> CheckStep {
     }
 }
 
+/// Whether the window was in front while a frame was drawn. A window behind
+/// others can be slowed down by the system, so its late frames say little
+/// about the app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowPlace {
+    InFront,
+    Behind,
+}
+
+/// Whether the PC was saving power (energy saver, battery saver) while a
+/// frame was drawn. The window redraws less often then, on purpose.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PowerUse {
+    Normal,
+    Saving,
+}
+
 /// One frame of the check: what drawing it cost and what handing it to the
-/// display cost. The two are kept apart because some systems wait for the
-/// display inside the hand-over.
+/// display cost, and what the window was doing. The two costs are kept apart
+/// because some systems wait for the display inside the hand-over.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CheckFrame {
     pub frame: Frame,
     pub present: Duration,
+    pub window: WindowPlace,
+    pub power: PowerUse,
 }
 
 /// The frames of one check run, kept whole so the percentiles cover the run.
@@ -66,10 +85,13 @@ impl FrameCheck {
         };
         let every_refresh = phase_result(&self.every_refresh, refresh)?;
         let every_second_refresh = phase_result(&self.every_second_refresh, refresh * 2);
+        let plan = plan_frames(refresh, every_refresh.cost_p99);
+        let verdict = verdict(&plan, &every_refresh, every_second_refresh.as_ref());
         Some(CheckResult {
             refresh,
             refresh_source,
-            plan: plan_frames(refresh, every_refresh.cost_p99),
+            plan,
+            verdict,
             every_refresh,
             every_second_refresh,
         })
@@ -91,18 +113,43 @@ pub enum RefreshSource {
     FrameGaps,
 }
 
+/// What the check concludes. Drawing fast enough is not enough: the frames
+/// also have to reach the display on time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CheckVerdict {
+    WithinBudget,
+    /// The slow frame (1 in 100) costs more than the budget.
+    OverBudget,
+    /// Drawing fits the budget, but more than 1 frame in 100 came late.
+    FramesLate,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhaseResult {
     pub frames: u32,
+    /// How many frames the phase would have drawn had none come late.
+    pub expected_frames: u32,
     pub measured: Duration,
     pub cost_p50: Duration,
     pub cost_p99: Duration,
     pub cost_worst: Duration,
     pub present_p50: Duration,
     pub present_p99: Duration,
+    pub gap_p1: Duration,
     pub gap_p50: Duration,
     pub gap_p99: Duration,
     pub late_frames: u32,
+    /// Frames drawn less than half a wanted gap after the one before: a
+    /// second draw inside one refresh. They don't fail the check.
+    pub early_frames: u32,
+    pub frames_behind: u32,
+    pub frames_saving_power: u32,
+}
+
+impl PhaseResult {
+    pub fn too_many_late(&self) -> bool {
+        self.late_frames * 100 > self.frames * LATE_FRAMES_ALLOWED_PERCENT
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -111,6 +158,7 @@ pub struct CheckResult {
     pub refresh_source: RefreshSource,
     /// The budget, and whether the every-refresh phase held it.
     pub plan: FramePlan,
+    pub verdict: CheckVerdict,
     pub every_refresh: PhaseResult,
     pub every_second_refresh: Option<PhaseResult>,
 }
@@ -132,18 +180,51 @@ fn phase_result(frames: &[CheckFrame], wanted_gap: Duration) -> Option<PhaseResu
     let gaps = sorted(frames.iter().map(|frame| frame.frame.gap));
     let late_gap = wanted_gap * LATE_GAP_HALVES / 2;
     let late_frames = gaps.iter().filter(|gap| **gap > late_gap).count();
+    let early_gap = wanted_gap / 2;
+    let early_frames = gaps.iter().filter(|gap| **gap < early_gap).count();
+    let measured: Duration = gaps.iter().sum();
+    let count = |kept: fn(&CheckFrame) -> bool| {
+        let counted = frames.iter().filter(|frame| kept(frame)).count();
+        u32::try_from(counted).expect("bounded by CHECK_FRAMES_KEPT")
+    };
     Some(PhaseResult {
         frames: u32::try_from(frames.len()).expect("bounded by CHECK_FRAMES_KEPT"),
-        measured: gaps.iter().sum(),
+        expected_frames: expected_frames(measured, wanted_gap),
+        measured,
         cost_p50: percentile(&costs, 50),
         cost_p99: percentile(&costs, 99),
         cost_worst: percentile(&costs, 100),
         present_p50: percentile(&presents, 50),
         present_p99: percentile(&presents, 99),
+        gap_p1: percentile(&gaps, 1),
         gap_p50: percentile(&gaps, 50),
         gap_p99: percentile(&gaps, 99),
         late_frames: u32::try_from(late_frames).expect("bounded by CHECK_FRAMES_KEPT"),
+        early_frames: u32::try_from(early_frames).expect("bounded by CHECK_FRAMES_KEPT"),
+        frames_behind: count(|frame| frame.window == WindowPlace::Behind),
+        frames_saving_power: count(|frame| frame.power == PowerUse::Saving),
     })
+}
+
+fn expected_frames(measured: Duration, wanted_gap: Duration) -> u32 {
+    // Rounded and never negative; `as` saturates far past the check's length.
+    measured.div_duration_f64(wanted_gap).round() as u32
+}
+
+fn verdict(
+    plan: &FramePlan,
+    every_refresh: &PhaseResult,
+    every_second_refresh: Option<&PhaseResult>,
+) -> CheckVerdict {
+    if plan.redraw == Redraw::EverySecondRefresh {
+        return CheckVerdict::OverBudget;
+    }
+    let fallback_late = every_second_refresh.is_some_and(PhaseResult::too_many_late);
+    let frames_late = every_refresh.too_many_late() || fallback_late;
+    if frames_late {
+        return CheckVerdict::FramesLate;
+    }
+    CheckVerdict::WithinBudget
 }
 
 /// Everything the report prints. The shell fills in what only it knows.
@@ -179,7 +260,8 @@ pub fn write_check_report(out: &mut dyn Write, report: &CheckReport<'_>) -> fmt:
         write_phase(out, phase)?;
     }
     writeln!(out)?;
-    write_verdict(out, result)
+    write_verdict(out, result)?;
+    write_conditions(out, result)
 }
 
 fn write_machine(out: &mut dyn Write, machine: &MachineFacts) -> fmt::Result {
@@ -214,9 +296,10 @@ fn write_display(out: &mut dyn Write, result: &CheckResult) -> fmt::Result {
 fn write_phase(out: &mut dyn Write, phase: &PhaseResult) -> fmt::Result {
     writeln!(
         out,
-        "  Frames      {} in {:.1} s",
+        "  Frames      {} in {:.1} s, {} expected",
         phase.frames,
-        phase.measured.as_secs_f64()
+        phase.measured.as_secs_f64(),
+        phase.expected_frames,
     )?;
     writeln!(
         out,
@@ -233,25 +316,90 @@ fn write_phase(out: &mut dyn Write, phase: &PhaseResult) -> fmt::Result {
     )?;
     writeln!(
         out,
-        "  Frame gap   p50 {}, p99 {}, {} late",
+        "  Frame gap   p1 {}, p50 {}, p99 {}, {} late, {} early",
+        millis(phase.gap_p1),
         millis(phase.gap_p50),
         millis(phase.gap_p99),
         phase.late_frames,
+        phase.early_frames,
     )
 }
 
 fn write_verdict(out: &mut dyn Write, result: &CheckResult) -> fmt::Result {
     let share = result.every_refresh.cost_p99.as_secs_f64() / result.plan.budget.as_secs_f64();
     let percent = share * 100.0;
-    match result.plan.redraw {
-        Redraw::EveryRefresh => writeln!(
+    match result.verdict {
+        CheckVerdict::WithinBudget => writeln!(
             out,
-            "Result        Within budget. The 99th percentile frame cost is {percent:.0}% of the budget."
+            "Result        Within budget. The 99th percentile frame cost is {percent:.0}% of the budget, and frames kept pace with the display."
         ),
-        Redraw::EverySecondRefresh => writeln!(
+        CheckVerdict::OverBudget => writeln!(
             out,
             "Result        Over budget. The 99th percentile frame cost is {percent:.0}% of the budget, so the replay would redraw every second refresh."
         ),
+        CheckVerdict::FramesLate => writeln!(
+            out,
+            "Result        Frames late. Drawing fits: the 99th percentile frame cost is {percent:.0}% of the budget. But {}, so frames did not keep pace with the display.",
+            late_counts(result),
+        ),
+    }
+}
+
+fn late_counts(result: &CheckResult) -> String {
+    let every_refresh = &result.every_refresh;
+    let mut counts = format!(
+        "{} of {} frames came late at every refresh",
+        every_refresh.late_frames, every_refresh.frames
+    );
+    if let Some(phase) = &result.every_second_refresh {
+        write!(
+            counts,
+            " and {} of {} at every second refresh",
+            phase.late_frames, phase.frames
+        )
+        .expect("writing to a String cannot fail");
+    }
+    counts
+}
+
+/// Why frames may have come late for reasons outside the app, so a run that
+/// was disturbed is not read as the app's own result.
+fn write_conditions(out: &mut dyn Write, result: &CheckResult) -> fmt::Result {
+    let phases = [
+        Some(&result.every_refresh),
+        result.every_second_refresh.as_ref(),
+    ];
+    let behind: u32 = phases
+        .iter()
+        .flatten()
+        .map(|phase| phase.frames_behind)
+        .sum();
+    let saving: u32 = phases
+        .iter()
+        .flatten()
+        .map(|phase| phase.frames_saving_power)
+        .sum();
+    if behind > 0 {
+        writeln!(
+            out,
+            "Note          {} drawn while the window was not in front. Run the check again and leave the window in front.",
+            frames_were(behind),
+        )?;
+    }
+    if saving > 0 {
+        writeln!(
+            out,
+            "Note          {} drawn while the PC was saving power, which slows redrawing on purpose. Turn energy saver off and run the check again.",
+            frames_were(saving),
+        )?;
+    }
+    Ok(())
+}
+
+fn frames_were(count: u32) -> String {
+    match count {
+        1 => "1 frame was".to_owned(),
+        _ => format!("{count} frames were"),
     }
 }
 

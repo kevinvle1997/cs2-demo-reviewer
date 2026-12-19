@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use csmango_engine::{CheckResult, CheckStep, Redraw, check_step};
+use csmango_engine::{CheckResult, CheckStep, CheckVerdict, Redraw, check_step};
 use gpui_kit::{
     ClipboardItem, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window,
@@ -116,7 +116,7 @@ fn check_summary(body: Div, result: Option<&CheckResult>, cx: &Context<FramesPan
         every_refresh.frames,
         every_refresh.measured.as_secs_f64()
     );
-    body.child(budget_status(result.plan.redraw, cx))
+    body.child(verdict_status(result.verdict, cx))
         .child(style::fact("Frame budget", millis(result.plan.budget), cx))
         .child(style::fact(
             "Usual frame",
@@ -135,10 +135,23 @@ fn check_summary(body: Div, result: Option<&CheckResult>, cx: &Context<FramesPan
         ))
         .child(style::fact("Frames measured", frames, cx))
         .child(style::fact(
+            "Frames expected",
+            every_refresh.expected_frames.to_string(),
+            cx,
+        ))
+        .child(style::fact(
             "Late frames",
             every_refresh.late_frames.to_string(),
             cx,
         ))
+}
+
+fn verdict_status(verdict: CheckVerdict, cx: &Context<FramesPanel>) -> Div {
+    match verdict {
+        CheckVerdict::WithinBudget => style::status("Within budget", style::good_color(cx)),
+        CheckVerdict::OverBudget => style::status("Over budget", style::warn_color(cx)),
+        CheckVerdict::FramesLate => style::status("Frames late", style::warn_color(cx)),
+    }
 }
 
 fn budget_status(redraw: Redraw, cx: &Context<FramesPanel>) -> Div {
