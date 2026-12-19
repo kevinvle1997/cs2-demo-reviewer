@@ -8,8 +8,9 @@ use std::time::Duration;
 use common::duel::{DEATH, duel_demo};
 use common::store::{MemoryStore, drivers_of, import, import_of, match_id};
 use csmango_engine::{
-    AimAsk, BombShown, DrawList, FightEnd, FindingFilter, Flag, MarkerKind, MatchId,
-    PlaybackCommand, PlayerSlot, Problem, ScreenPos, Side, Tick, ViewTransform,
+    AimAsk, BombShown, Buy, Clutch, DrawList, FightEnd, FindingFilter, Flag, Language, MarkerKind,
+    MatchAsk, MatchId, Opening, Plant, PlaybackCommand, PlayerSlot, Problem, RoundStory, ScreenPos,
+    Side, Site, Tick, UNTUNED, ViewTransform, story_lines, words_in,
 };
 use csmango_feature_replay::{OpenMatchController, Replay, ReplayMoment, ReplayPaint, load_round};
 
@@ -37,7 +38,10 @@ fn opened(store: &MemoryStore) -> Replay {
         store: drivers_of(store),
     };
     let reply = controller
-        .open(match_id(store))
+        .open(MatchAsk {
+            match_id: match_id(store),
+            tuning: &UNTUNED,
+        })
         .expect("the match is stored");
     Replay::new(reply.value).expect("the match has a first round")
 }
@@ -62,7 +66,12 @@ fn a_match_the_library_does_not_hold_does_not_open() {
         store: drivers_of(&store),
     };
     assert_eq!(
-        controller.open(MatchId([9; 32])).map(|_| ()),
+        controller
+            .open(MatchAsk {
+                match_id: MatchId([9; 32]),
+                tuning: &UNTUNED
+            })
+            .map(|_| ()),
         Err(Problem::StoredMatchDamaged),
         "there is no such match"
     );
@@ -309,4 +318,95 @@ fn a_flag_about_no_fight_shows_none() {
         replay.aim_view().is_none(),
         "the T who shot the CT in the scripted demo was never shot at, and the CT never fired"
     );
+}
+
+#[test]
+fn a_round_is_told_in_tags_and_sentences_once_its_ticks_are_held() {
+    let replay = opened(&stored());
+    let story = replay.story().expect("round 1's ticks come with the match");
+    assert_eq!(
+        story.tags,
+        ["Pistol round", "Opening kill to T", "Planted", "Clutch 1v2"],
+        "the buy, the first kill, the plant and the last CT standing"
+    );
+    assert_eq!(
+        story.sentences,
+        [
+            "A pistol round.",
+            "player 2 opened the round on player 3 with the AK-47, 0:00 in.",
+            "The bomb went down at 0:00.",
+            "player 4 was left alone against 2 and won it.",
+            "The counter-terrorists won by killing every terrorist.",
+        ],
+        "and a sentence for each"
+    );
+}
+
+#[test]
+fn a_round_whose_ticks_are_not_held_yet_has_no_story() {
+    let mut replay = opened(&stored());
+    replay.command(PlaybackCommand::NextRound);
+    assert_eq!(replay.story(), None, "round 2 is still being read");
+}
+
+/// A story with a bit of everything: the plant site and the defuser are
+/// known or not together, and so is the opening gun.
+fn a_story(t_buy: Buy, end: &str, known: bool) -> RoundStory {
+    RoundStory {
+        round: 1,
+        winner: Side::Ct,
+        reason: end.to_owned(),
+        t_buy,
+        ct_buy: Buy::Eco,
+        opening: Some(Opening {
+            killer: PlayerSlot(1),
+            victim: PlayerSlot(2),
+            side: Side::T,
+            weapon: known.then(|| "AK-47".to_owned()),
+            seconds: 75,
+        }),
+        plant: Some(Plant {
+            player: known.then_some(PlayerSlot(0)),
+            site: known.then_some(Site::A),
+            seconds: 61,
+        }),
+        defuser: known.then_some(PlayerSlot(2)),
+        clutch: Some(Clutch {
+            player: PlayerSlot(3),
+            against: 3,
+        }),
+    }
+}
+
+#[test]
+fn every_buy_plant_and_end_a_story_can_tell_fills_its_sentences() {
+    let replay = opened(&stored());
+    let words = words_in(Language::English);
+    let buys = [Buy::Pistol, Buy::Eco, Buy::Force, Buy::Full];
+    let ends = [
+        "t_killed",
+        "ct_killed",
+        "bomb_exploded",
+        "bomb_defused",
+        "time_ran_out",
+        "t_surrender",
+    ];
+    let stories = buys.into_iter().flat_map(|buy| ends.map(|end| (buy, end)));
+    for (buy, end) in stories {
+        for known in [true, false] {
+            let lines = story_lines(&a_story(buy, end, known), replay.open(), &words);
+            let all = lines.tags.iter().chain(lines.sentences.iter());
+            for line in all {
+                assert!(
+                    !line.contains('{'),
+                    "{end}: nothing left to fill in {line:?}"
+                );
+            }
+            assert_eq!(
+                lines.sentences.len(),
+                5,
+                "{end}: buys, opening, plant, clutch, end"
+            );
+        }
+    }
 }

@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use csmango_engine::{
     ImportStage, JobId, JobRow, JobState, MatchId, Problem, Supervised, Supervision, WorkerEvent,
-    WorkerLine, import_arguments, job_state_from_json, job_state_json, new_jobs, next_job,
-    resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
+    WorkerLine, WorkerPlaces, import_arguments, job_state_from_json, job_state_json, new_jobs,
+    next_job, resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -93,7 +93,11 @@ fn a_job_state_reads_back_from_its_stored_text() {
 
 #[test]
 fn the_worker_is_started_with_words_that_work_by_hand() {
-    let arguments = import_arguments(&job(1, JobState::Queued), "the-library".as_ref());
+    let places = WorkerPlaces {
+        library: "the-library".as_ref(),
+        settings: "settings.json".as_ref(),
+    };
+    let arguments = import_arguments(&job(1, JobState::Queued), places);
     assert_eq!(
         arguments,
         [
@@ -101,6 +105,8 @@ fn the_worker_is_started_with_words_that_work_by_hand() {
             "--lines",
             "--library",
             "the-library",
+            "--settings",
+            "settings.json",
             "demo-1.dem"
         ],
         "the command, the line format, the library and the demo"

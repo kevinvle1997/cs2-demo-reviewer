@@ -5,6 +5,7 @@
 mod lines;
 mod plan;
 mod record;
+mod record_by_itself;
 
 pub use lines::{ClipLine, clip_lines, clip_state, clips_summary, line_state};
 pub use plan::{MatchClips, PlanClipsController, PlanRequest, plan_request};
@@ -12,3 +13,4 @@ pub use record::{
     RecordClipsController, RecordRequest, WatchClipController, WatchInGame, recorded_sentence,
     unpacked_demo,
 };
+pub use record_by_itself::RecordByItselfController;

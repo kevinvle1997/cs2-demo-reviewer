@@ -14,15 +14,21 @@ use crate::model::match_model;
 use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{Rule, RuleInput};
+use crate::rule_bad_buy::BadBuy;
+use crate::rule_bomb_clock::BombClock;
 use crate::rule_counter_strafe::CounterStrafe;
 use crate::rule_crosshair_far::CrosshairFar;
+use crate::rule_died_flashed::DiedFlashed;
 use crate::rule_no_effect_utility::NoEffectUtility;
+use crate::rule_off_guard::OffGuard;
 use crate::rule_repeated_death_spot::RepeatedDeathSpot;
 use crate::rule_spray_control::SprayControl;
 use crate::rule_team_flash::TeamFlash;
 use crate::rule_untraded_death::UntradedDeath;
+use crate::rule_unused_utility::UnusedUtility;
 use crate::rule_whiffed_duel::WhiffedDuel;
 use crate::scoreboard::PlayerRound;
+use crate::tuning::{Tuning, rule_limits};
 use crate::types::{PlayerSlot, Tick};
 
 /// Every rule the app runs, one line each. A new rule is a file, a line
@@ -36,12 +42,19 @@ pub static RULES: &[&dyn Rule] = &[
     &SprayControl,
     &CrosshairFar,
     &WhiffedDuel,
+    &DiedFlashed,
+    &UnusedUtility,
+    &BadBuy,
+    &BombClock,
+    &OffGuard,
 ];
 
-pub fn rule_stamps(rules: &[&dyn Rule]) -> Vec<RuleStamp> {
+/// What made a match's findings: each rule's version and the limits it ran with.
+pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
     let stamp = |rule: &&dyn Rule| RuleStamp {
         key: rule.key().to_owned(),
         version: rule.version(),
+        limits: rule_limits(*rule, tuning),
     };
     rules.iter().map(stamp).collect()
 }
@@ -84,9 +97,9 @@ pub struct RuleRun {
     pub failed: Vec<&'static str>,
 }
 
-/// Runs every rule at its default thresholds. A rule that panics is named
+/// Runs every rule with the user's thresholds. A rule that panics is named
 /// in `failed` and the others still run.
-pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts) -> RuleRun {
+pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> RuleRun {
     let model = match_model(facts);
     let input = RuleInput {
         facts,
@@ -94,7 +107,7 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts) -> RuleRun {
     };
     let mut run = RuleRun::default();
     for rule in rules {
-        let limits: Vec<f32> = rule.thresholds().iter().map(|spec| spec.default).collect();
+        let limits = rule_limits(*rule, tuning);
         let both = || (rule.run(&input, &limits), rule.measure(&input, &limits));
         match catch_unwind(AssertUnwindSafe(both)) {
             Ok((found, measured)) => {
@@ -121,9 +134,21 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts) -> RuleRun {
 pub fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
-        Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,
-        Flag::UntradedDeathTeammateClose | Flag::ShotWhileMoving => 3.0,
-        Flag::TeamFlash | Flag::CrosshairFar | Flag::SprayDrift => 2.0,
+        Flag::UntradedDeathIsolated
+        | Flag::RepeatedDeathSpot
+        | Flag::WhiffedDuel
+        | Flag::LostOnTime => 4.0,
+        Flag::UntradedDeathTeammateClose
+        | Flag::ShotWhileMoving
+        | Flag::DiedFlashed
+        | Flag::ForcedAlone
+        | Flag::DefuseTooLate => 3.0,
+        Flag::TeamFlash
+        | Flag::CrosshairFar
+        | Flag::SprayDrift
+        | Flag::DiedWithUtility
+        | Flag::RifleWithoutArmor
+        | Flag::DiedGrenadeOut => 2.0,
         Flag::FlashNoEffect | Flag::HeNoEffect => 1.0,
     }
 }

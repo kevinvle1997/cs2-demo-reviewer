@@ -136,7 +136,7 @@ pub(crate) fn eventful_demo() -> DecodedDemo {
     demo.events.shots.push(an_ak_shot(at(119)));
     demo.events.blinds.push(DecodedBlind {
         tick: at(116),
-        victim: SteamId(3),
+        victim: SteamId(4),
         attacker: Some(SteamId(1)),
         seconds: 2.5,
     });

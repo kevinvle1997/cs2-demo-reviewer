@@ -7,13 +7,15 @@ use std::cell::RefCell;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    DriverError, FindingFilter, Flag, FlagTopic, Judgments, Language, OpenMatch, PlayerSlot,
-    Problem, RULES, Reason, Settings, SettingsDriver, SteamId, Verdict, open_match, words_in,
+    DriverError, FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, OpenMatch,
+    PlayerSlot, Problem, RULES, Reason, Settings, SettingsDriver, SteamId, UNTUNED, Verdict,
+    open_match, words_in,
 };
 use csmango_feature_review::{
-    JudgeController, MetricLine, ReviewQueue, SetMeController, Step, evidence_sentences,
-    flag_after, flagged_rounds, judge_request, judged_line, kept_judgments, kept_settings,
-    metric_lines, player_after, queue_line, verdict_of,
+    EvidenceTile, JudgeController, MetricLine, ReviewQueue, SetMeController, Step,
+    evidence_sentences, flag_after, flag_detail, flagged_rounds, judge_request, judged_line,
+    kept_judgments, kept_settings, metric_lines, player_after, queue_line, set_aside_findings,
+    verdict_of,
 };
 
 /// The hand-written demo, stored and opened: its one finding is the CT in
@@ -21,7 +23,15 @@ use csmango_feature_review::{
 fn opened() -> OpenMatch {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    open_match(match_id(&store), drivers_of(&store), &mut Vec::new()).expect("the match is stored")
+    open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    )
+    .expect("the match is stored")
 }
 
 fn i_am(steam_id: u64) -> Settings {
@@ -118,6 +128,44 @@ fn a_queue_line_and_its_evidence_are_sentences_with_nothing_left_to_fill() {
     assert!(
         sentences.iter().all(|sentence| !sentence.contains('{')),
         "no placeholder is left: {sentences:?}"
+    );
+}
+
+#[test]
+fn an_opened_flag_shows_its_numbers_as_tiles_and_its_names_as_lines() {
+    let open = opened();
+    let words = words_in(Language::English);
+    let finding = open.findings.first().expect("the demo has a finding");
+    let line = queue_line(finding, &open, &words);
+    assert_eq!(
+        (line.round, line.clock.as_str()),
+        (1, "0:00"),
+        "round and clock apart"
+    );
+    let detail = flag_detail(finding, &open, &words);
+    assert!(
+        detail.why.starts_with("A teammate was near enough"),
+        "why it matters: {}",
+        detail.why
+    );
+    assert!(
+        detail.tiles.contains(&EvidenceTile {
+            value: "1 u".to_owned(),
+            label: "to the nearest teammate".to_owned(),
+            limit: Some("limit 750 u".to_owned()),
+        }),
+        "a distance is a number with its unit and its limit: {:?}",
+        detail.tiles
+    );
+    assert_eq!(
+        detail.lines,
+        vec!["Killed by player 2.".to_owned()],
+        "a name is a line, not a tile"
+    );
+    assert_eq!(
+        detail.tiles.len() + detail.lines.len(),
+        finding.evidence.len(),
+        "every piece of evidence is shown once"
     );
 }
 
@@ -221,7 +269,7 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     assert_eq!(next_run, reply.value, "the next run reads the same");
     assert_eq!(
         judged_line(&next_run),
-        "Judged so far: 1 right, 0 wrong",
+        "Judged so far: 1 right, 0 not a mistake",
         "the count for under the queue"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
@@ -377,4 +425,38 @@ fn the_count_on_a_topic_follows_the_player_shown_and_not_the_kind_picked() {
         0,
         "a player with no flags counts none"
     );
+}
+
+#[test]
+fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
+    let open = opened();
+    let mut queue = ReviewQueue::new(&open, &Settings::default());
+    queue.step(Step::Next);
+    assert_eq!(queue.selected(), Some(0));
+    let mut judgments = Judgments::default();
+    let wrong = judge_request(&open, 0, Some(Verdict::Wrong)).expect("the demo has a finding");
+    judgments.judge(
+        &csmango_engine::Judged {
+            match_id: wrong.match_id,
+            player: wrong.player,
+            finding: &wrong.finding,
+        },
+        wrong.verdict,
+    );
+    let set_aside = set_aside_findings(&judgments, &open);
+    assert_eq!(set_aside, [0]);
+    queue.set_aside(set_aside, &open);
+    assert_eq!(
+        (
+            queue.order(),
+            queue.selected(),
+            queue.set_aside_count(&open)
+        ),
+        (&[][..], None, 1),
+        "the only flag is set aside, so nothing is left to select"
+    );
+    assert_eq!(queue.count_on(None, &open), 0);
+    queue.toggle_set_aside(&open);
+    assert!(queue.shows_set_aside());
+    assert_eq!(queue.order(), &[0][..], "shown again when asked for");
 }

@@ -95,6 +95,12 @@ pub(crate) fn unpack_demo(stored: &Path, to: &Path) -> Result<(), DriverError> {
         .map_err(|error| write_failed(to, &error))
 }
 
+pub(crate) fn read_stored_demo(stored: &Path) -> Result<Vec<u8>, DriverError> {
+    File::open(stored)
+        .and_then(zstd::stream::decode_all)
+        .map_err(|error| read_failed(stored, &error))
+}
+
 /// Reads a stored demo back and checks it is the demo the match ID names.
 pub(crate) fn check_stored_demo(file: &Path, id: MatchId) -> Result<(), DriverError> {
     let mut hasher = blake3::Hasher::new();

@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::constants::{RADAR_ARCHIVE_LIMIT, RADAR_ARCHIVE_URL, RADAR_IMAGE_SIDE};
 use crate::decoded::Presence;
 use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, problem_from};
@@ -128,6 +130,9 @@ pub fn fetch_radar_images(
     let request = ArchiveRequest {
         url: RADAR_ARCHIVE_URL,
         limit: RADAR_ARCHIVE_LIMIT,
+        // The archive is a few megabytes: a minute covers a slow
+        // connection and ends one that hangs.
+        time_limit: Duration::from_secs(60),
     };
     let files = download.archive(request).map_err(|error| {
         problem_from(error, diagnostics);

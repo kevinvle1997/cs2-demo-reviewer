@@ -195,3 +195,132 @@ The spec's test for this slice: you drop a match you played, leave the
 PC with CS2 closed, and come back to clips of your deaths. This part is
 done when a run you start by hand leaves both views of each death as
 files that play, and the replay of each opens from the same list.
+
+# Part 2: set up, record by itself, play inside the app
+
+You asked on December 19, 2026 how to see the recordings and how to
+bake recording into the app, and picked "Build all three now": one-click
+setup, recording by itself after an import, and a player inside the app
+with both views side by side. Like part 1, **none of it has run on
+Windows or against CS2**; the cloud box tried the player with test
+videos made by FFmpeg.
+
+## What you can do now
+
+- **Set up recording.** Until recording is set up, the Clips screen
+  shows one button, **Set up recording**. It downloads HLAE's portable
+  zip (the newest release on GitHub) and FFmpeg (BtbN's Windows build),
+  and keeps them in `tools\hlae` in the data folder, FFmpeg at
+  `tools\hlae\ffmpeg\bin\ffmpeg.exe`, where HLAE looks for it. Nothing
+  is installed in Program Files and no installer runs. While it works
+  the button reads "Downloading HLAE and FFmpeg"; at the end a sentence
+  says whether it worked. Pressing it again replaces the copy whole.
+- **Record by itself.** Each match imported after this is queued
+  (`clip_queue.json` in the data folder). Every 30 seconds the app
+  looks: when the queue holds a match, recording is set up, you have
+  said who you are, CS2 is not running and the PC has had no key press
+  or mouse move for 5 minutes, it records the first match's clips as
+  **Record clips** would. Under the Clips heading a line says what the
+  queue waits for, such as "1 match waits to be recorded once CS2 is
+  closed." Settings file keys: `clips.record_by_itself` (on) and
+  `clips.idle_minutes` (5).
+- **Play here.** A death whose clip is recorded has **Play here**: both
+  clips play side by side over the map, yours on the left and the
+  killer's on the right, on one clock. Play or pause (Space), a frame
+  back or on (`,` and `.`), from the start, and 0.25x, 0.5x or 1x.
+  Escape or the cross closes it. **My view** and **Killer's view** still
+  open the files in your own video player.
+
+## How to try it on Windows
+
+1. Open the Clips screen of any match and press **Set up recording**.
+   Report the sentence that follows, and whether
+   `%LOCALAPPDATA%\CsMango\tools\hlae\HLAE.exe` is there.
+2. Press **Watch in CS2** on a death (part 1, step 1). This is the
+   first launch through the downloaded HLAE.
+3. Press **Record clips**, wait for CS2 to close, then **Play here** on
+   a death. Say whether both views play, and how smooth.
+4. Import a new demo, close CS2 and leave the PC alone for 5 minutes.
+   Report whether CS2 opened by itself and the clips appeared.
+
+## What is assumed
+
+| # | Assumption | If it is wrong |
+|---|---|---|
+| P1 | HLAE's GitHub release has a portable zip whose name starts with `hlae` and ends with `.zip`, holding `HLAE.exe` | Setup says it could not download; set `clips.hlae_folder` to an HLAE installed by hand |
+| P2 | HLAE finds FFmpeg at `ffmpeg\bin\ffmpeg.exe` inside its own folder | Recording gives no MP4; FFmpeg would need to be named in HLAE's settings |
+| P3 | `GetLastInputInfo` is a fair measure of "the PC is left alone" | Recording starts while you watch a film without touching the mouse |
+| P4 | A queued match is tried once: it leaves the queue after a run, whether or not every clip came out | A failed run is not retried by itself; **Record clips** still is |
+| P5 | Clips read back at 384 x 216, 30 frames a second, held in memory (about 60 MB a view for a 6 s clip) | Pictures look soft at full size; the numbers are constants in `video.rs` |
+
+## The calls made here
+
+All are Claude's proposals until you review them.
+
+1. HLAE and FFmpeg go in the app's own data folder, not Program Files:
+   no administrator rights, and removing the app removes them.
+2. The newest HLAE release is fetched each time, not a pinned version:
+   CS2 updates often break older HLAE builds.
+3. FFmpeg is BtbN's GPL build for Windows, a widely used build that is
+   published as a plain zip at a fixed address. Only `ffmpeg.exe` is
+   kept.
+4. A setup writes into `hlae.new` and swaps it in whole, so a failed
+   download leaves the last good copy.
+5. The app looks every 30 seconds; a run waits for 5 idle minutes.
+6. Recording by itself is on by default, as you asked for recording
+   after import. Only matches imported after this build are queued.
+7. Once a run has started it is not stopped when you come back; it ends
+   when CS2 closes, as any run does.
+8. The player decodes through the same FFmpeg, as raw frames over a
+   pipe, so the app needs no video library of its own.
+9. Clips are read whole into memory, small, so stepping back a frame is
+   instant. The clip's sound is not played.
+10. The player takes the map's place while open; the Aim view stays
+    under it, so the fight's numbers are beside the video.
+
+## Tests
+
+- Engine: `recorder_setup.rs` (which archive and files are kept, a
+  failed download installs nothing), `auto_record.rs` (each fact that
+  holds a run back, in order, and the line it gives), `clip_clock.rs`
+  (speeds, the end, frames still being read, steps).
+- OS driver: `tools.rs` (a setup replaces the last copy whole, names
+  that climb out of the folder are dropped, a clip read back at the size
+  and rate asked, a file that is not a clip gives no frames; the last
+  two need FFmpeg on the path and pass without it).
+
+# Finding the clips (December 19, 2026)
+
+You could not find the clip controls on Windows: Settings had no
+recording section, and nothing in the sidebar said "clips". The controls
+were all on the Deaths screen (it was called Clips before the declutter).
+Two changes make them easier to reach:
+
+- **Settings has a Clips card, first.** It holds **Set up recording**
+  (or "Ready" once HLAE and FFmpeg are there), **Record by itself** with
+  On and Off (it writes `clips.record_by_itself`), and a line that says
+  where the clips are: open a match, go to Deaths & clips (key 3), **Record
+  clips** over the list, pick a death, **Play here**. The palette has
+  "Settings: Clips". The Deaths screen keeps its own buttons.
+- **The sidebar entry reads "Deaths & clips"**, and so does the palette's
+  "Go to Deaths & clips", so typing "clip" finds it.
+
+Calls made here, Claude's proposal: the card goes first in Settings
+because recording needs a one-time setup there; the idle time stays a
+settings-file value (5 minutes) shown in the sentence, not a slider.
+
+# CS2 stopped with "Failed to connect with local Steam Client process" (December 19, 2026)
+
+Your first real recording run on Windows stopped there. The cause: the
+recorder started CS2 through HLAE's custom loader, which starts
+`cs2.exe` directly. When Steam starts a game it hands it the app ID in
+environment variables; without them the game cannot find the Steam
+client and quits. HLAE's own CS2 launcher (`hlae/LaunchCs2.cs` in
+advancedfx) sets `SteamPath`, `SteamClientLaunch=1`, `SteamGameId=730`,
+`SteamAppId=730` and `SteamOverlayGameId=730`; the custom loader sets
+none of them. CsMango now sets the same five on HLAE, which passes its
+environment on to the game.
+
+Steam itself also has to be open and signed in. Record clips and Watch
+in CS2 now check for `steam.exe` first and, when it is not running, say
+"Steam is not open" instead of starting a game that would quit.

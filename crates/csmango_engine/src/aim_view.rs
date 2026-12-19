@@ -38,7 +38,14 @@ pub fn aim_ask(finding: &Finding) -> Option<AimAsk> {
         | Flag::TeamFlashDeath
         | Flag::FlashNoEffect
         | Flag::HeNoEffect
-        | Flag::RepeatedDeathSpot => false,
+        | Flag::RepeatedDeathSpot
+        | Flag::DiedFlashed
+        | Flag::DiedWithUtility
+        | Flag::ForcedAlone
+        | Flag::RifleWithoutArmor
+        | Flag::DefuseTooLate
+        | Flag::LostOnTime
+        | Flag::DiedGrenadeOut => false,
     };
     let opponent = finding.evidence.iter().find_map(|evidence| {
         let names_them = matches!(evidence.what, EvidenceKind::Killer | EvidenceKind::Target);

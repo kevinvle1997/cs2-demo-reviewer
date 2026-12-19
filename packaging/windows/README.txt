@@ -25,9 +25,8 @@ csmango.exe
     death and the bomb, previous and next round, play and pause, a
     square for every round (click one to go there; a dot over it means
     a flag of the list is in that round), the players button and the
-    speed. Space plays and pauses, the comma and the full stop step one
-    tick back and on, and Tab or the players button lays both teams
-    over the map with weapon, armor, money and health.
+    speed. Tab or the players button lays both teams over the map with
+    weapon, armor, money and health.
 
     Review lists the moments of the match that are worth a second
     look, the gravest five first, with "Show N more" for the rest. It
@@ -68,6 +67,30 @@ csmango.exe
     this PC's processor threads, memory and free disk, and what a frame
     costs next to the budget it has to fit in, with the frame-time
     check.
+
+    Everything can be done from the keyboard. Ctrl K (or Ctrl P) opens
+    a search over every command and every match: type a few letters,
+    move with the arrows and press Enter. The question mark shows every
+    key. The ones worth knowing first:
+
+      1 to 5         Matches, Review, Deaths, Scoreboard, Settings
+      Ctrl B         fold or unfold the sidebar
+      Ctrl O         pick demo files to add
+      J K, or arrows down and up a list
+      Enter          open the match, or play the moment again
+      N P            next and previous flag or death
+      R W            the flag was right, or wrong
+      A F T          every flag, one at a time, next topic
+      Space          play or pause
+      Left Right     five seconds back or on; with Shift, a round
+      , .            one tick back or on
+      [ ] Home       previous round, next round, start of the round
+      - =            slower, faster
+      Tab            the players over the map
+      Esc            close what lies over the screen
+
+    The keys with a letter or a number rest while the search is open,
+    so typing there is only typing.
 
     A match imported with an earlier build has to be dropped on the
     window again before it opens.

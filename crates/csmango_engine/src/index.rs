@@ -1,7 +1,8 @@
 use crate::driver::{DriverError, IndexDriver, problem_from};
 use crate::facts::{Score, score};
-use crate::import::{OpenMatch, StoreDrivers, open_match};
+use crate::import::{OpenMatch, StoreDrivers, open_stored_match};
 use crate::log::UnixMillis;
+use crate::match_line::{PlayerLine, player_lines};
 use crate::problem::Problem;
 use crate::types::{GameBuild, MatchId};
 
@@ -16,6 +17,8 @@ pub struct MatchRow {
     pub score: Score,
     pub players: u8,
     pub kills: u32,
+    /// One line per roster slot, in slot order.
+    pub lines: Vec<PlayerLine>,
     /// BLAKE3 of the bundle's manifest. A row whose digest is not its
     /// bundle's is stale.
     pub manifest_digest: String,
@@ -136,7 +139,7 @@ pub fn index_match(
         .manifest(match_id)
         .map_err(|error| problem_from(error, diagnostics))?
         .ok_or(Problem::StoredMatchDamaged)?;
-    let open = open_match(match_id, drivers.store, diagnostics)?;
+    let open = open_stored_match(match_id, drivers.store, diagnostics)?;
     let row = match_row(&open, library.digest(manifest.as_bytes()), now);
     drivers
         .index
@@ -154,6 +157,7 @@ fn match_row(open: &OpenMatch, manifest_digest: String, added: UnixMillis) -> Ma
         score: score(&open.rounds),
         players: u8::try_from(open.players.len()).unwrap_or(u8::MAX),
         kills: u32::try_from(open.kills.len()).unwrap_or(u32::MAX),
+        lines: player_lines(open),
         manifest_digest,
         added,
     }

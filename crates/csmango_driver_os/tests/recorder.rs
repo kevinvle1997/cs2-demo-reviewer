@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use csmango_driver_os::{
     HlaePlaces, ScriptFile, game_listed_in, hlae_arguments, hlae_script, hlae_watch_script,
-    steam_folder_in, steam_libraries_in,
+    steam_environment, steam_folder_in, steam_libraries_in, steam_listed_in,
 };
 use csmango_engine::{
     ClipAnchor, ClipRequest, ClipSettings, ClipView, MatchId, PlayerFact, PlayerSlot, RecordingJob,
@@ -179,6 +179,7 @@ fn hlae_is_told_to_start_the_game_off_secured_servers_with_the_runs_first_file()
     let places = HlaePlaces {
         hlae: Path::new("hlae").join("HLAE.exe"),
         game: Path::new("game").join("cs2.exe"),
+        steam: None,
     };
     let arguments: Vec<String> = hlae_arguments(&places, "csmango/record")
         .iter()
@@ -232,6 +233,56 @@ fn the_game_counts_as_open_when_the_task_list_names_it() {
     let closed = "INFO: No tasks are running which match the specified criteria.";
     assert!(game_listed_in(open), "a listed cs2.exe is an open game");
     assert!(!game_listed_in(closed), "no line for it, no game");
+}
+
+#[test]
+fn steam_counts_as_open_when_the_task_list_names_it() {
+    let open = "steam.exe                     4321 Console                    1    123,456 K";
+    let closed = "INFO: No tasks are running which match the specified criteria.";
+    assert!(steam_listed_in(open), "a listed steam.exe is an open Steam");
+    assert!(!steam_listed_in(closed), "no line for it, no Steam");
+}
+
+#[test]
+fn hlae_gets_what_steam_sets_when_it_starts_cs2_so_the_game_finds_the_steam_client() {
+    let mut places = HlaePlaces {
+        hlae: Path::new("hlae").join("HLAE.exe"),
+        game: Path::new("game").join("cs2.exe"),
+        steam: Some(PathBuf::from(r"C:\Program Files (x86)\Steam")),
+    };
+    let named = |places: &HlaePlaces| -> Vec<(String, String)> {
+        steam_environment(places)
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value.to_string_lossy().into_owned()))
+            .collect()
+    };
+    let pairs = |list: &[(&str, &str)]| -> Vec<(String, String)> {
+        list.iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect()
+    };
+    assert_eq!(
+        named(&places),
+        pairs(&[
+            ("SteamPath", r"C:\Program Files (x86)\Steam"),
+            ("SteamClientLaunch", "1"),
+            ("SteamGameId", "730"),
+            ("SteamAppId", "730"),
+            ("SteamOverlayGameId", "730"),
+        ]),
+        "the same variables HLAE's own CS2 launcher sets"
+    );
+    places.steam = None;
+    assert_eq!(
+        named(&places),
+        pairs(&[
+            ("SteamClientLaunch", "1"),
+            ("SteamGameId", "730"),
+            ("SteamAppId", "730"),
+            ("SteamOverlayGameId", "730"),
+        ]),
+        "without Steam's folder the app ID is still given"
+    );
 }
 
 #[cfg(not(windows))]

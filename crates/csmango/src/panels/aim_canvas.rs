@@ -20,7 +20,9 @@ const STRIP_GAP: f32 = 8.0;
 const LEAST_ERROR_TOP: f32 = 10.0;
 /// The speed strip always shows the fastest anyone runs: a knife's 250.
 const LEAST_SPEED_TOP: f32 = 260.0;
-const POINT: f32 = 2.0;
+/// A series is a step line with the area under it lightly filled.
+const SERIES_LINE: f32 = 2.0;
+const SERIES_AREA_OPACITY: f32 = 0.14;
 const SHOT_LINE: f32 = 1.5;
 const SHOT_DOT: f32 = 7.0;
 const CURSOR_LINE: f32 = 1.0;
@@ -50,6 +52,8 @@ pub(crate) struct AimPaintJob {
     pub(crate) quiet: Hsla,
     pub(crate) line: Hsla,
     pub(crate) cursor: Hsla,
+    /// The ground of each strip, a step back from the drawer's surface.
+    pub(crate) panel: Hsla,
 }
 
 /// One strip of the chart: where it is, and what value its top stands for.
@@ -152,12 +156,44 @@ pub(crate) fn paint_aim_charts(job: &AimPaintJob, bounds: Bounds<Pixels>, window
     }
 }
 
+/// A strip's ground, its floor, and a line at half its height so a value
+/// can be read against the top the label gives.
 fn paint_floor(job: &AimPaintJob, strip: &Strip, window: &mut Window) {
-    let floor = Bounds::new(
-        point(strip.bounds.origin.x, strip.bottom()),
-        size(strip.bounds.size.width, px(1.0)),
+    let ground = Bounds::new(
+        strip.bounds.origin,
+        size(
+            strip.bounds.size.width,
+            strip.bottom() - strip.bounds.origin.y,
+        ),
     );
-    window.paint_quad(fill(floor, job.line));
+    window.paint_quad(fill(ground, job.panel));
+    for at in [strip.bottom(), strip.y(strip.top / 2.0)] {
+        let line = Bounds::new(
+            point(strip.bounds.origin.x, at),
+            size(strip.bounds.size.width, px(1.0)),
+        );
+        window.paint_quad(fill(line, job.line));
+    }
+}
+
+/// A value over time as a step line, the area under it lightly filled.
+/// A tick with no value breaks the line.
+fn paint_series(strip: &Strip, points: &[(Tick, Option<f32>)], color: Hsla, window: &mut Window) {
+    for pair in points.windows(2) {
+        let [(from, Some(value)), (to, _)] = pair else {
+            continue;
+        };
+        let (left, right) = (strip.x(*from), strip.x(*to));
+        let top = strip.y(*value);
+        let width = (right - left).max(px(1.0));
+        let area = Bounds::new(point(left, top), size(width, strip.bottom() - top));
+        window.paint_quad(fill(area, color.opacity(SERIES_AREA_OPACITY)));
+        let line = Bounds::new(
+            point(left, top - px(SERIES_LINE / 2.0)),
+            size(width, px(SERIES_LINE)),
+        );
+        window.paint_quad(fill(line, color));
+    }
 }
 
 /// The crosshair's distance from the opponent's head at each tick, with a
@@ -175,12 +211,12 @@ fn paint_errors(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut W
         let at = (strip.x(answer.tick), strip.bounds.origin.y + px(SHOT_DOT));
         window.paint_quad(dot(at, SHOT_DOT, job.other));
     }
-    for moment in &view.moments {
-        if let Some(error) = moment.error {
-            let at = (strip.x(moment.tick), strip.y(error));
-            window.paint_quad(dot(at, POINT, job.own));
-        }
-    }
+    let errors: Vec<(Tick, Option<f32>)> = view
+        .moments
+        .iter()
+        .map(|moment| (moment.tick, moment.error))
+        .collect();
+    paint_series(strip, &errors, job.own, window);
 }
 
 /// The player's speed at each tick, the speed under which their gun is
@@ -194,11 +230,12 @@ fn paint_speeds(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut W
         );
         window.paint_quad(fill(accurate, job.good));
     }
-    for moment in &view.moments {
-        let color = if moment.airborne { job.warn } else { job.own };
-        let at = (strip.x(moment.tick), strip.y(moment.speed));
-        window.paint_quad(dot(at, POINT, color));
-    }
+    let speeds: Vec<(Tick, Option<f32>)> = view
+        .moments
+        .iter()
+        .map(|moment| (moment.tick, Some(moment.speed)))
+        .collect();
+    paint_series(strip, &speeds, job.own, window);
     for shot in &view.shots {
         let color = if shot.moving { job.warn } else { job.good };
         let at = (strip.x(shot.tick), strip.y(shot.speed));
@@ -253,6 +290,18 @@ pub(crate) fn paint_spray(job: &AimPaintJob, bounds: Bounds<Pixels>, window: &mu
     };
     let middle = bounds.center();
     let half = bounds.size.width.min(bounds.size.height) / 2.0;
+    let square = Bounds::new(
+        point(middle.x - half, middle.y - half),
+        size(half * 2.0, half * 2.0),
+    );
+    window.paint_quad(quad(
+        square,
+        px(4.0),
+        job.panel,
+        px(0.0),
+        job.panel,
+        BorderStyle::default(),
+    ));
     let across = Bounds::new(point(middle.x - half, middle.y), size(half * 2.0, px(1.0)));
     let down = Bounds::new(point(middle.x, middle.y - half), size(px(1.0), half * 2.0));
     window.paint_quad(fill(across, job.line));

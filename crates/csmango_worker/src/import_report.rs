@@ -28,7 +28,7 @@ pub(crate) fn write_log(err: &mut dyn Write, summary: &ImportSummary) -> io::Res
         ImportOutcome::AlreadyCurrent => LogEvent::DemoAlreadyImported {
             demo_bytes: summary.demo_bytes,
         },
-        ImportOutcome::Stored(report) => imported(summary, report),
+        ImportOutcome::Stored(report) => imported(summary.demo_bytes, summary.read_ms, report),
     };
     write_log_line(err, now(), &event)
 }
@@ -77,7 +77,11 @@ fn write_stored(
         share(report.bundle, demo)
     )?;
     write_timings(*out, summary, report)?;
-    write_log_line(console.err, now(), &imported(summary, report))
+    write_log_line(
+        console.err,
+        now(),
+        &imported(summary.demo_bytes, summary.read_ms, report),
+    )
 }
 
 fn write_timings(
@@ -118,16 +122,17 @@ fn write_timings(
     )
 }
 
-fn imported(summary: &ImportSummary, report: &ImportReport) -> LogEvent {
+/// `read_ms` is how long reading the demo file took.
+pub(crate) fn imported(demo_bytes: u64, read_ms: u32, report: &ImportReport) -> LogEvent {
     LogEvent::DemoImported {
-        demo_bytes: summary.demo_bytes,
+        demo_bytes,
         stored_bytes: report.demo.size.0,
         bundle_bytes: report.bundle.0,
         demo_was_stored: report.demo.already_stored,
         rounds: report.rounds,
         players: report.players,
         kills: report.kills,
-        read_ms: summary.read_ms,
+        read_ms,
         store_ms: millis(report.times.store),
         decode_ms: millis(report.times.decode),
         analyze_ms: millis(report.times.analyze),
@@ -137,7 +142,7 @@ fn imported(summary: &ImportSummary, report: &ImportReport) -> LogEvent {
     }
 }
 
-fn millis(time: Duration) -> u32 {
+pub(crate) fn millis(time: Duration) -> u32 {
     u32::try_from(time.as_millis()).unwrap_or(u32::MAX)
 }
 

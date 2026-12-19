@@ -66,6 +66,20 @@ const BOMB: u32 = 0x00d7_2638;
 /// A panel that lies over the radar lets a little of it show through.
 const OVERLAY_OPACITY: f32 = 0.85;
 
+// The map's stage is dark in both themes: the radar art is dark, and a
+// dark ground makes it the one thing the eye goes to. These are Mango
+// Night's background, raised surface, text, quiet text and line.
+const STAGE: u32 = 0x0017_120d;
+const STAGE_RAISED: u32 = 0x0020_1b15;
+const STAGE_TEXT: u32 = 0x00f2_e5da;
+const STAGE_QUIET: u32 = 0x00b0_a295;
+const STAGE_LINE: u32 = 0x0033_2c26;
+/// A list or a name over the stage lets the map show through a little.
+const STAGE_OVERLAY_OPACITY: f32 = 0.72;
+/// The two sides on the dark stage: Mango Night's own, in both themes.
+const T_ON_STAGE: u32 = T_ON_NIGHT;
+const CT_ON_STAGE: u32 = CT_ON_NIGHT;
+
 /// Mango Cream by day and Mango Night by night, following the system.
 pub(crate) fn install_themes(cx: &mut App) {
     let registry = ThemeRegistry::global_mut(cx);
@@ -172,6 +186,11 @@ pub(crate) fn good_color(cx: &App) -> Hsla {
 
 pub(crate) fn warn_color(cx: &App) -> Hsla {
     by_theme(WARN_ON_CREAM, WARN_ON_NIGHT, cx)
+}
+
+/// A lost match.
+pub(crate) fn loss_color(cx: &App) -> Hsla {
+    cx.theme().danger
 }
 
 /// The window's own background, behind every panel.
@@ -303,6 +322,31 @@ pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>
         )
 }
 
+/// What looks like a search field and opens the palette when clicked.
+pub(crate) fn search_box(
+    id: &'static str,
+    key: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<Div> {
+    h_flex()
+        .id(id)
+        .w_full()
+        .h_8()
+        .px_2()
+        .gap_2()
+        .items_center()
+        .rounded(cx.theme().radius)
+        .border_1()
+        .border_color(cx.theme().input)
+        .bg(cx.theme().group_box)
+        .text_sm()
+        .text_color(cx.theme().muted_foreground)
+        .cursor_pointer()
+        .child(icon(Ic::Search, cx.theme().muted_foreground).size_4())
+        .child(div().flex_1().child("Search"))
+        .child(key_cap(key))
+}
+
 /// A short status in the colour that carries its meaning, with the words
 /// saying the same thing for anyone who cannot tell the colours apart.
 pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
@@ -320,16 +364,111 @@ pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
 
 /// The surface the thing under review sits on: the one raised area a screen has.
 pub(crate) fn surface(cx: &App) -> Div {
-    let card = div().bg(cx.theme().group_box).rounded(cx.theme().radius_lg);
-    if cx.theme().is_dark() {
-        card.border_1().border_color(cx.theme().border)
-    } else {
-        card.shadow_sm()
+    div()
+        .bg(cx.theme().group_box)
+        .rounded(cx.theme().radius_lg)
+        .border_1()
+        .border_color(cx.theme().border)
+}
+
+/// The dark ground the map is played on, in both themes. In Mango Night
+/// the window is as dark as the stage, so the stage keeps a line of its
+/// own around it.
+pub(crate) fn stage(cx: &App) -> Div {
+    div()
+        .bg(stage_color())
+        .rounded(cx.theme().radius_lg)
+        .border_1()
+        .border_color(stage_line_color())
+        .text_color(stage_text_color())
+}
+
+pub(crate) fn stage_color() -> Hsla {
+    rgb(STAGE).into()
+}
+
+pub(crate) fn stage_raised_color() -> Hsla {
+    rgb(STAGE_RAISED).into()
+}
+
+pub(crate) fn stage_text_color() -> Hsla {
+    rgb(STAGE_TEXT).into()
+}
+
+pub(crate) fn stage_quiet_color() -> Hsla {
+    rgb(STAGE_QUIET).into()
+}
+
+pub(crate) fn stage_line_color() -> Hsla {
+    rgb(STAGE_LINE).into()
+}
+
+/// What lies over the map: a kill feed line, a roster, a name.
+pub(crate) fn stage_overlay_color() -> Hsla {
+    stage_color().opacity(STAGE_OVERLAY_OPACITY)
+}
+
+/// A side's colour on the dark stage.
+pub(crate) fn stage_side_color(side: Side) -> Hsla {
+    match side {
+        Side::T => rgb(T_ON_STAGE).into(),
+        Side::Ct => rgb(CT_ON_STAGE).into(),
     }
 }
 
-pub(crate) fn surface_color(cx: &App) -> Hsla {
-    cx.theme().group_box
+/// A small capital label over a group: "UNTRADED DEATHS", "OPEN MATCH".
+pub(crate) fn group_label(text: impl Into<SharedString>, cx: &App) -> Div {
+    let text: SharedString = text.into();
+    div()
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(cx.theme().muted_foreground)
+        .child(SharedString::from(text.to_uppercase()))
+}
+
+/// A match's score in fixed-width digits, the winner's number in full
+/// colour and the other's quiet: "13 : 0" never reads "13 : O".
+pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
+    let (first, second) = if won >= lost {
+        (cx.theme().foreground, cx.theme().muted_foreground)
+    } else {
+        (cx.theme().muted_foreground, cx.theme().foreground)
+    };
+    h_flex()
+        .flex_none()
+        .gap_1()
+        .font_family(cx.theme().mono_font_family.clone())
+        .child(div().text_color(first).child(won.to_string()))
+        .child(div().text_color(cx.theme().muted_foreground).child(":"))
+        .child(div().text_color(second).child(lost.to_string()))
+}
+
+/// A measure's number in fixed-width digits, its unit after it in quieter
+/// type: "777 u" reads as a measure, not as two words.
+pub(crate) fn measure(value: &str, cx: &App) -> Div {
+    let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
+    h_flex()
+        .gap_1()
+        .items_baseline()
+        .child(
+            digits(number.to_owned(), cx)
+                .font_weight(FontWeight::MEDIUM)
+                .text_sm(),
+        )
+        .child(
+            div()
+                .text_xs()
+                .text_color(cx.theme().muted_foreground)
+                .child(unit.to_owned()),
+        )
+}
+
+/// A number in a row of numbers: fixed-width digits, in the text's colour.
+pub(crate) fn digits(text: impl Into<SharedString>, cx: &App) -> Div {
+    div()
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_color(cx.theme().foreground)
+        .child(text.into())
 }
 
 pub(crate) fn tint_color(cx: &App) -> Hsla {
@@ -399,9 +538,15 @@ pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
         .child(does)
 }
 
+/// One key as a small cap, for the palette and the sheet of keys.
+pub(crate) fn key_cap(key: impl Into<SharedString>) -> Kbd {
+    Kbd::label(key).outline()
+}
+
 /// How many things a sidebar entry leads to, said quietly beside it.
 pub(crate) fn count(count: usize, cx: &App) -> Div {
     div()
+        .font_family(cx.theme().mono_font_family.clone())
         .text_xs()
         .text_color(cx.theme().muted_foreground)
         .child(count.to_string())

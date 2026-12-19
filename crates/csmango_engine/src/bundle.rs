@@ -18,11 +18,16 @@ pub struct Manifest {
     pub tables: Vec<TableEntry>,
 }
 
-/// Which version of a rule made a stored match's findings.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// Which version of a rule made a stored match's findings, and with which
+/// thresholds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RuleStamp {
     pub key: String,
     pub version: u16,
+    /// One per declared threshold, in declared order. A match stored before
+    /// thresholds were stamped has none, so it reads as stale.
+    #[serde(default)]
+    pub limits: Vec<f32>,
 }
 
 /// What the decode stage's output depends on. A stored match whose stamp
@@ -104,4 +109,34 @@ pub fn manifest_json(manifest: &Manifest) -> String {
 /// treated the same as no manifest: the match is decoded again.
 pub fn manifest_from_json(json: &str) -> Option<Manifest> {
     serde_json::from_str(json).ok()
+}
+
+/// What catching a stored match up does, worked out before it does it.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CatchUpPlan {
+    Keep,
+    /// The tables are as today's build would decode them; only the rules
+    /// run again. Holds the decode stamp the bundle keeps.
+    Analyze(DecodeStamp),
+    /// Rebuild the bundle from the stored demo.
+    Decode,
+}
+
+pub fn plan_catch_up(
+    stored: Option<&Manifest>,
+    build: &DriverBuild,
+    rules: &[RuleStamp],
+) -> CatchUpPlan {
+    let Some(manifest) = stored else {
+        return CatchUpPlan::Decode;
+    };
+    let today = decode_stamp(build, manifest.decode.game_build);
+    let decoded_as_today = manifest.schema_version == SCHEMA_VERSION && manifest.decode == today;
+    if !decoded_as_today {
+        return CatchUpPlan::Decode;
+    }
+    if manifest.rules == rules {
+        return CatchUpPlan::Keep;
+    }
+    CatchUpPlan::Analyze(today)
 }

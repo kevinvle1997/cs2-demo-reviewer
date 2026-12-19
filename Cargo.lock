@@ -1361,8 +1361,10 @@ dependencies = [
  "csmango_driver_sqlite",
  "csmango_engine",
  "csmango_feature_clips",
+ "csmango_feature_habits",
  "csmango_feature_import",
  "csmango_feature_library",
+ "csmango_feature_notes",
  "csmango_feature_replay",
  "csmango_feature_review",
  "futures-channel",
@@ -1403,6 +1405,7 @@ dependencies = [
  "csmango_engine",
  "dirs 7.0.0",
  "sysinfo 0.40.5",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1440,6 +1443,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "csmango_feature_habits"
+version = "0.1.0"
+dependencies = [
+ "csmango_engine",
+]
+
+[[package]]
 name = "csmango_feature_import"
 version = "0.1.0"
 dependencies = [
@@ -1448,6 +1458,13 @@ dependencies = [
 
 [[package]]
 name = "csmango_feature_library"
+version = "0.1.0"
+dependencies = [
+ "csmango_engine",
+]
+
+[[package]]
+name = "csmango_feature_notes"
 version = "0.1.0"
 dependencies = [
  "csmango_engine",

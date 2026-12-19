@@ -1,5 +1,5 @@
 use csmango_engine::{
-    MatchId, OpenMatch, Problem, Reply, RoundRequest, RoundTicks, StoreDrivers, open_match,
+    MatchAsk, OpenMatch, Problem, Reply, RoundRequest, RoundTicks, StoreDrivers, open_match,
     stored_round,
 };
 
@@ -17,10 +17,11 @@ pub struct Opened {
 }
 
 impl OpenMatchController<'_> {
-    pub fn open(&self, match_id: MatchId) -> Result<Reply<Opened>, Problem> {
+    pub fn open(&self, ask: MatchAsk<'_>) -> Result<Reply<Opened>, Problem> {
         // No job row keeps diagnostics yet, so the system's text stops here.
         let mut diagnostics = Vec::new();
-        let open = open_match(match_id, self.store, &mut diagnostics)?;
+        let match_id = ask.match_id;
+        let open = open_match(ask, self.store, &mut diagnostics)?;
         let first = RoundRequest { match_id, round: 1 };
         let first_round = load_round(first, self.store)?;
         Ok(Reply::of(Opened { open, first_round }))

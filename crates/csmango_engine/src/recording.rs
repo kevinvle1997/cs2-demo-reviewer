@@ -10,7 +10,7 @@ use crate::constants::{
     CAPTURE_LEAD_TICKS, CLIP_FILE_ENDING, GAME_LAUNCH_ALLOWANCE, JUMP_MARGIN_TICKS,
     RECORDING_SLOWDOWN, TICKS_PER_SECOND, WORTH_A_JUMP_TICKS,
 };
-use crate::driver::{DriverError, problem_from};
+use crate::driver::{ArchiveFile, DriverError, problem_from};
 use crate::facts::PlayerFact;
 use crate::problem::Problem;
 use crate::types::{MatchId, Tick};
@@ -60,6 +60,9 @@ pub trait RecorderDriver: Send {
     /// Plays a demo in the game from a tick, through one player's eyes,
     /// without recording.
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError>;
+    /// Keeps HLAE's files, named from its own folder, where the recorder
+    /// looks for them first. A copy kept before is replaced whole.
+    fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError>;
 }
 
 /// A moment of a demo to watch in the game itself.

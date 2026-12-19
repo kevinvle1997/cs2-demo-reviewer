@@ -2,6 +2,12 @@
 //! window asks it for things and is told what happened, so nothing that
 //! touches the disk runs on the UI thread, and the index has one writer.
 
+mod recording;
+mod tuning;
+mod user_data;
+
+pub(crate) use recording::RecorderShown;
+
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
@@ -10,20 +16,23 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
-    InstanceLock, RecorderPlaces, hold_instance_lock, open_judgments_driver, open_machine_driver,
-    open_recorder_driver, open_settings_driver, open_worker_driver, show_file,
+    InstanceLock, RecorderPlaces, hold_instance_lock, open_clip_queue_driver, open_habits_driver,
+    open_judgments_driver, open_machine_driver, open_notes_driver, open_recorder_driver,
+    open_settings_driver, open_worker_driver, settings_file, show_file,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Judgments, Language,
-    LibraryDriver, LogEvent, MatchId, MatchRow, Problem, RadarImage, RoundRequest, RoundTicks,
-    Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, UnixMillis, clip_file,
-    problem_from, problem_message, radar_file_name, recorder_ready, words_in,
+    ClipQueue, DriverError, Finding, HabitChange, Habits, ImportStage, IndexDriver, IndexDrivers,
+    IndexRequest, JobRow, JobState, Judgments, Language, LibraryDriver, LogEvent, MatchAsk,
+    MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage, RoundRequest,
+    RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, Tuning,
+    UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message, radar_file_name,
+    recorder_ready, words_in,
 };
 use csmango_feature_clips::{
-    MatchClips, PlanClipsController, PlanRequest, RecordClipsController, RecordRequest,
-    WatchClipController, WatchInGame, unpacked_demo,
+    MatchClips, PlanClipsController, PlanRequest, RecordByItselfController, RecordClipsController,
+    RecordRequest, WatchClipController, WatchInGame, unpacked_demo,
 };
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
@@ -32,11 +41,12 @@ use csmango_feature_import::{
 use csmango_feature_library::{ListMatchesController, list_match};
 use csmango_feature_replay::{FetchRadarImagesController, OpenMatchController, Opened, load_round};
 use csmango_feature_review::{
-    JudgeController, JudgeRequest, SetMeController, kept_judgments, kept_settings,
+    JudgeController, JudgeRequest, SetMeController, Tune, kept_judgments, kept_settings,
 };
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::log_file::append_log;
+use tuning::CatchUp;
 
 const LIBRARY_FOLDER: &str = "library";
 const INDEX_FILE: &str = "index.sqlite";
@@ -48,6 +58,8 @@ const CLIPS_FOLDER: &str = "clips";
 /// A match's demo is unpacked here for the game to play while its clips
 /// are recorded. Emptied when the app starts.
 const RECORDING_FOLDER: &str = "recording";
+/// HLAE and FFmpeg, as setting up recording downloads them.
+const TOOLS_FOLDER: &str = "tools/hlae";
 /// Said once the game was started on a moment: it takes a while to show.
 const WATCH_STARTED: &str = "CS2 is opening on that moment. Close it when you have seen it.";
 /// The worker sits beside the app, in the same folder.
@@ -76,6 +88,18 @@ pub(crate) enum Ask {
     WatchInGame(Box<WatchMoment>),
     /// Open a recorded clip in the user's video player.
     ShowClip(PathBuf),
+    /// The user moves a threshold, or puts them all back.
+    Tune(Tune),
+    /// The user is done tuning for now: stored matches may catch up.
+    CatchUpNow,
+    /// The user marks a moment, writes about it, or takes it away.
+    Note(NoteChange),
+    /// The user starts a focus habit or ends one.
+    Habit(HabitChange),
+    /// Download HLAE and FFmpeg into the app's own folder.
+    SetUpRecorder,
+    /// The user turns recording by itself on or off.
+    RecordByItself(bool),
 }
 
 /// A moment of a stored match to watch in the game.
@@ -95,12 +119,18 @@ pub(crate) struct ClipsShown {
     pub(crate) kept: Vec<Option<u64>>,
     /// The recorder is running, for this match or another.
     pub(crate) recording: bool,
+    /// The HLAE folder the app sets up, whose FFmpeg reads clips back.
+    pub(crate) tools: PathBuf,
 }
 
 /// What the store thread tells the window.
 pub(crate) enum Told {
-    /// Every match in the library, newest first.
-    Matches(Vec<MatchRow>),
+    /// Every match in the library, newest first, with the radar image of
+    /// each map the list has not been given yet, as PNG files' bytes by map.
+    Matches {
+        matches: Vec<MatchRow>,
+        art: Vec<(String, Vec<u8>)>,
+    },
     /// Every import that is not done: waiting, running or failed.
     Imports(Vec<JobRow>),
     Opened(Box<OpenedMatch>),
@@ -127,6 +157,35 @@ pub(crate) enum Told {
     ClipsSaid(String),
     /// Something the user should read, in their language.
     Said(String),
+    /// The open match's flags as the user's thresholds make them now.
+    Retuned(Box<Retuned>),
+    /// How the catch-up of stored matches is getting on.
+    CatchUp(CatchUpShown),
+    UserData(UserData),
+    /// Whether recording is set up, and what the clip queue waits for.
+    Recorder(RecorderShown),
+}
+
+/// What the user wrote, as kept after the start and after each change.
+pub(crate) enum UserData {
+    Notes(Notes),
+    Habits(Habits),
+}
+
+pub(crate) struct Retuned {
+    pub(crate) match_id: MatchId,
+    pub(crate) findings: Vec<Finding>,
+    pub(crate) metrics: Vec<Metric>,
+}
+
+/// The catch-up as the Matches page tells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct CatchUpShown {
+    /// Stored matches whose flags were made by other rules or thresholds,
+    /// or whose tables an older version wrote, the one under way included.
+    pub(crate) left: usize,
+    /// What the one under way is doing, `None` before its worker says.
+    pub(crate) stage: Option<ImportStage>,
 }
 
 pub(crate) struct OpenedMatch {
@@ -144,6 +203,11 @@ enum Work {
     JobFinished(JobRow),
     RadarImagesFetched(RadarFetch),
     ClipsRecorded(Box<Recorded>),
+    CatchUpProgressed(JobRow),
+    CatchUpFinished(JobRow),
+    RecorderSetUp(Result<(), Problem>),
+    /// Time to look whether a waiting match may be recorded.
+    RecordingTick,
 }
 
 /// How a recording run ended, with the clips it was for.
@@ -193,17 +257,33 @@ struct Store {
     index: Box<dyn IndexDriver>,
     settings: Box<dyn SettingsDriver>,
     judgments: Box<dyn SettingsDriver>,
+    notes: Box<dyn SettingsDriver>,
+    habits: Box<dyn SettingsDriver>,
     job_running: bool,
     job_started: Instant,
     started: Instant,
     /// One recording run at a time: the game cannot be open twice.
     recording: bool,
+    /// HLAE and FFmpeg are being downloaded.
+    setting_up: bool,
+    /// Imported matches whose clips wait to be recorded by themselves.
+    clip_queue: ClipQueue,
+    clip_queue_file: Box<dyn SettingsDriver>,
     /// The map of the match on show, which is the one radar image the
     /// window is waiting for.
     open_map: Option<String>,
     /// Asked once per run of the app: a PC that is offline is not asked again
     /// for every match opened.
     radar_images_asked: bool,
+    /// The maps whose radar image the list of matches already has.
+    maps_told: std::collections::BTreeSet<String>,
+    /// The thresholds as kept, which every match opens and imports with.
+    tuning: Tuning,
+    /// The match on show, and its facts once a threshold was moved: read
+    /// once, so the rules can run again on every move. One match at most.
+    open_match: Option<MatchId>,
+    open_facts: Option<MatchFacts>,
+    catch_up: CatchUp,
     work: Sender<Work>,
     told: UnboundedSender<Told>,
     /// This app has the data folder for as long as it runs.
@@ -222,6 +302,9 @@ impl Store {
         Ok(Self {
             settings: open_settings_driver(&data_folder),
             judgments: open_judgments_driver(&data_folder),
+            notes: open_notes_driver(&data_folder),
+            habits: open_habits_driver(&data_folder),
+            clip_queue_file: open_clip_queue_driver(&data_folder),
             data_folder,
             library_folder,
             library,
@@ -231,8 +314,15 @@ impl Store {
             job_started: Instant::now(),
             started: Instant::now(),
             recording: false,
+            setting_up: false,
+            clip_queue: ClipQueue::default(),
             open_map: None,
             radar_images_asked: false,
+            maps_told: std::collections::BTreeSet::new(),
+            tuning: Tuning::default(),
+            open_match: None,
+            open_facts: None,
+            catch_up: CatchUp::default(),
             work,
             told,
             _instance: instance,
@@ -245,13 +335,16 @@ impl Store {
             Err(problem) => self.say(&problem),
         }
         match kept_settings(self.settings.as_ref()) {
-            Ok(settings) => self.tell(Told::Settings(settings)),
+            Ok(settings) => self.settings_changed(settings),
             Err(problem) => self.say(&problem),
         }
         match kept_judgments(self.judgments.as_ref()) {
             Ok(judgments) => self.tell(Told::Judgments(judgments)),
             Err(problem) => self.say(&problem),
         }
+        self.tell_user_data();
+        self.read_the_clip_queue();
+        recording::start_the_clock(self.work.clone());
         self.start_a_job_if_none_runs();
         for work in work {
             match work {
@@ -260,6 +353,10 @@ impl Store {
                 Work::JobFinished(job) => self.job_finished(&job),
                 Work::RadarImagesFetched(fetch) => self.radar_images_fetched(fetch),
                 Work::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
+                Work::CatchUpProgressed(job) => self.catch_up_progressed(&job),
+                Work::CatchUpFinished(job) => self.catch_up_finished(&job),
+                Work::RecorderSetUp(done) => self.recorder_set_up(done),
+                Work::RecordingTick => self.recording_tick(),
             }
         }
     }
@@ -275,6 +372,12 @@ impl Store {
             Ask::PlanClips(request) => self.plan_clips(&request),
             Ask::RecordClips(clips) => self.record_clips(*clips),
             Ask::WatchInGame(moment) => self.watch_in_game(&moment),
+            Ask::Tune(tune) => self.tune(tune),
+            Ask::CatchUpNow => self.catch_up_now(),
+            Ask::Note(change) => self.note(change),
+            Ask::Habit(change) => self.change_habit(change),
+            Ask::SetUpRecorder => self.set_up_recorder(),
+            Ask::RecordByItself(on) => self.record_by_itself(on),
             Ask::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&problem_from(error, &mut Vec::new()));
@@ -293,12 +396,22 @@ impl Store {
         }
     }
 
-    fn set_me(&self, me: Option<SteamId>) {
+    fn set_me(&mut self, me: Option<SteamId>) {
         let controller = SetMeController {
             settings: self.settings.as_ref(),
         };
         match controller.set(me) {
-            Ok(reply) => self.tell(Told::Settings(reply.value)),
+            Ok(reply) => self.settings_changed(reply.value),
+            Err(problem) => self.say(&problem),
+        }
+    }
+
+    fn record_by_itself(&mut self, on: bool) {
+        let controller = RecordByItselfController {
+            settings: self.settings.as_ref(),
+        };
+        match controller.set(on) {
+            Ok(reply) => self.settings_changed(reply.value),
             Err(problem) => self.say(&problem),
         }
     }
@@ -311,6 +424,7 @@ impl Store {
             Ok(reply) => self.tell(Told::Judgments(reply.value)),
             Err(problem) => self.say(&problem),
         }
+        self.back_up();
     }
 
     fn plan_clips(&self, request: &PlanRequest) {
@@ -334,6 +448,7 @@ impl Store {
             files,
             clips,
             recording: self.recording,
+            tools: self.data_folder.join(TOOLS_FOLDER),
         })));
     }
 
@@ -355,7 +470,10 @@ impl Store {
         };
         self.recording = true;
         self.tell_clips(clips);
-        let (work, places) = (self.work.clone(), recorder_places(&settings));
+        let (work, places) = (
+            self.work.clone(),
+            recorder_places(&settings, &self.data_folder),
+        );
         thread::spawn(move || record_and_report(request, places, &work));
     }
 
@@ -363,7 +481,7 @@ impl Store {
     /// first whether it can start, so a refusal unpacks nothing.
     fn ready_to_record(&self, match_id: MatchId) -> Result<(Settings, PathBuf), Problem> {
         let settings = kept_settings(self.settings.as_ref())?;
-        let recorder = open_recorder_driver(recorder_places(&settings));
+        let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
         recorder_ready(recorder.as_ref(), &mut Vec::new())?;
         let work_folder = self.data_folder.join(RECORDING_FOLDER);
         let demo = unpacked_demo(match_id, self.library.as_ref(), &work_folder)?;
@@ -372,6 +490,7 @@ impl Store {
 
     fn clips_recorded(&mut self, recorded: Recorded) {
         self.recording = false;
+        self.clips_done_for(recorded.clips.match_id);
         self.tell_clips(recorded.clips);
         match recorded.said {
             Ok(sentences) => sentences
@@ -390,7 +509,7 @@ impl Store {
             return self.say_of_clips(&Problem::GameIsOpen);
         }
         let watched = kept_settings(self.settings.as_ref()).and_then(|settings| {
-            let recorder = open_recorder_driver(recorder_places(&settings));
+            let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
             let controller = WatchClipController {
                 recorder: recorder.as_ref(),
                 library: self.library.as_ref(),
@@ -431,13 +550,13 @@ impl Store {
         self.tell(Told::Said(sentence(problem)));
     }
 
-    fn list_matches(&self) {
+    fn list_matches(&mut self) {
         let controller = ListMatchesController {
             drivers: self.index_drivers(),
         };
         match controller.list(now()) {
             Ok(reply) => {
-                self.tell(Told::Matches(reply.value));
+                self.tell_matches(reply.value);
                 for said in reply.sentences {
                     self.tell(Told::Said(said));
                 }
@@ -472,8 +591,14 @@ impl Store {
             store: self.store(),
         };
         let started = Instant::now();
-        match controller.open(match_id) {
+        let ask = MatchAsk {
+            match_id,
+            tuning: &self.tuning,
+        };
+        match controller.open(ask) {
             Ok(reply) => {
+                self.open_match = Some(match_id);
+                self.open_facts = None;
                 self.log_opened(&reply.value, started.elapsed());
                 let map = reply.value.open.header.map.clone();
                 let radar_png = self.radar_png(&map);
@@ -496,6 +621,26 @@ impl Store {
     }
 
     /// A map without an image file is drawn on the stand-in grid.
+    fn tell_matches(&mut self, matches: Vec<MatchRow>) {
+        let art = self.new_map_art(&matches);
+        self.tell(Told::Matches { matches, art });
+    }
+
+    /// Each map's radar image once, the first time a listed match is on it.
+    fn new_map_art(&mut self, matches: &[MatchRow]) -> Vec<(String, Vec<u8>)> {
+        let mut art = Vec::new();
+        for row in matches {
+            if self.maps_told.contains(&row.map) {
+                continue;
+            }
+            if let Some(png) = self.radar_png(&row.map) {
+                self.maps_told.insert(row.map.clone());
+                art.push((row.map.clone(), png));
+            }
+        }
+        art
+    }
+
     fn radar_png(&self, map: &str) -> Option<Vec<u8>> {
         std::fs::read(self.radar_file(map)?).ok()
     }
@@ -522,7 +667,7 @@ impl Store {
         });
     }
 
-    fn radar_images_fetched(&self, fetch: RadarFetch) {
+    fn radar_images_fetched(&mut self, fetch: RadarFetch) {
         let images = fetch.fetched.as_ref().map_or(0, Vec::len);
         append_log(
             &self.data_folder,
@@ -533,7 +678,11 @@ impl Store {
             },
         );
         match fetch.fetched {
-            Ok(images) => self.keep_radar_images(&images),
+            Ok(images) => {
+                self.keep_radar_images(&images);
+                // The list of matches shows the maps it had no image for.
+                self.list_matches();
+            }
             Err(problem) => self.say(&problem),
         }
     }
@@ -592,12 +741,13 @@ impl Store {
         self.keep_job(job);
         self.log_job_ended(job);
         if let JobState::Done { match_id } = job.state {
+            self.queue_clips_of(match_id);
             let request = IndexRequest {
                 match_id,
                 now: now(),
             };
             match list_match(request, self.index_drivers()) {
-                Ok(rows) => self.tell(Told::Matches(rows)),
+                Ok(rows) => self.tell_matches(rows),
                 Err(problem) => self.say(&problem),
             }
         }
@@ -624,23 +774,50 @@ impl Store {
         }
         let job = match start_next_job(self.index.as_ref()) {
             Ok(Some(job)) => job,
-            Ok(None) => return,
+            // Imports come first: a catch-up only runs when none waits.
+            Ok(None) => return self.start_a_catch_up(),
             Err(problem) => return self.say(&problem),
         };
         self.job_running = true;
         self.job_started = Instant::now();
         self.tell_imports();
-        let (work, library, started) =
-            (self.work.clone(), self.library_folder.clone(), self.started);
-        thread::spawn(move || run_job_and_report(job, &library, started, &work));
+        let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
+        thread::spawn(move || run_job_and_report(job, &places, started, &work));
+    }
+
+    fn worker_places(&self) -> PlacesForWorker {
+        PlacesForWorker {
+            library: self.library_folder.clone(),
+            settings: settings_file(&self.data_folder),
+        }
     }
 }
 
-fn run_job_and_report(job: JobRow, library: &Path, started: Instant, work: &Sender<Work>) {
+/// `WorkerPlaces` as a thread of its own holds them.
+struct PlacesForWorker {
+    library: PathBuf,
+    settings: PathBuf,
+}
+
+impl PlacesForWorker {
+    fn places(&self) -> WorkerPlaces<'_> {
+        WorkerPlaces {
+            library: &self.library,
+            settings: &self.settings,
+        }
+    }
+}
+
+fn run_job_and_report(
+    job: JobRow,
+    places: &PlacesForWorker,
+    started: Instant,
+    work: &Sender<Work>,
+) {
     let worker = open_worker_driver(&worker_program());
     let run = JobRun {
         worker: worker.as_ref(),
-        library,
+        places: places.places(),
         now: &|| started.elapsed(),
     };
     let finished = run_import_job(job, &run, &mut |job| {
@@ -651,11 +828,12 @@ fn run_job_and_report(job: JobRow, library: &Path, started: Instant, work: &Send
 
 /// The settings name where the recorder's programs are when they are not
 /// where their installers put them.
-fn recorder_places(settings: &Settings) -> RecorderPlaces {
+fn recorder_places(settings: &Settings, data_folder: &Path) -> RecorderPlaces {
     let place = |asked: &Option<String>| asked.as_ref().map(PathBuf::from);
     RecorderPlaces {
         hlae: place(&settings.clips.hlae_folder),
         game: place(&settings.clips.game_folder),
+        tools: Some(data_folder.join(TOOLS_FOLDER)),
     }
 }
 

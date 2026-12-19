@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::bundle::{
-    ImportPlan, Manifest, TableEntry, Today, decode_stamp, manifest_from_json, manifest_json,
-    new_manifest, plan_import,
+    CatchUpPlan, ImportPlan, Manifest, TableEntry, Today, decode_stamp, manifest_from_json,
+    manifest_json, new_manifest, plan_catch_up, plan_import,
 };
 use crate::constants::SCHEMA_VERSION;
 use crate::demo::DemoHeader;
@@ -26,6 +26,7 @@ use crate::metric::{METRICS, Metric, metrics_from, metrics_table};
 use crate::problem::Problem;
 use crate::review::{RULES, RuleRun, rule_stamps, run_rules};
 use crate::table::{Damage, RowGroup, StoredTable, TableSpec};
+use crate::tuning::Tuning;
 use crate::types::{Bytes, GameBuild, MatchId};
 
 /// The drivers that reach a stored match, opened once by the shell.
@@ -43,6 +44,8 @@ pub struct ImportDrivers<'a> {
     pub now: &'a dyn Fn() -> Duration,
     /// Told each stage as it starts, so whoever runs the import can show it.
     pub stage: &'a dyn Fn(ImportStage),
+    /// The thresholds the rules run with.
+    pub tuning: &'a Tuning,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -84,9 +87,8 @@ pub struct StageTimes {
     pub check: Duration,
 }
 
-/// One import under way: what every stage needs.
+/// One import or catch-up under way: what every stage needs.
 struct ImportRun<'a> {
-    demo: &'a [u8],
     match_id: MatchId,
     today: Today,
     drivers: &'a ImportDrivers<'a>,
@@ -103,11 +105,10 @@ pub fn import_demo(
     check_demo_size(Bytes(demo.len() as u64))?;
     let header = demo_header(demo, drivers.demo, diagnostics)?;
     let run = ImportRun {
-        demo,
         match_id: drivers.store.library.match_id(demo),
         today: Today {
             decode: decode_stamp(&drivers.demo.build(), header.game_build),
-            rules: rule_stamps(RULES),
+            rules: rule_stamps(RULES, drivers.tuning),
         },
         drivers,
     };
@@ -117,7 +118,7 @@ pub fn import_demo(
         .filter(|manifest| bundle_is_whole(manifest, library));
     let outcome = match plan_import(stored.as_ref(), &run.today) {
         ImportPlan::Keep => ImportOutcome::AlreadyCurrent,
-        ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, diagnostics)?),
+        ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, demo, diagnostics)?),
     };
     Ok(Imported {
         match_id: run.match_id,
@@ -138,40 +139,84 @@ fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
 
 fn decode_and_store(
     run: &ImportRun<'_>,
+    demo: &[u8],
     diagnostics: &mut Vec<String>,
 ) -> Result<ImportReport, Problem> {
     let mut laps = Laps::starting(run.drivers.now);
     let library = run.drivers.store.library;
-    let starting = run.drivers.stage;
-    starting(ImportStage::Store);
-    let demo = library
-        .store_demo(run.match_id, run.demo)
+    (run.drivers.stage)(ImportStage::Store);
+    let stored_demo = library
+        .store_demo(run.match_id, demo)
         .map_err(|error| problem_from(error, diagnostics))?;
     let store = laps.lap();
-    starting(ImportStage::Decode);
-    let facts = demo_facts(run.demo, run.drivers.demo, diagnostics)?;
+    (run.drivers.stage)(ImportStage::Decode);
+    let facts = demo_facts(demo, run.drivers.demo, diagnostics)?;
     let decode = laps.lap();
+    let committed = analyze_and_commit(run, &facts, diagnostics)?;
+    let before = BeforeAnalysis {
+        demo: stored_demo,
+        store,
+        decode,
+    };
+    Ok(import_report(&facts, &committed, before))
+}
+
+/// What storing and decoding the demo gave, before the rules ran.
+struct BeforeAnalysis {
+    demo: StoredDemo,
+    store: Duration,
+    decode: Duration,
+}
+
+/// What running the rules over a match's facts and committing its bundle gave.
+struct Committed {
+    findings: u32,
+    rules_failed: Vec<String>,
+    bundle: Bytes,
+    analyze: Duration,
+    write: Duration,
+    check: Duration,
+}
+
+/// The rules run over the facts, then every table is written, read back
+/// and committed as the match's bundle.
+fn analyze_and_commit(
+    run: &ImportRun<'_>,
+    facts: &MatchFacts,
+    diagnostics: &mut Vec<String>,
+) -> Result<Committed, Problem> {
+    let mut laps = Laps::starting(run.drivers.now);
+    let starting = run.drivers.stage;
     starting(ImportStage::Analyze);
-    let found = run_rules(RULES, &facts);
+    let found = run_rules(RULES, facts, run.drivers.tuning);
     let analyze = laps.lap();
     starting(ImportStage::Write);
     let staged =
-        write_bundle(run, &facts, &found).map_err(|error| problem_from(error, diagnostics))?;
+        write_bundle(run, facts, &found).map_err(|error| problem_from(error, diagnostics))?;
     let write = laps.lap();
     starting(ImportStage::Check);
     check_and_commit(run, &staged, diagnostics)?;
-    let times = StageTimes {
-        store,
-        decode,
+    Ok(Committed {
+        findings: u32::try_from(found.findings.len()).unwrap_or(u32::MAX),
+        rules_failed: found.failed.iter().map(|key| (*key).to_owned()).collect(),
+        bundle: Bytes(staged.manifest.tables.iter().map(|table| table.bytes).sum()),
         analyze,
         write,
         check: laps.lap(),
-    };
-    Ok(import_report(&staged, demo, times))
+    })
 }
 
-fn import_report(staged: &Staged<'_>, demo: StoredDemo, times: StageTimes) -> ImportReport {
-    let facts = staged.facts;
+/// `before` holds how long storing and decoding the demo took.
+fn import_report(
+    facts: &MatchFacts,
+    committed: &Committed,
+    before: BeforeAnalysis,
+) -> ImportReport {
+    let BeforeAnalysis {
+        demo,
+        store,
+        decode,
+    } = before;
     ImportReport {
         map: facts.header.map.clone(),
         game_build: facts.header.game_build,
@@ -179,16 +224,17 @@ fn import_report(staged: &Staged<'_>, demo: StoredDemo, times: StageTimes) -> Im
         players: u8::try_from(facts.players.len()).unwrap_or(u8::MAX),
         kills: u32::try_from(facts.kills.len()).unwrap_or(u32::MAX),
         tick_rows: facts.ticks.iter().map(|round| round.x.len() as u64).sum(),
-        findings: u32::try_from(staged.found.findings.len()).unwrap_or(u32::MAX),
-        rules_failed: staged
-            .found
-            .failed
-            .iter()
-            .map(|key| (*key).to_owned())
-            .collect(),
+        findings: committed.findings,
+        rules_failed: committed.rules_failed.clone(),
         demo,
-        bundle: Bytes(staged.manifest.tables.iter().map(|table| table.bytes).sum()),
-        times,
+        bundle: committed.bundle,
+        times: StageTimes {
+            store,
+            decode,
+            analyze: committed.analyze,
+            write: committed.write,
+            check: committed.check,
+        },
     }
 }
 
@@ -312,15 +358,23 @@ pub struct OpenMatch {
     pub metrics: Vec<Metric>,
 }
 
+/// A stored match to open, and the thresholds its findings should come from.
+#[derive(Clone, Copy, Debug)]
+pub struct MatchAsk<'a> {
+    pub match_id: MatchId,
+    pub tuning: &'a Tuning,
+}
+
 /// Opens a match the library holds. Its ticks are read only when its
-/// findings come from other rules than today's: then the rules run again
-/// here, in memory, and the bundle is left as it is for the library's
-/// catch-up to rewrite.
+/// findings come from other rules or thresholds than today's: then the
+/// rules run again here, in memory, and the bundle is left as it is for
+/// the library's catch-up to rewrite.
 pub fn open_match(
-    match_id: MatchId,
+    ask: MatchAsk<'_>,
     drivers: StoreDrivers<'_>,
     diagnostics: &mut Vec<String>,
 ) -> Result<OpenMatch, Problem> {
+    let MatchAsk { match_id, tuning } = ask;
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
         let folder = drivers.library.bundle_folder(match_id);
@@ -328,9 +382,9 @@ pub fn open_match(
             map: manifest.map,
             game_build: manifest.decode.game_build,
         };
-        if manifest.rules != rule_stamps(RULES) {
+        if manifest.rules != rule_stamps(RULES, tuning) {
             let facts = read_facts(&folder, header, drivers.tables)?;
-            let found = run_rules(RULES, &facts);
+            let found = run_rules(RULES, &facts, tuning);
             return Ok(opened(match_id, facts, found));
         }
         let events = read_events(&folder, drivers.tables)?;
@@ -361,6 +415,161 @@ fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
         names: facts.names,
         findings: found.findings,
         metrics: found.metrics,
+    }
+}
+
+/// Opens a match with the findings its bundle holds, whatever made them:
+/// for what does not depend on the rules.
+pub(crate) fn open_stored_match(
+    match_id: MatchId,
+    drivers: StoreDrivers<'_>,
+    diagnostics: &mut Vec<String>,
+) -> Result<OpenMatch, Problem> {
+    let read = || {
+        let manifest = readable_manifest(match_id, drivers.library)?;
+        let folder = drivers.library.bundle_folder(match_id);
+        let events = read_events(&folder, drivers.tables)?;
+        Ok(OpenMatch {
+            match_id,
+            header: DemoHeader {
+                map: manifest.map,
+                game_build: manifest.decode.game_build,
+            },
+            players: events.players,
+            rounds: events.rounds,
+            kills: events.kills,
+            events: events.events,
+            names: events.names,
+            findings: read_findings(&folder, drivers.tables)?,
+            metrics: read_metrics(&folder, drivers.tables)?,
+        })
+    };
+    read().map_err(|error| problem_from(error, diagnostics))
+}
+
+/// The stored matches whose findings did not come from today's rules and
+/// thresholds, or whose tables an older version wrote, in the order stored.
+/// A match with no manifest is not listed: importing its demo rebuilds it.
+pub fn stale_matches(
+    library: &dyn LibraryDriver,
+    tuning: &Tuning,
+    diagnostics: &mut Vec<String>,
+) -> Result<Vec<MatchId>, Problem> {
+    let rules = rule_stamps(RULES, tuning);
+    let is_stale =
+        |manifest: &Manifest| manifest.schema_version != SCHEMA_VERSION || manifest.rules != rules;
+    let mut stale = Vec::new();
+    let stored = library
+        .stored_matches()
+        .map_err(|error| problem_from(error, diagnostics))?;
+    for match_id in stored {
+        let manifest =
+            manifest_of(match_id, library).map_err(|error| problem_from(error, diagnostics))?;
+        if manifest.as_ref().is_some_and(is_stale) {
+            stale.push(match_id);
+        }
+    }
+    Ok(stale)
+}
+
+/// What catching one stored match up did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum CatchUpOutcome {
+    /// The bundle already holds what today's build would store.
+    AlreadyCurrent,
+    /// The rules ran again over the stored tables and the bundle was rewritten.
+    Analyzed(Analysis),
+    /// The stored demo was decoded again, as a new import would decode it.
+    Decoded {
+        demo_bytes: u64,
+        report: ImportReport,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Analysis {
+    pub findings: u32,
+    pub rules_failed: Vec<String>,
+    pub bundle: Bytes,
+    pub read: Duration,
+    pub analyze: Duration,
+    pub write: Duration,
+    pub check: Duration,
+}
+
+/// Brings one stored match up to today's build and thresholds. A bundle
+/// decoded as today's build would decode it only has its rules run again;
+/// any other is rebuilt from the demo the library keeps.
+pub fn catch_up_match(
+    match_id: MatchId,
+    drivers: &ImportDrivers<'_>,
+    diagnostics: &mut Vec<String>,
+) -> Result<CatchUpOutcome, Problem> {
+    let library = drivers.store.library;
+    let stored = manifest_of(match_id, library)
+        .map_err(|error| problem_from(error, diagnostics))?
+        .filter(|manifest| bundle_is_whole(manifest, library));
+    let rules = rule_stamps(RULES, drivers.tuning);
+    match plan_catch_up(stored.as_ref(), &drivers.demo.build(), &rules) {
+        CatchUpPlan::Keep => Ok(CatchUpOutcome::AlreadyCurrent),
+        CatchUpPlan::Analyze(decode) => {
+            let run = ImportRun {
+                match_id,
+                today: Today { decode, rules },
+                drivers,
+            };
+            analyze_stored(&run, diagnostics).map(CatchUpOutcome::Analyzed)
+        }
+        CatchUpPlan::Decode => decode_stored(match_id, drivers, diagnostics),
+    }
+}
+
+fn analyze_stored(run: &ImportRun<'_>, diagnostics: &mut Vec<String>) -> Result<Analysis, Problem> {
+    let mut laps = Laps::starting(run.drivers.now);
+    let store = run.drivers.store;
+    let read = || {
+        let manifest = readable_manifest(run.match_id, store.library)?;
+        let header = DemoHeader {
+            map: manifest.map,
+            game_build: manifest.decode.game_build,
+        };
+        read_facts(
+            &store.library.bundle_folder(run.match_id),
+            header,
+            store.tables,
+        )
+    };
+    let facts = read().map_err(|error| problem_from(error, diagnostics))?;
+    let read = laps.lap();
+    let committed = analyze_and_commit(run, &facts, diagnostics)?;
+    Ok(Analysis {
+        findings: committed.findings,
+        rules_failed: committed.rules_failed,
+        bundle: committed.bundle,
+        read,
+        analyze: committed.analyze,
+        write: committed.write,
+        check: committed.check,
+    })
+}
+
+fn decode_stored(
+    match_id: MatchId,
+    drivers: &ImportDrivers<'_>,
+    diagnostics: &mut Vec<String>,
+) -> Result<CatchUpOutcome, Problem> {
+    let demo = drivers
+        .store
+        .library
+        .stored_demo(match_id)
+        .map_err(|error| problem_from(error, diagnostics))?;
+    let imported = import_demo(&demo, drivers, diagnostics)?;
+    match imported.outcome {
+        ImportOutcome::AlreadyCurrent => Ok(CatchUpOutcome::AlreadyCurrent),
+        ImportOutcome::Stored(report) => Ok(CatchUpOutcome::Decoded {
+            demo_bytes: demo.len() as u64,
+            report,
+        }),
     }
 }
 

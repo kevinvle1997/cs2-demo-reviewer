@@ -1,22 +1,42 @@
-use csmango_engine::{ImportStage, JobRow, JobState, MatchRow, map_title};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use csmango_engine::{
+    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchRow, MyRecord, PlayerLine,
+    SteamId, judged_in, map_title, my_record, place_after, short_day,
+};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    div, px,
+    AnyElement, App, Context, Div, ElementId, Image, ImageFormat, InteractiveElement as _,
+    IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, ScrollHandle, Stateful,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px,
 };
 
-use crate::store_thread::{Ask, StoreHandle, sentence};
+use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
 use crate::style::{self, Ic};
 
 /// The newest things the user was told stay on show. Older ones scroll away.
 const SENTENCES_SHOWN: usize = 3;
 /// The list reads as a table up to here; wider, a score drifts from its map.
-const PAGE_WIDTH: f32 = 880.0;
-/// Room for the longest map name, and for "13 : 16", so the columns line up.
-const MAP_COLUMN_WIDTH: f32 = 150.0;
-const SCORE_COLUMN_WIDTH: f32 = 90.0;
+const PAGE_WIDTH: f32 = 1040.0;
+/// The table's columns after the map, which takes what is left. Room for
+/// "13 : 16" and for the longest numbers, so the columns line up.
+const RESULT_COLUMN_WIDTH: f32 = 130.0;
+const KD_COLUMN_WIDTH: f32 = 90.0;
+const ADR_COLUMN_WIDTH: f32 = 70.0;
+const FLAGS_COLUMN_WIDTH: f32 = 60.0;
+const REVIEWED_COLUMN_WIDTH: f32 = 130.0;
+/// The bar of how much of a match's flags are judged.
+const PROGRESS_BAR_WIDTH: f32 = 56.0;
+/// The win or loss letter's square.
+const END_CHIP_SIZE: f32 = 20.0;
+/// How many matches the tile of wins and losses draws, newest last.
+const ENDS_SHOWN: usize = 10;
+/// The map's radar image, small, at the start of its row.
+const THUMB_SIZE: f32 = 36.0;
+/// How far the tile zooms into the radar image.
+const THUMB_ZOOM: f32 = 1.5;
 
 /// The Matches page: every match in the library, newest first, and the
 /// imports that are not done yet. It is where a match is picked.
@@ -26,6 +46,19 @@ pub(crate) struct LibraryPanel {
     matches: Option<Vec<MatchRow>>,
     imports: Vec<JobRow>,
     said: Vec<String>,
+    /// Stored matches being brought up to this build and the user's thresholds.
+    catch_up: CatchUpShown,
+    /// The match the keyboard is on, by its place in the list.
+    highlighted: Option<usize>,
+    /// Keeps the match the keyboard is on inside the part of the list on show.
+    scroll: ScrollHandle,
+    /// Each map's radar image, by the map's name in the game.
+    map_art: BTreeMap<String, Arc<RenderImage>>,
+    /// Whose results the table shows: the user, once they have said who
+    /// they are.
+    me: Option<SteamId>,
+    /// The user's word on flags, for how much of each match is reviewed.
+    judgments: Judgments,
 }
 
 impl LibraryPanel {
@@ -36,7 +69,93 @@ impl LibraryPanel {
             matches: None,
             imports: Vec::new(),
             said: Vec::new(),
+            catch_up: CatchUpShown::default(),
+            highlighted: None,
+            scroll: ScrollHandle::new(),
+            map_art: BTreeMap::new(),
+            me: None,
+            judgments: Judgments::default(),
         }
+    }
+
+    pub(crate) fn show_me(&mut self, me: Option<SteamId>, cx: &mut Context<Self>) {
+        self.me = me;
+        cx.notify();
+    }
+
+    pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
+        self.judgments = judgments;
+        cx.notify();
+    }
+
+    /// Every match in the library, newest first, for the palette to offer.
+    pub(crate) fn matches(&self) -> &[MatchRow] {
+        self.matches.as_deref().unwrap_or_default()
+    }
+
+    /// Moves the keyboard's place one match down or up the list.
+    pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
+        self.highlighted = place_after(self.highlighted, step, self.matches().len());
+        if let Some(place) = self.highlighted {
+            let imports_listed = self.imports_listed().count();
+            self.scroll.scroll_to_item(imports_listed + place);
+        }
+        cx.notify();
+    }
+
+    /// Opens the match the keyboard is on. Before it has moved, that is
+    /// the newest match, the one that carries the filled button.
+    pub(crate) fn open_highlighted(&self) {
+        let place = self.highlighted.unwrap_or_default();
+        let row = self.matches().get(place);
+        if let Some(row) = row {
+            self.store.ask(Ask::OpenMatch(row.match_id));
+        }
+    }
+
+    /// The imports that are not done, which the list shows over the matches.
+    fn imports_listed(&self) -> impl Iterator<Item = (usize, &JobRow)> {
+        self.imports
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| !is_done(&job.state))
+    }
+
+    pub(crate) fn show_catch_up(&mut self, catch_up: CatchUpShown, cx: &mut Context<Self>) {
+        self.catch_up = catch_up;
+        cx.notify();
+    }
+
+    /// How many stored matches still wait for their flags to be made again.
+    fn catch_up_note(&self, cx: &Context<Self>) -> Option<Div> {
+        let CatchUpShown { left, stage } = self.catch_up;
+        if left == 0 {
+            return None;
+        }
+        let matches = if left == 1 { "match" } else { "matches" };
+        let doing = stage.map_or("waiting", stage_name);
+        let text = format!(
+            "Bringing {left} stored {matches} up to your thresholds and this version ({doing}). The flags of one you open are already current."
+        );
+        Some(
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(Spinner::new().small())
+                .child(style::note(text, cx)),
+        )
+    }
+
+    /// Maps' radar images, for their rows. A file that is not a picture
+    /// leaves the rows without one.
+    pub(crate) fn show_map_art(&mut self, art: Vec<(String, Vec<u8>)>, cx: &mut Context<Self>) {
+        for (map, png) in art {
+            let image = Image::from_bytes(ImageFormat::Png, png);
+            if let Ok(art) = image.to_image_data(cx.svg_renderer()) {
+                self.map_art.insert(map, art);
+            }
+        }
+        cx.notify();
     }
 
     pub(crate) fn show_matches(&mut self, matches: Vec<MatchRow>, cx: &mut Context<Self>) {
@@ -61,6 +180,7 @@ impl LibraryPanel {
         style::surface(cx)
             .w_full()
             .py_12()
+            .border_dashed()
             .flex()
             .flex_col()
             .items_center()
@@ -91,45 +211,115 @@ impl LibraryPanel {
     }
 
     /// A stored match. The newest one carries the page's one filled button.
+    /// The map's radar image on the dark of the replay's stage, or the
+    /// stage alone while there is no image.
+    fn thumb(&self, map: &str, cx: &Context<Self>) -> Div {
+        let tile = style::stage(cx)
+            .relative()
+            .size(px(THUMB_SIZE))
+            .flex_none()
+            .overflow_hidden();
+        let Some(art) = self.map_art.get(map) else {
+            return tile;
+        };
+        // A radar image has a wide empty margin: the tile shows its middle.
+        let side = THUMB_SIZE * THUMB_ZOOM;
+        let inset = (side - THUMB_SIZE) / 2.0;
+        tile.child(
+            img(art.clone())
+                .absolute()
+                .left(px(-inset))
+                .top(px(-inset))
+                .size(px(side))
+                .object_fit(ObjectFit::Contain),
+        )
+    }
+
     fn match_row(&self, place: usize, row: &MatchRow, cx: &Context<Self>) -> Stateful<Div> {
         let (store, match_id) = (self.store.clone(), row.match_id);
-        let score = format!("{} : {}", row.score.team_a, row.score.team_b);
-        let way_in = if place == 0 {
-            style::small(style::main_button("review-newest", "Review")).into_any_element()
-        } else {
-            style::icon(Ic::ChevronRight, style::quiet_color(cx))
-                .small()
-                .into_any_element()
-        };
         let under_pointer = style::tint_color(cx);
-        match_list_row(("match", place), cx)
-            .cursor_pointer()
+        let line = match_list_row(("match", place), cx);
+        let line = if self.highlighted == Some(place) {
+            line.bg(under_pointer)
+        } else {
+            line
+        };
+        let name = style::column()
+            .flex_1()
+            .min_w_0()
+            .child(style::fact_name(map_title(&row.map), cx))
+            .child(style::note(format!("{} · {}", short_day(row.added), row.map), cx).text_xs());
+        line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
-            .child(
-                div()
-                    .w(px(MAP_COLUMN_WIDTH))
-                    .child(style::fact_name(map_title(&row.map), cx)),
-            )
-            .child(
-                div()
-                    .w(px(SCORE_COLUMN_WIDTH))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(score),
-            )
-            .child(style::note(format!("{} rounds", row.rounds), cx))
-            .child(div().flex_1())
-            .child(way_in)
+            .child(self.thumb(&row.map, cx))
+            .child(name)
+            .children(self.result_cells(row, cx))
+            .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)).small())
             .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
     }
 
-    /// The imports that are not done, then every match, newest first, as
-    /// one list with a line between its rows.
-    fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Div {
+    /// How the match went for the user: the result, their kills and
+    /// deaths, their damage a round, their flags and how many are judged.
+    /// Dashes while the user has not said who they are, or did not play.
+    fn result_cells(&self, row: &MatchRow, cx: &Context<Self>) -> Vec<Div> {
+        let Some(line) = row.line_of(self.me) else {
+            let score = style::score(row.score.team_a, row.score.team_b, cx);
+            return vec![
+                cell(RESULT_COLUMN_WIDTH).child(score),
+                cell(KD_COLUMN_WIDTH).child(dash(cx)),
+                cell(ADR_COLUMN_WIDTH).child(dash(cx)),
+                cell(FLAGS_COLUMN_WIDTH).child(dash(cx)),
+                cell(REVIEWED_COLUMN_WIDTH).child(dash(cx)),
+            ];
+        };
+        let flags = style::digits(line.flags.to_string(), cx).text_sm();
+        let flags = if line.flags > 0 {
+            flags.text_color(style::flag_color(cx))
+        } else {
+            flags.text_color(style::quiet_color(cx))
+        };
+        let judged = judged_in(&self.judgments, row.match_id, line);
+        vec![
+            cell(RESULT_COLUMN_WIDTH).child(result(row, line, cx)),
+            cell(KD_COLUMN_WIDTH).child(kills_deaths(line.kills.into(), line.deaths.into(), cx)),
+            cell(ADR_COLUMN_WIDTH).child(style::digits(adr_text(line.adr()), cx).text_sm()),
+            cell(FLAGS_COLUMN_WIDTH).child(flags),
+            cell(REVIEWED_COLUMN_WIDTH).child(reviewed(
+                Reviewed {
+                    judged,
+                    flags: line.flags,
+                },
+                cx,
+            )),
+        ]
+    }
+
+    /// The names of the table's columns, over its rows.
+    fn table_head(cx: &Context<Self>) -> Div {
+        let head =
+            |name: &'static str, width: f32| div().w(px(width)).child(style::group_label(name, cx));
+        style::row()
+            .w_full()
+            .px_4()
+            .py_2()
+            .gap_4()
+            .items_center()
+            .border_b_1()
+            .border_color(style::line_color(cx))
+            .bg(style::background_color(cx))
+            .child(div().w(px(THUMB_SIZE)).flex_none())
+            .child(div().flex_1().child(style::group_label("Map", cx)))
+            .child(head("Result", RESULT_COLUMN_WIDTH))
+            .child(head("K – D", KD_COLUMN_WIDTH))
+            .child(head("ADR", ADR_COLUMN_WIDTH))
+            .child(head("Flags", FLAGS_COLUMN_WIDTH))
+            .child(head("Reviewed", REVIEWED_COLUMN_WIDTH))
+            .child(div().w_4().flex_none())
+    }
+
+    fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Stateful<Div> {
         let imports = self
-            .imports
-            .iter()
-            .enumerate()
-            .filter(|(_, job)| !is_done(&job.state))
+            .imports_listed()
             .map(|(place, job)| Self::import_row(place, job, cx));
         let matches = matches
             .iter()
@@ -139,10 +329,28 @@ impl LibraryPanel {
         let mut rows: Vec<Stateful<Div>> = imports.chain(matches).collect();
         let last = rows.pop();
         style::surface(cx)
+            .id("match-list")
             .w_full()
+            .min_h_0()
             .flex()
             .flex_col()
             .overflow_hidden()
+            .child(Self::table_head(cx))
+            .child(self.rows(rows, last, line))
+    }
+
+    fn rows(
+        &self,
+        rows: Vec<Stateful<Div>>,
+        last: Option<Stateful<Div>>,
+        line: gpui_kit::Hsla,
+    ) -> Stateful<Div> {
+        style::column()
+            .id("match-rows")
+            .w_full()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .children(
                 rows.into_iter()
                     .map(|row| row.border_b_1().border_color(line)),
@@ -166,19 +374,61 @@ impl LibraryPanel {
 
     /// The page's title with how many matches there are, and how to add one.
     fn head(&self, cx: &Context<Self>) -> Div {
-        let count = match self.matches.as_ref().map_or(0, Vec::len) {
-            0 => String::new(),
-            1 => "1 match".to_owned(),
-            many => format!("{many} matches"),
-        };
+        let count = self.matches.as_ref().map_or(0, Vec::len);
         style::row()
             .w_full()
             .items_baseline()
             .gap_3()
             .child(style::title("Matches", cx))
-            .child(style::note(count, cx))
+            .children((count > 0).then(|| style::count(count, cx).text_sm()))
             .child(div().flex_1())
-            .child(style::note("Drop a demo file anywhere to add it", cx))
+            .child(style::key_hint(
+                "Ctrl O",
+                "add a demo, or drop one anywhere",
+                cx,
+            ))
+    }
+
+    /// The user's matches added up, over the table. Until the user has
+    /// said who they are, a line on how to.
+    fn record(&self, cx: &Context<Self>) -> Option<Div> {
+        let matches = self
+            .matches
+            .as_deref()
+            .filter(|matches| !matches.is_empty())?;
+        let Some(record) = my_record(matches, self.me, &self.judgments) else {
+            return Some(style::note(
+                "Open a match and press This is me in Review: your own result, K – D, ADR and flags show up here.",
+                cx,
+            ));
+        };
+        let games = record.ends.len();
+        let over = if games == 1 {
+            "1 match".to_owned()
+        } else {
+            format!("{games} matches")
+        };
+        Some(
+            style::row()
+                .w_full()
+                .gap_3()
+                .child(ends_tile(&record, cx))
+                .child(tile(
+                    kills_deaths(record.kills, record.deaths, cx).text_2xl(),
+                    format!("Kills – deaths, {over}"),
+                    cx,
+                ))
+                .child(tile(
+                    style::digits(adr_text(record.adr()), cx).text_2xl(),
+                    format!("ADR, {over}"),
+                    cx,
+                ))
+                .child(tile(
+                    style::digits(record.to_review.to_string(), cx).text_2xl(),
+                    "Flags left to review".to_owned(),
+                    cx,
+                )),
+        )
     }
 
     fn body(&self, cx: &Context<Self>) -> AnyElement {
@@ -200,20 +450,176 @@ impl Render for LibraryPanel {
             .map(|said| style::said_note(said.clone(), cx).mx_0());
         let page = style::column()
             .w_full()
+            .h_full()
             .max_w(px(PAGE_WIDTH))
             .gap_5()
             .child(self.head(cx))
+            .children(self.record(cx))
+            .children(self.catch_up_note(cx))
             .children(said)
             .child(self.body(cx))
             .children(self.clear_failed_imports());
-        style::column()
-            .id("matches-page")
-            .size_full()
-            .overflow_y_scroll()
-            .px_10()
-            .py_8()
-            .child(page)
+        style::column().size_full().px_10().py_8().child(page)
     }
+}
+
+/// One number of the user's record, with what it counts under it.
+fn tile(value: Div, label: String, cx: &App) -> Div {
+    style::surface(cx)
+        .flex_1()
+        .min_w_0()
+        .px_4()
+        .py_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+        .child(style::note(label, cx).text_xs())
+}
+
+/// Wins and losses, with a letter for each of the last few matches,
+/// newest last.
+fn ends_tile(record: &MyRecord, cx: &App) -> Div {
+    let mut value = style::row()
+        .gap_1()
+        .items_baseline()
+        .child(style::digits(record.won.to_string(), cx).text_2xl())
+        .child(
+            style::digits("–".to_owned(), cx)
+                .text_2xl()
+                .text_color(style::quiet_color(cx)),
+        )
+        .child(style::digits(record.lost.to_string(), cx).text_2xl());
+    if record.tied > 0 {
+        let tied = format!("{} tied", record.tied);
+        value = value.child(style::note(tied, cx).text_xs().ml_1());
+    }
+    let ends = record.ends.iter().take(ENDS_SHOWN).rev();
+    let chips = style::row().gap_1().children(ends.map(|end| {
+        end_chip(*end, cx)
+            .size(px(14.0))
+            .text_color(gpui_kit::transparent_black())
+    }));
+    style::surface(cx)
+        .flex_1()
+        .min_w_0()
+        .px_4()
+        .py_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            style::row()
+                .items_center()
+                .gap_3()
+                .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                .child(div().flex_1())
+                .child(chips),
+        )
+        .child(style::note("Won – lost", cx).text_xs())
+}
+
+/// One column of the table, as wide as its head.
+fn cell(width: f32) -> Div {
+    div().w(px(width)).flex_none()
+}
+
+fn dash(cx: &App) -> Div {
+    style::digits("–".to_owned(), cx)
+        .text_sm()
+        .text_color(style::quiet_color(cx))
+}
+
+fn adr_text(adr: f32) -> String {
+    format!("{:.0}", adr.round())
+}
+
+/// "27 – 1": kills first, in full colour, the deaths quieter.
+fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
+    style::row()
+        .gap_1()
+        .text_sm()
+        .child(style::digits(kills.to_string(), cx))
+        .child(style::digits("–".to_owned(), cx).text_color(style::quiet_color(cx)))
+        .child(style::digits(deaths.to_string(), cx).text_color(style::quiet_color(cx)))
+}
+
+/// The letter of a match's end on its colour: W, L or T.
+fn end_chip(end: MatchEnd, cx: &App) -> Div {
+    let (letter, colour) = match end {
+        MatchEnd::Won => ("W", style::good_color(cx)),
+        MatchEnd::Lost => ("L", style::loss_color(cx)),
+        MatchEnd::Tied => ("T", style::quiet_color(cx)),
+    };
+    div()
+        .size(px(END_CHIP_SIZE))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.0))
+        .bg(colour)
+        .text_color(gpui_kit::white())
+        .text_xs()
+        .font_weight(gpui_kit::FontWeight::BOLD)
+        .child(letter)
+}
+
+/// The win or loss and the score, the user's side first.
+fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
+    let (ours, theirs) = match line.team {
+        csmango_engine::Team::A => (row.score.team_a, row.score.team_b),
+        csmango_engine::Team::B => (row.score.team_b, row.score.team_a),
+    };
+    style::row()
+        .gap_2()
+        .items_center()
+        .child(end_chip(row.end_for(line.team), cx))
+        .child(style::score(ours, theirs, cx).text_sm())
+}
+
+#[derive(Clone, Copy)]
+struct Reviewed {
+    judged: u16,
+    flags: u16,
+}
+
+/// A short bar of the judged part of a match's flags, and the count, or
+/// Done once every flag is judged.
+fn reviewed(count: Reviewed, cx: &App) -> Div {
+    let Reviewed { judged, flags } = count;
+    if flags == 0 {
+        return dash(cx);
+    }
+    let done = judged >= flags;
+    let fill = if done {
+        style::good_color(cx)
+    } else {
+        style::flag_color(cx)
+    };
+    let part = f32::from(judged) / f32::from(flags);
+    let bar = div()
+        .w(px(PROGRESS_BAR_WIDTH))
+        .h(px(4.0))
+        .rounded(px(2.0))
+        .bg(style::line_color(cx))
+        .child(
+            div()
+                .h_full()
+                .rounded(px(2.0))
+                .w(px(PROGRESS_BAR_WIDTH * part))
+                .bg(fill),
+        );
+    let text = if done {
+        "Done".to_owned()
+    } else {
+        format!("{judged}/{flags}")
+    };
+    style::row().gap_2().items_center().child(bar).child(
+        style::digits(text, cx)
+            .text_xs()
+            .text_color(style::quiet_color(cx)),
+    )
 }
 
 /// A row of the list of matches: wider set than a row of a side list.
@@ -221,8 +627,8 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
         .w_full()
-        .px_5()
-        .py_3()
+        .px_4()
+        .py_2p5()
         .gap_4()
         .items_center()
         .text_color(style::text_color(cx))

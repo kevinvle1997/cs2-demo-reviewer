@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ClipView, DriverError, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
-    RecordingJob, Settings, SteamId, Take, Tick, WatchRequest, open_match,
+    AimAsk, ArchiveFile, ClipView, DriverError, MatchAsk, PlayerSlot, Problem, RecorderDriver,
+    RecorderFacts, RecordingJob, Settings, SettingsDriver, SteamId, Take, Tick, UNTUNED,
+    WatchRequest, open_match, read_settings,
 };
 use csmango_feature_clips::{
-    MatchClips, PlanClipsController, RecordClipsController, RecordRequest, WatchClipController,
-    WatchInGame, clip_lines, clip_state, clips_summary, line_state, plan_request,
-    recorded_sentence, unpacked_demo,
+    MatchClips, PlanClipsController, RecordByItselfController, RecordClipsController,
+    RecordRequest, WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary,
+    line_state, plan_request, recorded_sentence, unpacked_demo,
 };
 
 /// The clips of the hand-written demo for the player with this Steam ID.
@@ -24,8 +25,15 @@ use csmango_feature_clips::{
 fn clips_of(steam_id: u64) -> MatchClips {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new())
-        .expect("the match is stored");
+    let open = open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    )
+    .expect("the match is stored");
     let settings = Settings {
         my_steam_id: Some(SteamId(steam_id)),
         ..Settings::default()
@@ -75,8 +83,15 @@ fn my_death_is_planned_as_two_clips_and_listed_as_one_line() {
 fn nothing_is_planned_until_i_say_who_i_am_or_when_i_did_not_play() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new())
-        .expect("the match is stored");
+    let open = open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    )
+    .expect("the match is stored");
     assert_eq!(
         plan_request(&open, &Settings::default()),
         None,
@@ -170,6 +185,12 @@ impl RecorderDriver for Recorder {
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError> {
         let note = format!("watch {} at {}", watch.viewer, watch.tick.0);
         self.note(note);
+        Ok(())
+    }
+
+    fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError> {
+        let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        self.note(format!("install {}", names.join(", ")));
         Ok(())
     }
 }
@@ -296,4 +317,43 @@ fn the_demo_is_unpacked_under_a_short_name_in_the_recording_folder() {
         Path::new("recording").join(format!("{}.dem", &hex[..16])),
         "sixteen digits of the match and the ending the game expects"
     );
+}
+
+/// A settings file kept in memory.
+#[derive(Default)]
+struct KeptSettings {
+    text: Mutex<Option<String>>,
+}
+
+impl SettingsDriver for KeptSettings {
+    fn read(&self) -> Result<Option<String>, DriverError> {
+        Ok(self.text.lock().expect("one test at a time").clone())
+    }
+
+    fn write(&self, settings: &str) -> Result<(), DriverError> {
+        *self.text.lock().expect("one test at a time") = Some(settings.to_owned());
+        Ok(())
+    }
+}
+
+#[test]
+fn recording_by_itself_is_on_at_first_and_turning_it_off_is_kept_for_the_next_run() {
+    let kept = KeptSettings::default();
+    let first = read_settings(&kept, &mut Vec::new()).expect("no file reads as the defaults");
+    assert!(first.clips.record_by_itself, "on until the user says no");
+    let controller = RecordByItselfController { settings: &kept };
+    let reply = controller.set(false).expect("the settings are kept");
+    assert!(
+        !reply.value.clips.record_by_itself,
+        "the reply holds the choice"
+    );
+    let next = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
+    assert!(!next.clips.record_by_itself, "the next run reads it");
+    assert_eq!(
+        next.clips.idle_minutes, first.clips.idle_minutes,
+        "nothing else changes"
+    );
+    controller.set(true).expect("the settings are kept");
+    let again = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
+    assert!(again.clips.record_by_itself, "and it can be turned back on");
 }

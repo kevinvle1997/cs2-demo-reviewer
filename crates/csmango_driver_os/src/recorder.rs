@@ -4,22 +4,24 @@
 //! it was written; `docs/slices/slice-8.md` lists what is assumed.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DriverError, Reason, RecorderDriver, RecorderFacts, RecordingJob, Take, WatchRequest, clip_file,
+    ArchiveFile, DriverError, Reason, RecorderDriver, RecorderFacts, RecordingJob, Take,
+    WatchRequest, clip_file,
 };
 
 use crate::hlae_script::{
     HlaePlaces, RECORD_ENTRY, SCRIPT_FOLDER, ScriptFile, WATCH_ENTRY, hlae_arguments, hlae_script,
-    hlae_watch_script,
+    hlae_watch_script, steam_environment,
 };
 use crate::worker::without_a_console_window;
 
 const GAME_PROGRAM: &str = "cs2.exe";
+const STEAM_PROGRAM: &str = "steam.exe";
 const HLAE_PROGRAM: &str = "HLAE.exe";
 /// Where Steam keeps CS2 inside one of its library folders.
 const GAME_IN_LIBRARY: &str = "steamapps/common/Counter-Strike Global Offensive/game/bin/win64";
@@ -46,6 +48,9 @@ const TAKE_DEPTH: u8 = 3;
 pub struct RecorderPlaces {
     pub hlae: Option<PathBuf>,
     pub game: Option<PathBuf>,
+    /// The app's own folder for the HLAE it set up. Looked in after the
+    /// place the user named and before HLAE's installer's.
+    pub tools: Option<PathBuf>,
 }
 
 pub fn open_recorder_driver(asked: RecorderPlaces) -> Box<dyn RecorderDriver> {
@@ -98,6 +103,11 @@ pub fn game_listed_in(tasklist: &str) -> bool {
     tasklist.to_lowercase().contains(GAME_PROGRAM)
 }
 
+/// Whether `tasklist` lists Steam.
+pub fn steam_listed_in(tasklist: &str) -> bool {
+    tasklist.to_lowercase().contains(STEAM_PROGRAM)
+}
+
 /// The program itself, whether the user named it or its folder.
 fn program_at(place: &Path, program: &str) -> Option<PathBuf> {
     let file = if place.is_dir() {
@@ -113,9 +123,19 @@ fn game_running() -> bool {
     said("tasklist", &["/FI", &filter, "/NH"]).is_some_and(|listed| game_listed_in(&listed))
 }
 
+fn steam_running() -> bool {
+    let filter = format!("IMAGENAME eq {STEAM_PROGRAM}");
+    said("tasklist", &["/FI", &filter, "/NH"]).is_some_and(|listed| steam_listed_in(&listed))
+}
+
 fn stop_the_game() {
     // A game that is already gone is what was wanted.
     let _ = said("taskkill", &["/IM", GAME_PROGRAM, "/F"]);
+}
+
+fn steam_folder() -> Option<PathBuf> {
+    let registry = said("reg", &["query", STEAM_REGISTRY_KEY, "/v", "SteamPath"])?;
+    steam_folder_in(&registry)
 }
 
 impl HlaeRecorder {
@@ -123,8 +143,7 @@ impl HlaeRecorder {
         if let Some(asked) = &self.asked.game {
             return program_at(asked, GAME_PROGRAM);
         }
-        let registry = said("reg", &["query", STEAM_REGISTRY_KEY, "/v", "SteamPath"])?;
-        let steam = steam_folder_in(&registry)?;
+        let steam = steam_folder()?;
         let vdf = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")).ok();
         let mut libraries = vdf.map(|vdf| steam_libraries_in(&vdf)).unwrap_or_default();
         libraries.push(steam);
@@ -137,6 +156,10 @@ impl HlaeRecorder {
         if let Some(asked) = &self.asked.hlae {
             return program_at(asked, HLAE_PROGRAM);
         }
+        let set_up = self.asked.tools.as_deref();
+        if let Some(program) = set_up.and_then(|tools| program_at(tools, HLAE_PROGRAM)) {
+            return Some(program);
+        }
         let installed = |folder: &&str| program_at(Path::new(folder), HLAE_PROGRAM);
         HLAE_INSTALL_FOLDERS.iter().find_map(installed)
     }
@@ -145,10 +168,16 @@ impl HlaeRecorder {
         if !cfg!(windows) {
             return Err(reason(Reason::ClipsNeedWindows));
         }
-        Ok(HlaePlaces {
+        let places = HlaePlaces {
             hlae: self.hlae().ok_or(reason(Reason::RecorderNotFound))?,
             game: self.game().ok_or(reason(Reason::GameNotFound))?,
-        })
+            steam: steam_folder(),
+        };
+        // CS2 stops at once without a running Steam to talk to.
+        if !steam_running() {
+            return Err(reason(Reason::SteamNotRunning));
+        }
+        Ok(places)
     }
 }
 
@@ -170,6 +199,7 @@ fn write_script(cfg: &Path, files: &[ScriptFile]) -> Result<(), DriverError> {
 fn start(places: &HlaePlaces, entry: &str) -> Result<(), DriverError> {
     let mut command = Command::new(&places.hlae);
     command.args(hlae_arguments(places, entry));
+    command.envs(steam_environment(places));
     // HLAE starts the game and ends. The game is what a run waits on.
     command
         .spawn()
@@ -283,6 +313,15 @@ impl RecorderDriver for HlaeRecorder {
         }
     }
 
+    fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError> {
+        let tools = self
+            .asked
+            .tools
+            .as_deref()
+            .ok_or_else(|| failed("setting up", &"the app has no folder for HLAE"))?;
+        install_tools(tools, files)
+    }
+
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError> {
         let places = self.places()?;
         let files = hlae_watch_script(watch)
@@ -290,6 +329,40 @@ impl RecorderDriver for HlaeRecorder {
         write_script(&cfg_folder(&places), &files)?;
         start(&places, WATCH_ENTRY)
     }
+}
+
+/// A file's name inside the tools folder, when it names one: no root,
+/// no drive, no `..`.
+fn inside(folder: &Path, name: &str) -> Option<PathBuf> {
+    let relative = Path::new(name);
+    let plain = relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    (plain && !name.is_empty()).then(|| folder.join(relative))
+}
+
+/// Writes the files into a new folder beside `tools` and swaps it in
+/// whole, so a failed setup leaves the last good one as it was.
+pub fn install_tools(tools: &Path, files: &[ArchiveFile]) -> Result<(), DriverError> {
+    let fresh = tools.with_extension("new");
+    let old = tools.with_extension("old");
+    let _ = fs::remove_dir_all(&fresh);
+    for file in files {
+        let Some(path) = inside(&fresh, &file.name) else {
+            continue;
+        };
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| failed("making a folder", &error))?;
+        }
+        fs::write(&path, &file.contents).map_err(|error| failed("writing HLAE", &error))?;
+    }
+    let _ = fs::remove_dir_all(&old);
+    if tools.exists() {
+        fs::rename(tools, &old).map_err(|error| failed("moving the old HLAE", &error))?;
+    }
+    fs::rename(&fresh, tools).map_err(|error| failed("keeping HLAE", &error))?;
+    let _ = fs::remove_dir_all(&old);
+    Ok(())
 }
 
 /// Opens a file with whatever this PC opens its kind with: a clip in the

@@ -6,9 +6,9 @@ use std::path::Path;
 use std::time::Duration;
 
 use csmango_engine::{
-    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipView, Death, DriverError, Engagement,
-    Evidence, EvidenceKind, Fighter, Finding, Flag, Follows, Language, MatchId, MatchModel,
-    Measure, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecordingJob,
+    ArchiveFile, ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipView, Death, DriverError,
+    Engagement, Evidence, EvidenceKind, Fighter, Finding, Flag, Follows, Language, MatchId,
+    MatchModel, Measure, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecordingJob,
     RecordingPlan, RoundFact, Settings, Side, Spot, TRIGGERS, Take, Team, Then, Tick, WatchRequest,
     clip_file, clip_stem, plan_clips, record_clips, recording_passes, recording_time_limit,
     rule_of, words_in,
@@ -83,6 +83,7 @@ fn model(deaths: Vec<Death>, engagements: Vec<Engagement>) -> MatchModel {
         grenades: Vec::new(),
         shots: Vec::new(),
         engagements,
+        gear: Vec::new(),
     }
 }
 
@@ -364,6 +365,10 @@ impl RecorderDriver for Recorder {
     }
 
     fn watch(&self, _: &WatchRequest<'_>) -> Result<(), DriverError> {
+        Ok(())
+    }
+
+    fn install(&self, _: &[ArchiveFile]) -> Result<(), DriverError> {
         Ok(())
     }
 }

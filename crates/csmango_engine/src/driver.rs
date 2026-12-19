@@ -61,9 +61,11 @@ pub trait LibraryDriver {
     /// Compresses the demo into the library, unless it is there already, and
     /// reads it back to check.
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError>;
-    /// Where a match's bundle is kept, whether or not it has one yet.
     /// Writes a stored demo out as the plain file the game plays.
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
+    /// A stored demo as it was imported, read back in whole.
+    fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
+    /// Where a match's bundle is kept, whether or not it has one yet.
     fn bundle_folder(&self, id: MatchId) -> PathBuf;
     /// The manifest of a stored match, or `None` if the match has no bundle.
     fn manifest(&self, id: MatchId) -> Result<Option<String>, DriverError>;
@@ -116,12 +118,16 @@ pub struct ArchiveFile {
 pub struct ArchiveRequest<'a> {
     pub url: &'a str,
     pub limit: Bytes,
+    /// The whole download may take this long.
+    pub time_limit: Duration,
 }
 
 /// The seam for the network: one zip archive, fetched whole and unpacked
 /// in memory. It blocks, so it is never called on the UI thread.
 pub trait DownloadDriver {
     fn archive(&self, request: ArchiveRequest<'_>) -> Result<Vec<ArchiveFile>, DriverError>;
+    /// One file as it is served, not unpacked: a release's description.
+    fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError>;
 }
 
 /// The seam for the worker program: started as its own process, heard
@@ -201,6 +207,8 @@ pub enum Reason {
     ClipsNeedWindows,
     GameNotFound,
     RecorderNotFound,
+    /// Steam is not open, so CS2 would stop at once.
+    SteamNotRunning,
     /// The recorder or the game could not be started, with the system's text.
     RecorderFailed(String),
     /// The game ran past its limit and was stopped.
@@ -229,6 +237,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::ClipsNeedWindows => Problem::ClipsNeedWindows,
         Reason::GameNotFound => Problem::GameNotFound,
         Reason::RecorderNotFound => Problem::RecorderNotFound,
+        Reason::SteamNotRunning => Problem::SteamNotRunning,
         Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
         Reason::RecorderTimedOut => Problem::RecordingTimedOut,
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),

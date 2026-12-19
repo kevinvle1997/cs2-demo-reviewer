@@ -32,6 +32,13 @@ pub enum Flag {
     SprayDrift,
     CrosshairFar,
     WhiffedDuel,
+    DiedFlashed,
+    DiedWithUtility,
+    ForcedAlone,
+    RifleWithoutArmor,
+    DefuseTooLate,
+    LostOnTime,
+    DiedGrenadeOut,
 }
 
 pub fn flag_key(flag: Flag) -> &'static str {
@@ -47,6 +54,13 @@ pub fn flag_key(flag: Flag) -> &'static str {
         Flag::SprayDrift => "spray_drift",
         Flag::CrosshairFar => "crosshair_far",
         Flag::WhiffedDuel => "whiffed_duel",
+        Flag::DiedFlashed => "died_flashed",
+        Flag::DiedWithUtility => "died_with_utility",
+        Flag::ForcedAlone => "forced_alone",
+        Flag::RifleWithoutArmor => "rifle_without_armor",
+        Flag::DefuseTooLate => "defuse_too_late",
+        Flag::LostOnTime => "lost_on_time",
+        Flag::DiedGrenadeOut => "died_grenade_out",
     }
 }
 
@@ -60,15 +74,24 @@ pub enum FlagTopic {
     Utility,
     /// The crosshair, the movement and the bullets of a fight.
     Aim,
+    /// What was bought, and what was done with the bomb and the clock.
+    Decisions,
 }
 
 pub fn flag_topic(flag: Flag) -> FlagTopic {
     match flag {
         Flag::UntradedDeathIsolated
         | Flag::UntradedDeathTeammateClose
-        | Flag::RepeatedDeathSpot => FlagTopic::Positioning,
-        Flag::TeamFlash | Flag::TeamFlashDeath | Flag::FlashNoEffect | Flag::HeNoEffect => {
-            FlagTopic::Utility
+        | Flag::RepeatedDeathSpot
+        | Flag::DiedFlashed
+        | Flag::DiedGrenadeOut => FlagTopic::Positioning,
+        Flag::TeamFlash
+        | Flag::TeamFlashDeath
+        | Flag::FlashNoEffect
+        | Flag::HeNoEffect
+        | Flag::DiedWithUtility => FlagTopic::Utility,
+        Flag::ForcedAlone | Flag::RifleWithoutArmor | Flag::DefuseTooLate | Flag::LostOnTime => {
+            FlagTopic::Decisions
         }
         Flag::ShotWhileMoving | Flag::SprayDrift | Flag::CrosshairFar | Flag::WhiffedDuel => {
             FlagTopic::Aim
@@ -107,6 +130,15 @@ pub enum EvidenceKind {
     OffAtEnd,
     CrosshairOff,
     DuelLength,
+    BlindLeft,
+    FlashedBy,
+    UnusedGrenades,
+    UnusedValue,
+    Spent,
+    TeamSpent,
+    BombTimeLeft,
+    PlayersAlive,
+    Holding,
 }
 
 pub fn evidence_key(kind: EvidenceKind) -> &'static str {
@@ -134,6 +166,15 @@ pub fn evidence_key(kind: EvidenceKind) -> &'static str {
         EvidenceKind::OffAtEnd => "off_at_end",
         EvidenceKind::CrosshairOff => "crosshair_off",
         EvidenceKind::DuelLength => "duel_length",
+        EvidenceKind::BlindLeft => "blind_left",
+        EvidenceKind::FlashedBy => "flashed_by",
+        EvidenceKind::UnusedGrenades => "unused_grenades",
+        EvidenceKind::UnusedValue => "unused_value",
+        EvidenceKind::Spent => "spent",
+        EvidenceKind::TeamSpent => "team_spent",
+        EvidenceKind::BombTimeLeft => "bomb_time_left",
+        EvidenceKind::PlayersAlive => "players_alive",
+        EvidenceKind::Holding => "holding",
     }
 }
 

@@ -1,4 +1,6 @@
-use csmango_engine::{GameBuild, MatchId, MatchRow, Score, UnixMillis};
+use std::collections::BTreeMap;
+
+use csmango_engine::{GameBuild, MatchId, MatchRow, PlayerLine, Score, SteamId, Team, UnixMillis};
 use rusqlite::{Connection, Row, params};
 
 use crate::failure::not_ours;
@@ -14,6 +16,12 @@ const PUT: &str = "
         kills = excluded.kills, manifest_digest = excluded.manifest_digest
 ";
 
+const PUT_LINE: &str = "
+    INSERT INTO match_players (match_id, slot, steam_id, team, kills, deaths, damage, rounds,
+                               flags)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+";
+
 const ALL: &str = "
     SELECT match_id, map, game_build, rounds, score_a, score_b, players, kills,
            manifest_digest, added_ms
@@ -21,9 +29,17 @@ const ALL: &str = "
     ORDER BY added_ms DESC, match_id
 ";
 
+const ALL_LINES: &str = "
+    SELECT match_id, steam_id, team, kills, deaths, damage, rounds, flags
+    FROM match_players
+    ORDER BY match_id, slot
+";
+
+/// The match's row and its players' lines are written together or not at all.
 pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<()> {
+    let writing = connection.unchecked_transaction()?;
     let added_ms = i64::try_from(row.added.0).unwrap_or(i64::MAX);
-    connection.execute(
+    writing.execute(
         PUT,
         params![
             row.match_id.hex(),
@@ -38,17 +54,86 @@ pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<(
             added_ms,
         ],
     )?;
+    put_lines(&writing, row)?;
+    writing.commit()
+}
+
+fn put_lines(connection: &Connection, row: &MatchRow) -> rusqlite::Result<()> {
+    let id = row.match_id.hex();
+    connection.execute("DELETE FROM match_players WHERE match_id = ?1", [&id])?;
+    let mut insert = connection.prepare(PUT_LINE)?;
+    for (slot, line) in (0_u32..).zip(&row.lines) {
+        insert.execute(params![
+            id,
+            slot,
+            line.steam_id.0.cast_signed(),
+            team_number(line.team),
+            line.kills,
+            line.deaths,
+            line.damage,
+            line.rounds,
+            line.flags,
+        ])?;
+    }
     Ok(())
 }
 
 pub(crate) fn remove(connection: &Connection, id: MatchId) -> rusqlite::Result<()> {
-    connection.execute("DELETE FROM matches WHERE match_id = ?1", [id.hex()])?;
-    Ok(())
+    let removing = connection.unchecked_transaction()?;
+    removing.execute("DELETE FROM matches WHERE match_id = ?1", [id.hex()])?;
+    removing.execute("DELETE FROM match_players WHERE match_id = ?1", [id.hex()])?;
+    removing.commit()
 }
 
 pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<MatchRow>> {
+    let mut lines = all_lines(connection)?;
     let mut query = connection.prepare(ALL)?;
-    query.query_map([], match_row)?.collect()
+    let rows: rusqlite::Result<Vec<MatchRow>> = query.query_map([], match_row)?.collect();
+    let mut rows = rows?;
+    for row in &mut rows {
+        row.lines = lines.remove(&row.match_id.hex()).unwrap_or_default();
+    }
+    Ok(rows)
+}
+
+/// Every player's line, by the match it belongs to, in slot order.
+fn all_lines(connection: &Connection) -> rusqlite::Result<BTreeMap<String, Vec<PlayerLine>>> {
+    let mut query = connection.prepare(ALL_LINES)?;
+    let mut lines: BTreeMap<String, Vec<PlayerLine>> = BTreeMap::new();
+    let read = query.query_map([], |row| Ok((row.get::<_, String>(0)?, player_line(row)?)))?;
+    for line in read {
+        let (match_id, line) = line?;
+        lines.entry(match_id).or_default().push(line);
+    }
+    Ok(lines)
+}
+
+fn player_line(row: &Row<'_>) -> rusqlite::Result<PlayerLine> {
+    let steam_id: i64 = row.get(1)?;
+    Ok(PlayerLine {
+        steam_id: SteamId(steam_id.cast_unsigned()),
+        team: team_from(row.get(2)?).ok_or_else(|| not_ours(2, "not a team"))?,
+        kills: row.get(3)?,
+        deaths: row.get(4)?,
+        damage: row.get(5)?,
+        rounds: row.get(6)?,
+        flags: row.get(7)?,
+    })
+}
+
+fn team_number(team: Team) -> u8 {
+    match team {
+        Team::A => 0,
+        Team::B => 1,
+    }
+}
+
+fn team_from(number: u8) -> Option<Team> {
+    match number {
+        0 => Some(Team::A),
+        1 => Some(Team::B),
+        _ => None,
+    }
 }
 
 fn match_row(row: &Row<'_>) -> rusqlite::Result<MatchRow> {
@@ -65,6 +150,7 @@ fn match_row(row: &Row<'_>) -> rusqlite::Result<MatchRow> {
         },
         players: row.get(6)?,
         kills: row.get(7)?,
+        lines: Vec::new(),
         manifest_digest: row.get(8)?,
         added: UnixMillis(added_ms.cast_unsigned()),
     })

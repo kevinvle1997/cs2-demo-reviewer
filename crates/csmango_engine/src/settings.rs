@@ -3,11 +3,12 @@ use serde::{Deserialize, Serialize};
 use crate::clips::ClipSettings;
 use crate::driver::{SettingsDriver, problem_from};
 use crate::problem::Problem;
+use crate::tuning::Tuning;
 use crate::types::SteamId;
 
 /// What the user has told the app about themselves. Kept as one small
 /// file in the data folder, outside the library and its index.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     /// Whose flags the review queue opens on.
     #[serde(default)]
@@ -15,6 +16,9 @@ pub struct Settings {
     /// How clips are cut and recorded.
     #[serde(default)]
     pub clips: ClipSettings,
+    /// The thresholds the user moved away from their defaults.
+    #[serde(default)]
+    pub thresholds: Tuning,
 }
 
 /// The settings as kept. A file that was never written, or that this
@@ -26,8 +30,13 @@ pub fn read_settings(
     let kept = driver
         .read()
         .map_err(|error| problem_from(error, diagnostics))?;
-    let read = kept.and_then(|json| serde_json::from_str(&json).ok());
-    Ok(read.unwrap_or_default())
+    Ok(kept.as_deref().map(settings_from_json).unwrap_or_default())
+}
+
+/// Settings as kept in a file, for a program that reads the file itself.
+/// Text this version cannot read gives the settings of a first run.
+pub fn settings_from_json(json: &str) -> Settings {
+    serde_json::from_str(json).unwrap_or_default()
 }
 
 pub fn save_settings(

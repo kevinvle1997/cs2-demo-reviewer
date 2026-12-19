@@ -7,4 +7,4 @@ mod run_job;
 pub use import_demos::{
     ClearFailedImportsController, ImportDemosController, jobs_at_start, record_job, start_next_job,
 };
-pub use run_job::{JobRun, run_import_job};
+pub use run_job::{JobRun, run_catch_up, run_import_job};

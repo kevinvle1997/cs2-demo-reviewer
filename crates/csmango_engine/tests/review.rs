@@ -4,9 +4,10 @@ use common::store::{MemoryStore, drivers_of, import, match_id};
 use common::{eventful_demo, facts_of, kill};
 use csmango_engine::{
     DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagTopic, ImportOutcome,
-    LibraryDriver, MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, Side, SteamId,
-    TableSpec, ThresholdSpec, Tick, finding_key, flag_markers, flag_start, flag_topic,
-    manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules, shows,
+    LibraryDriver, MarkerKind, MatchAsk, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, Side,
+    SteamId, TableSpec, ThresholdSpec, Tick, UNTUNED, finding_key, flag_markers, flag_start,
+    flag_topic, manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules,
+    shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -35,7 +36,7 @@ fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
     let ImportOutcome::Stored(report) = outcome else {
         panic!("a new demo is stored, got {outcome:?}");
     };
-    let found = run_rules(RULES, &facts(eventful_demo()));
+    let found = run_rules(RULES, &facts(eventful_demo()), &UNTUNED);
     assert_eq!(found.failed, Vec::<&str>::new(), "no rule breaks");
     let flagged: Vec<_> = found
         .findings
@@ -48,7 +49,14 @@ fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
         "the CT who dies beside a teammate while the killer lives is the one finding"
     );
     assert_eq!(report.findings, 1, "the report counts the findings");
-    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new());
+    let open = open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    );
     assert_eq!(
         open.map(|open| open.findings),
         Ok(found.findings),
@@ -60,12 +68,19 @@ fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
 fn what_the_rules_measured_is_stored_and_read_back_with_the_match() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let found = run_rules(RULES, &facts(eventful_demo()));
+    let found = run_rules(RULES, &facts(eventful_demo()), &UNTUNED);
     assert!(
         !found.metrics.is_empty(),
         "the demo's one AK bullet is something to measure"
     );
-    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new());
+    let open = open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    );
     assert_eq!(
         open.map(|open| open.metrics),
         Ok(found.metrics),
@@ -92,8 +107,15 @@ fn a_match_stored_by_other_rules_gets_todays_findings_when_it_is_opened() {
         store.files.borrow_mut().remove(&findings).is_some(),
         "the stored findings are gone, so nothing can be read from them"
     );
-    let found = run_rules(RULES, &facts(eventful_demo()));
-    let open = open_match(id, drivers_of(&store), &mut Vec::new());
+    let found = run_rules(RULES, &facts(eventful_demo()), &UNTUNED);
+    let open = open_match(
+        MatchAsk {
+            match_id: id,
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    );
     assert_eq!(
         open.map(|open| (open.findings, open.metrics)),
         Ok((found.findings, found.metrics)),
@@ -149,7 +171,7 @@ fn the_model_joins_a_flash_to_the_blinds_it_caused() {
         .collect();
     assert_eq!(
         (flash.thrower, flash.tick, blinded),
-        (PlayerSlot(0), Tick(115), vec![(PlayerSlot(2), 2.5, false)]),
+        (PlayerSlot(0), Tick(115), vec![(PlayerSlot(3), 2.5, false)]),
         "the blind a tick after the flash went off is that flash's"
     );
 }
@@ -186,10 +208,10 @@ impl Rule for Broken {
 #[test]
 fn a_rule_that_breaks_costs_its_own_findings_and_nobody_elses() {
     let facts = two_deaths();
-    let sound = run_rules(RULES, &facts);
+    let sound = run_rules(RULES, &facts, &UNTUNED);
     let mut rules: Vec<&dyn Rule> = vec![&Broken];
     rules.extend(RULES);
-    let with_broken = run_rules(&rules, &facts);
+    let with_broken = run_rules(&rules, &facts, &UNTUNED);
     assert_eq!(with_broken.failed, ["broken"], "the broken rule is named");
     assert_eq!(
         with_broken.findings, sound.findings,
@@ -200,10 +222,10 @@ fn a_rule_that_breaks_costs_its_own_findings_and_nobody_elses() {
 #[test]
 fn the_same_match_gives_the_same_findings_sorted_by_their_keys() {
     let facts = two_deaths();
-    let found = run_rules(RULES, &facts);
+    let found = run_rules(RULES, &facts, &UNTUNED);
     assert_eq!(
         found,
-        run_rules(RULES, &facts),
+        run_rules(RULES, &facts, &UNTUNED),
         "a second run finds the same"
     );
     let keys: Vec<_> = found
@@ -225,7 +247,7 @@ fn the_same_match_gives_the_same_findings_sorted_by_their_keys() {
 #[test]
 fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() {
     let facts = two_deaths();
-    let found = run_rules(RULES, &facts).findings;
+    let found = run_rules(RULES, &facts, &UNTUNED).findings;
     let everything = FindingFilter::default();
     let queue: Vec<_> = queue_order(&found, &everything)
         .into_iter()
@@ -261,7 +283,7 @@ fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() 
 #[test]
 fn a_topic_filter_shows_the_flags_on_that_topic_alone() {
     let facts = two_deaths();
-    let found = run_rules(RULES, &facts).findings;
+    let found = run_rules(RULES, &facts, &UNTUNED).findings;
     let on = |topic| FindingFilter {
         topic: Some(topic),
         ..FindingFilter::default()
@@ -289,7 +311,7 @@ fn a_topic_filter_shows_the_flags_on_that_topic_alone() {
 #[test]
 fn a_flag_starts_the_replay_five_seconds_before_it_and_marks_its_round() {
     let facts = two_deaths();
-    let found = run_rules(RULES, &facts).findings;
+    let found = run_rules(RULES, &facts, &UNTUNED).findings;
     let late = Finding {
         tick: Tick(1000),
         ..found.first().expect("there is a finding").clone()

@@ -52,12 +52,16 @@ struct WeaponsFile {
 struct BuildTable {
     since: u32,
     guns: BTreeMap<String, Gun>,
+    #[serde(default)]
+    shown: BTreeMap<String, String>,
 }
 
 /// The guns of one game build, by the game's own name for each.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WeaponTable {
     guns: BTreeMap<String, Gun>,
+    /// The name the game shows for a gun, to its name in `guns`.
+    shown: BTreeMap<String, String>,
 }
 
 impl WeaponTable {
@@ -66,6 +70,19 @@ impl WeaponTable {
     pub fn gun(&self, name: &str) -> Option<&Gun> {
         let name = name.strip_prefix(SHOT_NAME_PREFIX).unwrap_or(name);
         self.guns.get(name)
+    }
+
+    /// A gun by the name the game shows for it: in a player's hands, or
+    /// in the buy menu. `None` for anything that is not a gun.
+    pub fn gun_shown(&self, shown: &str) -> Option<&Gun> {
+        self.guns.get(self.shown.get(shown)?)
+    }
+
+    /// The name the game shows for a gun it names in a kill or a shot.
+    pub fn shown_name(&self, name: &str) -> Option<&str> {
+        let name = name.strip_prefix(SHOT_NAME_PREFIX).unwrap_or(name);
+        let shown = self.shown.iter().find(|(_, key)| key.as_str() == name);
+        shown.map(|(shown, _)| shown.as_str())
     }
 }
 
@@ -82,6 +99,9 @@ pub fn weapon_table(build: GameBuild) -> WeaponTable {
         .filter(|table| table.since <= build.0);
     fitting
         .max_by_key(|table| table.since)
-        .map(|table| WeaponTable { guns: table.guns })
+        .map(|table| WeaponTable {
+            guns: table.guns,
+            shown: table.shown,
+        })
         .unwrap_or_default()
 }

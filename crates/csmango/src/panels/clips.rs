@@ -1,18 +1,18 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::Settings;
+use csmango_engine::{ListStep, Settings, place_after};
 use csmango_feature_clips::{ClipLine, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
+    Render, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
-use crate::panels::ReplayPanel;
-use crate::store_thread::{Ask, ClipsShown, StoreHandle, WatchMoment};
+use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
+use crate::store_thread::{Ask, ClipsShown, RecorderShown, StoreHandle, WatchMoment};
 use crate::style::{self, Ic};
 
 /// The user's deaths in the open match, each with its two clips: one
@@ -30,6 +30,10 @@ pub(crate) struct ClipsPanel {
     selected: Option<usize>,
     /// How the last run or the last look in the game went.
     said: Option<String>,
+    /// Keeps a death reached by key inside the part of the list on show.
+    scroll: ScrollHandle,
+    /// Whether recording is set up, and what the queue waits for.
+    recorder: RecorderShown,
 }
 
 impl ClipsPanel {
@@ -47,7 +51,20 @@ impl ClipsPanel {
             shown: None,
             selected: None,
             said: None,
+            scroll: ScrollHandle::new(),
+            recorder: RecorderShown::default(),
         }
+    }
+
+    pub(crate) fn show_recorder(&mut self, recorder: RecorderShown, cx: &mut Context<Self>) {
+        self.recorder = recorder;
+        cx.notify();
+    }
+
+    fn set_up_recording(&mut self, cx: &mut Context<Self>) {
+        self.said = None;
+        self.store.ask(Ask::SetUpRecorder);
+        cx.notify();
     }
 
     /// The replay panel has a new match: its clips are asked for.
@@ -62,12 +79,21 @@ impl ClipsPanel {
     /// The settings as kept. Who the user is decides whose clips these
     /// are, so the plan is asked for again.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
-        let changed = settings != self.settings;
+        // The thresholds change on every move of a slider and do not
+        // decide whose clips these are.
+        let changed = settings.my_steam_id != self.settings.my_steam_id
+            || settings.clips != self.settings.clips;
         self.settings = settings;
         if changed {
             self.ask_for_the_plan();
         }
         cx.notify();
+    }
+
+    /// The open match's flags were made again: clips of whiffed duels
+    /// follow them.
+    pub(crate) fn findings_changed(&mut self, _: &mut Context<Self>) {
+        self.ask_for_the_plan();
     }
 
     fn ask_for_the_plan(&self) {
@@ -117,7 +143,44 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    fn record(&mut self, cx: &mut Context<Self>) {
+    /// Picks the death after or before the one picked, the first one if
+    /// none is.
+    pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
+        let lines = self
+            .shown
+            .as_ref()
+            .map(|shown| clip_lines(&shown.clips))
+            .unwrap_or_default();
+        let Some(place) = place_after(self.selected, step, lines.len()) else {
+            return;
+        };
+        if let Some(line) = lines.get(place) {
+            self.select(place, line, cx);
+            self.scroll.scroll_to_item(place);
+        }
+    }
+
+    /// Plays the picked death again from where its clips start.
+    pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
+        let line = self.selected_line();
+        if let (Some(place), Some(line)) = (self.selected, line) {
+            self.select(place, &line, cx);
+        }
+    }
+
+    /// Opens the game on the picked death.
+    pub(crate) fn watch_selected(&self) {
+        if let (Some(line), Some(shown)) = (self.selected_line(), &self.shown) {
+            self.watch(&line, shown);
+        }
+    }
+
+    fn selected_line(&self) -> Option<ClipLine> {
+        let lines = clip_lines(&self.shown.as_ref()?.clips);
+        lines.into_iter().nth(self.selected?)
+    }
+
+    pub(crate) fn record(&mut self, cx: &mut Context<Self>) {
         self.said = None;
         if let Some(shown) = &self.shown {
             self.store
@@ -155,14 +218,7 @@ impl ClipsPanel {
         } else {
             format!("{recorded} of {planned} clips")
         };
-        let action = if shown.recording {
-            style::note("Recording in CS2", cx).into_any_element()
-        } else {
-            style::small(style::quiet_button("record-clips", "Record clips"))
-                .icon(Ic::Video)
-                .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
-                .into_any_element()
-        };
+        let action = self.head_action(shown, cx);
         let line = style::row()
             .w_full()
             .px_4()
@@ -174,12 +230,34 @@ impl ClipsPanel {
             ))
             .child(action);
         let said = self.said.clone().map(|said| style::said_note(said, cx));
+        let waiting = self.recorder.waiting.clone();
         style::column()
             .w_full()
             .flex_none()
             .gap_2()
             .child(line)
+            .children(waiting.map(|waiting| style::note(waiting, cx).px_4()))
             .children(said)
+    }
+
+    /// The one thing to do about recording: set it up, or record.
+    fn head_action(&self, shown: &ClipsShown, cx: &Context<Self>) -> gpui_kit::AnyElement {
+        if shown.recording {
+            return style::note("Recording in CS2", cx).into_any_element();
+        }
+        if self.recorder.setting_up {
+            return style::note("Downloading HLAE and FFmpeg", cx).into_any_element();
+        }
+        if !self.recorder.set_up {
+            return style::small(style::main_button("set-up-recording", "Set up recording"))
+                .icon(Ic::Video)
+                .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
+                .into_any_element();
+        }
+        style::small(style::quiet_button("record-clips", "Record clips"))
+            .icon(Ic::Video)
+            .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
+            .into_any_element()
     }
 
     /// Opens one of the picked death's clips, once it is recorded.
@@ -198,6 +276,32 @@ impl ClipsPanel {
         Some(button)
     }
 
+    /// Plays the picked death's recorded clips side by side over the map.
+    fn play(&self, line: &ClipLine, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let views = [("My view", Some(line.own)), ("Killer's view", line.killer)];
+        let clips = views
+            .into_iter()
+            .filter_map(|(label, clip)| {
+                let clip = clip.filter(|clip| is_recorded(*clip, shown))?;
+                let file = shown.files.get(clip)?.clone();
+                Some(ClipToPlay { label, file })
+            })
+            .collect::<Vec<_>>();
+        if clips.is_empty() {
+            return;
+        }
+        let play = ClipsToPlay {
+            title: line.title.clone().into(),
+            clips,
+            tools: shown.tools.clone(),
+        };
+        self.replay_panel
+            .update(cx, |panel, cx| panel.play_clips(play, window, cx));
+    }
+
     /// What can be done with the picked death.
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let watched = line.clone();
@@ -211,10 +315,17 @@ impl ClipsPanel {
         let killers = line
             .killer
             .and_then(|clip| self.clip_button("open-killer-clip", "Killer's view", clip, shown));
+        let played = line.clone();
+        let play = is_recorded(line.own, shown).then(|| {
+            style::small(style::main_button("play-clips", "Play here"))
+                .icon(Ic::Play)
+                .on_click(cx.listener(move |panel, _, window, cx| panel.play(&played, window, cx)))
+        });
         style::row()
             .pt_2()
             .gap_2()
             .flex_wrap()
+            .children(play)
             .children(self.clip_button("open-own-clip", "My view", line.own, shown))
             .children(killers)
             .child(watch)
@@ -280,6 +391,7 @@ impl ClipsPanel {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .gap_1();
         let rows = lines.into_iter().enumerate().map(|(place, line)| {
             if self.selected == Some(place) {

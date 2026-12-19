@@ -10,9 +10,9 @@
    "font.size": 15,
    "mono_font.family": "IBM Plex Mono",
    "mono_font.size": 14,
-   "radius": 12,
-   "radius.lg": 16,
-   "shadow": true,
+   "radius": 6,
+   "radius.lg": 8,
+   "shadow": false,
    "colors": {
     "background": "#fbf5ec",
     "foreground": "#2a2318",

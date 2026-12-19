@@ -39,6 +39,9 @@ pub enum Problem {
     GameIsOpen,
     RecordingFailed,
     RecordingTimedOut,
+    RecorderSetupFailed,
+    /// CS2 needs Steam open and signed in to start, even through HLAE.
+    SteamNotRunning,
 }
 
 /// What to do next about a failure. The job scheduler reads only this.
@@ -79,8 +82,10 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::ClipsNeedWindows => FailureClass::Unsupported,
         Problem::GameNotFound => FailureClass::NeedsUser,
         Problem::RecorderNotFound => FailureClass::NeedsUser,
+        Problem::RecorderSetupFailed => FailureClass::Transient,
         Problem::GameIsOpen => FailureClass::NotReady,
         Problem::RecordingFailed => FailureClass::Bug,
         Problem::RecordingTimedOut => FailureClass::Bug,
+        Problem::SteamNotRunning => FailureClass::NotReady,
     }
 }

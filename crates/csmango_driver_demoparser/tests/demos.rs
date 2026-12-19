@@ -3,8 +3,8 @@ use std::fs;
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
     BombMoment, DemoDriver, Flag, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence,
-    Problem, RULES, ScoreFacts, ScoreLine, Side, Site, Team, demo_facts, demo_header, demo_outline,
-    run_rules, scoreboard,
+    Problem, RULES, ScoreFacts, ScoreLine, Side, Site, Team, UNTUNED, demo_facts, demo_header,
+    demo_outline, run_rules, scoreboard,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -182,7 +182,7 @@ fn assert_the_aim_facts_are_there(facts: &MatchFacts) {
 /// default thresholds, pinned so that a change to a rule, to the model or
 /// to the decode that moves a flag has to say so here.
 fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
-    let found = run_rules(RULES, facts);
+    let found = run_rules(RULES, facts, &UNTUNED);
     assert_eq!(
         found.failed,
         Vec::<&str>::new(),
@@ -205,13 +205,20 @@ fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
             count(Flag::SprayDrift),
             count(Flag::CrosshairFar),
             count(Flag::WhiffedDuel),
+            count(Flag::DiedFlashed),
+            count(Flag::DiedWithUtility),
+            count(Flag::ForcedAlone),
+            count(Flag::RifleWithoutArmor),
+            count(Flag::DefuseTooLate),
+            count(Flag::LostOnTime),
+            count(Flag::DiedGrenadeOut),
         ],
-        [14, 34, 3, 0, 5, 11, 5, 4, 2, 19, 2],
+        [14, 34, 3, 0, 5, 11, 5, 4, 2, 19, 2, 4, 9, 10, 7, 0, 0, 3],
         "the flags of the match, by kind"
     );
     assert_eq!(
         found,
-        run_rules(RULES, facts),
+        run_rules(RULES, facts, &UNTUNED),
         "a second run finds the same, in the same order"
     );
 }
