@@ -39,6 +39,7 @@ pub enum Problem {
     GameIsOpen,
     RecordingFailed,
     RecordingTimedOut,
+    RecorderSetupFailed,
 }
 
 /// What to do next about a failure. The job scheduler reads only this.
@@ -79,6 +80,7 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::ClipsNeedWindows => FailureClass::Unsupported,
         Problem::GameNotFound => FailureClass::NeedsUser,
         Problem::RecorderNotFound => FailureClass::NeedsUser,
+        Problem::RecorderSetupFailed => FailureClass::Transient,
         Problem::GameIsOpen => FailureClass::NotReady,
         Problem::RecordingFailed => FailureClass::Bug,
         Problem::RecordingTimedOut => FailureClass::Bug,

@@ -50,6 +50,10 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: OS_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("windows-sys"),
+        owner: OS_DRIVER,
+    },
+    OwnedLibrary {
         library: Library::Package("parser"),
         owner: DEMO_DRIVER,
     },

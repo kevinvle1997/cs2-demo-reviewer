@@ -10,5 +10,10 @@ csmango_engine.workspace = true
 dirs = "7"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 
+[target.'cfg(windows)'.dependencies]
+# How long the PC has been left alone: one Win32 call, already in the
+# lock file through other crates.
+windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse", "Win32_System_SystemInformation"] }
+
 [lints]
 workspace = true

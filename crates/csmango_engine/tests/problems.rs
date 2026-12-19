@@ -29,6 +29,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "game_is_open",
     "recording_failed",
     "recording_timed_out",
+    "recorder_setup_failed",
 ];
 
 #[test]

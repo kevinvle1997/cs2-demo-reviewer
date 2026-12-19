@@ -20,6 +20,7 @@ use gpui_kit::{
 };
 
 use crate::frame_loop::FrameLoop;
+use crate::panels::clip_player::{ClipPlayer, ClipPlayerClosed, ClipsToPlay};
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
 use crate::panels::replay_side::{
     alive_count, kill_feed, roster_overlay, round_story, timeline_strip,
@@ -76,6 +77,8 @@ pub(crate) struct ReplayPanel {
     shows_players: bool,
     /// The rounds that hold a flag the review queue has in its list.
     flagged_rounds: Vec<u16>,
+    /// A death's clips, played over the map until closed.
+    clip_player: Option<(Entity<ClipPlayer>, Subscription)>,
     _scrubbed: Subscription,
 }
 
@@ -106,6 +109,7 @@ impl ReplayPanel {
             me: None,
             shows_players: false,
             flagged_rounds: Vec::new(),
+            clip_player: None,
             _scrubbed: scrubbed,
         }
     }
@@ -116,6 +120,7 @@ impl ReplayPanel {
         self.radar = map_image.or_else(|| placeholder_radar(cx));
         self.asked_round = None;
         self.scrub_is_stale = true;
+        self.clip_player = None;
         *self.replay.borrow_mut() = Replay::new(opened.opened);
         cx.notify();
     }
@@ -191,6 +196,61 @@ impl ReplayPanel {
 
     pub(crate) fn toggle_playing(&mut self, cx: &mut Context<Self>) {
         self.command(PlaybackCommand::TogglePlaying, cx);
+    }
+
+    /// Plays a death's clips over the map, the replay paused behind them.
+    pub(crate) fn play_clips(
+        &mut self,
+        play: ClipsToPlay,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some((player, _)) = self.clip_player.take() {
+            player.update(cx, |player, cx| player.close(window, cx));
+        }
+        if self.is_playing() {
+            self.command(PlaybackCommand::TogglePlaying, cx);
+        }
+        let player = cx.new(|cx| ClipPlayer::new(play, window, cx));
+        let closed = cx.subscribe(&player, |panel, _, _: &ClipPlayerClosed, cx| {
+            panel.clip_player = None;
+            cx.notify();
+        });
+        self.clip_player = Some((player, closed));
+        cx.notify();
+    }
+
+    /// Escape closes the clips on show, or else the rosters.
+    pub(crate) fn close_what_lies_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.clip_player.as_ref() {
+            Some((player, _)) => player.update(cx, |player, cx| player.close(window, cx)),
+            None => self.hide_players(cx),
+        }
+    }
+
+    /// Play and the steps of a tick move the clips while they are on show.
+    fn command_for_clips(&self, command: PlaybackCommand, cx: &mut Context<Self>) -> bool {
+        let Some((player, _)) = &self.clip_player else {
+            return false;
+        };
+        match command {
+            PlaybackCommand::TogglePlaying => {
+                player.update(cx, ClipPlayer::toggle_playing);
+            }
+            PlaybackCommand::Step(ticks) => {
+                player.update(cx, |player, cx| player.step(ticks.signum(), cx));
+            }
+            PlaybackCommand::SetSpeed(_)
+            | PlaybackCommand::Scrub(_)
+            | PlaybackCommand::GoToRound(_)
+            | PlaybackCommand::NextRound
+            | PlaybackCommand::PreviousRound
+            | PlaybackCommand::PlayFrom { .. }
+            | PlaybackCommand::Skip(_)
+            | PlaybackCommand::Faster
+            | PlaybackCommand::Slower => return false,
+        }
+        true
     }
 
     pub(crate) fn toggle_players(&mut self, cx: &mut Context<Self>) {
@@ -269,6 +329,9 @@ impl ReplayPanel {
     }
 
     pub(crate) fn command(&mut self, command: PlaybackCommand, cx: &mut Context<Self>) {
+        if self.command_for_clips(command, cx) {
+            return;
+        }
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.command(command);
         }
@@ -597,6 +660,9 @@ impl Render for ReplayPanel {
         let Some(replay) = replay.as_ref() else {
             return style::column().size_full();
         };
+        if let Some((player, _)) = &self.clip_player {
+            return style::column().size_full().child(player.clone());
+        }
         replay.fill_roster(&mut self.roster);
         style::column()
             .size_full()

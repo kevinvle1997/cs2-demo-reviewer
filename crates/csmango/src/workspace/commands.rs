@@ -172,7 +172,9 @@ impl Workspace {
         if self.overlay.is_some() {
             self.close_overlay(window, cx);
         } else if let Some(library) = self.library() {
-            library.replay.update(cx, ReplayPanel::hide_players);
+            library
+                .replay
+                .update(cx, |replay, cx| replay.close_what_lies_over(window, cx));
         }
     }
 

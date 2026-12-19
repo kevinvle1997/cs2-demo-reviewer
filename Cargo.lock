@@ -1405,6 +1405,7 @@ dependencies = [
  "csmango_engine",
  "dirs 7.0.0",
  "sysinfo 0.40.5",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
