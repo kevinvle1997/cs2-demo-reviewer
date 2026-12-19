@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundRequest,
-    RoundTicks, Side, Speed, SteamId, round_share, round_time,
+    RoundTicks, Side, Speed, SteamId, Tick, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -248,6 +248,14 @@ impl ReplayPanel {
     pub(crate) fn show_flags(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.show_flags(filter);
+        }
+        cx.notify();
+    }
+
+    /// Marks on the timeline the moments the user marked.
+    pub(crate) fn show_bookmarks(&mut self, bookmarks: Vec<(u16, Tick)>, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.show_bookmarks(bookmarks);
         }
         cx.notify();
     }

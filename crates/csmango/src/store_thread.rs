@@ -3,6 +3,7 @@
 //! touches the disk runs on the UI thread, and the index has one writer.
 
 mod tuning;
+mod user_data;
 
 use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -12,17 +13,19 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
-    InstanceLock, RecorderPlaces, hold_instance_lock, open_judgments_driver, open_machine_driver,
-    open_recorder_driver, open_settings_driver, open_worker_driver, settings_file, show_file,
+    InstanceLock, RecorderPlaces, hold_instance_lock, open_habits_driver, open_judgments_driver,
+    open_machine_driver, open_notes_driver, open_recorder_driver, open_settings_driver,
+    open_worker_driver, settings_file, show_file,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    DriverError, Finding, ImportStage, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState,
-    Judgments, Language, LibraryDriver, LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric,
-    Problem, RadarImage, RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers,
-    TableDriver, Tick, Tuning, UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message,
-    radar_file_name, recorder_ready, words_in,
+    DriverError, Finding, HabitChange, Habits, ImportStage, IndexDriver, IndexDrivers,
+    IndexRequest, JobRow, JobState, Judgments, Language, LibraryDriver, LogEvent, MatchAsk,
+    MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage, RoundRequest,
+    RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, Tuning,
+    UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message, radar_file_name,
+    recorder_ready, words_in,
 };
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, PlanRequest, RecordClipsController, RecordRequest,
@@ -84,6 +87,10 @@ pub(crate) enum Ask {
     Tune(Tune),
     /// The user is done tuning for now: stored matches may catch up.
     CatchUpNow,
+    /// The user marks a moment, writes about it, or takes it away.
+    Note(NoteChange),
+    /// The user starts a focus habit or ends one.
+    Habit(HabitChange),
 }
 
 /// A moment of a stored match to watch in the game.
@@ -139,6 +146,13 @@ pub(crate) enum Told {
     Retuned(Box<Retuned>),
     /// How the catch-up of stored matches is getting on.
     CatchUp(CatchUpShown),
+    UserData(UserData),
+}
+
+/// What the user wrote, as kept after the start and after each change.
+pub(crate) enum UserData {
+    Notes(Notes),
+    Habits(Habits),
 }
 
 pub(crate) struct Retuned {
@@ -223,6 +237,8 @@ struct Store {
     index: Box<dyn IndexDriver>,
     settings: Box<dyn SettingsDriver>,
     judgments: Box<dyn SettingsDriver>,
+    notes: Box<dyn SettingsDriver>,
+    habits: Box<dyn SettingsDriver>,
     job_running: bool,
     job_started: Instant,
     started: Instant,
@@ -259,6 +275,8 @@ impl Store {
         Ok(Self {
             settings: open_settings_driver(&data_folder),
             judgments: open_judgments_driver(&data_folder),
+            notes: open_notes_driver(&data_folder),
+            habits: open_habits_driver(&data_folder),
             data_folder,
             library_folder,
             library,
@@ -293,6 +311,7 @@ impl Store {
             Ok(judgments) => self.tell(Told::Judgments(judgments)),
             Err(problem) => self.say(&problem),
         }
+        self.tell_user_data();
         self.start_a_job_if_none_runs();
         for work in work {
             match work {
@@ -320,6 +339,8 @@ impl Store {
             Ask::WatchInGame(moment) => self.watch_in_game(&moment),
             Ask::Tune(tune) => self.tune(tune),
             Ask::CatchUpNow => self.catch_up_now(),
+            Ask::Note(change) => self.note(change),
+            Ask::Habit(change) => self.change_habit(change),
             Ask::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&problem_from(error, &mut Vec::new()));
@@ -356,6 +377,7 @@ impl Store {
             Ok(reply) => self.tell(Told::Judgments(reply.value)),
             Err(problem) => self.say(&problem),
         }
+        self.back_up();
     }
 
     fn plan_clips(&self, request: &PlanRequest) {

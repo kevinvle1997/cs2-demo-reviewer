@@ -96,8 +96,13 @@ impl Workspace {
     /// The tags the keys are matched against. While something lies over the
     /// screen the screen's own keys rest, so a letter typed in the palette
     /// is only a letter.
-    pub(super) fn key_context(&self) -> KeyContext {
+    pub(super) fn key_context(&self, typing: bool) -> KeyContext {
         let mut tags = KeyContext::default();
+        if typing {
+            // A note being typed takes letters as the palette does.
+            tags.add(context::PALETTE);
+            return tags;
+        }
         match &self.overlay {
             Some(Overlay::Palette(_)) => tags.add(context::PALETTE),
             Some(Overlay::Sheet) => tags.add(context::SHEET),
@@ -133,6 +138,11 @@ impl Workspace {
             Do::OpenRow => self.open_row(cx),
             Do::Playback(command) => self.play(command, cx),
             Do::Players => self.toggle_players(cx),
+            Do::Bookmark => {
+                if let Some(library) = self.library() {
+                    library.notes.read(cx).bookmark_here();
+                }
+            }
             Do::Review(what) => self.run_in_review(what, cx),
             Do::Clips(what) => self.run_in_clips(what, cx),
         }
@@ -245,7 +255,7 @@ impl Workspace {
                 .review
                 .update(cx, |review, cx| review.step(queue_step(step), cx)),
             Screen::Deaths => library.clips.update(cx, |clips, cx| clips.step(step, cx)),
-            Screen::Scoreboard | Screen::Settings => {}
+            Screen::Scoreboard | Screen::Notes | Screen::Focus | Screen::Settings => {}
         }
     }
 
@@ -259,7 +269,7 @@ impl Workspace {
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),
-            Screen::Scoreboard | Screen::Settings => {}
+            Screen::Scoreboard | Screen::Notes | Screen::Focus | Screen::Settings => {}
         }
     }
 

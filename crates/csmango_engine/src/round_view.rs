@@ -62,6 +62,8 @@ pub enum MarkerKind {
     End,
     /// A rule flagged this moment.
     Flag(Flag),
+    /// The user marked this moment.
+    Bookmark,
 }
 
 /// A mark on a round's timeline, placed as the scrub bar places a moment.
@@ -104,6 +106,18 @@ pub fn round_markers(
         kind,
     };
     marks.into_iter().map(marker).collect()
+}
+
+/// The marks of the moments the user marked in one round.
+pub fn bookmark_markers(round: &RoundFact, bookmarks: &[(u16, Tick)]) -> Vec<RoundMarker> {
+    bookmarks
+        .iter()
+        .filter(|(of, _)| *of == round.number)
+        .map(|(_, tick)| RoundMarker {
+            share: share_of_round(f64::from(tick.0), round),
+            kind: MarkerKind::Bookmark,
+        })
+        .collect()
 }
 
 /// The kills the feed shows at `tick`: the round's latest, oldest first.

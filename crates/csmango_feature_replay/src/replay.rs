@@ -4,9 +4,10 @@ use csmango_engine::{
     AimAsk, AimRound, AimView, DrawList, EventScene, Finding, FindingFilter, KillFact,
     MapProjection, Metric, OpenMatch, Playback, PlaybackCommand, PlayerSlot, ReplayScene, RosterAt,
     RosterLine, RoundEvents, RoundMarker, RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side,
-    Team, Tick, ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply, fill_event_marks,
-    fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed, map_projection,
-    playback_at_round, projection_fitting, round_events, round_markers, scoreboard, weapon_table,
+    Team, Tick, ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply, bookmark_markers,
+    fill_event_marks, fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed,
+    map_projection, playback_at_round, projection_fitting, round_events, round_markers, scoreboard,
+    weapon_table,
 };
 
 use crate::open_match::Opened;
@@ -36,6 +37,8 @@ pub struct Replay {
     asked: Option<(u16, AimAsk)>,
     /// That fight, once its round's ticks are held.
     aim: Option<AimView>,
+    /// The moments of the match the user marked, by round.
+    bookmarks: Vec<(u16, Tick)>,
 }
 
 /// A moment of the open match to play from, with the fight to show
@@ -71,6 +74,7 @@ impl Replay {
             guns: weapon_table(opened.open.header.game_build),
             asked: None,
             aim: None,
+            bookmarks: Vec::new(),
             open: opened.open,
         };
         replay.mark_round();
@@ -84,6 +88,7 @@ impl Replay {
         self.markers = round.map_or_else(Vec::new, |round| {
             let mut marks = round_markers(round, &self.round_events(), &self.open.players);
             marks.extend(flag_markers(round, &self.open.findings, &self.flag_filter));
+            marks.extend(bookmark_markers(round, &self.bookmarks));
             marks
         });
     }
@@ -93,6 +98,17 @@ impl Replay {
         self.open.findings = findings;
         self.open.metrics = metrics;
         self.mark_round();
+    }
+
+    /// Marks the moments the user marked in this match.
+    pub fn show_bookmarks(&mut self, bookmarks: Vec<(u16, Tick)>) {
+        self.bookmarks = bookmarks;
+        self.mark_round();
+    }
+
+    /// The round and the tick the replay stands at.
+    pub fn here(&self) -> (u16, Tick) {
+        (self.playback.round, self.tick())
     }
 
     /// Marks the flags this filter shows, and no others.

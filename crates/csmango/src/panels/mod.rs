@@ -3,9 +3,11 @@
 mod aim;
 mod aim_canvas;
 mod clips;
+mod focus;
 mod frames;
 mod library;
 mod machine;
+mod notes;
 mod replay;
 mod replay_canvas;
 mod replay_side;
@@ -16,9 +18,11 @@ mod thresholds;
 
 pub(crate) use aim::AimPanel;
 pub(crate) use clips::ClipsPanel;
+pub(crate) use focus::FocusPanel;
 pub(crate) use frames::FramesPanel;
 pub(crate) use library::LibraryPanel;
 pub(crate) use machine::MachinePanel;
+pub(crate) use notes::NotesPanel;
 pub(crate) use replay::ReplayPanel;
 pub(crate) use review::ReviewPanel;
 pub(crate) use scene::ScenePanel;

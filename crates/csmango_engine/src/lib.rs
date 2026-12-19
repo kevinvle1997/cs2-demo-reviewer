@@ -164,7 +164,7 @@ pub use review::{
 };
 pub use round_view::{
     EventScene, MarkerKind, RosterAt, RosterLine, RoundEvents, RoundMarker, bomb_carrier,
-    fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
+    bookmark_markers, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
 };
 pub use rule::{Rule, RuleInput, ThresholdSpec, Unit};
 pub use scene::{
