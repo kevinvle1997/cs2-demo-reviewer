@@ -52,7 +52,7 @@ Redrawing every refresh
   Frames      2880 in 20.0 s, 2880 expected
   Frame cost  p50 0.90 ms, p99 0.90 ms, worst 0.90 ms
   Present     p50 0.20 ms, p99 0.20 ms
-  Frame gap   p50 6.94 ms, p99 6.94 ms, 0 late
+  Frame gap   p1 6.94 ms, p50 6.94 ms, p99 6.94 ms, 0 late, 0 early
 
 Result        Within budget. The 99th percentile frame cost is 26% of the budget, and frames kept pace with the display.
 ```
@@ -74,6 +74,9 @@ phase follows in the same shape.
   slow the window down for reasons outside the app, so run the check again
   with the window in front and energy saver off before reading the result.
 - "Frames" well under "expected" means frames came late; the verdict says so.
+- "Early" frames were drawn less than half a refresh after the one before:
+  two draws inside one refresh. They cost work but not pace, so they don't
+  fail the check. Many of them explain "Frames" above "expected".
 
 ## What the first Windows run found (2026-12-18)
 
@@ -99,3 +102,14 @@ purpose: the person chose to save power.
 
 The report holds numbers about the PC and nothing else: no user name, no
 paths, no file names.
+
+## The second Windows run (2026-12-19)
+
+Run on a build of main, without this fix, with the window in front: 5265
+frames at every refresh (1 late) and 1199 at every second refresh (0 late).
+That confirms the first run's late frames came from the window being behind.
+5265 is about 470 more than 240 Hz gives in 20 s, so about 1 frame in 11
+came less than a refresh after the one before. The report did not say how
+short those gaps were; the "p1" gap and the "early" count were added for
+that. Our guess, unconfirmed: GPUI's Windows vsync thread (`DwmFlush`, then
+an invalidate) sometimes wakes twice inside one refresh.

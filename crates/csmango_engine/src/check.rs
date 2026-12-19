@@ -135,9 +135,13 @@ pub struct PhaseResult {
     pub cost_worst: Duration,
     pub present_p50: Duration,
     pub present_p99: Duration,
+    pub gap_p1: Duration,
     pub gap_p50: Duration,
     pub gap_p99: Duration,
     pub late_frames: u32,
+    /// Frames drawn less than half a wanted gap after the one before: a
+    /// second draw inside one refresh. They don't fail the check.
+    pub early_frames: u32,
     pub frames_behind: u32,
     pub frames_saving_power: u32,
 }
@@ -176,6 +180,8 @@ fn phase_result(frames: &[CheckFrame], wanted_gap: Duration) -> Option<PhaseResu
     let gaps = sorted(frames.iter().map(|frame| frame.frame.gap));
     let late_gap = wanted_gap * LATE_GAP_HALVES / 2;
     let late_frames = gaps.iter().filter(|gap| **gap > late_gap).count();
+    let early_gap = wanted_gap / 2;
+    let early_frames = gaps.iter().filter(|gap| **gap < early_gap).count();
     let measured: Duration = gaps.iter().sum();
     let count = |kept: fn(&CheckFrame) -> bool| {
         let counted = frames.iter().filter(|frame| kept(frame)).count();
@@ -190,9 +196,11 @@ fn phase_result(frames: &[CheckFrame], wanted_gap: Duration) -> Option<PhaseResu
         cost_worst: percentile(&costs, 100),
         present_p50: percentile(&presents, 50),
         present_p99: percentile(&presents, 99),
+        gap_p1: percentile(&gaps, 1),
         gap_p50: percentile(&gaps, 50),
         gap_p99: percentile(&gaps, 99),
         late_frames: u32::try_from(late_frames).expect("bounded by CHECK_FRAMES_KEPT"),
+        early_frames: u32::try_from(early_frames).expect("bounded by CHECK_FRAMES_KEPT"),
         frames_behind: count(|frame| frame.window == WindowPlace::Behind),
         frames_saving_power: count(|frame| frame.power == PowerUse::Saving),
     })
@@ -308,10 +316,12 @@ fn write_phase(out: &mut dyn Write, phase: &PhaseResult) -> fmt::Result {
     )?;
     writeln!(
         out,
-        "  Frame gap   p50 {}, p99 {}, {} late",
+        "  Frame gap   p1 {}, p50 {}, p99 {}, {} late, {} early",
+        millis(phase.gap_p1),
         millis(phase.gap_p50),
         millis(phase.gap_p99),
         phase.late_frames,
+        phase.early_frames,
     )
 }
 

@@ -181,12 +181,12 @@ Redrawing every refresh
   Frames      2880 in 20.0 s, 2880 expected
   Frame cost  p50 0.90 ms, p99 0.90 ms, worst 0.90 ms
   Present     p50 0.20 ms, p99 0.20 ms
-  Frame gap   p50 6.94 ms, p99 6.94 ms, 0 late
+  Frame gap   p1 6.94 ms, p50 6.94 ms, p99 6.94 ms, 0 late, 0 early
 Redrawing every second refresh
   Frames      720 in 10.0 s, 720 expected
   Frame cost  p50 0.90 ms, p99 0.90 ms, worst 0.90 ms
   Present     p50 0.20 ms, p99 0.20 ms
-  Frame gap   p50 13.89 ms, p99 13.89 ms, 0 late
+  Frame gap   p1 13.89 ms, p50 13.89 ms, p99 13.89 ms, 0 late, 0 early
 
 Result        Within budget. The 99th percentile frame cost is 26% of the budget, and frames kept pace with the display.
 ";
@@ -294,5 +294,27 @@ Run the check again and leave the window in front.\n"
 which slows redrawing on purpose. Turn energy saver off and run the check again.\n"
         ),
         "power saving is named too: {text}"
+    );
+}
+
+#[test]
+fn a_second_draw_inside_one_refresh_counts_as_early_and_passes() {
+    let mut check = FrameCheck::default();
+    for _ in 0..99 {
+        check.note_frame(Redraw::EveryRefresh, frame(4167, 200));
+    }
+    check.note_frame(Redraw::EveryRefresh, frame(500, 200));
+    let result = check
+        .result(Some(Duration::from_micros(4167)))
+        .expect("frames were measured");
+    assert_eq!(
+        result.every_refresh.early_frames, 1,
+        "0.5 ms after the last"
+    );
+    assert_eq!(result.every_refresh.late_frames, 0, "nothing came late");
+    assert_eq!(
+        result.verdict,
+        CheckVerdict::WithinBudget,
+        "an extra frame costs work, not pace"
     );
 }
