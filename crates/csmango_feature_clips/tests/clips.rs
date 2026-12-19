@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ClipView, DriverError, MatchAsk, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
-    RecordingJob, Settings, SteamId, Take, Tick, UNTUNED, WatchRequest, open_match,
+    AimAsk, ArchiveFile, ClipView, DriverError, MatchAsk, PlayerSlot, Problem, RecorderDriver,
+    RecorderFacts, RecordingJob, Settings, SteamId, Take, Tick, UNTUNED, WatchRequest, open_match,
 };
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, RecordClipsController, RecordRequest, WatchClipController,
@@ -184,6 +184,12 @@ impl RecorderDriver for Recorder {
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError> {
         let note = format!("watch {} at {}", watch.viewer, watch.tick.0);
         self.note(note);
+        Ok(())
+    }
+
+    fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError> {
+        let names: Vec<&str> = files.iter().map(|file| file.name.as_str()).collect();
+        self.note(format!("install {}", names.join(", ")));
         Ok(())
     }
 }

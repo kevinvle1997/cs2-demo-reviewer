@@ -2,6 +2,7 @@
 
 mod aim;
 mod aim_canvas;
+mod clip_player;
 mod clips;
 mod focus;
 mod frames;
@@ -17,6 +18,7 @@ mod scoreboard;
 mod thresholds;
 
 pub(crate) use aim::AimPanel;
+pub(crate) use clip_player::{ClipToPlay, ClipsToPlay};
 pub(crate) use clips::ClipsPanel;
 pub(crate) use focus::FocusPanel;
 pub(crate) use frames::FramesPanel;

@@ -4,18 +4,12 @@
 mod failure;
 mod unpack;
 
-use std::time::Duration;
-
 use csmango_engine::{ArchiveFile, ArchiveRequest, DownloadDriver, DriverError};
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
 use crate::failure::failed;
 use crate::unpack::unpacked;
-
-/// A whole download may take this long. The archives are a few megabytes,
-/// so a minute covers a slow connection and ends one that hangs.
-const DOWNLOAD_TIME_LIMIT: Duration = Duration::from_secs(60);
 
 /// Opens the driver. Nothing touches the network until an archive is asked for.
 pub fn open_download_driver() -> Box<dyn DownloadDriver> {
@@ -26,7 +20,6 @@ pub fn open_download_driver() -> Box<dyn DownloadDriver> {
     let agent = Agent::config_builder()
         .tls_config(tls)
         .https_only(true)
-        .timeout_global(Some(DOWNLOAD_TIME_LIMIT))
         .build()
         .into();
     Box::new(HttpsDownloads { agent })
@@ -38,18 +31,25 @@ struct HttpsDownloads {
 
 impl DownloadDriver for HttpsDownloads {
     fn archive(&self, request: ArchiveRequest<'_>) -> Result<Vec<ArchiveFile>, DriverError> {
+        let archive = self.file(request)?;
+        unpacked(archive, request.limit)
+    }
+
+    fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
         let mut response = self
             .agent
             .get(request.url)
+            .config()
+            .timeout_global(Some(request.time_limit))
+            .build()
             .call()
-            .map_err(|error| failed("asking for the archive", &error))?;
-        let archive = response
+            .map_err(|error| failed("asking for the file", &error))?;
+        response
             .body_mut()
             .with_config()
             .limit(request.limit.0)
             .read_to_vec()
-            .map_err(|error| failed("receiving the archive", &error))?;
-        unpacked(archive, request.limit)
+            .map_err(|error| failed("receiving the file", &error))
     }
 }
 
