@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use csmango_engine::{
-    ImportStage, JobRow, JobState, ListStep, MatchRow, map_title, place_after, short_day,
+    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchRow, MyRecord, PlayerLine,
+    SteamId, judged_in, map_title, my_record, place_after, short_day,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::spinner::Spinner;
@@ -21,9 +22,17 @@ const SENTENCES_SHOWN: usize = 3;
 const PAGE_WIDTH: f32 = 1040.0;
 /// The table's columns after the map, which takes what is left. Room for
 /// "13 : 16" and for the longest numbers, so the columns line up.
-const SCORE_COLUMN_WIDTH: f32 = 110.0;
-const NUMBER_COLUMN_WIDTH: f32 = 90.0;
-const ADDED_COLUMN_WIDTH: f32 = 110.0;
+const RESULT_COLUMN_WIDTH: f32 = 130.0;
+const KD_COLUMN_WIDTH: f32 = 90.0;
+const ADR_COLUMN_WIDTH: f32 = 70.0;
+const FLAGS_COLUMN_WIDTH: f32 = 60.0;
+const REVIEWED_COLUMN_WIDTH: f32 = 130.0;
+/// The bar of how much of a match's flags are judged.
+const PROGRESS_BAR_WIDTH: f32 = 56.0;
+/// The win or loss letter's square.
+const END_CHIP_SIZE: f32 = 20.0;
+/// How many matches the tile of wins and losses draws, newest last.
+const ENDS_SHOWN: usize = 10;
 /// The map's radar image, small, at the start of its row.
 const THUMB_SIZE: f32 = 36.0;
 /// How far the tile zooms into the radar image.
@@ -45,6 +54,11 @@ pub(crate) struct LibraryPanel {
     scroll: ScrollHandle,
     /// Each map's radar image, by the map's name in the game.
     map_art: BTreeMap<String, Arc<RenderImage>>,
+    /// Whose results the table shows: the user, once they have said who
+    /// they are.
+    me: Option<SteamId>,
+    /// The user's word on flags, for how much of each match is reviewed.
+    judgments: Judgments,
 }
 
 impl LibraryPanel {
@@ -59,7 +73,19 @@ impl LibraryPanel {
             highlighted: None,
             scroll: ScrollHandle::new(),
             map_art: BTreeMap::new(),
+            me: None,
+            judgments: Judgments::default(),
         }
+    }
+
+    pub(crate) fn show_me(&mut self, me: Option<SteamId>, cx: &mut Context<Self>) {
+        self.me = me;
+        cx.notify();
+    }
+
+    pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
+        self.judgments = judgments;
+        cx.notify();
     }
 
     /// Every match in the library, newest first, for the palette to offer.
@@ -222,25 +248,50 @@ impl LibraryPanel {
             .flex_1()
             .min_w_0()
             .child(style::fact_name(map_title(&row.map), cx))
-            .child(style::note(row.map.clone(), cx).text_xs());
+            .child(style::note(format!("{} · {}", short_day(row.added), row.map), cx).text_xs());
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
             .child(self.thumb(&row.map, cx))
             .child(name)
-            .child(div().w(px(SCORE_COLUMN_WIDTH)).child(style::score(
-                row.score.team_a,
-                row.score.team_b,
-                cx,
-            )))
-            .child(number_cell(row.rounds.to_string(), cx))
-            .child(number_cell(row.kills.to_string(), cx))
-            .child(
-                div()
-                    .w(px(ADDED_COLUMN_WIDTH))
-                    .child(style::note(short_day(row.added), cx)),
-            )
+            .children(self.result_cells(row, cx))
             .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)).small())
             .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
+    }
+
+    /// How the match went for the user: the result, their kills and
+    /// deaths, their damage a round, their flags and how many are judged.
+    /// Dashes while the user has not said who they are, or did not play.
+    fn result_cells(&self, row: &MatchRow, cx: &Context<Self>) -> Vec<Div> {
+        let Some(line) = row.line_of(self.me) else {
+            let score = style::score(row.score.team_a, row.score.team_b, cx);
+            return vec![
+                cell(RESULT_COLUMN_WIDTH).child(score),
+                cell(KD_COLUMN_WIDTH).child(dash(cx)),
+                cell(ADR_COLUMN_WIDTH).child(dash(cx)),
+                cell(FLAGS_COLUMN_WIDTH).child(dash(cx)),
+                cell(REVIEWED_COLUMN_WIDTH).child(dash(cx)),
+            ];
+        };
+        let flags = style::digits(line.flags.to_string(), cx).text_sm();
+        let flags = if line.flags > 0 {
+            flags.text_color(style::flag_color(cx))
+        } else {
+            flags.text_color(style::quiet_color(cx))
+        };
+        let judged = judged_in(&self.judgments, row.match_id, line);
+        vec![
+            cell(RESULT_COLUMN_WIDTH).child(result(row, line, cx)),
+            cell(KD_COLUMN_WIDTH).child(kills_deaths(line.kills.into(), line.deaths.into(), cx)),
+            cell(ADR_COLUMN_WIDTH).child(style::digits(adr_text(line.adr()), cx).text_sm()),
+            cell(FLAGS_COLUMN_WIDTH).child(flags),
+            cell(REVIEWED_COLUMN_WIDTH).child(reviewed(
+                Reviewed {
+                    judged,
+                    flags: line.flags,
+                },
+                cx,
+            )),
+        ]
     }
 
     /// The names of the table's columns, over its rows.
@@ -258,10 +309,11 @@ impl LibraryPanel {
             .bg(style::background_color(cx))
             .child(div().w(px(THUMB_SIZE)).flex_none())
             .child(div().flex_1().child(style::group_label("Map", cx)))
-            .child(head("Score", SCORE_COLUMN_WIDTH))
-            .child(head("Rounds", NUMBER_COLUMN_WIDTH))
-            .child(head("Kills", NUMBER_COLUMN_WIDTH))
-            .child(head("Added", ADDED_COLUMN_WIDTH))
+            .child(head("Result", RESULT_COLUMN_WIDTH))
+            .child(head("K – D", KD_COLUMN_WIDTH))
+            .child(head("ADR", ADR_COLUMN_WIDTH))
+            .child(head("Flags", FLAGS_COLUMN_WIDTH))
+            .child(head("Reviewed", REVIEWED_COLUMN_WIDTH))
             .child(div().w_4().flex_none())
     }
 
@@ -337,6 +389,48 @@ impl LibraryPanel {
             ))
     }
 
+    /// The user's matches added up, over the table. Until the user has
+    /// said who they are, a line on how to.
+    fn record(&self, cx: &Context<Self>) -> Option<Div> {
+        let matches = self
+            .matches
+            .as_deref()
+            .filter(|matches| !matches.is_empty())?;
+        let Some(record) = my_record(matches, self.me, &self.judgments) else {
+            return Some(style::note(
+                "Open a match and press This is me in Review: your own result, K – D, ADR and flags show up here.",
+                cx,
+            ));
+        };
+        let games = record.ends.len();
+        let over = if games == 1 {
+            "1 match".to_owned()
+        } else {
+            format!("{games} matches")
+        };
+        Some(
+            style::row()
+                .w_full()
+                .gap_3()
+                .child(ends_tile(&record, cx))
+                .child(tile(
+                    kills_deaths(record.kills, record.deaths, cx).text_2xl(),
+                    format!("Kills – deaths, {over}"),
+                    cx,
+                ))
+                .child(tile(
+                    style::digits(adr_text(record.adr()), cx).text_2xl(),
+                    format!("ADR, {over}"),
+                    cx,
+                ))
+                .child(tile(
+                    style::digits(record.to_review.to_string(), cx).text_2xl(),
+                    "Flags left to review".to_owned(),
+                    cx,
+                )),
+        )
+    }
+
     fn body(&self, cx: &Context<Self>) -> AnyElement {
         let Some(matches) = &self.matches else {
             return style::note("Reading the library", cx).into_any_element();
@@ -360,6 +454,7 @@ impl Render for LibraryPanel {
             .max_w(px(PAGE_WIDTH))
             .gap_5()
             .child(self.head(cx))
+            .children(self.record(cx))
             .children(self.catch_up_note(cx))
             .children(said)
             .child(self.body(cx))
@@ -368,14 +463,166 @@ impl Render for LibraryPanel {
     }
 }
 
-/// A row of the list of matches: wider set than a row of a side list.
-/// A number in its own column of the table.
-fn number_cell(text: String, cx: &App) -> Div {
-    div()
-        .w(px(NUMBER_COLUMN_WIDTH))
-        .child(style::digits(text, cx).text_sm())
+/// One number of the user's record, with what it counts under it.
+fn tile(value: Div, label: String, cx: &App) -> Div {
+    style::surface(cx)
+        .flex_1()
+        .min_w_0()
+        .px_4()
+        .py_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+        .child(style::note(label, cx).text_xs())
 }
 
+/// Wins and losses, with a letter for each of the last few matches,
+/// newest last.
+fn ends_tile(record: &MyRecord, cx: &App) -> Div {
+    let mut value = style::row()
+        .gap_1()
+        .items_baseline()
+        .child(style::digits(record.won.to_string(), cx).text_2xl())
+        .child(
+            style::digits("–".to_owned(), cx)
+                .text_2xl()
+                .text_color(style::quiet_color(cx)),
+        )
+        .child(style::digits(record.lost.to_string(), cx).text_2xl());
+    if record.tied > 0 {
+        let tied = format!("{} tied", record.tied);
+        value = value.child(style::note(tied, cx).text_xs().ml_1());
+    }
+    let ends = record.ends.iter().take(ENDS_SHOWN).rev();
+    let chips = style::row().gap_1().children(ends.map(|end| {
+        end_chip(*end, cx)
+            .size(px(14.0))
+            .text_color(gpui_kit::transparent_black())
+    }));
+    style::surface(cx)
+        .flex_1()
+        .min_w_0()
+        .px_4()
+        .py_3()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .child(
+            style::row()
+                .items_center()
+                .gap_3()
+                .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
+                .child(div().flex_1())
+                .child(chips),
+        )
+        .child(style::note("Won – lost", cx).text_xs())
+}
+
+/// One column of the table, as wide as its head.
+fn cell(width: f32) -> Div {
+    div().w(px(width)).flex_none()
+}
+
+fn dash(cx: &App) -> Div {
+    style::digits("–".to_owned(), cx)
+        .text_sm()
+        .text_color(style::quiet_color(cx))
+}
+
+fn adr_text(adr: f32) -> String {
+    format!("{:.0}", adr.round())
+}
+
+/// "27 – 1": kills first, in full colour, the deaths quieter.
+fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
+    style::row()
+        .gap_1()
+        .text_sm()
+        .child(style::digits(kills.to_string(), cx))
+        .child(style::digits("–".to_owned(), cx).text_color(style::quiet_color(cx)))
+        .child(style::digits(deaths.to_string(), cx).text_color(style::quiet_color(cx)))
+}
+
+/// The letter of a match's end on its colour: W, L or T.
+fn end_chip(end: MatchEnd, cx: &App) -> Div {
+    let (letter, colour) = match end {
+        MatchEnd::Won => ("W", style::good_color(cx)),
+        MatchEnd::Lost => ("L", style::loss_color(cx)),
+        MatchEnd::Tied => ("T", style::quiet_color(cx)),
+    };
+    div()
+        .size(px(END_CHIP_SIZE))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(4.0))
+        .bg(colour)
+        .text_color(gpui_kit::white())
+        .text_xs()
+        .font_weight(gpui_kit::FontWeight::BOLD)
+        .child(letter)
+}
+
+/// The win or loss and the score, the user's side first.
+fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
+    let (ours, theirs) = match line.team {
+        csmango_engine::Team::A => (row.score.team_a, row.score.team_b),
+        csmango_engine::Team::B => (row.score.team_b, row.score.team_a),
+    };
+    style::row()
+        .gap_2()
+        .items_center()
+        .child(end_chip(row.end_for(line.team), cx))
+        .child(style::score(ours, theirs, cx).text_sm())
+}
+
+#[derive(Clone, Copy)]
+struct Reviewed {
+    judged: u16,
+    flags: u16,
+}
+
+/// A short bar of the judged part of a match's flags, and the count, or
+/// Done once every flag is judged.
+fn reviewed(count: Reviewed, cx: &App) -> Div {
+    let Reviewed { judged, flags } = count;
+    if flags == 0 {
+        return dash(cx);
+    }
+    let done = judged >= flags;
+    let fill = if done {
+        style::good_color(cx)
+    } else {
+        style::flag_color(cx)
+    };
+    let part = f32::from(judged) / f32::from(flags);
+    let bar = div()
+        .w(px(PROGRESS_BAR_WIDTH))
+        .h(px(4.0))
+        .rounded(px(2.0))
+        .bg(style::line_color(cx))
+        .child(
+            div()
+                .h_full()
+                .rounded(px(2.0))
+                .w(px(PROGRESS_BAR_WIDTH * part))
+                .bg(fill),
+        );
+    let text = if done {
+        "Done".to_owned()
+    } else {
+        format!("{judged}/{flags}")
+    };
+    style::row().gap_2().items_center().child(bar).child(
+        style::digits(text, cx)
+            .text_xs()
+            .text_color(style::quiet_color(cx)),
+    )
+}
+
+/// A row of the list of matches: wider set than a row of a side list.
 fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)

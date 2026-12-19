@@ -1,6 +1,6 @@
 mod commands;
 
-use csmango_engine::{FlagTopic, MatchRow, Settings, map_title, score};
+use csmango_engine::{FlagTopic, Judgments, MatchRow, Settings, map_title, score};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::component::sidebar::{
     Sidebar, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
@@ -270,8 +270,18 @@ impl Library {
             .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
         self.replay
             .update(cx, |replay, cx| replay.show_me(settings.my_steam_id, cx));
+        self.list
+            .update(cx, |list, cx| list.show_me(settings.my_steam_id, cx));
         self.thresholds
             .update(cx, |thresholds, cx| thresholds.show_settings(settings, cx));
+    }
+
+    fn show_judgments(&self, judgments: Judgments, cx: &mut Context<Workspace>) {
+        let kept = judgments.clone();
+        self.list
+            .update(cx, |list, cx| list.show_judgments(kept, cx));
+        self.review
+            .update(cx, |review, cx| review.show_judgments(judgments, cx));
     }
 
     fn show_catch_up(&self, shown: CatchUpShown, cx: &mut Context<Workspace>) {
@@ -385,9 +395,7 @@ impl Workspace {
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
             Told::ClipsSaid(said) => library.show_clips_said(said, cx),
             Told::Recorder(shown) => library.show_recorder(shown, cx),
-            Told::Judgments(judgments) => library
-                .review
-                .update(cx, |review, cx| review.show_judgments(judgments, cx)),
+            Told::Judgments(judgments) => library.show_judgments(judgments, cx),
             Told::Round { request, ticks } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),

@@ -2,8 +2,10 @@ mod common;
 
 use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    IndexDriver, IndexDrivers, IndexPlan, IndexRequest, MatchId, MatchRow, Problem, Score,
-    StoredStamp, UnixMillis, index_match, plan_index, refresh_index,
+    Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchAsk,
+    MatchEnd, MatchId, MatchRow, OpenMatch, PlayerLine, Problem, Score, ScoreFacts, ScoreLine,
+    SteamId, StoredStamp, Team, UNTUNED, UnixMillis, Verdict, index_match, my_record, open_match,
+    plan_index, refresh_index, scoreboard,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
@@ -29,6 +31,7 @@ fn row(id: u8, digest: &str) -> MatchRow {
         score: Score::default(),
         players: 4,
         kills: 2,
+        lines: Vec::new(),
         manifest_digest: digest.to_owned(),
         added: UnixMillis(5),
     }
@@ -111,4 +114,142 @@ fn a_match_that_cannot_be_read_is_left_out_with_a_reason_and_the_rest_are_listed
         "the match with a broken manifest is named"
     );
     assert_eq!(refresh.rows.len(), 1, "the sound match is still listed");
+}
+
+/// The match as the review opens it, and its scoreboard.
+fn opened_with_board(store: &MemoryStore, match_id: MatchId) -> (OpenMatch, Vec<ScoreLine>) {
+    let ask = MatchAsk {
+        match_id,
+        tuning: &UNTUNED,
+    };
+    let open = open_match(ask, drivers_of(store), &mut Vec::new()).expect("the match opens");
+    let board = scoreboard(ScoreFacts {
+        players: &open.players,
+        rounds: &open.rounds,
+        kills: &open.kills,
+        damages: &open.events.damages,
+    });
+    (open, board)
+}
+
+#[test]
+fn a_listed_match_holds_each_players_scoreboard_line_and_flags() {
+    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
+    import(&store, "1").expect("the demo is sound");
+    let request = IndexRequest {
+        match_id: match_id(&store),
+        now: UnixMillis(1000),
+    };
+    let listed = index_match(request, drivers(&store, &index), &mut Vec::new())
+        .expect("the match is stored");
+    let (open, board) = opened_with_board(&store, request.match_id);
+    assert_eq!(listed.lines.len(), open.players.len(), "a line per player");
+    for ((line, player), score) in listed.lines.iter().zip(&open.players).zip(&board) {
+        let flags = open
+            .findings
+            .iter()
+            .filter(|found| found.player == player.slot);
+        let expected = PlayerLine {
+            steam_id: player.steam_id,
+            team: player.team,
+            kills: score.kills,
+            deaths: score.deaths,
+            damage: score.damage,
+            rounds: score.rounds,
+            flags: u16::try_from(flags.count()).expect("a few flags"),
+        };
+        assert_eq!(line, &expected, "the line of {}", player.name);
+    }
+}
+
+fn my_line(team: Team, flags: u16) -> PlayerLine {
+    PlayerLine {
+        steam_id: SteamId(7),
+        team,
+        kills: 20,
+        deaths: 10,
+        damage: 1_500,
+        rounds: 15,
+        flags,
+    }
+}
+
+fn played(id: u8, score: (u16, u16), line: PlayerLine) -> MatchRow {
+    MatchRow {
+        score: Score {
+            team_a: score.0,
+            team_b: score.1,
+        },
+        lines: vec![line],
+        ..row(id, "digest")
+    }
+}
+
+/// Three matches the user played, one won, one lost and one tied, and
+/// one they did not.
+fn my_matches() -> [MatchRow; 4] {
+    [
+        played(1, (13, 9), my_line(Team::A, 4)),
+        played(2, (13, 9), my_line(Team::B, 2)),
+        played(3, (12, 12), my_line(Team::B, 0)),
+        MatchRow {
+            lines: Vec::new(),
+            ..row(4, "someone else's demo")
+        },
+    ]
+}
+
+/// Two of the first match's flags, judged.
+fn two_judged() -> Judgments {
+    let judged = |round: u16| Judgment {
+        match_id: MatchId([1; 32]),
+        flag: Flag::TeamFlash,
+        player: SteamId(7),
+        round,
+        event: 0,
+        verdict: Verdict::Right,
+        evidence: Vec::new(),
+    };
+    Judgments {
+        judged: vec![judged(3), judged(5)],
+    }
+}
+
+#[test]
+fn the_users_record_counts_only_the_matches_they_played_in() {
+    let (rows, judgments) = (my_matches(), two_judged());
+    let record = my_record(&rows, Some(SteamId(7)), &judgments).expect("the user played");
+    assert_eq!(
+        (record.won, record.lost, record.tied, record.ends.as_slice()),
+        (
+            1,
+            1,
+            1,
+            [MatchEnd::Won, MatchEnd::Lost, MatchEnd::Tied].as_slice()
+        ),
+        "team A won 13 to 9, so the user on B lost the second"
+    );
+    assert_eq!(
+        (record.kills, record.deaths, record.rounds),
+        (60, 30, 45),
+        "summed"
+    );
+    assert!(
+        (record.adr() - 100.0).abs() < 0.01,
+        "4500 damage over 45 rounds"
+    );
+    assert_eq!(
+        record.to_review, 4,
+        "two of the first match's four flags are judged"
+    );
+    assert_eq!(
+        my_record(&rows, None, &judgments),
+        None,
+        "no record without the user"
+    );
+    assert_eq!(
+        my_record(&rows, Some(SteamId(8)), &judgments),
+        None,
+        "nor for someone in none of the matches"
+    );
 }

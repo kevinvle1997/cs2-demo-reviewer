@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    GameBuild, ImportStage, IndexDriver, JobId, JobRow, JobState, MatchId, MatchRow, Problem,
-    Reason, Score, UnixMillis,
+    GameBuild, ImportStage, IndexDriver, JobId, JobRow, JobState, MatchId, MatchRow, PlayerLine,
+    Problem, Reason, Score, SteamId, Team, UnixMillis,
 };
 
 /// A fresh index file for one test, under the build's own scratch folder.
@@ -24,6 +24,23 @@ fn open(file: &Path) -> Box<dyn IndexDriver> {
     open_index(file).expect("the index opens")
 }
 
+/// Two players a match apart, so that each match's lines are its own.
+fn lines(id: u8) -> Vec<PlayerLine> {
+    let line = |steam_id: u64, team: Team| PlayerLine {
+        steam_id: SteamId(steam_id),
+        team,
+        kills: u16::from(id) + 20,
+        deaths: 11,
+        damage: 2_400,
+        rounds: 30,
+        flags: u16::from(id),
+    };
+    vec![
+        line(76_561_198_000_000_000 + u64::from(id), Team::A),
+        line(u64::MAX, Team::B),
+    ]
+}
+
 fn row(id: u8, added: u64) -> MatchRow {
     MatchRow {
         match_id: MatchId([id; 32]),
@@ -36,6 +53,7 @@ fn row(id: u8, added: u64) -> MatchRow {
         },
         players: 10,
         kills: 214,
+        lines: lines(id),
         manifest_digest: format!("digest {id}"),
         added: UnixMillis(added),
     }
@@ -63,6 +81,7 @@ fn a_match_put_again_is_replaced_and_keeps_the_time_it_was_added() {
     index.put_match(&row(1, 100)).expect("the row is written");
     let redecoded = MatchRow {
         kills: 215,
+        lines: lines(1).into_iter().take(1).collect(),
         manifest_digest: "a new digest".to_owned(),
         ..row(1, 999)
     };
@@ -74,7 +93,39 @@ fn a_match_put_again_is_replaced_and_keeps_the_time_it_was_added() {
     assert_eq!(
         index.matches(),
         Ok(vec![expected]),
-        "one row, with the new facts and the first time"
+        "one row, with the new facts, only the new lines and the first time"
+    );
+}
+
+#[test]
+fn an_index_of_version_1_keeps_its_matches_and_reads_them_again() {
+    let file = index_file("version_1");
+    let old = rusqlite::Connection::open(&file).expect("a file can be made");
+    old.execute_batch(
+        "CREATE TABLE matches (
+            match_id TEXT PRIMARY KEY, map TEXT NOT NULL, game_build INTEGER NOT NULL,
+            rounds INTEGER NOT NULL, score_a INTEGER NOT NULL, score_b INTEGER NOT NULL,
+            players INTEGER NOT NULL, kills INTEGER NOT NULL, manifest_digest TEXT NOT NULL,
+            added_ms INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE jobs (id INTEGER PRIMARY KEY, demo TEXT NOT NULL, state TEXT NOT NULL) STRICT;
+        INSERT INTO matches VALUES (
+            '0101010101010101010101010101010101010101010101010101010101010101',
+            'de_mirage', 14169, 30, 16, 14, 10, 214, 'digest 1', 100
+        );
+        PRAGMA user_version = 1;",
+    )
+    .expect("a version 1 index is written");
+    drop(old);
+    let expected = MatchRow {
+        lines: Vec::new(),
+        manifest_digest: String::new(),
+        ..row(1, 100)
+    };
+    assert_eq!(
+        open(&file).matches(),
+        Ok(vec![expected]),
+        "the match keeps the time it was added, with no lines and no digest, so it is read again"
     );
 }
 

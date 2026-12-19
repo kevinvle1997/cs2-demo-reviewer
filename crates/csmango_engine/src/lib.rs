@@ -89,6 +89,8 @@ mod check;
 mod engine;
 mod import;
 mod index;
+mod match_line;
+mod my_record;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
@@ -160,8 +162,10 @@ pub use maps::{
     MapProjection, RadarImage, fetch_radar_images, map_projection, map_title, projection_fitting,
     radar_file_name, radar_pos,
 };
+pub use match_line::PlayerLine;
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
+pub use my_record::{MatchEnd, MyRecord, judged_in, my_record};
 pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,

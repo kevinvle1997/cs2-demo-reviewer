@@ -188,6 +188,11 @@ pub(crate) fn warn_color(cx: &App) -> Hsla {
     by_theme(WARN_ON_CREAM, WARN_ON_NIGHT, cx)
 }
 
+/// A lost match.
+pub(crate) fn loss_color(cx: &App) -> Hsla {
+    cx.theme().danger
+}
+
 /// The window's own background, behind every panel.
 pub(crate) fn background_color(cx: &App) -> Hsla {
     cx.theme().background
