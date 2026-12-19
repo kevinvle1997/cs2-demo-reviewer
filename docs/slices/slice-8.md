@@ -288,3 +288,23 @@ All are Claude's proposals until you review them.
   that climb out of the folder are dropped, a clip read back at the size
   and rate asked, a file that is not a clip gives no frames; the last
   two need FFmpeg on the path and pass without it).
+
+# Finding the clips (December 19, 2026)
+
+You could not find the clip controls on Windows: Settings had no
+recording section, and nothing in the sidebar said "clips". The controls
+were all on the Deaths screen (it was called Clips before the declutter).
+Two changes make them easier to reach:
+
+- **Settings has a Clips card, first.** It holds **Set up recording**
+  (or "Ready" once HLAE and FFmpeg are there), **Record by itself** with
+  On and Off (it writes `clips.record_by_itself`), and a line that says
+  where the clips are: open a match, go to Deaths (key 3), **Record
+  clips** over the list, pick a death, **Play here**. The palette has
+  "Settings: Clips". The Deaths screen keeps its own buttons.
+- **The sidebar entry reads "Deaths & clips"**, and so does the palette's
+  "Go to Deaths & clips", so typing "clip" finds it.
+
+Calls made here, Claude's proposal: the card goes first in Settings
+because recording needs a one-time setup there; the idle time stays a
+settings-file value (5 minutes) shown in the sentence, not a slider.

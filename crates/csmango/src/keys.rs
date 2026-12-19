@@ -211,7 +211,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 37] = [
     on(
         Scope::Window,
         &["3"],
-        "Go to Deaths",
+        "Go to Deaths & clips",
         Do::Go(Screen::Deaths),
     ),
     on(

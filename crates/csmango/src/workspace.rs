@@ -19,7 +19,7 @@ use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
 use crate::panels::{
     AimPanel, ClipsPanel, FocusPanel, FramesPanel, LibraryPanel, MachinePanel, NotesPanel,
-    ReplayPanel, ReviewPanel, ScenePanel, ThresholdsPanel,
+    RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel, ThresholdsPanel,
 };
 use crate::store_thread::{
     Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told, UserData,
@@ -75,6 +75,7 @@ impl Screen {
 /// One card of Settings, for the sidebar to lead to it alone.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPart {
+    Clips,
     Thresholds,
     Appearance,
     ThisPc,
@@ -87,7 +88,11 @@ struct PartName {
     label: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 4] = [
+const SETTINGS_PARTS: [PartName; 5] = [
+    PartName {
+        part: SettingsPart::Clips,
+        label: "Clips",
+    },
     PartName {
         part: SettingsPart::Thresholds,
         label: "Thresholds",
@@ -202,6 +207,8 @@ struct Library {
     replay: Entity<ReplayPanel>,
     review: Entity<ReviewPanel>,
     clips: Entity<ClipsPanel>,
+    /// The Clips card of Settings.
+    recording: Entity<RecordingPanel>,
     aim: Entity<AimPanel>,
     thresholds: Entity<ThresholdsPanel>,
     notes: Entity<NotesPanel>,
@@ -235,10 +242,16 @@ impl Library {
     /// Notes go beside the replay, the focus on its screen and over the
     /// review queue.
     fn show_clips_said(&self, said: String, cx: &mut Context<Workspace>) {
+        let kept = said.clone();
+        self.recording
+            .update(cx, |recording, cx| recording.show_said(kept, cx));
         self.clips.update(cx, |clips, cx| clips.show_said(said, cx));
     }
 
     fn show_recorder(&self, shown: RecorderShown, cx: &mut Context<Workspace>) {
+        let kept = shown.clone();
+        self.recording
+            .update(cx, |recording, cx| recording.show_recorder(kept, cx));
         self.clips
             .update(cx, |clips, cx| clips.show_recorder(shown, cx));
     }
@@ -264,6 +277,9 @@ impl Library {
     }
 
     fn show_settings(&self, settings: &Settings, cx: &mut Context<Workspace>) {
+        self.recording.update(cx, |recording, cx| {
+            recording.show_settings(settings.clips.clone(), cx);
+        });
         self.clips
             .update(cx, |clips, cx| clips.show_settings(settings.clone(), cx));
         self.review
@@ -461,7 +477,7 @@ impl Workspace {
     ) -> Option<SidebarGroup<SidebarMenu>> {
         let name = library.match_name(cx)?;
         let deaths = library.clips.read(cx).death_count();
-        let clips = self.sidebar_item("Deaths", Ic::Film, Screen::Deaths, cx);
+        let clips = self.sidebar_item("Deaths & clips", Ic::Film, Screen::Deaths, cx);
         let menu = SidebarMenu::new()
             .child(self.review_item(library, cx))
             .child(counted(clips, deaths))
@@ -677,6 +693,13 @@ impl Workspace {
             .child(themes)
     }
 
+    fn recording(&self) -> Option<Entity<RecordingPanel>> {
+        let Shows::Library(library) = &self.shows else {
+            return None;
+        };
+        Some(library.recording.clone())
+    }
+
     fn thresholds(&self) -> Option<Entity<ThresholdsPanel>> {
         let Shows::Library(library) = &self.shows else {
             return None;
@@ -693,6 +716,7 @@ impl Workspace {
             .map(|named| {
                 let card = settings_card(named.label, cx);
                 match named.part {
+                    SettingsPart::Clips => card.children(self.recording()),
                     SettingsPart::Thresholds => card.children(self.thresholds()),
                     SettingsPart::Appearance => card.child(self.theme_row(cx)),
                     SettingsPart::ThisPc => card.child(self.machine.clone()),
@@ -874,6 +898,7 @@ fn open_library_panels(
         list: cx.new(|_| LibraryPanel::new(store.clone())),
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
         clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
+        recording: cx.new(|_| RecordingPanel::new(store.clone())),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         thresholds: cx
             .new(|cx| ThresholdsPanel::new(replay.read(cx).shared_replay(), store.clone(), cx)),
