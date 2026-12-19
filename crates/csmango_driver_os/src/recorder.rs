@@ -4,13 +4,14 @@
 //! it was written; `docs/slices/slice-8.md` lists what is assumed.
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DriverError, Reason, RecorderDriver, RecorderFacts, RecordingJob, Take, WatchRequest, clip_file,
+    ArchiveFile, DriverError, Reason, RecorderDriver, RecorderFacts, RecordingJob, Take,
+    WatchRequest, clip_file,
 };
 
 use crate::hlae_script::{
@@ -46,6 +47,9 @@ const TAKE_DEPTH: u8 = 3;
 pub struct RecorderPlaces {
     pub hlae: Option<PathBuf>,
     pub game: Option<PathBuf>,
+    /// The app's own folder for the HLAE it set up. Looked in after the
+    /// place the user named and before HLAE's installer's.
+    pub tools: Option<PathBuf>,
 }
 
 pub fn open_recorder_driver(asked: RecorderPlaces) -> Box<dyn RecorderDriver> {
@@ -136,6 +140,10 @@ impl HlaeRecorder {
     fn hlae(&self) -> Option<PathBuf> {
         if let Some(asked) = &self.asked.hlae {
             return program_at(asked, HLAE_PROGRAM);
+        }
+        let set_up = self.asked.tools.as_deref();
+        if let Some(program) = set_up.and_then(|tools| program_at(tools, HLAE_PROGRAM)) {
+            return Some(program);
         }
         let installed = |folder: &&str| program_at(Path::new(folder), HLAE_PROGRAM);
         HLAE_INSTALL_FOLDERS.iter().find_map(installed)
@@ -283,6 +291,15 @@ impl RecorderDriver for HlaeRecorder {
         }
     }
 
+    fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError> {
+        let tools = self
+            .asked
+            .tools
+            .as_deref()
+            .ok_or_else(|| failed("setting up", &"the app has no folder for HLAE"))?;
+        install_tools(tools, files)
+    }
+
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError> {
         let places = self.places()?;
         let files = hlae_watch_script(watch)
@@ -290,6 +307,40 @@ impl RecorderDriver for HlaeRecorder {
         write_script(&cfg_folder(&places), &files)?;
         start(&places, WATCH_ENTRY)
     }
+}
+
+/// A file's name inside the tools folder, when it names one: no root,
+/// no drive, no `..`.
+fn inside(folder: &Path, name: &str) -> Option<PathBuf> {
+    let relative = Path::new(name);
+    let plain = relative
+        .components()
+        .all(|part| matches!(part, Component::Normal(_)));
+    (plain && !name.is_empty()).then(|| folder.join(relative))
+}
+
+/// Writes the files into a new folder beside `tools` and swaps it in
+/// whole, so a failed setup leaves the last good one as it was.
+pub fn install_tools(tools: &Path, files: &[ArchiveFile]) -> Result<(), DriverError> {
+    let fresh = tools.with_extension("new");
+    let old = tools.with_extension("old");
+    let _ = fs::remove_dir_all(&fresh);
+    for file in files {
+        let Some(path) = inside(&fresh, &file.name) else {
+            continue;
+        };
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).map_err(|error| failed("making a folder", &error))?;
+        }
+        fs::write(&path, &file.contents).map_err(|error| failed("writing HLAE", &error))?;
+    }
+    let _ = fs::remove_dir_all(&old);
+    if tools.exists() {
+        fs::rename(tools, &old).map_err(|error| failed("moving the old HLAE", &error))?;
+    }
+    fs::rename(&fresh, tools).map_err(|error| failed("keeping HLAE", &error))?;
+    let _ = fs::remove_dir_all(&old);
+    Ok(())
 }
 
 /// Opens a file with whatever this PC opens its kind with: a clip in the

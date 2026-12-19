@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::panels::ReplayPanel;
-use crate::store_thread::{Ask, ClipsShown, StoreHandle, WatchMoment};
+use crate::store_thread::{Ask, ClipsShown, RecorderShown, StoreHandle, WatchMoment};
 use crate::style::{self, Ic};
 
 /// The user's deaths in the open match, each with its two clips: one
@@ -32,6 +32,8 @@ pub(crate) struct ClipsPanel {
     said: Option<String>,
     /// Keeps a death reached by key inside the part of the list on show.
     scroll: ScrollHandle,
+    /// Whether recording is set up, and what the queue waits for.
+    recorder: RecorderShown,
 }
 
 impl ClipsPanel {
@@ -50,7 +52,19 @@ impl ClipsPanel {
             selected: None,
             said: None,
             scroll: ScrollHandle::new(),
+            recorder: RecorderShown::default(),
         }
+    }
+
+    pub(crate) fn show_recorder(&mut self, recorder: RecorderShown, cx: &mut Context<Self>) {
+        self.recorder = recorder;
+        cx.notify();
+    }
+
+    fn set_up_recording(&mut self, cx: &mut Context<Self>) {
+        self.said = None;
+        self.store.ask(Ask::SetUpRecorder);
+        cx.notify();
     }
 
     /// The replay panel has a new match: its clips are asked for.
@@ -204,14 +218,7 @@ impl ClipsPanel {
         } else {
             format!("{recorded} of {planned} clips")
         };
-        let action = if shown.recording {
-            style::note("Recording in CS2", cx).into_any_element()
-        } else {
-            style::small(style::quiet_button("record-clips", "Record clips"))
-                .icon(Ic::Video)
-                .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
-                .into_any_element()
-        };
+        let action = self.head_action(shown, cx);
         let line = style::row()
             .w_full()
             .px_4()
@@ -223,12 +230,34 @@ impl ClipsPanel {
             ))
             .child(action);
         let said = self.said.clone().map(|said| style::said_note(said, cx));
+        let waiting = self.recorder.waiting.clone();
         style::column()
             .w_full()
             .flex_none()
             .gap_2()
             .child(line)
+            .children(waiting.map(|waiting| style::note(waiting, cx).px_4()))
             .children(said)
+    }
+
+    /// The one thing to do about recording: set it up, or record.
+    fn head_action(&self, shown: &ClipsShown, cx: &Context<Self>) -> gpui_kit::AnyElement {
+        if shown.recording {
+            return style::note("Recording in CS2", cx).into_any_element();
+        }
+        if self.recorder.setting_up {
+            return style::note("Downloading HLAE and FFmpeg", cx).into_any_element();
+        }
+        if !self.recorder.set_up {
+            return style::small(style::main_button("set-up-recording", "Set up recording"))
+                .icon(Ic::Video)
+                .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
+                .into_any_element();
+        }
+        style::small(style::quiet_button("record-clips", "Record clips"))
+            .icon(Ic::Video)
+            .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
+            .into_any_element()
     }
 
     /// Opens one of the picked death's clips, once it is recorded.

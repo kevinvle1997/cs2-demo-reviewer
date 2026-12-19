@@ -46,6 +46,12 @@ impl DownloadDriver for Archive {
             .push((request.url.to_owned(), request.limit.0));
         self.files.clone().map_err(|reason| DriverError { reason })
     }
+
+    fn file(&self, _request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        Err(DriverError {
+            reason: Reason::DownloadFailed("the maps are an archive".to_owned()),
+        })
+    }
 }
 
 #[test]

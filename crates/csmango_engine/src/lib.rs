@@ -2,6 +2,7 @@
 //! Modules depend in one order, lowest first, as listed here.
 
 mod types;
+mod video;
 
 mod constants;
 
@@ -39,6 +40,7 @@ mod aim;
 mod gear;
 mod weapons;
 
+mod auto_record;
 mod backup;
 mod finding;
 mod habits;
@@ -79,6 +81,7 @@ mod tuning;
 mod clips;
 mod settings;
 
+mod recorder_setup;
 mod recording;
 
 mod check;
@@ -89,6 +92,10 @@ mod index;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
+pub use auto_record::{
+    AutoRecord, AutoRecordFacts, ClipQueue, auto_record, auto_record_line, read_clip_queue,
+    save_clip_queue,
+};
 pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name};
 pub use bundle::{
     CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
@@ -161,6 +168,14 @@ pub use playback::{
     speed_factor,
 };
 pub use problem::{FailureClass, Problem, failure_class};
+pub use video::{
+    ClipClock, FrameStream, FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH,
+    PlayerSpeed, VideoAsk, VideoDriver, VideoFrame,
+};
+pub use recorder_setup::{
+    FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE, HLAE_PROGRAM, HLAE_RELEASE_URL, SetupDrivers, ffmpeg_file,
+    hlae_archive_url, hlae_files, set_up_recorder,
+};
 pub use recording::{
     Pass, RecorderDriver, RecorderFacts, RecordingJob, Take, TakeSteps, Then, WatchRequest,
     clip_file, record_clips, recorder_ready, recording_passes, recording_time_limit,

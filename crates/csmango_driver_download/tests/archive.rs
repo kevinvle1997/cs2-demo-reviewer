@@ -1,6 +1,7 @@
 //! The download driver on archives built here, and once on the real one.
 
 use std::io::{Cursor, Write};
+use std::time::Duration;
 
 use csmango_driver_download::{open_download_driver, unpack_archive};
 use csmango_engine::{ArchiveRequest, Bytes, Reason, fetch_radar_images};
@@ -11,6 +12,7 @@ fn request(limit: u64) -> ArchiveRequest<'static> {
     ArchiveRequest {
         url: "https://example.invalid/archive.zip",
         limit: Bytes(limit),
+        time_limit: Duration::from_secs(60),
     }
 }
 
@@ -90,6 +92,7 @@ fn an_address_that_is_not_https_is_refused_before_anything_is_sent() {
     let plain = ArchiveRequest {
         url: "http://example.invalid/archive.zip",
         limit: Bytes(10_000),
+        time_limit: Duration::from_secs(60),
     };
     let failure = open_download_driver()
         .archive(plain)

@@ -63,6 +63,11 @@ pub struct ClipSettings {
     /// Where CS2 is, when Steam's own list of libraries does not lead to
     /// it: the folder of `cs2.exe` or the program itself.
     pub game_folder: Option<String>,
+    /// Whether an imported match's clips are recorded by themselves, once
+    /// CS2 is closed and the PC has been left alone.
+    pub record_by_itself: bool,
+    /// How long the PC must go without a key press or a mouse move first.
+    pub idle_minutes: u16,
 }
 
 impl Default for ClipSettings {
@@ -75,6 +80,8 @@ impl Default for ClipSettings {
             triggers_off: Vec::new(),
             hlae_folder: None,
             game_folder: None,
+            record_by_itself: true,
+            idle_minutes: 5,
         }
     }
 }

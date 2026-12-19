@@ -362,6 +362,9 @@ impl Workspace {
             Told::ClipsSaid(said) => library
                 .clips
                 .update(cx, |clips, cx| clips.show_said(said, cx)),
+            Told::Recorder(shown) => library
+                .clips
+                .update(cx, |clips, cx| clips.show_recorder(shown, cx)),
             Told::Judgments(judgments) => library
                 .review
                 .update(cx, |review, cx| review.show_judgments(judgments, cx)),

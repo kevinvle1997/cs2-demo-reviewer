@@ -118,12 +118,16 @@ pub struct ArchiveFile {
 pub struct ArchiveRequest<'a> {
     pub url: &'a str,
     pub limit: Bytes,
+    /// The whole download may take this long.
+    pub time_limit: Duration,
 }
 
 /// The seam for the network: one zip archive, fetched whole and unpacked
 /// in memory. It blocks, so it is never called on the UI thread.
 pub trait DownloadDriver {
     fn archive(&self, request: ArchiveRequest<'_>) -> Result<Vec<ArchiveFile>, DriverError>;
+    /// One file as it is served, not unpacked: a release's description.
+    fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError>;
 }
 
 /// The seam for the worker program: started as its own process, heard

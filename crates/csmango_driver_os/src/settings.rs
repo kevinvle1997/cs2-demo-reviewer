@@ -12,6 +12,9 @@ const JUDGMENTS_FILE: &str = "judgments.json";
 const NOTES_FILE: &str = "notes.json";
 /// The focus habit and the ones before it, kept the same way.
 const HABITS_FILE: &str = "habits.json";
+/// The matches whose clips wait to be recorded. Not backed up: it is
+/// worked out again from what is imported next.
+const CLIP_QUEUE_FILE: &str = "clip_queue.json";
 /// Every file the user writes to, which the daily backup copies.
 const USER_FILES: [&str; 4] = [SETTINGS_FILE, JUDGMENTS_FILE, NOTES_FILE, HABITS_FILE];
 const BACKUPS_FOLDER: &str = "backups";
@@ -47,6 +50,14 @@ pub fn open_notes_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     Box::new(SettingsFile {
         folder: data_folder.to_owned(),
         name: NOTES_FILE,
+    })
+}
+
+/// The clip queue in `data_folder`, which need not exist yet.
+pub fn open_clip_queue_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
+    Box::new(SettingsFile {
+        folder: data_folder.to_owned(),
+        name: CLIP_QUEUE_FILE,
     })
 }
 
