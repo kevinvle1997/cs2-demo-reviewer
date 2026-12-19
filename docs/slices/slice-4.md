@@ -122,7 +122,7 @@ All are proposals until you have looked at them.
 
 ## Not in this part
 
-- Notes, bookmarks, dismissing a flag, habits: part 2.
+- Notes, bookmarks, dismissing a flag, habits: part 2, below.
 - Seeing which flags a move adds or removes, as a list.
 - Presets or per-map thresholds.
 
@@ -132,3 +132,98 @@ You move a threshold on a match you played, the flag counts follow, and
 after leaving Settings your other matches show the same thresholds'
 flags when opened. Checked in the cloud box on the Valve demo; still
 yours on your PC and your own matches.
+
+# Slice 4, part 2: what you write is yours
+
+Part 2 adds the user data the plan puts in this slice: setting a flag
+aside as not a mistake (RQ6), bookmarks and notes on moments (NT1 to
+NT3), one focus habit at a time (HB1), and a daily copy of all of it.
+None of it is worked out from a demo, so deleting every bundle and the
+index and importing again leaves it all in place.
+
+## At the end of this part you can
+
+- Press W (or the thumbs down) on a flag: it is set aside as not a
+  mistake and leaves the queue, which moves on to the next flag. A line
+  under the queue says how many are set aside, with Show them / Hide
+  them. Import the match again, or move a threshold, and it stays aside.
+- Press B on any match screen to bookmark the moment on show. A dot
+  marks it on the round's timeline.
+- Open Notes (sidebar, under the match, or key 6): type a note on the
+  moment on show and press Enter. The list gives each moment's round and
+  time; click one to play from two seconds before it, the bin removes it.
+  While the box has the keyboard, single-letter keys rest.
+- Open Focus (sidebar, under Library, or key 7): write the habit, its
+  cue, and pick the flag that shows it slipping. Starting a new focus
+  ends the old one, which moves to Before. The Review screen shows the
+  focus over the queue with how often this match flags it.
+
+## What is kept
+
+Beside `settings.json` and `judgments.json` in the data folder:
+
+| File | Holds |
+|---|---|
+| `judgments.json` | Right and Not a mistake per flag, as in slice 6. Not a mistake is the dismissal |
+| `notes.json` | Moments: match, round, tick, note (empty for a bookmark) |
+| `habits.json` | Focuses: habit, cue, flag, started, ended |
+| `backups/<YYYY-MM-DD>/` | A copy of the four user files, made once a day (UTC), the last 7 kept |
+
+## Calls this part makes
+
+All Claude's proposals; say if any should change.
+
+11. **User data stays in JSON files, not SQLite.** The spec says user
+    data is SQLite tables. Settings, thresholds and judgments were
+    already JSON files written whole and renamed into place, the files
+    are small, and a separate file per kind can be copied and read by
+    hand. SQLite can come when something needs queries across them.
+12. **Dismissing is the slice 6 "wrong" verdict.** A flag judged wrong
+    is a flag that was not a mistake, so there is one mark, not two. It
+    keeps the evidence the rule saw, which tuning wants (RQ6). The key
+    is match, flag, player's Steam ID, round and event: a re-run or a
+    new threshold re-attaches it, and a flag the new threshold no longer
+    raises simply has nothing to attach to.
+13. **A note is a bookmark with words.** One list per match, keyed by
+    tick, so marking the same moment twice edits it. A note on a whole
+    round is a note on one of its moments.
+14. **Notes get their own screen beside the replay** (like Review and
+    Deaths), not a box under the queue, so the queue keeps its room.
+15. **Focus is a screen under Library**, with the current focus shown
+    over the Review queue. Its count is the match's flags of the
+    watched kind for the player the queue shows, set-aside ones
+    included.
+16. **Keys:** B bookmarks (every match screen), 6 Notes, 7 Focus. The
+    palette lines for R and W now read "A fair flag" and "Not a mistake:
+    set the flag aside".
+17. **Backups once a day** at the first start or the first change of a
+    day, a whole copy of the four files, seven days kept. A copy is
+    written under another name and renamed when whole.
+
+## Tests
+
+- `csmango_engine/tests/user_data.rs`: a set-aside flag survives a
+  rebuilt library; moments mark once, keep or replace their words;
+  one focus at a time and its history; UTC day names; the backup plan.
+- `csmango_driver_os/tests/settings.rs`: eight days of backups leave
+  seven, a day is copied once, an unwritten file is not copied.
+- `csmango_feature_review/tests/review.rs`: a flag set aside leaves the
+  queue and comes back when asked.
+- `csmango_feature_notes`, `csmango_feature_habits`: a controller each,
+  with the lines the screens show.
+
+Tried in the cloud box on the Valve Mirage demo: set a flag aside (99 to
+98 in Review, the next flag opened), bookmarked two moments and wrote a
+note (letters typed did not trigger keys), started a focus watching
+"Died alone, untraded" (14 in this match), then quit, deleted
+`library/` and `index.sqlite`, imported the demo again: 98 flags with 1
+set aside, 3 notes with their dots, the focus over the queue.
+
+## Not in part 2
+
+- The remaining MVP flags (A2, A4, A6, A10, A11) and round tags and
+  stories (F1, F2): part 3.
+- Done and Saved marks, undo, and the offer to tune a rule after "not a
+  mistake" (RQ10, RQ11).
+- Set-aside flags still show as dots on the timeline.
+- A trend for the focus across matches (needs H1).
