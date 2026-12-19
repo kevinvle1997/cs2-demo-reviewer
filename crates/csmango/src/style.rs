@@ -399,6 +399,11 @@ pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
         .child(does)
 }
 
+/// One key as a small cap, for the palette and the sheet of keys.
+pub(crate) fn key_cap(key: impl Into<SharedString>) -> Kbd {
+    Kbd::label(key).outline()
+}
+
 /// How many things a sidebar entry leads to, said quietly beside it.
 pub(crate) fn count(count: usize, cx: &App) -> Div {
     div()

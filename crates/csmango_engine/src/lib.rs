@@ -30,6 +30,7 @@ mod match_facts;
 mod resources;
 
 mod frames;
+mod list_place;
 mod maps;
 mod playback;
 mod scene;
@@ -129,6 +130,7 @@ pub use jobs::{
     worker_line_from, worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
+pub use list_place::{ListStep, place_after};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
 pub use maps::{

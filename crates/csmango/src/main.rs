@@ -3,8 +3,11 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod frame_loop;
+mod key_sheet;
+mod keys;
 mod log_file;
 mod machine_reading;
+mod palette;
 mod panels;
 mod radar_image;
 mod store_thread;
@@ -54,7 +57,7 @@ fn main() {
             gpui_kit::init(cx);
             style::install_fonts(cx);
             style::install_themes(cx);
-            workspace::bind_keys(cx);
+            keys::bind_keys(cx);
             gpui_kit::set_trace_enabled(true);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {

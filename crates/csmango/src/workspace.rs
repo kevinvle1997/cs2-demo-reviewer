@@ -1,18 +1,22 @@
-use csmango_engine::{FlagTopic, Settings, Verdict, map_title, score};
-use csmango_feature_review::Step;
+mod commands;
+
+use csmango_engine::{FlagTopic, Settings, map_title, score};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::component::sidebar::{
     Sidebar, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
 };
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight,
-    InteractiveElement as _, IntoElement, KeyBinding, KeyDownEvent, ParentElement as _, Pixels,
-    Render, StatefulInteractiveElement as _, Styled as _, Window, actions, div, px,
+    InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Render,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use crate::Launch;
 use crate::frame_loop::FrameLoop;
+use crate::key_sheet::key_sheet;
+use crate::keys::{Do, key_label};
 use crate::machine_reading::start_machine_reading;
+use crate::palette::Palette;
 use crate::panels::{
     AimPanel, ClipsPanel, FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ReviewPanel,
     ScenePanel,
@@ -33,20 +37,17 @@ const CHECK_SIDE_WIDTH: Pixels = px(440.);
 const TABLE_WIDTH: Pixels = px(1040.);
 /// A settings card reads as a form up to here; wider, a name drifts from its value.
 const SETTINGS_WIDTH: Pixels = px(640.);
-/// The scope in which Tab shows the players, ahead of the Kit's use of Tab
-/// to move the focus.
-const MATCH_KEYS: &str = "CsMangoMatch";
-
-actions!(csmango, [TogglePlayers]);
-
-/// Tab shows the players while a match is on screen, as it does in the game.
-pub(crate) fn bind_keys(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("tab", TogglePlayers, Some(MATCH_KEYS))]);
-}
+/// The palette reads as one list of short lines at this width.
+const PALETTE_WIDTH: Pixels = px(560.);
+/// What lies over the screen starts this far down, where the eye already is.
+const OVERLAY_TOP: Pixels = px(96.);
+/// The keys the sidebar names beside the two entries that explain the rest.
+const PALETTE_KEY: &str = "ctrl-k";
+const SHEET_KEY: &str = "?";
 
 /// The one thing the window shows beside its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Screen {
+pub(crate) enum Screen {
     Matches,
     Review,
     Deaths,
@@ -66,7 +67,7 @@ impl Screen {
 
 /// One card of Settings, for the sidebar to lead to it alone.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum SettingsPart {
+pub(crate) enum SettingsPart {
     Appearance,
     ThisPc,
     Performance,
@@ -127,22 +128,8 @@ struct KeyHint {
     does: &'static str,
 }
 
-const REPLAY_KEYS: [KeyHint; 3] = [
-    KeyHint {
-        key: "Space",
-        does: "play",
-    },
-    KeyHint {
-        key: ", .",
-        does: "step",
-    },
-    KeyHint {
-        key: "Tab",
-        does: "players",
-    },
-];
-
-const REVIEW_KEYS: [KeyHint; 2] = [
+/// The few keys worth learning first. The sheet of keys has the rest.
+const MATCH_HINTS: [KeyHint; 5] = [
     KeyHint {
         key: "N",
         does: "next",
@@ -151,7 +138,25 @@ const REVIEW_KEYS: [KeyHint; 2] = [
         key: "P",
         does: "back",
     },
+    KeyHint {
+        key: "Space",
+        does: "play",
+    },
+    KeyHint {
+        key: "Ctrl K",
+        does: "search",
+    },
+    KeyHint {
+        key: "?",
+        does: "all keys",
+    },
 ];
+
+/// What lies over the screen and takes the keyboard while it does.
+enum Overlay {
+    Palette(Palette),
+    Sheet,
+}
 
 /// The window's content: a sidebar, and beside it one screen at a time.
 /// Matches is where a match is picked, the open match has a screen for each
@@ -168,6 +173,7 @@ pub(crate) struct Workspace {
     theme: ThemeChoice,
     /// Where the keys go when no button or menu holds the focus.
     focus: FocusHandle,
+    overlay: Option<Overlay>,
 }
 
 enum Shows {
@@ -266,6 +272,7 @@ impl Workspace {
             sidebar_collapsed: false,
             theme: ThemeChoice::System,
             focus: keep_the_focus(window, cx),
+            overlay: None,
         }
     }
 
@@ -335,36 +342,6 @@ impl Workspace {
         self.theme = theme;
         style::show_theme(theme, window, cx);
         cx.notify();
-    }
-
-    /// The keys of the screens that play the match: the comma and the full
-    /// stop step the replay a tick back and on and Space plays or pauses it.
-    /// On Review, N and P go to the next flag and the one before, R and W
-    /// say the open flag was right or wrong, and F shows one flag at a time.
-    fn key_pressed(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let Shows::Library(library) = &self.shows else {
-            return;
-        };
-        if event.keystroke.modifiers.modified() || !self.screen.plays_the_match() {
-            return;
-        }
-        let key = event.keystroke.key.as_str();
-        match key {
-            "," => library
-                .replay
-                .update(cx, |replay, cx| replay.step_ticks(-1, cx)),
-            "." => library
-                .replay
-                .update(cx, |replay, cx| replay.step_ticks(1, cx)),
-            "space" => library.replay.update(cx, ReplayPanel::toggle_playing),
-            other => review_key(self.screen, &library.review, other, cx),
-        }
-    }
-
-    fn toggle_players(&mut self, _: &TogglePlayers, _: &mut Window, cx: &mut Context<Self>) {
-        if let Shows::Library(library) = &self.shows {
-            library.replay.update(cx, ReplayPanel::toggle_players);
-        }
     }
 
     fn sidebar_item(
@@ -439,6 +416,26 @@ impl Workspace {
             .children(parts)
     }
 
+    /// An entry that opens what its key opens, with that key beside it:
+    /// the palette, and the sheet of keys.
+    fn asked_item(
+        &self,
+        label: &'static str,
+        icon: Ic,
+        key: &'static str,
+        cx: &Context<Self>,
+    ) -> SidebarMenuItem {
+        let what = if key == PALETTE_KEY {
+            Do::Palette
+        } else {
+            Do::KeySheet
+        };
+        SidebarMenuItem::new(label)
+            .icon(icon)
+            .suffix(move |_, _| style::key_cap(key_label(key)))
+            .on_click(cx.listener(move |workspace, _, window, cx| workspace.run(what, window, cx)))
+    }
+
     /// The way around the app. It folds down to its icons, and it stays
     /// quieter than the screen beside it.
     fn sidebar(&self, library: &Library, cx: &Context<Self>) -> impl IntoElement + use<> {
@@ -450,20 +447,20 @@ impl Workspace {
                 Screen::Matches,
                 cx,
             )));
-        let settings = SidebarMenu::new().child(self.settings_item(cx));
+        let app = SidebarMenu::new()
+            .child(self.asked_item("Search", Ic::Search, PALETTE_KEY, cx))
+            .child(self.asked_item("Keys", Ic::Keyboard, SHEET_KEY, cx))
+            .child(self.settings_item(cx));
         let toggle = SidebarToggleButton::new()
             .collapsed(collapsed)
-            .on_click(cx.listener(|workspace, _, _, cx| {
-                workspace.sidebar_collapsed = !workspace.sidebar_collapsed;
-                cx.notify();
-            }));
+            .on_click(cx.listener(|workspace, _, _, cx| workspace.toggle_sidebar(cx)));
         Sidebar::new("sidebar")
             .w(SIDEBAR_WIDTH)
             .collapsed(collapsed)
             .header(app_head(collapsed, cx))
             .child(matches)
             .children(self.match_group(library, cx))
-            .child(SidebarGroup::new("App").child(settings))
+            .child(SidebarGroup::new("App").child(app))
             .footer(SidebarFooter::new().child(toggle))
     }
 
@@ -614,6 +611,34 @@ impl Workspace {
             .child(side)
     }
 
+    /// The palette or the sheet of keys over a veil. A click on the veil
+    /// puts it away.
+    fn overlay_layer(&self, cx: &Context<Self>) -> Option<Div> {
+        let card = match self.overlay.as_ref()? {
+            Overlay::Palette(palette) => div().w(PALETTE_WIDTH).child(palette.element(cx)),
+            Overlay::Sheet => key_sheet(cx),
+        };
+        let veil = style::column()
+            .absolute()
+            .top_0()
+            .left_0()
+            .size_full()
+            .items_center()
+            .pt(OVERLAY_TOP)
+            .bg(style::overlay_color(cx))
+            .occlude()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|workspace, _, window, cx| workspace.close_overlay(window, cx)),
+            );
+        Some(
+            veil.child(
+                card.shadow_lg()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            ),
+        )
+    }
+
     fn library_screens(&self, library: &Library, cx: &Context<Self>) -> Div {
         let screen = match self.screen {
             Screen::Matches => library.list.clone().into_any_element(),
@@ -622,16 +647,8 @@ impl Workspace {
             Screen::Scoreboard => self.scoreboard_screen(library, cx),
             Screen::Settings => self.settings_screen(cx),
         };
-        let keys = if self.screen.plays_the_match() {
-            MATCH_KEYS
-        } else {
-            "CsMango"
-        };
         style::row()
             .size_full()
-            .track_focus(&self.focus)
-            .key_context(keys)
-            .on_action(cx.listener(Self::toggle_players))
             .child(self.sidebar(library, cx))
             .child(div().flex_1().min_w_0().h_full().child(screen))
     }
@@ -640,13 +657,12 @@ impl Workspace {
 /// The list that belongs to the screen, under the match's name and over
 /// the keys that work here.
 fn side_column(library: &Library, list: SideList, name: &MatchName, cx: &App) -> Div {
-    let (list, keys): (AnyElement, &[KeyHint]) = match list {
-        SideList::Deaths => (library.clips.clone().into_any_element(), &[]),
-        SideList::Flags => (library.review.clone().into_any_element(), &REVIEW_KEYS),
+    let list = match list {
+        SideList::Deaths => library.clips.clone().into_any_element(),
+        SideList::Flags => library.review.clone().into_any_element(),
     };
-    let hints = keys
+    let hints = MATCH_HINTS
         .iter()
-        .chain(&REPLAY_KEYS)
         .map(|hint| style::key_hint(hint.key, hint.does, cx));
     style::column()
         .w(SIDE_COLUMN_WIDTH)
@@ -656,26 +672,6 @@ fn side_column(library: &Library, list: SideList, name: &MatchName, cx: &App) ->
         .child(match_title(name, cx))
         .child(div().flex_1().min_h_0().w_full().child(list))
         .child(style::row().w_full().gap_3().flex_wrap().children(hints))
-}
-
-/// The keys that are about the flag on show, which only Review has.
-fn review_key(
-    screen: Screen,
-    review: &Entity<ReviewPanel>,
-    key: &str,
-    cx: &mut Context<Workspace>,
-) {
-    if screen != Screen::Review {
-        return;
-    }
-    match key {
-        "n" => review.update(cx, |review, cx| review.step(Step::Next, cx)),
-        "p" => review.update(cx, |review, cx| review.step(Step::Previous, cx)),
-        "r" => review.update(cx, |review, cx| review.judge_selected(Verdict::Right, cx)),
-        "w" => review.update(cx, |review, cx| review.judge_selected(Verdict::Wrong, cx)),
-        "f" => review.update(cx, ReviewPanel::toggle_one_at_a_time),
-        _ => {}
-    }
 }
 
 fn match_title(name: &MatchName, cx: &App) -> Div {
@@ -786,11 +782,14 @@ impl Render for Workspace {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let window = style::column()
             .id("workspace")
+            .relative()
             .size_full()
             .bg(style::background_color(cx))
             .text_color(style::text_color(cx))
-            .on_key_down(cx.listener(Self::key_pressed));
-        match &self.shows {
+            .track_focus(&self.focus)
+            .key_context(self.key_context())
+            .on_action(cx.listener(Self::run_shortcut));
+        let window = match &self.shows {
             Shows::Check(scene) => window.child(self.check_screen(scene, cx)),
             Shows::Library(library) => {
                 let store = library.store.clone();
@@ -800,6 +799,7 @@ impl Render for Workspace {
                     })
                     .child(self.library_screens(library, cx))
             }
-        }
+        };
+        window.children(self.overlay_layer(cx))
     }
 }
