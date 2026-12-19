@@ -1,10 +1,10 @@
-use csmango_engine::{ImportStage, JobRow, JobState, MatchRow, map_title};
+use csmango_engine::{ImportStage, JobRow, JobState, ListStep, MatchRow, map_title, place_after};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window,
-    div, px,
+    ParentElement as _, Render, ScrollHandle, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px,
 };
 
 use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
@@ -28,6 +28,10 @@ pub(crate) struct LibraryPanel {
     said: Vec<String>,
     /// Stored matches being brought up to this build and the user's thresholds.
     catch_up: CatchUpShown,
+    /// The match the keyboard is on, by its place in the list.
+    highlighted: Option<usize>,
+    /// Keeps the match the keyboard is on inside the part of the list on show.
+    scroll: ScrollHandle,
 }
 
 impl LibraryPanel {
@@ -39,7 +43,42 @@ impl LibraryPanel {
             imports: Vec::new(),
             said: Vec::new(),
             catch_up: CatchUpShown::default(),
+            highlighted: None,
+            scroll: ScrollHandle::new(),
         }
+    }
+
+    /// Every match in the library, newest first, for the palette to offer.
+    pub(crate) fn matches(&self) -> &[MatchRow] {
+        self.matches.as_deref().unwrap_or_default()
+    }
+
+    /// Moves the keyboard's place one match down or up the list.
+    pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
+        self.highlighted = place_after(self.highlighted, step, self.matches().len());
+        if let Some(place) = self.highlighted {
+            let imports_listed = self.imports_listed().count();
+            self.scroll.scroll_to_item(imports_listed + place);
+        }
+        cx.notify();
+    }
+
+    /// Opens the match the keyboard is on. Before it has moved, that is
+    /// the newest match, the one that carries the filled button.
+    pub(crate) fn open_highlighted(&self) {
+        let place = self.highlighted.unwrap_or_default();
+        let row = self.matches().get(place);
+        if let Some(row) = row {
+            self.store.ask(Ask::OpenMatch(row.match_id));
+        }
+    }
+
+    /// The imports that are not done, which the list shows over the matches.
+    fn imports_listed(&self) -> impl Iterator<Item = (usize, &JobRow)> {
+        self.imports
+            .iter()
+            .enumerate()
+            .filter(|(_, job)| !is_done(&job.state))
     }
 
     pub(crate) fn show_catch_up(&mut self, catch_up: CatchUpShown, cx: &mut Context<Self>) {
@@ -130,13 +169,19 @@ impl LibraryPanel {
                 .into_any_element()
         };
         let under_pointer = style::tint_color(cx);
-        match_list_row(("match", place), cx)
-            .cursor_pointer()
+        let (map, rounds) = (map_title(&row.map), row.rounds);
+        let line = match_list_row(("match", place), cx);
+        let line = if self.highlighted == Some(place) {
+            line.bg(under_pointer)
+        } else {
+            line
+        };
+        line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
             .child(
                 div()
                     .w(px(MAP_COLUMN_WIDTH))
-                    .child(style::fact_name(map_title(&row.map), cx)),
+                    .child(style::fact_name(map, cx)),
             )
             .child(
                 div()
@@ -144,7 +189,7 @@ impl LibraryPanel {
                     .font_weight(FontWeight::MEDIUM)
                     .child(score),
             )
-            .child(style::note(format!("{} rounds", row.rounds), cx))
+            .child(style::note(format!("{rounds} rounds"), cx))
             .child(div().flex_1())
             .child(way_in)
             .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
@@ -152,12 +197,9 @@ impl LibraryPanel {
 
     /// The imports that are not done, then every match, newest first, as
     /// one list with a line between its rows.
-    fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Div {
+    fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Stateful<Div> {
         let imports = self
-            .imports
-            .iter()
-            .enumerate()
-            .filter(|(_, job)| !is_done(&job.state))
+            .imports_listed()
             .map(|(place, job)| Self::import_row(place, job, cx));
         let matches = matches
             .iter()
@@ -167,10 +209,13 @@ impl LibraryPanel {
         let mut rows: Vec<Stateful<Div>> = imports.chain(matches).collect();
         let last = rows.pop();
         style::surface(cx)
+            .id("match-list")
             .w_full()
+            .min_h_0()
             .flex()
             .flex_col()
-            .overflow_hidden()
+            .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .children(
                 rows.into_iter()
                     .map(|row| row.border_b_1().border_color(line)),
@@ -206,7 +251,10 @@ impl LibraryPanel {
             .child(style::title("Matches", cx))
             .child(style::note(count, cx))
             .child(div().flex_1())
-            .child(style::note("Drop a demo file anywhere to add it", cx))
+            .child(style::note(
+                "Drop a demo file anywhere, or press Ctrl O to pick one",
+                cx,
+            ))
     }
 
     fn body(&self, cx: &Context<Self>) -> AnyElement {
@@ -228,6 +276,7 @@ impl Render for LibraryPanel {
             .map(|said| style::said_note(said.clone(), cx).mx_0());
         let page = style::column()
             .w_full()
+            .h_full()
             .max_w(px(PAGE_WIDTH))
             .gap_5()
             .child(self.head(cx))
@@ -235,13 +284,7 @@ impl Render for LibraryPanel {
             .children(said)
             .child(self.body(cx))
             .children(self.clear_failed_imports());
-        style::column()
-            .id("matches-page")
-            .size_full()
-            .overflow_y_scroll()
-            .px_10()
-            .py_8()
-            .child(page)
+        style::column().size_full().px_10().py_8().child(page)
     }
 }
 

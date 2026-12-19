@@ -1,14 +1,14 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::Settings;
+use csmango_engine::{ListStep, Settings, place_after};
 use csmango_feature_clips::{ClipLine, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
+    Render, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use crate::panels::ReplayPanel;
@@ -30,6 +30,8 @@ pub(crate) struct ClipsPanel {
     selected: Option<usize>,
     /// How the last run or the last look in the game went.
     said: Option<String>,
+    /// Keeps a death reached by key inside the part of the list on show.
+    scroll: ScrollHandle,
 }
 
 impl ClipsPanel {
@@ -47,6 +49,7 @@ impl ClipsPanel {
             shown: None,
             selected: None,
             said: None,
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -126,7 +129,44 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    fn record(&mut self, cx: &mut Context<Self>) {
+    /// Picks the death after or before the one picked, the first one if
+    /// none is.
+    pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
+        let lines = self
+            .shown
+            .as_ref()
+            .map(|shown| clip_lines(&shown.clips))
+            .unwrap_or_default();
+        let Some(place) = place_after(self.selected, step, lines.len()) else {
+            return;
+        };
+        if let Some(line) = lines.get(place) {
+            self.select(place, line, cx);
+            self.scroll.scroll_to_item(place);
+        }
+    }
+
+    /// Plays the picked death again from where its clips start.
+    pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
+        let line = self.selected_line();
+        if let (Some(place), Some(line)) = (self.selected, line) {
+            self.select(place, &line, cx);
+        }
+    }
+
+    /// Opens the game on the picked death.
+    pub(crate) fn watch_selected(&self) {
+        if let (Some(line), Some(shown)) = (self.selected_line(), &self.shown) {
+            self.watch(&line, shown);
+        }
+    }
+
+    fn selected_line(&self) -> Option<ClipLine> {
+        let lines = clip_lines(&self.shown.as_ref()?.clips);
+        lines.into_iter().nth(self.selected?)
+    }
+
+    pub(crate) fn record(&mut self, cx: &mut Context<Self>) {
         self.said = None;
         if let Some(shown) = &self.shown {
             self.store
@@ -289,6 +329,7 @@ impl ClipsPanel {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .gap_1();
         let rows = lines.into_iter().enumerate().map(|(place, line)| {
             if self.selected == Some(place) {

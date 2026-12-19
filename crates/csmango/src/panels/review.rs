@@ -3,8 +3,8 @@ use std::iter::successors;
 use std::rc::Rc;
 
 use csmango_engine::{
-    FindingFilter, FlagTopic, Judgments, Language, OpenMatch, PlayerFact, Settings, Verdict, Words,
-    flag_topic, words_in,
+    FindingFilter, FlagTopic, Judgments, Language, OpenMatch, PlayerFact, Settings, SteamId,
+    Verdict, Words, flag_topic, words_in,
 };
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
@@ -17,8 +17,8 @@ use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, SharedString, Stateful, StatefulInteractiveElement as _,
-    Styled as _, Window, div,
+    ParentElement as _, Render, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use crate::panels::ReplayPanel;
@@ -42,6 +42,8 @@ pub(crate) struct ReviewPanel {
     /// The list holds the whole queue, not only its gravest few.
     lists_all: bool,
     one_at_a_time: bool,
+    /// Keeps a flag reached by key inside the part of the list on show.
+    scroll: ScrollHandle,
 }
 
 /// One entry of a filter's menu.
@@ -76,6 +78,7 @@ impl ReviewPanel {
             words: words_in(Language::English),
             lists_all: false,
             one_at_a_time: false,
+            scroll: ScrollHandle::new(),
         }
     }
 
@@ -177,7 +180,56 @@ impl ReviewPanel {
     /// Goes to the flag after or before the selected one.
     pub(crate) fn step(&mut self, step: Step, cx: &mut Context<Self>) {
         let to = self.queue.as_mut().and_then(|queue| queue.step(step));
+        // A flag reached by key may lie past the part of the list on show.
+        if let Some(place) = self.queue.as_ref().and_then(ReviewQueue::place) {
+            self.scroll.scroll_to_item(place);
+        }
         self.go_to(to, cx);
+    }
+
+    /// Plays the selected flag again from its start.
+    pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
+        let selected = self.queue.as_ref().and_then(ReviewQueue::selected);
+        self.go_to(selected, cx);
+    }
+
+    /// Every filter the two menus offer, named for the palette: whose
+    /// flags, then which kind.
+    pub(crate) fn filter_choices(&self) -> Vec<(String, FindingFilter)> {
+        let replay = self.replay.borrow();
+        let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
+            return Vec::new();
+        };
+        let filter = queue.filter();
+        let players = self
+            .player_choices(filter, replay.open())
+            .into_iter()
+            .map(|choice| (format!("Flags: {}", choice.label), choice.filter));
+        let kinds = self
+            .flag_choices(filter)
+            .into_iter()
+            .map(|choice| (format!("Kind: {}", choice.label), choice.filter));
+        players.chain(kinds).collect()
+    }
+
+    /// The player whose flags are on show, if that is not the user: the
+    /// one "This is me" would name.
+    fn shown_stranger(&self) -> Option<SteamId> {
+        let replay = self.replay.borrow();
+        let slot = self.queue.as_ref()?.filter().player?;
+        let player = replay.as_ref()?.open().players.get(usize::from(slot.0))?;
+        (!self.is_me(player)).then_some(player.steam_id)
+    }
+
+    pub(crate) fn can_say_this_is_me(&self) -> bool {
+        self.shown_stranger().is_some()
+    }
+
+    /// Tells the app that the player whose flags are on show is the user.
+    pub(crate) fn say_this_is_me(&self) {
+        if let Some(steam_id) = self.shown_stranger() {
+            self.store.ask(Ask::SetMe(Some(steam_id)));
+        }
     }
 
     fn select(&mut self, finding: usize, cx: &mut Context<Self>) {
@@ -198,7 +250,7 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    fn set_filter(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
+    pub(crate) fn set_filter(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
         if let (Some(replay), Some(queue)) = (self.replay.borrow().as_ref(), &mut self.queue) {
             queue.set_filter(filter, replay.open());
         }
@@ -206,7 +258,8 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    fn list_all(&mut self, cx: &mut Context<Self>) {
+    /// Lists the whole queue in place of its gravest few.
+    pub(crate) fn list_all(&mut self, cx: &mut Context<Self>) {
         self.lists_all = true;
         self.mark_flagged_rounds(cx);
         cx.notify();
@@ -481,6 +534,7 @@ impl ReviewPanel {
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
+            .track_scroll(&self.scroll)
             .gap_1();
         if queue.order().is_empty() {
             return list.child(style::note("Nothing was flagged for this filter.", cx).px_4());

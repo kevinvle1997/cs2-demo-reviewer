@@ -276,6 +276,7 @@ More:
 | A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads | The settings driver's test, and the feature's tests against settings kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
+| A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `Do` and its arm in `run` | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys |
 
 A new pattern worth following gets a row here.
 
@@ -405,6 +406,10 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | short list | | The gravest five flags a list opens on, until the user asks for the rest or steps past them |
 | flag topic | Positioning, Utility, Aim | What a flag is about. Every flag has one, and the queue's filter can show one alone |
 | one at a time | | The review queue shown as one flag with its place in the queue, in place of the list |
+| table of keys | | Every key the app answers to, with where it works and what it does. The bindings, the sheet of keys and the palette are all made from it |
+| scope (of a key) | Anywhere, Screens, Lists, Replay, Review, Deaths | Where a key works. A screen has the keys of its scopes, and none of them while something lies over it |
+| palette | | The field that Ctrl K opens over the screen, to search everything the app can do and every match by typing |
+| sheet of keys | | The card that the question mark opens over the screen, listing every key by scope |
 
 ## Keeping these rules
 
