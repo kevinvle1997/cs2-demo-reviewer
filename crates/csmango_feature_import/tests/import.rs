@@ -12,7 +12,7 @@ use std::time::Duration;
 use common::store::MemoryIndex;
 use csmango_engine::{
     DriverError, ImportStage, IndexDriver, JobId, JobRow, JobState, MatchId, Problem, Reason,
-    RunningWorker, WorkerDriver, WorkerEvent, WorkerLine, worker_line_text,
+    RunningWorker, WorkerDriver, WorkerEvent, WorkerLine, WorkerPlaces, worker_line_text,
 };
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
@@ -124,7 +124,10 @@ fn a_job_runs_in_the_worker_and_ends_as_the_worker_says() {
     };
     let run = JobRun {
         worker: &worker,
-        library: "the-library".as_ref(),
+        places: WorkerPlaces {
+            library: "the-library".as_ref(),
+            settings: "settings.json".as_ref(),
+        },
         now: &|| Duration::ZERO,
     };
     let mut stages = Vec::new();
@@ -177,7 +180,10 @@ fn a_failed_job_stays_in_the_index_until_cleared_and_a_done_one_leaves_it() {
 fn a_worker_that_cannot_start_fails_the_job() {
     let run = JobRun {
         worker: &NoWorker,
-        library: "the-library".as_ref(),
+        places: WorkerPlaces {
+            library: "the-library".as_ref(),
+            settings: "settings.json".as_ref(),
+        },
         now: &|| Duration::ZERO,
     };
     let finished = run_import_job(job(1, JobState::Queued), &run, &mut |_| {});

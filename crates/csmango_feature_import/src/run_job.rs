@@ -1,9 +1,9 @@
-use std::path::Path;
+use std::ffi::OsString;
 use std::time::Duration;
 
 use csmango_engine::{
-    JobRow, JobState, Supervision, WorkerDriver, import_arguments, problem_from, supervise,
-    supervised,
+    JobRow, JobState, MatchId, Supervision, WorkerDriver, WorkerPlaces, catch_up_arguments,
+    catch_up_job, import_arguments, problem_from, supervise, supervised,
 };
 
 /// How long one wait for the worker lasts. A quiet worker is looked at this
@@ -13,7 +13,7 @@ const WORKER_WAIT: Duration = Duration::from_secs(1);
 /// What a job runs with.
 pub struct JobRun<'a> {
     pub worker: &'a dyn WorkerDriver,
-    pub library: &'a Path,
+    pub places: WorkerPlaces<'a>,
     /// The time since the shell started.
     pub now: &'a dyn Fn() -> Duration,
 }
@@ -26,7 +26,49 @@ pub fn run_import_job(
     run: &JobRun<'_>,
     progressed: &mut dyn FnMut(&JobRow),
 ) -> JobRow {
-    let mut worker = match run.worker.start(&import_arguments(&job, run.library)) {
+    let arguments = import_arguments(&job, run.places);
+    follow(
+        WorkerJob {
+            job,
+            arguments: &arguments,
+        },
+        run,
+        progressed,
+    )
+}
+
+/// Catches one stored match up in a worker process, followed as an import
+/// job is. The job returned is done when the match is current now.
+pub fn run_catch_up(
+    match_id: MatchId,
+    run: &JobRun<'_>,
+    progressed: &mut dyn FnMut(&JobRow),
+) -> JobRow {
+    let arguments = catch_up_arguments(match_id, run.places);
+    let job = catch_up_job(match_id);
+    follow(
+        WorkerJob {
+            job,
+            arguments: &arguments,
+        },
+        run,
+        progressed,
+    )
+}
+
+/// A job and what its worker is started with.
+struct WorkerJob<'a> {
+    job: JobRow,
+    arguments: &'a [OsString],
+}
+
+fn follow(
+    worker_job: WorkerJob<'_>,
+    run: &JobRun<'_>,
+    progressed: &mut dyn FnMut(&JobRow),
+) -> JobRow {
+    let WorkerJob { job, arguments } = worker_job;
+    let mut worker = match run.worker.start(arguments) {
         Ok(worker) => worker,
         Err(error) => {
             // No job row keeps diagnostics yet, so the system's text stops here.

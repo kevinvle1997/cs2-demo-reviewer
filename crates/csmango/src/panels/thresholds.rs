@@ -1,0 +1,203 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use csmango_engine::{
+    Language, RULES, Settings, ThresholdOf, Tuning, UNTUNED, Words, threshold_rows, words_in,
+};
+use csmango_feature_replay::Replay;
+use csmango_feature_review::{
+    RuleThresholds, ThresholdLine, Tune, rule_thresholds, threshold_step,
+};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use gpui_kit::{
+    App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement as _, Render,
+    Styled as _, Subscription, Window, div, px,
+};
+
+use crate::store_thread::{Ask, StoreHandle};
+use crate::style;
+
+/// Wide enough to drag a slider in fine steps, narrow enough to keep the
+/// value beside it in view.
+const SLIDER_WIDTH: f32 = 260.0;
+
+/// The Thresholds card of Settings: a slider for every number a rule
+/// compares against. Each move is kept and the open match's flags are made
+/// again with it, so the count beside each rule follows the slider.
+pub(crate) struct ThresholdsPanel {
+    store: StoreHandle,
+    replay: Rc<RefCell<Option<Replay>>>,
+    tuning: Tuning,
+    /// One per threshold, in the order of `threshold_rows`.
+    sliders: Vec<ThresholdSlider>,
+    /// The sliders are to be put where the kept thresholds are on the next
+    /// draw: after the settings were first read, and after a reset. Not
+    /// after a move, which came from a slider that is already there.
+    sliders_are_stale: bool,
+    words: Words,
+    _moved: Vec<Subscription>,
+}
+
+struct ThresholdSlider {
+    threshold: ThresholdOf,
+    state: Entity<SliderState>,
+}
+
+impl ThresholdsPanel {
+    pub(crate) fn new(
+        replay: Rc<RefCell<Option<Replay>>>,
+        store: StoreHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let sliders: Vec<ThresholdSlider> = threshold_rows(RULES, &UNTUNED)
+            .into_iter()
+            .map(|row| ThresholdSlider {
+                threshold: ThresholdOf {
+                    rule: row.rule,
+                    spec: row.spec,
+                },
+                state: cx.new(|_| {
+                    SliderState::new()
+                        .min(row.spec.min)
+                        .max(row.spec.max)
+                        .step(threshold_step(row.spec.unit))
+                        .default_value(row.spec.default)
+                }),
+            })
+            .collect();
+        let moved = sliders
+            .iter()
+            .map(|slider| {
+                let threshold = slider.threshold;
+                cx.subscribe(&slider.state, move |panel, _, event: &SliderEvent, cx| {
+                    let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
+                    panel.moved(threshold, value.start(), cx);
+                })
+            })
+            .collect();
+        Self {
+            store,
+            replay,
+            tuning: Tuning::default(),
+            sliders,
+            sliders_are_stale: true,
+            words: words_in(Language::English),
+            _moved: moved,
+        }
+    }
+
+    pub(crate) fn show_settings(&mut self, settings: &Settings, cx: &mut Context<Self>) {
+        self.tuning.clone_from(&settings.thresholds);
+        cx.notify();
+    }
+
+    fn moved(&mut self, threshold: ThresholdOf, value: f32, cx: &mut Context<Self>) {
+        let was = self.tuning.value(threshold.rule, threshold.spec);
+        if was.to_bits() == value.to_bits() {
+            return;
+        }
+        self.tuning.set(threshold, value);
+        self.store.ask(Ask::Tune(Tune::Set { threshold, value }));
+        cx.notify();
+    }
+
+    fn reset(&mut self, cx: &mut Context<Self>) {
+        self.tuning.forget();
+        self.sliders_are_stale = true;
+        self.store.ask(Ask::Tune(Tune::Reset));
+        cx.notify();
+    }
+
+    fn put_sliders_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.sliders_are_stale {
+            return;
+        }
+        self.sliders_are_stale = false;
+        for slider in &self.sliders {
+            let value = self
+                .tuning
+                .value(slider.threshold.rule, slider.threshold.spec);
+            slider
+                .state
+                .update(cx, |state, cx| state.set_value(value, window, cx));
+        }
+    }
+
+    fn rule_block(&self, rule: &RuleThresholds, cx: &Context<Self>) -> Div {
+        let count = rule.flags_in_match.map(|flags| match flags {
+            1 => "1 flag in the open match".to_owned(),
+            many => format!("{many} flags in the open match"),
+        });
+        let head = style::row()
+            .items_baseline()
+            .gap_3()
+            .child(style::fact_name(rule.title.clone(), cx))
+            .children(count.map(|count| style::note(count, cx)));
+        let lines = rule
+            .thresholds
+            .iter()
+            .map(|line| self.threshold_row(rule.rule, line, cx));
+        style::column().gap_2().child(head).children(lines)
+    }
+
+    fn threshold_row(&self, rule: &'static str, line: &ThresholdLine, cx: &Context<Self>) -> Div {
+        let slider = self.sliders.iter().find(|slider| {
+            slider.threshold.rule == rule && slider.threshold.spec.key == line.spec.key
+        });
+        let default = line
+            .moved
+            .then(|| style::note(format!("default {}", line.default_text), cx));
+        let control = style::row()
+            .gap_3()
+            .items_center()
+            .children(slider.map(|slider| {
+                div()
+                    .w(px(SLIDER_WIDTH))
+                    .child(Slider::new(&slider.state).horizontal())
+            }))
+            .child(style::fact_value(line.value_text.clone(), cx))
+            .children(default);
+        style::column()
+            .gap_1()
+            .child(style::note(line.meaning.clone(), cx))
+            .child(control)
+    }
+
+    fn reset_button(&self, cx: &mut Context<Self>) -> Option<Div> {
+        if self.tuning.is_untuned() {
+            return None;
+        }
+        let button = style::small(style::ghost_button(
+            "reset-thresholds",
+            "Put every threshold back",
+        ))
+        .on_click(cx.listener(|panel, _, _, cx| panel.reset(cx)));
+        Some(style::row().child(button))
+    }
+}
+
+impl Render for ThresholdsPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.put_sliders_in_place(window, cx);
+        let rules = {
+            let replay = self.replay.borrow();
+            let findings = replay
+                .as_ref()
+                .map(|replay| replay.open().findings.as_slice());
+            rule_thresholds(&self.tuning, findings, &self.words)
+        };
+        let blocks: Vec<Div> = rules.iter().map(|rule| self.rule_block(rule, cx)).collect();
+        style::column()
+            .gap_5()
+            .child(intro(cx))
+            .children(self.reset_button(cx))
+            .children(blocks)
+    }
+}
+
+fn intro(cx: &App) -> Div {
+    style::note(
+        "Each rule flags a moment when it crosses these numbers. Moving one changes the open match's flags at once. Your other matches catch up in the background once you leave Settings.",
+        cx,
+    )
+}

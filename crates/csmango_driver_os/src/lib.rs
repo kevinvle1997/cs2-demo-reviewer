@@ -17,5 +17,5 @@ pub use recorder::{
     RecorderPlaces, game_listed_in, open_recorder_driver, show_file, steam_folder_in,
     steam_libraries_in,
 };
-pub use settings::{open_judgments_driver, open_settings_driver};
+pub use settings::{open_judgments_driver, open_settings_driver, settings_file};
 pub use worker::open_worker_driver;

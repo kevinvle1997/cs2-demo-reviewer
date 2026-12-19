@@ -12,6 +12,7 @@ mod replay_side;
 mod review;
 mod scene;
 mod scoreboard;
+mod thresholds;
 
 pub(crate) use aim::AimPanel;
 pub(crate) use clips::ClipsPanel;
@@ -21,3 +22,4 @@ pub(crate) use machine::MachinePanel;
 pub(crate) use replay::ReplayPanel;
 pub(crate) use review::ReviewPanel;
 pub(crate) use scene::ScenePanel;
+pub(crate) use thresholds::ThresholdsPanel;

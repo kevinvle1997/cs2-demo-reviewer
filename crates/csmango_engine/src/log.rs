@@ -51,6 +51,22 @@ pub enum LogEvent {
     DemoAlreadyImported {
         demo_bytes: u64,
     },
+    /// A stored match's rules ran again over its stored tables.
+    MatchAnalyzedAgain {
+        findings: u32,
+        read_ms: u32,
+        analyze_ms: u32,
+        write_ms: u32,
+        check_ms: u32,
+    },
+    /// A stored match asked to catch up already held what this build stores.
+    MatchAlreadyCurrent,
+    /// The app's catch-up of one stored match ended. `problem` is `None`
+    /// when the match is current now.
+    CatchUpEnded {
+        ran_ms: u32,
+        problem: Option<Problem>,
+    },
     /// An import job ended in the app. `problem` is `None` when the match
     /// is in the library.
     ImportJobEnded {
@@ -101,6 +117,12 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::DemoRejected { .. } => Outcome::Failed,
         LogEvent::DemoImported { .. } => Outcome::Noted,
         LogEvent::DemoAlreadyImported { .. } => Outcome::Skipped,
+        LogEvent::MatchAnalyzedAgain { .. } => Outcome::Noted,
+        LogEvent::MatchAlreadyCurrent => Outcome::Skipped,
+        LogEvent::CatchUpEnded { problem, .. } => match problem {
+            Some(_) => Outcome::Failed,
+            None => Outcome::Noted,
+        },
         LogEvent::ImportJobEnded { problem, .. } => match problem {
             Some(_) => Outcome::Failed,
             None => Outcome::Noted,
@@ -121,6 +143,12 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::DemoRejected { .. } => Level::Warn,
         LogEvent::DemoImported { .. } => Level::Info,
         LogEvent::DemoAlreadyImported { .. } => Level::Info,
+        LogEvent::MatchAnalyzedAgain { .. } => Level::Info,
+        LogEvent::MatchAlreadyCurrent => Level::Info,
+        LogEvent::CatchUpEnded { problem, .. } => match problem {
+            Some(_) => Level::Warn,
+            None => Level::Info,
+        },
         LogEvent::ImportJobEnded { problem, .. } => match problem {
             Some(_) => Level::Warn,
             None => Level::Info,

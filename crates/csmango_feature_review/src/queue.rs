@@ -50,6 +50,13 @@ impl ReviewQueue {
         self.selected = self.selected.filter(|finding| self.order.contains(finding));
     }
 
+    /// The match's findings were made again with other thresholds, so a
+    /// place among them names another flag now: nothing stays selected.
+    pub fn findings_changed(&mut self, open: &OpenMatch) {
+        self.set_filter(self.filter, open);
+        self.selected = None;
+    }
+
     /// How many flags the queue would show on one topic, or on all of
     /// them, for the player it shows now and whatever kind is picked.
     pub fn count_on(&self, topic: Option<FlagTopic>, open: &OpenMatch) -> usize {
@@ -196,7 +203,7 @@ pub fn evidence_sentences(finding: &Finding, open: &OpenMatch, words: &Words) ->
         .collect()
 }
 
-fn plain(key: String) -> Message {
+pub(crate) fn plain(key: String) -> Message {
     Message {
         key,
         facts: std::collections::BTreeMap::new(),

@@ -21,6 +21,12 @@ pub fn open_settings_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     })
 }
 
+/// Where the settings file in `data_folder` is, for a program that reads
+/// it itself: the worker, for the thresholds.
+pub fn settings_file(data_folder: &Path) -> PathBuf {
+    data_folder.join(SETTINGS_FILE)
+}
+
 /// The judgments file in `data_folder`, which need not exist yet.
 pub fn open_judgments_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     Box::new(SettingsFile {

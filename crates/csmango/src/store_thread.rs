@@ -2,7 +2,9 @@
 //! window asks it for things and is told what happened, so nothing that
 //! touches the disk runs on the UI thread, and the index has one writer.
 
-use std::path::{Path, PathBuf};
+mod tuning;
+
+use std::path::PathBuf;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -11,15 +13,16 @@ use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, hold_instance_lock, open_judgments_driver, open_machine_driver,
-    open_recorder_driver, open_settings_driver, open_worker_driver, show_file,
+    open_recorder_driver, open_settings_driver, open_worker_driver, settings_file, show_file,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    DriverError, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState, Judgments, Language,
-    LibraryDriver, LogEvent, MatchId, MatchRow, Problem, RadarImage, RoundRequest, RoundTicks,
-    Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, UnixMillis, clip_file,
-    problem_from, problem_message, radar_file_name, recorder_ready, words_in,
+    DriverError, Finding, ImportStage, IndexDriver, IndexDrivers, IndexRequest, JobRow, JobState,
+    Judgments, Language, LibraryDriver, LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric,
+    Problem, RadarImage, RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers,
+    TableDriver, Tick, Tuning, UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message,
+    radar_file_name, recorder_ready, words_in,
 };
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, PlanRequest, RecordClipsController, RecordRequest,
@@ -32,11 +35,12 @@ use csmango_feature_import::{
 use csmango_feature_library::{ListMatchesController, list_match};
 use csmango_feature_replay::{FetchRadarImagesController, OpenMatchController, Opened, load_round};
 use csmango_feature_review::{
-    JudgeController, JudgeRequest, SetMeController, kept_judgments, kept_settings,
+    JudgeController, JudgeRequest, SetMeController, Tune, kept_judgments, kept_settings,
 };
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::log_file::append_log;
+use tuning::CatchUp;
 
 const LIBRARY_FOLDER: &str = "library";
 const INDEX_FILE: &str = "index.sqlite";
@@ -76,6 +80,10 @@ pub(crate) enum Ask {
     WatchInGame(Box<WatchMoment>),
     /// Open a recorded clip in the user's video player.
     ShowClip(PathBuf),
+    /// The user moves a threshold, or puts them all back.
+    Tune(Tune),
+    /// The user is done tuning for now: stored matches may catch up.
+    CatchUpNow,
 }
 
 /// A moment of a stored match to watch in the game.
@@ -127,6 +135,26 @@ pub(crate) enum Told {
     ClipsSaid(String),
     /// Something the user should read, in their language.
     Said(String),
+    /// The open match's flags as the user's thresholds make them now.
+    Retuned(Box<Retuned>),
+    /// How the catch-up of stored matches is getting on.
+    CatchUp(CatchUpShown),
+}
+
+pub(crate) struct Retuned {
+    pub(crate) match_id: MatchId,
+    pub(crate) findings: Vec<Finding>,
+    pub(crate) metrics: Vec<Metric>,
+}
+
+/// The catch-up as the Matches page tells it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct CatchUpShown {
+    /// Stored matches whose flags were made by other rules or thresholds,
+    /// or whose tables an older version wrote, the one under way included.
+    pub(crate) left: usize,
+    /// What the one under way is doing, `None` before its worker says.
+    pub(crate) stage: Option<ImportStage>,
 }
 
 pub(crate) struct OpenedMatch {
@@ -144,6 +172,8 @@ enum Work {
     JobFinished(JobRow),
     RadarImagesFetched(RadarFetch),
     ClipsRecorded(Box<Recorded>),
+    CatchUpProgressed(JobRow),
+    CatchUpFinished(JobRow),
 }
 
 /// How a recording run ended, with the clips it was for.
@@ -204,6 +234,13 @@ struct Store {
     /// Asked once per run of the app: a PC that is offline is not asked again
     /// for every match opened.
     radar_images_asked: bool,
+    /// The thresholds as kept, which every match opens and imports with.
+    tuning: Tuning,
+    /// The match on show, and its facts once a threshold was moved: read
+    /// once, so the rules can run again on every move. One match at most.
+    open_match: Option<MatchId>,
+    open_facts: Option<MatchFacts>,
+    catch_up: CatchUp,
     work: Sender<Work>,
     told: UnboundedSender<Told>,
     /// This app has the data folder for as long as it runs.
@@ -233,6 +270,10 @@ impl Store {
             recording: false,
             open_map: None,
             radar_images_asked: false,
+            tuning: Tuning::default(),
+            open_match: None,
+            open_facts: None,
+            catch_up: CatchUp::default(),
             work,
             told,
             _instance: instance,
@@ -245,7 +286,7 @@ impl Store {
             Err(problem) => self.say(&problem),
         }
         match kept_settings(self.settings.as_ref()) {
-            Ok(settings) => self.tell(Told::Settings(settings)),
+            Ok(settings) => self.settings_changed(settings),
             Err(problem) => self.say(&problem),
         }
         match kept_judgments(self.judgments.as_ref()) {
@@ -260,6 +301,8 @@ impl Store {
                 Work::JobFinished(job) => self.job_finished(&job),
                 Work::RadarImagesFetched(fetch) => self.radar_images_fetched(fetch),
                 Work::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
+                Work::CatchUpProgressed(job) => self.catch_up_progressed(&job),
+                Work::CatchUpFinished(job) => self.catch_up_finished(&job),
             }
         }
     }
@@ -275,6 +318,8 @@ impl Store {
             Ask::PlanClips(request) => self.plan_clips(&request),
             Ask::RecordClips(clips) => self.record_clips(*clips),
             Ask::WatchInGame(moment) => self.watch_in_game(&moment),
+            Ask::Tune(tune) => self.tune(tune),
+            Ask::CatchUpNow => self.catch_up_now(),
             Ask::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&problem_from(error, &mut Vec::new()));
@@ -293,12 +338,12 @@ impl Store {
         }
     }
 
-    fn set_me(&self, me: Option<SteamId>) {
+    fn set_me(&mut self, me: Option<SteamId>) {
         let controller = SetMeController {
             settings: self.settings.as_ref(),
         };
         match controller.set(me) {
-            Ok(reply) => self.tell(Told::Settings(reply.value)),
+            Ok(reply) => self.settings_changed(reply.value),
             Err(problem) => self.say(&problem),
         }
     }
@@ -472,8 +517,14 @@ impl Store {
             store: self.store(),
         };
         let started = Instant::now();
-        match controller.open(match_id) {
+        let ask = MatchAsk {
+            match_id,
+            tuning: &self.tuning,
+        };
+        match controller.open(ask) {
             Ok(reply) => {
+                self.open_match = Some(match_id);
+                self.open_facts = None;
                 self.log_opened(&reply.value, started.elapsed());
                 let map = reply.value.open.header.map.clone();
                 let radar_png = self.radar_png(&map);
@@ -624,23 +675,50 @@ impl Store {
         }
         let job = match start_next_job(self.index.as_ref()) {
             Ok(Some(job)) => job,
-            Ok(None) => return,
+            // Imports come first: a catch-up only runs when none waits.
+            Ok(None) => return self.start_a_catch_up(),
             Err(problem) => return self.say(&problem),
         };
         self.job_running = true;
         self.job_started = Instant::now();
         self.tell_imports();
-        let (work, library, started) =
-            (self.work.clone(), self.library_folder.clone(), self.started);
-        thread::spawn(move || run_job_and_report(job, &library, started, &work));
+        let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
+        thread::spawn(move || run_job_and_report(job, &places, started, &work));
+    }
+
+    fn worker_places(&self) -> PlacesForWorker {
+        PlacesForWorker {
+            library: self.library_folder.clone(),
+            settings: settings_file(&self.data_folder),
+        }
     }
 }
 
-fn run_job_and_report(job: JobRow, library: &Path, started: Instant, work: &Sender<Work>) {
+/// `WorkerPlaces` as a thread of its own holds them.
+struct PlacesForWorker {
+    library: PathBuf,
+    settings: PathBuf,
+}
+
+impl PlacesForWorker {
+    fn places(&self) -> WorkerPlaces<'_> {
+        WorkerPlaces {
+            library: &self.library,
+            settings: &self.settings,
+        }
+    }
+}
+
+fn run_job_and_report(
+    job: JobRow,
+    places: &PlacesForWorker,
+    started: Instant,
+    work: &Sender<Work>,
+) {
     let worker = open_worker_driver(&worker_program());
     let run = JobRun {
         worker: worker.as_ref(),
-        library,
+        places: places.places(),
         now: &|| started.elapsed(),
     };
     let finished = run_import_job(job, &run, &mut |job| {

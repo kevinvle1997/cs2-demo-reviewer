@@ -50,7 +50,7 @@ pub(crate) fn write_failed(out: &mut dyn Write, problem: &Problem) -> io::Result
 
 /// Each line is flushed as it is written: the app is waiting on the other
 /// end of a pipe, and a line held back looks like a worker that hangs.
-fn write_line(out: &mut dyn Write, line: &WorkerLine) -> io::Result<()> {
+pub(crate) fn write_line(out: &mut dyn Write, line: &WorkerLine) -> io::Result<()> {
     writeln!(out, "{}", worker_line_text(line))?;
     out.flush()
 }

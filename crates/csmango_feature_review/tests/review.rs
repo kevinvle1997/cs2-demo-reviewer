@@ -7,8 +7,9 @@ use std::cell::RefCell;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    DriverError, FindingFilter, Flag, FlagTopic, Judgments, Language, OpenMatch, PlayerSlot,
-    Problem, RULES, Reason, Settings, SettingsDriver, SteamId, Verdict, open_match, words_in,
+    DriverError, FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, OpenMatch,
+    PlayerSlot, Problem, RULES, Reason, Settings, SettingsDriver, SteamId, UNTUNED, Verdict,
+    open_match, words_in,
 };
 use csmango_feature_review::{
     JudgeController, MetricLine, ReviewQueue, SetMeController, Step, evidence_sentences,
@@ -21,7 +22,15 @@ use csmango_feature_review::{
 fn opened() -> OpenMatch {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    open_match(match_id(&store), drivers_of(&store), &mut Vec::new()).expect("the match is stored")
+    open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    )
+    .expect("the match is stored")
 }
 
 fn i_am(steam_id: u64) -> Settings {

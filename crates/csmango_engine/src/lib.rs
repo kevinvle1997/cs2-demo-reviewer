@@ -62,6 +62,7 @@ mod rule_untraded_death;
 mod rule_whiffed_duel;
 
 mod review;
+mod tuning;
 
 mod clips;
 mod settings;
@@ -77,8 +78,8 @@ mod index;
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
 pub use bundle::{
-    DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp, is_current,
-    manifest_from_json, manifest_json, new_manifest, plan_import,
+    CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
+    is_current, manifest_from_json, manifest_json, new_manifest, plan_catch_up, plan_import,
 };
 pub use check::{
     CheckFrame, CheckReport, CheckResult, CheckStep, FrameCheck, PhaseResult, RefreshSource,
@@ -116,17 +117,18 @@ pub use frames::{
 };
 pub use gate::{GateCheck, check_facts};
 pub use import::{
-    ImportDrivers, ImportOutcome, ImportReport, Imported, OpenMatch, RoundRequest, StageTimes,
-    StoreDrivers, import_demo, open_match, stored_match, stored_round,
+    Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
+    OpenMatch, RoundRequest, StageTimes, StoreDrivers, catch_up_match, import_demo, open_match,
+    stale_matches, stored_match, stored_round,
 };
 pub use index::{
     IndexDrivers, IndexPlan, IndexRefresh, IndexRequest, MatchRow, StoredStamp, index_match,
     plan_index, refresh_index,
 };
 pub use jobs::{
-    ImportStage, JobId, JobRow, JobState, Supervised, Supervision, WorkerLine, import_arguments,
-    job_state_from_json, job_state_json, new_jobs, next_job, resumed_jobs, supervise, supervised,
-    worker_line_from, worker_line_text,
+    ImportStage, JobId, JobRow, JobState, Supervised, Supervision, WorkerLine, WorkerPlaces,
+    catch_up_arguments, catch_up_job, import_arguments, job_state_from_json, job_state_json,
+    new_jobs, next_job, resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
@@ -162,11 +164,12 @@ pub use scene::{
     fill_replay_draw_list, screen_pos, stack_labels, view_fitting,
 };
 pub use scoreboard::{PlayerRound, ScoreFacts, ScoreLine, player_rounds, scoreboard};
-pub use settings::{Settings, read_settings, save_settings};
+pub use settings::{Settings, read_settings, save_settings, settings_from_json};
 pub use shots::{AimRound, Hit, Shot, round_shots};
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };
+pub use tuning::{ThresholdOf, ThresholdRow, Tuning, UNTUNED, rule_limits, threshold_rows};
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

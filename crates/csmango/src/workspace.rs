@@ -15,9 +15,11 @@ use crate::frame_loop::FrameLoop;
 use crate::machine_reading::start_machine_reading;
 use crate::panels::{
     AimPanel, ClipsPanel, FramesPanel, LibraryPanel, MachinePanel, ReplayPanel, ReviewPanel,
-    ScenePanel,
+    ScenePanel, ThresholdsPanel,
 };
-use crate::store_thread::{Ask, OpenedMatch, StoreHandle, Told, start_store_thread};
+use crate::store_thread::{
+    Ask, CatchUpShown, OpenedMatch, Retuned, StoreHandle, Told, start_store_thread,
+};
 use crate::style::{self, Ic, ThemeChoice};
 
 const SIDEBAR_WIDTH: Pixels = px(208.);
@@ -67,6 +69,7 @@ impl Screen {
 /// One card of Settings, for the sidebar to lead to it alone.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SettingsPart {
+    Thresholds,
     Appearance,
     ThisPc,
     Performance,
@@ -78,7 +81,11 @@ struct PartName {
     label: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 3] = [
+const SETTINGS_PARTS: [PartName; 4] = [
+    PartName {
+        part: SettingsPart::Thresholds,
+        label: "Thresholds",
+    },
     PartName {
         part: SettingsPart::Appearance,
         label: "Appearance",
@@ -184,6 +191,7 @@ struct Library {
     review: Entity<ReviewPanel>,
     clips: Entity<ClipsPanel>,
     aim: Entity<AimPanel>,
+    thresholds: Entity<ThresholdsPanel>,
 }
 
 impl Library {
@@ -203,6 +211,22 @@ impl Library {
             .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
         self.replay
             .update(cx, |replay, cx| replay.show_me(settings.my_steam_id, cx));
+        self.thresholds
+            .update(cx, |thresholds, cx| thresholds.show_settings(settings, cx));
+    }
+
+    fn show_catch_up(&self, shown: CatchUpShown, cx: &mut Context<Workspace>) {
+        self.list
+            .update(cx, |list, cx| list.show_catch_up(shown, cx));
+    }
+
+    /// The open match's flags were made again: every panel that shows
+    /// them follows.
+    fn show_retuned(&self, retuned: Retuned, cx: &mut Context<Workspace>) {
+        self.replay
+            .update(cx, |replay, cx| replay.show_retuned(retuned, cx));
+        self.review.update(cx, ReviewPanel::findings_changed);
+        self.thresholds.update(cx, |_, cx| cx.notify());
     }
 
     /// The open match's map and score, as the sidebar and a screen title say them.
@@ -289,6 +313,8 @@ impl Workspace {
                 self.show_screen(Screen::Review, cx);
             }
             Told::Settings(settings) => library.show_settings(&settings, cx),
+            Told::Retuned(retuned) => library.show_retuned(*retuned, cx),
+            Told::CatchUp(shown) => library.show_catch_up(shown, cx),
             Told::Clips(shown) => library
                 .clips
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
@@ -311,6 +337,11 @@ impl Workspace {
     }
 
     fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
+        let leaves_settings = self.screen == Screen::Settings && screen != Screen::Settings;
+        if let (true, Shows::Library(library)) = (leaves_settings, &self.shows) {
+            // Thresholds moved there are final now: stored matches catch up.
+            library.store.ask(Ask::CatchUpNow);
+        }
         self.screen = screen;
         cx.notify();
     }
@@ -555,7 +586,15 @@ impl Workspace {
             .child(themes)
     }
 
-    /// What is rarely needed: the look, and how this PC handles the app.
+    fn thresholds(&self) -> Option<Entity<ThresholdsPanel>> {
+        let Shows::Library(library) = &self.shows else {
+            return None;
+        };
+        Some(library.thresholds.clone())
+    }
+
+    /// What is rarely needed: the thresholds, the look, and how this PC
+    /// handles the app.
     fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
         let cards = SETTINGS_PARTS
             .iter()
@@ -563,6 +602,7 @@ impl Workspace {
             .map(|named| {
                 let card = settings_card(named.label, cx);
                 match named.part {
+                    SettingsPart::Thresholds => card.children(self.thresholds()),
                     SettingsPart::Appearance => card.child(self.theme_row(cx)),
                     SettingsPart::ThisPc => card.child(self.machine.clone()),
                     SettingsPart::Performance => card.child(self.frames.clone()),
@@ -729,6 +769,8 @@ fn open_library_panels(
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
         clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
+        thresholds: cx
+            .new(|cx| ThresholdsPanel::new(replay.read(cx).shared_replay(), store.clone(), cx)),
         replay,
         store,
     }

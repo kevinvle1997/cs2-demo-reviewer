@@ -92,6 +92,20 @@ impl ReviewPanel {
         cx.notify();
     }
 
+    /// The open match's flags were made again with other thresholds. The
+    /// list keeps its filter; what was selected may be another flag now.
+    pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
+        {
+            let replay = self.replay.borrow();
+            let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
+                return;
+            };
+            queue.findings_changed(replay.open());
+        }
+        self.mark_flags(cx);
+        cx.notify();
+    }
+
     /// The settings as kept. They decide whose flags the next match opens
     /// on; the queue on show keeps the filter the user gave it.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {

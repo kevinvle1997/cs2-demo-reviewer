@@ -61,9 +61,11 @@ pub trait LibraryDriver {
     /// Compresses the demo into the library, unless it is there already, and
     /// reads it back to check.
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError>;
-    /// Where a match's bundle is kept, whether or not it has one yet.
     /// Writes a stored demo out as the plain file the game plays.
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
+    /// A stored demo as it was imported, read back in whole.
+    fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
+    /// Where a match's bundle is kept, whether or not it has one yet.
     fn bundle_folder(&self, id: MatchId) -> PathBuf;
     /// The manifest of a stored match, or `None` if the match has no bundle.
     fn manifest(&self, id: MatchId) -> Result<Option<String>, DriverError>;

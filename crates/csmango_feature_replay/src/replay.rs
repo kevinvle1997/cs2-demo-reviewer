@@ -1,10 +1,10 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    AimAsk, AimRound, AimView, DrawList, EventScene, FindingFilter, KillFact, MapProjection,
-    OpenMatch, Playback, PlaybackCommand, PlayerSlot, ReplayScene, RosterAt, RosterLine,
-    RoundEvents, RoundMarker, RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side, Team, Tick,
-    ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply, fill_event_marks,
+    AimAsk, AimRound, AimView, DrawList, EventScene, Finding, FindingFilter, KillFact,
+    MapProjection, Metric, OpenMatch, Playback, PlaybackCommand, PlayerSlot, ReplayScene, RosterAt,
+    RosterLine, RoundEvents, RoundMarker, RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side,
+    Team, Tick, ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply, fill_event_marks,
     fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed, map_projection,
     playback_at_round, projection_fitting, round_events, round_markers, scoreboard, weapon_table,
 };
@@ -86,6 +86,13 @@ impl Replay {
             marks.extend(flag_markers(round, &self.open.findings, &self.flag_filter));
             marks
         });
+    }
+
+    /// The match's findings and metrics as other thresholds made them.
+    pub fn show_findings(&mut self, findings: Vec<Finding>, metrics: Vec<Metric>) {
+        self.open.findings = findings;
+        self.open.metrics = metrics;
+        self.mark_round();
     }
 
     /// Marks the flags this filter shows, and no others.
