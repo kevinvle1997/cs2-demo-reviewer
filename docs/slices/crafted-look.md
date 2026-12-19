@@ -51,12 +51,39 @@ cloud box, in a window drawn in software.
 
 ## Calls made in this build (all mine until you review)
 
-- The Matches table shows what the index already holds. Win or loss,
-  your K–D, ADR, flags per match and review progress, as in the mock,
-  need the index to keep them per match, and are left for later.
+- The Matches table first showed only what the index already held. The
+  follow-up below fills in the rest of the mock's columns.
 - The stage is dark in Mango Cream too. That is the biggest change to
   the chosen look; Mango Night is untouched apart from the stage's line.
 - A group label repeats if the queue's order comes back to a kind later.
   The order stays the gravest first, so N and P walk it as before.
 - Letter spacing is not something GPUI 0.3 can set, so the capital
   labels are plain capitals.
+
+## Follow-up: your own results on Matches
+
+After this merged you wrote "merge and next". The next step was the gap
+named above: the Matches table now shows how each match went for you.
+
+- The index keeps one line per player per match (`match_players`, index
+  version 2): Steam ID, team, kills, deaths, damage, rounds played and
+  how many flags the rules raised about the player. It is counted the
+  way the scoreboard counts, from the bundle's tables and findings, so
+  a match caught up to new thresholds gets new flag counts.
+- An index of version 1 is upgraded in place: matches keep the day they
+  were added, lose their digest, and are read again at the next listing.
+  Any other version is still emptied and filled again.
+- Columns: Result (W, L or T on its colour, then the score with your
+  side first), K – D, ADR, Flags, Reviewed (a bar and judged / flags, or
+  Done). The date moved under the map's name; rounds and the match's
+  total kills left the table.
+- Over the table, four tiles: won – lost with a square per match (the
+  last ten, newest on the right), kills – deaths, ADR over every match,
+  and flags left to review.
+- Until you have said who you are (This is me in Review), the columns
+  show dashes and one line says how to fill them.
+
+Calls made (mine until you review): a judgment of a flag the rules no
+longer raise still counts as reviewed, capped at the match's flags; a
+tie is its own letter; ADR is rounded to a whole number; the table's
+flag count includes flags you set aside, since those are reviewed too.
