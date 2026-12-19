@@ -23,10 +23,11 @@ settings_not_kept = "CsMango could not keep that setting. Check that its data fo
 radar_images_not_fetched = "CsMango could not download the map pictures, so replays are drawn on a plain grid for now. Check the internet connection. CsMango tries again the next time it starts."
 clips_need_windows = "Clips are recorded inside CS2, which runs on Windows only. On this PC the replay and the Aim view show the same moment."
 game_not_found = "CsMango could not find CS2 on this PC. Clips are recorded inside the game, so it has to be installed through Steam."
-recorder_not_found = "Recording is not set up yet. Press Set up recording in Clips: CsMango downloads HLAE, the program that records clips inside CS2, and FFmpeg."
+recorder_not_found = "Recording is not set up yet. Press Set up recording in Settings, Clips: CsMango downloads HLAE, the program that records clips inside CS2, and FFmpeg."
 recorder_setup_failed = "CsMango could not download HLAE and FFmpeg, so recording is not set up. Check the internet connection and press Set up recording again."
 game_is_open = "CS2 is open. CsMango records clips only while the game is closed, so close it and try again."
 recording_failed = "The recorder could not be started, so no clips were made. This is a bug in CsMango, not in your demo."
+steam_not_running = "Steam is not open. CS2 starts only through a signed-in Steam, so open Steam, sign in, and try again."
 recording_timed_out = "Recording took far too long, so CsMango closed the game. Clips that were finished are kept."
 
 # The review queue. A rule, each flag it raises (with why it matters), each

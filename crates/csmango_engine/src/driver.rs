@@ -207,6 +207,8 @@ pub enum Reason {
     ClipsNeedWindows,
     GameNotFound,
     RecorderNotFound,
+    /// Steam is not open, so CS2 would stop at once.
+    SteamNotRunning,
     /// The recorder or the game could not be started, with the system's text.
     RecorderFailed(String),
     /// The game ran past its limit and was stopped.
@@ -235,6 +237,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::ClipsNeedWindows => Problem::ClipsNeedWindows,
         Reason::GameNotFound => Problem::GameNotFound,
         Reason::RecorderNotFound => Problem::RecorderNotFound,
+        Reason::SteamNotRunning => Problem::SteamNotRunning,
         Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
         Reason::RecorderTimedOut => Problem::RecordingTimedOut,
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),

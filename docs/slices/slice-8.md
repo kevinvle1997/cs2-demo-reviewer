@@ -288,3 +288,39 @@ All are Claude's proposals until you review them.
   that climb out of the folder are dropped, a clip read back at the size
   and rate asked, a file that is not a clip gives no frames; the last
   two need FFmpeg on the path and pass without it).
+
+# Finding the clips (December 19, 2026)
+
+You could not find the clip controls on Windows: Settings had no
+recording section, and nothing in the sidebar said "clips". The controls
+were all on the Deaths screen (it was called Clips before the declutter).
+Two changes make them easier to reach:
+
+- **Settings has a Clips card, first.** It holds **Set up recording**
+  (or "Ready" once HLAE and FFmpeg are there), **Record by itself** with
+  On and Off (it writes `clips.record_by_itself`), and a line that says
+  where the clips are: open a match, go to Deaths & clips (key 3), **Record
+  clips** over the list, pick a death, **Play here**. The palette has
+  "Settings: Clips". The Deaths screen keeps its own buttons.
+- **The sidebar entry reads "Deaths & clips"**, and so does the palette's
+  "Go to Deaths & clips", so typing "clip" finds it.
+
+Calls made here, Claude's proposal: the card goes first in Settings
+because recording needs a one-time setup there; the idle time stays a
+settings-file value (5 minutes) shown in the sentence, not a slider.
+
+# CS2 stopped with "Failed to connect with local Steam Client process" (December 19, 2026)
+
+Your first real recording run on Windows stopped there. The cause: the
+recorder started CS2 through HLAE's custom loader, which starts
+`cs2.exe` directly. When Steam starts a game it hands it the app ID in
+environment variables; without them the game cannot find the Steam
+client and quits. HLAE's own CS2 launcher (`hlae/LaunchCs2.cs` in
+advancedfx) sets `SteamPath`, `SteamClientLaunch=1`, `SteamGameId=730`,
+`SteamAppId=730` and `SteamOverlayGameId=730`; the custom loader sets
+none of them. CsMango now sets the same five on HLAE, which passes its
+environment on to the game.
+
+Steam itself also has to be open and signed in. Record clips and Watch
+in CS2 now check for `steam.exe` first and, when it is not running, say
+"Steam is not open" instead of starting a game that would quit.

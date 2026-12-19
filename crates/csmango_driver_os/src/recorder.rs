@@ -16,11 +16,12 @@ use csmango_engine::{
 
 use crate::hlae_script::{
     HlaePlaces, RECORD_ENTRY, SCRIPT_FOLDER, ScriptFile, WATCH_ENTRY, hlae_arguments, hlae_script,
-    hlae_watch_script,
+    hlae_watch_script, steam_environment,
 };
 use crate::worker::without_a_console_window;
 
 const GAME_PROGRAM: &str = "cs2.exe";
+const STEAM_PROGRAM: &str = "steam.exe";
 const HLAE_PROGRAM: &str = "HLAE.exe";
 /// Where Steam keeps CS2 inside one of its library folders.
 const GAME_IN_LIBRARY: &str = "steamapps/common/Counter-Strike Global Offensive/game/bin/win64";
@@ -102,6 +103,11 @@ pub fn game_listed_in(tasklist: &str) -> bool {
     tasklist.to_lowercase().contains(GAME_PROGRAM)
 }
 
+/// Whether `tasklist` lists Steam.
+pub fn steam_listed_in(tasklist: &str) -> bool {
+    tasklist.to_lowercase().contains(STEAM_PROGRAM)
+}
+
 /// The program itself, whether the user named it or its folder.
 fn program_at(place: &Path, program: &str) -> Option<PathBuf> {
     let file = if place.is_dir() {
@@ -117,9 +123,19 @@ fn game_running() -> bool {
     said("tasklist", &["/FI", &filter, "/NH"]).is_some_and(|listed| game_listed_in(&listed))
 }
 
+fn steam_running() -> bool {
+    let filter = format!("IMAGENAME eq {STEAM_PROGRAM}");
+    said("tasklist", &["/FI", &filter, "/NH"]).is_some_and(|listed| steam_listed_in(&listed))
+}
+
 fn stop_the_game() {
     // A game that is already gone is what was wanted.
     let _ = said("taskkill", &["/IM", GAME_PROGRAM, "/F"]);
+}
+
+fn steam_folder() -> Option<PathBuf> {
+    let registry = said("reg", &["query", STEAM_REGISTRY_KEY, "/v", "SteamPath"])?;
+    steam_folder_in(&registry)
 }
 
 impl HlaeRecorder {
@@ -127,8 +143,7 @@ impl HlaeRecorder {
         if let Some(asked) = &self.asked.game {
             return program_at(asked, GAME_PROGRAM);
         }
-        let registry = said("reg", &["query", STEAM_REGISTRY_KEY, "/v", "SteamPath"])?;
-        let steam = steam_folder_in(&registry)?;
+        let steam = steam_folder()?;
         let vdf = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")).ok();
         let mut libraries = vdf.map(|vdf| steam_libraries_in(&vdf)).unwrap_or_default();
         libraries.push(steam);
@@ -153,10 +168,16 @@ impl HlaeRecorder {
         if !cfg!(windows) {
             return Err(reason(Reason::ClipsNeedWindows));
         }
-        Ok(HlaePlaces {
+        let places = HlaePlaces {
             hlae: self.hlae().ok_or(reason(Reason::RecorderNotFound))?,
             game: self.game().ok_or(reason(Reason::GameNotFound))?,
-        })
+            steam: steam_folder(),
+        };
+        // CS2 stops at once without a running Steam to talk to.
+        if !steam_running() {
+            return Err(reason(Reason::SteamNotRunning));
+        }
+        Ok(places)
     }
 }
 
@@ -178,6 +199,7 @@ fn write_script(cfg: &Path, files: &[ScriptFile]) -> Result<(), DriverError> {
 fn start(places: &HlaePlaces, entry: &str) -> Result<(), DriverError> {
     let mut command = Command::new(&places.hlae);
     command.args(hlae_arguments(places, entry));
+    command.envs(steam_environment(places));
     // HLAE starts the game and ends. The game is what a run waits on.
     command
         .spawn()
