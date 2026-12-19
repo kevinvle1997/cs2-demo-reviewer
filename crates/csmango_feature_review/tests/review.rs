@@ -12,9 +12,10 @@ use csmango_engine::{
     open_match, words_in,
 };
 use csmango_feature_review::{
-    JudgeController, MetricLine, ReviewQueue, SetMeController, Step, evidence_sentences,
-    flag_after, flagged_rounds, judge_request, judged_line, kept_judgments, kept_settings,
-    metric_lines, player_after, queue_line, set_aside_findings, verdict_of,
+    EvidenceTile, JudgeController, MetricLine, ReviewQueue, SetMeController, Step,
+    evidence_sentences, flag_after, flag_detail, flagged_rounds, judge_request, judged_line,
+    kept_judgments, kept_settings, metric_lines, player_after, queue_line, set_aside_findings,
+    verdict_of,
 };
 
 /// The hand-written demo, stored and opened: its one finding is the CT in
@@ -127,6 +128,44 @@ fn a_queue_line_and_its_evidence_are_sentences_with_nothing_left_to_fill() {
     assert!(
         sentences.iter().all(|sentence| !sentence.contains('{')),
         "no placeholder is left: {sentences:?}"
+    );
+}
+
+#[test]
+fn an_opened_flag_shows_its_numbers_as_tiles_and_its_names_as_lines() {
+    let open = opened();
+    let words = words_in(Language::English);
+    let finding = open.findings.first().expect("the demo has a finding");
+    let line = queue_line(finding, &open, &words);
+    assert_eq!(
+        (line.round, line.clock.as_str()),
+        (1, "0:00"),
+        "round and clock apart"
+    );
+    let detail = flag_detail(finding, &open, &words);
+    assert!(
+        detail.why.starts_with("A teammate was near enough"),
+        "why it matters: {}",
+        detail.why
+    );
+    assert!(
+        detail.tiles.contains(&EvidenceTile {
+            value: "1 u".to_owned(),
+            label: "to the nearest teammate".to_owned(),
+            limit: Some("limit 750 u".to_owned()),
+        }),
+        "a distance is a number with its unit and its limit: {:?}",
+        detail.tiles
+    );
+    assert_eq!(
+        detail.lines,
+        vec!["Killed by player 2.".to_owned()],
+        "a name is a line, not a tile"
+    );
+    assert_eq!(
+        detail.tiles.len() + detail.lines.len(),
+        finding.evidence.len(),
+        "every piece of evidence is shown once"
     );
 }
 

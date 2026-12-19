@@ -7,7 +7,7 @@ use csmango_engine::{
     BackupPlan, DriverError, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Judged,
     Judgments, MatchAsk, MatchId, Moment, NoteChange, Notes, OpenMatch, SettingsDriver, Tick,
     UNTUNED, UnixMillis, Verdict, backup_plan, day_name, open_match, read_habits, read_judgments,
-    read_notes, save_habits, save_judgments, save_notes,
+    read_notes, save_habits, save_judgments, save_notes, short_day,
 };
 
 /// A user file kept in memory, where the app keeps it on disk.
@@ -160,6 +160,13 @@ fn a_day_is_named_by_its_utc_date() {
     assert_eq!(day_name(UnixMillis(0)), "1970-01-01");
     assert_eq!(day_name(UnixMillis(1_797_638_400_000)), "2026-12-19");
     assert_eq!(day_name(UnixMillis(951_868_740_000)), "2000-02-29");
+}
+
+#[test]
+fn a_list_names_a_day_by_its_month_and_date() {
+    assert_eq!(short_day(UnixMillis(0)), "Jan 1");
+    assert_eq!(short_day(UnixMillis(1_797_638_400_000)), "Dec 19");
+    assert_eq!(short_day(UnixMillis(951_868_740_000)), "Feb 29");
 }
 
 #[test]

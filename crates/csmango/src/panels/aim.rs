@@ -4,8 +4,8 @@ use std::rc::Rc;
 use csmango_engine::{AimMoment, AimView, FightEnd, Keys, PlayerSlot, Side, Tick};
 use csmango_feature_replay::Replay;
 use gpui_kit::{
-    Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window, canvas,
-    div, px, relative,
+    App, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window,
+    canvas, div, px, relative,
 };
 
 use crate::panels::ReplayPanel;
@@ -16,7 +16,7 @@ use crate::panels::aim_canvas::{
 use crate::style::{self, Ic};
 
 /// Wide enough for the longest strip label.
-const LABEL_WIDTH: f32 = 170.0;
+const LABEL_WIDTH: f32 = 120.0;
 /// The spray is drawn in a square of this side.
 const SPRAY_SIDE: f32 = 190.0;
 
@@ -53,7 +53,8 @@ impl AimPanel {
             warn: style::warn_color(cx),
             quiet: style::quiet_color(cx),
             line: style::line_color(cx),
-            cursor: style::dot_outline_color(cx),
+            cursor: style::text_color(cx),
+            panel: style::background_color(cx),
         }
     }
 
@@ -62,7 +63,7 @@ impl AimPanel {
             let player = replay.open().players.get(usize::from(slot.0));
             player.map(|player| player.name.clone()).unwrap_or_default()
         };
-        let title = format!("{} against {}", name(view.player), name(view.opponent));
+        let title = format!("{} vs {}", name(view.player), name(view.opponent));
         let end = match view.end {
             FightEnd::Lost => style::status("Lost", style::warn_color(cx)),
             FightEnd::Won => style::status("Won", style::good_color(cx)),
@@ -97,17 +98,7 @@ impl AimPanel {
     }
 
     fn charts(&self, job: &AimPaintJob, view: &AimView, cx: &Context<Self>) -> Div {
-        let label =
-            |text: String, share: f32| div().h(relative(share)).child(style::note(text, cx));
-        let error = format!("Off the head, to {:.0}\u{b0}", error_top(view));
-        let speed = format!("Speed, to {:.0}", speed_top(view));
-        let labels = style::column()
-            .w(px(LABEL_WIDTH))
-            .h_full()
-            .flex_none()
-            .child(label(error, ERROR_SHARE))
-            .child(label(speed, SPEED_SHARE))
-            .child(label("Keys and fire".to_owned(), KEYS_SHARE));
+        let labels = strip_labels(view, cx);
         let (chart_job, spray_job) = (job.clone(), job.clone());
         let chart = canvas(
             |_, _, _| {},
@@ -131,10 +122,32 @@ impl AimPanel {
                     .w(px(SPRAY_SIDE))
                     .h_full()
                     .flex_none()
-                    .child(style::note("Spray from first bullet", cx))
+                    .gap_1()
+                    .child(style::group_label("Spray", cx))
                     .child(div().flex_1().min_h_0().child(spray)),
             )
     }
+}
+
+/// Each strip's name and the range it shows, beside the strip, laid out by
+/// the same shares as the strips.
+fn strip_labels(view: &AimView, cx: &App) -> Div {
+    let label = |name: &'static str, scale: String, share: f32| {
+        style::column()
+            .h(relative(share))
+            .gap_0p5()
+            .child(style::group_label(name, cx))
+            .child(style::mono(scale, cx).text_xs())
+    };
+    let error = format!("0 to {:.0}\u{b0}", error_top(view));
+    let speed = format!("0 to {:.0} u/s", speed_top(view));
+    style::column()
+        .w(px(LABEL_WIDTH))
+        .h_full()
+        .flex_none()
+        .child(label("Off the head", error, ERROR_SHARE))
+        .child(label("Speed", speed, SPEED_SHARE))
+        .child(label("Keys", "W A S D, fire".to_owned(), KEYS_SHARE))
 }
 
 /// How long the first bullet took, as far as the radar tells. Most

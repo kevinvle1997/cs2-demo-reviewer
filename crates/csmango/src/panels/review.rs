@@ -9,18 +9,18 @@ use csmango_engine::{
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, flagged_rounds,
+    FlagDetail, QueueLine, ReviewQueue, Step, flag_after, flag_detail, flag_title, flagged_rounds,
     judge_request, judged_line, metric_lines, player_after, queue_line, set_aside_findings,
     verdict_of,
 };
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::progress::Progress;
+use gpui_kit::component::{Selectable as _, Sizable as _};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    AnyElement, App, Context, Div, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, ScrollHandle, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Window, div,
+    StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
 use crate::panels::ReplayPanel;
@@ -62,8 +62,16 @@ struct ShownFlag {
     index: usize,
     line: QueueLine,
     said: Option<Verdict>,
-    evidence: Vec<String>,
+    detail: FlagDetail,
+    topic: FlagTopic,
 }
+
+/// Tiles of evidence stand three to a row.
+const TILES_A_ROW: usize = 3;
+/// The width of "R12" in the rows' round column.
+const ROUND_COLUMN: f32 = 32.0;
+/// The bar down the left edge of an opened flag.
+const FLAG_BAR: f32 = 3.0;
 
 impl ReviewPanel {
     pub(crate) fn new(
@@ -344,7 +352,8 @@ impl ReviewPanel {
             index,
             line: queue_line(finding, open, &self.words),
             said: verdict_of(&self.judgments, open, index),
-            evidence: evidence_sentences(finding, open, &self.words),
+            detail: flag_detail(finding, open, &self.words),
+            topic: flag_topic(finding.flag),
         })
     }
 
@@ -463,38 +472,33 @@ impl ReviewPanel {
             .child(view)
     }
 
-    fn verdict_mark(&self, verdict: Verdict, said: Option<Verdict>, cx: &Context<Self>) -> Button {
-        let (id, icon, tip, color) = match verdict {
-            Verdict::Right => (
-                "judge-right",
-                Ic::ThumbsUp,
-                "A fair flag (R)",
-                style::good_color(cx),
-            ),
+    fn verdict_button(
+        &self,
+        verdict: Verdict,
+        said: Option<Verdict>,
+        cx: &Context<Self>,
+    ) -> Button {
+        let (id, label, tip) = match verdict {
+            Verdict::Right => ("judge-right", "Fair", "A fair flag (R)"),
             Verdict::Wrong => (
                 "judge-wrong",
-                Ic::ThumbsDown,
-                "Not a mistake (W)",
-                style::warn_color(cx),
+                "Not a mistake",
+                "Not a mistake: set it aside (W)",
             ),
         };
-        let color = if said == Some(verdict) {
-            color
-        } else {
-            style::quiet_color(cx)
-        };
-        style::small(style::icon_button(id, icon, tip))
-            .icon(style::icon(icon, color))
+        style::small(style::quiet_button(id, label))
+            .selected(said == Some(verdict))
+            .tooltip(tip)
             .on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
     }
 
-    /// Was the flag fair: two small marks, the one already given coloured.
+    /// Was the flag fair: two labelled buttons, the one already said held down.
     fn verdict_marks(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
         style::row()
             .gap_1()
             .items_center()
-            .child(self.verdict_mark(Verdict::Right, said, cx))
-            .child(self.verdict_mark(Verdict::Wrong, said, cx))
+            .child(self.verdict_button(Verdict::Right, said, cx))
+            .child(self.verdict_button(Verdict::Wrong, said, cx))
     }
 
     /// The screen's one filled button: on to the next flag.
@@ -504,7 +508,7 @@ impl ReviewPanel {
     }
 
     /// The selected flag, opened in place: what was seen, and what to do.
-    fn open_row(&self, flag: &ShownFlag, queue: &ReviewQueue, cx: &Context<Self>) -> Div {
+    fn open_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let actions = style::row()
             .w_full()
             .pt_2()
@@ -512,8 +516,10 @@ impl ReviewPanel {
             .child(self.verdict_marks(flag.said, cx))
             .child(div().flex_1())
             .child(style::small(Self::next_button("next-flag", "Next", cx)));
-        flag_card(cx)
-            .px_4()
+        let body = style::column()
+            .flex_1()
+            .min_w_0()
+            .px_3()
             .py_3()
             .gap_1()
             .child(
@@ -521,31 +527,49 @@ impl ReviewPanel {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(flag.line.title.clone()),
             )
-            .child(style::note(when(&flag.line, queue), cx))
-            .child(evidence(&flag.evidence, style::quiet_color(cx)))
-            .child(actions)
-    }
-
-    fn closed_row(
-        &self,
-        flag: &ShownFlag,
-        queue: &ReviewQueue,
-        cx: &Context<Self>,
-    ) -> Stateful<Div> {
-        let index = flag.index;
-        let words = style::column()
-            .flex_1()
-            .min_w_0()
+            .child(style::note(byline(&flag.line), cx))
+            .child(detail(&flag.detail, cx))
+            .child(actions);
+        flag_card(cx)
+            .flex_row()
+            .overflow_hidden()
             .child(
                 div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .truncate()
-                    .child(flag.line.title.clone()),
+                    .w(px(FLAG_BAR))
+                    .flex_none()
+                    .bg(topic_color(flag.topic, cx)),
             )
-            .child(style::note(when(&flag.line, queue), cx));
+            .child(body)
+    }
+
+    fn closed_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Stateful<Div> {
+        let index = flag.index;
         style::list_row(("flag", index), cx)
-            .child(words)
+            .px_2()
+            .py_1p5()
+            .text_sm()
+            .child(
+                style::digits(format!("R{}", flag.line.round), cx)
+                    .w(px(ROUND_COLUMN))
+                    .flex_none()
+                    .text_xs()
+                    .text_color(style::quiet_color(cx)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(flag.line.who.clone()),
+            )
             .children(said_mark(flag.said, cx))
+            .child(
+                style::digits(flag.line.clock.clone(), cx)
+                    .flex_none()
+                    .text_xs()
+                    .text_color(style::quiet_color(cx)),
+            )
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(index, cx)))
     }
 
@@ -558,9 +582,9 @@ impl ReviewPanel {
     ) -> Option<AnyElement> {
         let flag = self.shown_flag(index, open)?;
         if queue.selected() == Some(index) {
-            return Some(self.open_row(&flag, queue, cx).into_any_element());
+            return Some(self.open_row(&flag, cx).into_any_element());
         }
-        Some(self.closed_row(&flag, queue, cx).into_any_element())
+        Some(self.closed_row(&flag, cx).into_any_element())
     }
 
     /// The gravest few flags, and the way to the rest of the queue.
@@ -572,14 +596,23 @@ impl ReviewPanel {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .gap_1();
+            .gap_0p5();
         if queue.order().is_empty() {
             return list.child(style::note("Nothing was flagged for this filter.", cx).px_4());
         }
         let listed = queue.listed(self.lists_all);
-        let rows = listed
-            .iter()
-            .filter_map(|index| self.row(*index, queue, open, cx));
+        let mut kind_before = None;
+        let rows = listed.iter().flat_map(|index| {
+            let kind = open.findings.get(*index).map(|finding| finding.flag);
+            let header = (kind != kind_before)
+                .then(|| kind.map(|kind| self.group_header(kind, queue, open, cx)))
+                .flatten();
+            kind_before = kind;
+            header
+                .into_iter()
+                .chain(self.row(*index, queue, open, cx))
+                .collect::<Vec<_>>()
+        });
         let rest = queue.order().len() - listed.len();
         let more = (rest > 0).then(|| {
             style::small(style::ghost_button("list-all", format!("Show {rest} more")))
@@ -587,6 +620,38 @@ impl ReviewPanel {
         });
         list.children(rows)
             .children(more.map(|more| style::row().px_1().pt_1().child(more)))
+    }
+
+    /// Over a run of flags of one kind: the kind, in capitals, and how many
+    /// of it the queue holds.
+    fn group_header(
+        &self,
+        kind: csmango_engine::Flag,
+        queue: &ReviewQueue,
+        open: &OpenMatch,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let count = queue
+            .order()
+            .iter()
+            .filter(|index| open.findings.get(**index).is_some_and(|f| f.flag == kind))
+            .count();
+        style::row()
+            .w_full()
+            .px_2()
+            .pt_3()
+            .pb_1()
+            .gap_2()
+            .items_center()
+            .child(
+                div()
+                    .size_2()
+                    .rounded_sm()
+                    .bg(topic_color(flag_topic(kind), cx)),
+            )
+            .child(style::group_label(flag_title(kind, &self.words), cx).flex_1())
+            .child(style::count(count, cx))
+            .into_any_element()
     }
 
     /// Before the first flag: how much there is, what the rules measured,
@@ -619,7 +684,7 @@ impl ReviewPanel {
     }
 
     /// The flag on show with nothing else: what was seen, Back and Next.
-    fn lone_card(&self, flag: &ShownFlag, queue: &ReviewQueue, cx: &Context<Self>) -> Div {
+    fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let back = style::quiet_button("previous-flag", "Back")
             .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Previous, cx)));
         let actions = style::row()
@@ -635,8 +700,8 @@ impl ReviewPanel {
             .p_5()
             .gap_1()
             .child(style::subtitle(flag.line.title.clone(), cx))
-            .child(style::note(when(&flag.line, queue), cx))
-            .child(evidence(&flag.evidence, style::text_color(cx)).pt_2())
+            .child(style::note(byline(&flag.line), cx))
+            .child(detail(&flag.detail, cx).pt_2())
             .child(actions)
     }
 
@@ -656,7 +721,7 @@ impl ReviewPanel {
         };
         column
             .child(progress(place + 1, total, cx))
-            .child(self.lone_card(&flag, queue, cx))
+            .child(self.lone_card(&flag, cx))
     }
 }
 
@@ -725,20 +790,73 @@ fn flag_card(cx: &App) -> Div {
     style::surface(cx).w_full().flex_none().flex().flex_col()
 }
 
-/// When a flag happened, led by the player's name while the list shows
-/// more than one player's flags.
-fn when(line: &QueueLine, queue: &ReviewQueue) -> String {
-    if queue.filter().player.is_some() {
-        return line.when.clone();
-    }
-    format!("{}, {}", line.who, line.when)
+/// Who, which round, and when in it: "21airo · Round 1 · 0:34".
+fn byline(line: &QueueLine) -> String {
+    format!("{} · Round {} · {}", line.who, line.round, line.clock)
 }
 
-fn evidence(sentences: &[String], color: gpui_kit::Hsla) -> Div {
-    let column = style::column().w_full().gap_1().pt_1().text_color(color);
-    sentences.iter().fold(column, |column, sentence| {
-        column.child(div().text_sm().child(sentence.clone()))
-    })
+/// Each topic of flags has its own mark: the colour of its swatch in the
+/// list and of the bar down an opened flag.
+fn topic_color(topic: FlagTopic, cx: &App) -> Hsla {
+    match topic {
+        FlagTopic::Positioning => style::flag_color(cx),
+        FlagTopic::Utility => style::warn_color(cx),
+        FlagTopic::Aim => style::side_color(csmango_engine::Side::Ct, cx),
+        FlagTopic::Decisions => style::good_color(cx),
+    }
+}
+
+/// Why the flag matters, its numbers as tiles, then who and where.
+fn detail(detail: &FlagDetail, cx: &App) -> Div {
+    let rows =
+        detail
+            .tiles
+            .chunks(TILES_A_ROW)
+            .fold(style::column().w_full().gap_1p5(), |rows, chunk| {
+                let row = chunk.iter().fold(
+                    style::row().w_full().items_stretch().gap_1p5(),
+                    |row, tile| row.child(evidence_tile(tile, cx)),
+                );
+                rows.child(row)
+            });
+    let lines = detail
+        .lines
+        .iter()
+        .fold(style::column().w_full(), |column, line| {
+            column.child(style::note(line.clone(), cx))
+        });
+    style::column()
+        .w_full()
+        .gap_2()
+        .pt_1()
+        .child(style::note(detail.why.clone(), cx))
+        .child(rows)
+        .child(lines)
+}
+
+fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
+    style::column()
+        .flex_1()
+        .min_w_0()
+        .px_2()
+        .py_1p5()
+        .rounded(px(6.0))
+        .border_1()
+        .border_color(style::line_color(cx))
+        .bg(style::background_color(cx))
+        .child(style::measure(&tile.value, cx))
+        .child(
+            div()
+                .text_xs()
+                .text_color(style::quiet_color(cx))
+                .child(tile.label.clone()),
+        )
+        .children(tile.limit.clone().map(|limit| {
+            div()
+                .text_xs()
+                .text_color(style::quiet_color(cx).opacity(0.75))
+                .child(limit)
+        }))
 }
 
 /// A closed row keeps the user's word on its flag as a small mark.

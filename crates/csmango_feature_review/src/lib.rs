@@ -3,6 +3,7 @@
 //! the rules measured, and the user's word on whether a flag was right.
 
 mod constants;
+mod detail;
 mod judge;
 mod measures;
 mod queue;
@@ -10,6 +11,7 @@ mod set_me;
 mod thresholds;
 mod tune;
 
+pub use detail::{EvidenceTile, FlagDetail, flag_detail};
 pub use judge::{
     JudgeController, JudgeRequest, judge_request, judged_line, kept_judgments, set_aside_findings,
     verdict_of,

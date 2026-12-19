@@ -96,7 +96,7 @@ pub use auto_record::{
     AutoRecord, AutoRecordFacts, ClipQueue, auto_record, auto_record_line, read_clip_queue,
     save_clip_queue,
 };
-pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name};
+pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name, short_day};
 pub use bundle::{
     CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
     is_current, manifest_from_json, manifest_json, new_manifest, plan_catch_up, plan_import,

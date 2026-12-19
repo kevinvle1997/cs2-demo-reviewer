@@ -1,10 +1,15 @@
-use csmango_engine::{ImportStage, JobRow, JobState, ListStep, MatchRow, map_title, place_after};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use csmango_engine::{
+    ImportStage, JobRow, JobState, ListStep, MatchRow, map_title, place_after, short_day,
+};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, FontWeight, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, ScrollHandle, Stateful, StatefulInteractiveElement as _,
-    Styled as _, Window, div, px,
+    AnyElement, App, Context, Div, ElementId, Image, ImageFormat, InteractiveElement as _,
+    IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, ScrollHandle, Stateful,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px,
 };
 
 use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
@@ -13,10 +18,16 @@ use crate::style::{self, Ic};
 /// The newest things the user was told stay on show. Older ones scroll away.
 const SENTENCES_SHOWN: usize = 3;
 /// The list reads as a table up to here; wider, a score drifts from its map.
-const PAGE_WIDTH: f32 = 880.0;
-/// Room for the longest map name, and for "13 : 16", so the columns line up.
-const MAP_COLUMN_WIDTH: f32 = 150.0;
-const SCORE_COLUMN_WIDTH: f32 = 90.0;
+const PAGE_WIDTH: f32 = 1040.0;
+/// The table's columns after the map, which takes what is left. Room for
+/// "13 : 16" and for the longest numbers, so the columns line up.
+const SCORE_COLUMN_WIDTH: f32 = 110.0;
+const NUMBER_COLUMN_WIDTH: f32 = 90.0;
+const ADDED_COLUMN_WIDTH: f32 = 110.0;
+/// The map's radar image, small, at the start of its row.
+const THUMB_SIZE: f32 = 36.0;
+/// How far the tile zooms into the radar image.
+const THUMB_ZOOM: f32 = 1.5;
 
 /// The Matches page: every match in the library, newest first, and the
 /// imports that are not done yet. It is where a match is picked.
@@ -32,6 +43,8 @@ pub(crate) struct LibraryPanel {
     highlighted: Option<usize>,
     /// Keeps the match the keyboard is on inside the part of the list on show.
     scroll: ScrollHandle,
+    /// Each map's radar image, by the map's name in the game.
+    map_art: BTreeMap<String, Arc<RenderImage>>,
 }
 
 impl LibraryPanel {
@@ -45,6 +58,7 @@ impl LibraryPanel {
             catch_up: CatchUpShown::default(),
             highlighted: None,
             scroll: ScrollHandle::new(),
+            map_art: BTreeMap::new(),
         }
     }
 
@@ -106,6 +120,18 @@ impl LibraryPanel {
         )
     }
 
+    /// Maps' radar images, for their rows. A file that is not a picture
+    /// leaves the rows without one.
+    pub(crate) fn show_map_art(&mut self, art: Vec<(String, Vec<u8>)>, cx: &mut Context<Self>) {
+        for (map, png) in art {
+            let image = Image::from_bytes(ImageFormat::Png, png);
+            if let Ok(art) = image.to_image_data(cx.svg_renderer()) {
+                self.map_art.insert(map, art);
+            }
+        }
+        cx.notify();
+    }
+
     pub(crate) fn show_matches(&mut self, matches: Vec<MatchRow>, cx: &mut Context<Self>) {
         self.matches = Some(matches);
         cx.notify();
@@ -128,6 +154,7 @@ impl LibraryPanel {
         style::surface(cx)
             .w_full()
             .py_12()
+            .border_dashed()
             .flex()
             .flex_col()
             .items_center()
@@ -158,45 +185,86 @@ impl LibraryPanel {
     }
 
     /// A stored match. The newest one carries the page's one filled button.
+    /// The map's radar image on the dark of the replay's stage, or the
+    /// stage alone while there is no image.
+    fn thumb(&self, map: &str, cx: &Context<Self>) -> Div {
+        let tile = style::stage(cx)
+            .relative()
+            .size(px(THUMB_SIZE))
+            .flex_none()
+            .overflow_hidden();
+        let Some(art) = self.map_art.get(map) else {
+            return tile;
+        };
+        // A radar image has a wide empty margin: the tile shows its middle.
+        let side = THUMB_SIZE * THUMB_ZOOM;
+        let inset = (side - THUMB_SIZE) / 2.0;
+        tile.child(
+            img(art.clone())
+                .absolute()
+                .left(px(-inset))
+                .top(px(-inset))
+                .size(px(side))
+                .object_fit(ObjectFit::Contain),
+        )
+    }
+
     fn match_row(&self, place: usize, row: &MatchRow, cx: &Context<Self>) -> Stateful<Div> {
         let (store, match_id) = (self.store.clone(), row.match_id);
-        let score = format!("{} : {}", row.score.team_a, row.score.team_b);
-        let way_in = if place == 0 {
-            style::small(style::main_button("review-newest", "Review")).into_any_element()
-        } else {
-            style::icon(Ic::ChevronRight, style::quiet_color(cx))
-                .small()
-                .into_any_element()
-        };
         let under_pointer = style::tint_color(cx);
-        let (map, rounds) = (map_title(&row.map), row.rounds);
         let line = match_list_row(("match", place), cx);
         let line = if self.highlighted == Some(place) {
             line.bg(under_pointer)
         } else {
             line
         };
+        let name = style::column()
+            .flex_1()
+            .min_w_0()
+            .child(style::fact_name(map_title(&row.map), cx))
+            .child(style::note(row.map.clone(), cx).text_xs());
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
+            .child(self.thumb(&row.map, cx))
+            .child(name)
+            .child(div().w(px(SCORE_COLUMN_WIDTH)).child(style::score(
+                row.score.team_a,
+                row.score.team_b,
+                cx,
+            )))
+            .child(number_cell(row.rounds.to_string(), cx))
+            .child(number_cell(row.kills.to_string(), cx))
             .child(
                 div()
-                    .w(px(MAP_COLUMN_WIDTH))
-                    .child(style::fact_name(map, cx)),
+                    .w(px(ADDED_COLUMN_WIDTH))
+                    .child(style::note(short_day(row.added), cx)),
             )
-            .child(
-                div()
-                    .w(px(SCORE_COLUMN_WIDTH))
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(score),
-            )
-            .child(style::note(format!("{rounds} rounds"), cx))
-            .child(div().flex_1())
-            .child(way_in)
+            .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)).small())
             .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
     }
 
-    /// The imports that are not done, then every match, newest first, as
-    /// one list with a line between its rows.
+    /// The names of the table's columns, over its rows.
+    fn table_head(cx: &Context<Self>) -> Div {
+        let head =
+            |name: &'static str, width: f32| div().w(px(width)).child(style::group_label(name, cx));
+        style::row()
+            .w_full()
+            .px_4()
+            .py_2()
+            .gap_4()
+            .items_center()
+            .border_b_1()
+            .border_color(style::line_color(cx))
+            .bg(style::background_color(cx))
+            .child(div().w(px(THUMB_SIZE)).flex_none())
+            .child(div().flex_1().child(style::group_label("Map", cx)))
+            .child(head("Score", SCORE_COLUMN_WIDTH))
+            .child(head("Rounds", NUMBER_COLUMN_WIDTH))
+            .child(head("Kills", NUMBER_COLUMN_WIDTH))
+            .child(head("Added", ADDED_COLUMN_WIDTH))
+            .child(div().w_4().flex_none())
+    }
+
     fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Stateful<Div> {
         let imports = self
             .imports_listed()
@@ -214,6 +282,21 @@ impl LibraryPanel {
             .min_h_0()
             .flex()
             .flex_col()
+            .overflow_hidden()
+            .child(Self::table_head(cx))
+            .child(self.rows(rows, last, line))
+    }
+
+    fn rows(
+        &self,
+        rows: Vec<Stateful<Div>>,
+        last: Option<Stateful<Div>>,
+        line: gpui_kit::Hsla,
+    ) -> Stateful<Div> {
+        style::column()
+            .id("match-rows")
+            .w_full()
+            .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .children(
@@ -239,20 +322,17 @@ impl LibraryPanel {
 
     /// The page's title with how many matches there are, and how to add one.
     fn head(&self, cx: &Context<Self>) -> Div {
-        let count = match self.matches.as_ref().map_or(0, Vec::len) {
-            0 => String::new(),
-            1 => "1 match".to_owned(),
-            many => format!("{many} matches"),
-        };
+        let count = self.matches.as_ref().map_or(0, Vec::len);
         style::row()
             .w_full()
             .items_baseline()
             .gap_3()
             .child(style::title("Matches", cx))
-            .child(style::note(count, cx))
+            .children((count > 0).then(|| style::count(count, cx).text_sm()))
             .child(div().flex_1())
-            .child(style::note(
-                "Drop a demo file anywhere, or press Ctrl O to pick one",
+            .child(style::key_hint(
+                "Ctrl O",
+                "add a demo, or drop one anywhere",
                 cx,
             ))
     }
@@ -289,12 +369,19 @@ impl Render for LibraryPanel {
 }
 
 /// A row of the list of matches: wider set than a row of a side list.
+/// A number in its own column of the table.
+fn number_cell(text: String, cx: &App) -> Div {
+    div()
+        .w(px(NUMBER_COLUMN_WIDTH))
+        .child(style::digits(text, cx).text_sm())
+}
+
 fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
         .w_full()
-        .px_5()
-        .py_3()
+        .px_4()
+        .py_2p5()
         .gap_4()
         .items_center()
         .text_color(style::text_color(cx))
