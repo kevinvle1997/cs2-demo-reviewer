@@ -21,7 +21,9 @@ use gpui_kit::{
 
 use crate::frame_loop::FrameLoop;
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
-use crate::panels::replay_side::{alive_count, kill_feed, roster_overlay, timeline_strip};
+use crate::panels::replay_side::{
+    alive_count, kill_feed, roster_overlay, round_story, timeline_strip,
+};
 use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
 use crate::store_thread::{Ask, OpenedMatch, Retuned, StoreHandle};
@@ -580,6 +582,7 @@ impl ReplayPanel {
             .pt_1()
             .pb_4()
             .gap_1()
+            .children(round_story(replay, cx))
             .child(scrub)
             .child(self.transport(replay, cx))
     }

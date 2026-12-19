@@ -14,13 +14,18 @@ use crate::model::match_model;
 use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{Rule, RuleInput};
+use crate::rule_bad_buy::BadBuy;
+use crate::rule_bomb_clock::BombClock;
 use crate::rule_counter_strafe::CounterStrafe;
 use crate::rule_crosshair_far::CrosshairFar;
+use crate::rule_died_flashed::DiedFlashed;
 use crate::rule_no_effect_utility::NoEffectUtility;
+use crate::rule_off_guard::OffGuard;
 use crate::rule_repeated_death_spot::RepeatedDeathSpot;
 use crate::rule_spray_control::SprayControl;
 use crate::rule_team_flash::TeamFlash;
 use crate::rule_untraded_death::UntradedDeath;
+use crate::rule_unused_utility::UnusedUtility;
 use crate::rule_whiffed_duel::WhiffedDuel;
 use crate::scoreboard::PlayerRound;
 use crate::tuning::{Tuning, rule_limits};
@@ -37,6 +42,11 @@ pub static RULES: &[&dyn Rule] = &[
     &SprayControl,
     &CrosshairFar,
     &WhiffedDuel,
+    &DiedFlashed,
+    &UnusedUtility,
+    &BadBuy,
+    &BombClock,
+    &OffGuard,
 ];
 
 /// What made a match's findings: each rule's version and the limits it ran with.
@@ -124,9 +134,21 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
 pub fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
-        Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,
-        Flag::UntradedDeathTeammateClose | Flag::ShotWhileMoving => 3.0,
-        Flag::TeamFlash | Flag::CrosshairFar | Flag::SprayDrift => 2.0,
+        Flag::UntradedDeathIsolated
+        | Flag::RepeatedDeathSpot
+        | Flag::WhiffedDuel
+        | Flag::LostOnTime => 4.0,
+        Flag::UntradedDeathTeammateClose
+        | Flag::ShotWhileMoving
+        | Flag::DiedFlashed
+        | Flag::ForcedAlone
+        | Flag::DefuseTooLate => 3.0,
+        Flag::TeamFlash
+        | Flag::CrosshairFar
+        | Flag::SprayDrift
+        | Flag::DiedWithUtility
+        | Flag::RifleWithoutArmor
+        | Flag::DiedGrenadeOut => 2.0,
         Flag::FlashNoEffect | Flag::HeNoEffect => 1.0,
     }
 }

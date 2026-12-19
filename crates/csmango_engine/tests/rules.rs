@@ -5,13 +5,14 @@
 use std::collections::BTreeSet;
 
 use csmango_engine::{
-    Blinded, Death, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind, Language,
-    MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
+    Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, Gear, GrenadeEffect, GrenadeKind,
+    Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
     evidence_key, flag_key, match_model, metric_key, words_in,
 };
 use strum::IntoEnumIterator;
 
 mod common;
+mod decisions;
 mod mechanics;
 
 use common::{facts_of, two_round_demo};
@@ -32,6 +33,10 @@ struct Scenario {
     grenades: Vec<GrenadeEffect>,
     shots: Vec<Shot>,
     engagements: Vec<Engagement>,
+    /// The demo the facts come from, when not the two-round demo.
+    demo: Option<DecodedDemo>,
+    /// The players' gear, when not what the demo gives.
+    gear: Option<Vec<Gear>>,
     flags: Vec<Flag>,
 }
 
@@ -91,6 +96,8 @@ fn scenario(rule: &'static str, what: &'static str) -> Scenario {
         grenades: Vec::new(),
         shots: Vec::new(),
         engagements: Vec::new(),
+        demo: None,
+        gear: None,
         flags: Vec::new(),
     }
 }
@@ -113,6 +120,21 @@ impl Scenario {
 
     fn fight(mut self, engagement: Engagement) -> Self {
         self.engagements = vec![engagement];
+        self
+    }
+
+    fn demo(mut self, demo: DecodedDemo) -> Self {
+        self.demo = Some(demo);
+        self
+    }
+
+    fn gear(mut self, gear: Vec<Gear>) -> Self {
+        self.gear = Some(gear);
+        self
+    }
+
+    fn flagged_each(mut self, flags: Vec<Flag>) -> Self {
+        self.flags = flags;
         self
     }
 
@@ -327,6 +349,7 @@ fn scenarios() -> Vec<Scenario> {
     all.extend(repeated_spot_edges());
     all.extend(repeated_spot_others());
     all.extend(mechanics::scenarios());
+    all.extend(decisions::scenarios());
     all
 }
 
@@ -337,15 +360,18 @@ fn rule_named(key: &str) -> &'static dyn Rule {
 
 #[test]
 fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
-    let (facts, _) = facts_of(two_round_demo());
-    let facts = facts.expect("the two-round demo passes the gate");
     for scenario in scenarios() {
+        let demo = scenario.demo.unwrap_or_else(two_round_demo);
+        let (facts, _) = facts_of(demo);
+        let facts = facts.expect("a scenario's demo passes the gate");
+        let from_the_demo = match_model(&facts);
         let model = MatchModel {
             deaths: scenario.deaths,
             grenades: scenario.grenades,
             shots: scenario.shots,
             engagements: scenario.engagements,
-            ..match_model(&facts)
+            gear: scenario.gear.unwrap_or(from_the_demo.gear.clone()),
+            ..from_the_demo
         };
         let input = RuleInput {
             facts: &facts,
