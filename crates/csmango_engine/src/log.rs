@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use strum::EnumIter;
 
 use crate::frames::Redraw;
@@ -163,7 +163,7 @@ pub fn level(event: &LogEvent) -> Level {
 }
 
 /// Milliseconds since 1970. The shells read the clock; the engine has none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct UnixMillis(pub u64);
 
 #[derive(Serialize)]

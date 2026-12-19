@@ -14,7 +14,7 @@ use csmango_engine::{
 use csmango_feature_review::{
     JudgeController, MetricLine, ReviewQueue, SetMeController, Step, evidence_sentences,
     flag_after, flagged_rounds, judge_request, judged_line, kept_judgments, kept_settings,
-    metric_lines, player_after, queue_line, verdict_of,
+    metric_lines, player_after, queue_line, set_aside_findings, verdict_of,
 };
 
 /// The hand-written demo, stored and opened: its one finding is the CT in
@@ -230,7 +230,7 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     assert_eq!(next_run, reply.value, "the next run reads the same");
     assert_eq!(
         judged_line(&next_run),
-        "Judged so far: 1 right, 0 wrong",
+        "Judged so far: 1 right, 0 not a mistake",
         "the count for under the queue"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
@@ -386,4 +386,38 @@ fn the_count_on_a_topic_follows_the_player_shown_and_not_the_kind_picked() {
         0,
         "a player with no flags counts none"
     );
+}
+
+#[test]
+fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
+    let open = opened();
+    let mut queue = ReviewQueue::new(&open, &Settings::default());
+    queue.step(Step::Next);
+    assert_eq!(queue.selected(), Some(0));
+    let mut judgments = Judgments::default();
+    let wrong = judge_request(&open, 0, Some(Verdict::Wrong)).expect("the demo has a finding");
+    judgments.judge(
+        &csmango_engine::Judged {
+            match_id: wrong.match_id,
+            player: wrong.player,
+            finding: &wrong.finding,
+        },
+        wrong.verdict,
+    );
+    let set_aside = set_aside_findings(&judgments, &open);
+    assert_eq!(set_aside, [0]);
+    queue.set_aside(set_aside, &open);
+    assert_eq!(
+        (
+            queue.order(),
+            queue.selected(),
+            queue.set_aside_count(&open)
+        ),
+        (&[][..], None, 1),
+        "the only flag is set aside, so nothing is left to select"
+    );
+    assert_eq!(queue.count_on(None, &open), 0);
+    queue.toggle_set_aside(&open);
+    assert!(queue.shows_set_aside());
+    assert_eq!(queue.order(), &[0][..], "shown again when asked for");
 }

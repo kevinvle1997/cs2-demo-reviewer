@@ -11,7 +11,8 @@ mod thresholds;
 mod tune;
 
 pub use judge::{
-    JudgeController, JudgeRequest, judge_request, judged_line, kept_judgments, verdict_of,
+    JudgeController, JudgeRequest, judge_request, judged_line, kept_judgments, set_aside_findings,
+    verdict_of,
 };
 pub use measures::{MetricLine, metric_lines};
 pub use queue::{

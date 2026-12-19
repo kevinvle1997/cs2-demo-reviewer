@@ -21,6 +21,10 @@ pub struct ReviewQueue {
     /// The findings the filter shows, the gravest first.
     order: Vec<usize>,
     selected: Option<usize>,
+    /// The findings the user set aside as not a mistake. The queue leaves
+    /// them out until asked to show them.
+    set_aside: Vec<usize>,
+    shows_set_aside: bool,
 }
 
 impl ReviewQueue {
@@ -35,7 +39,58 @@ impl ReviewQueue {
             filter,
             order: queue_order(&open.findings, &filter),
             selected: None,
+            set_aside: Vec::new(),
+            shows_set_aside: false,
         }
+    }
+
+    /// The order of what a filter shows, less what is set aside unless
+    /// that is shown too.
+    fn order_of(&self, filter: &FindingFilter, open: &OpenMatch) -> Vec<usize> {
+        let mut order = queue_order(&open.findings, filter);
+        if !self.shows_set_aside {
+            order.retain(|finding| !self.set_aside.contains(finding));
+        }
+        order
+    }
+
+    /// The findings set aside as not a mistake are these now. A selected
+    /// flag that was just set aside gives way to the one after it, so
+    /// that setting a flag aside moves on as a verdict does.
+    pub fn set_aside(&mut self, set_aside: Vec<usize>, open: &OpenMatch) {
+        let after = self.place().map(|place| self.order[place + 1..].to_vec());
+        self.set_aside = set_aside;
+        self.order = self.order_of(&self.filter, open);
+        let Some(selected) = self.selected else {
+            return;
+        };
+        if self.order.contains(&selected) {
+            return;
+        }
+        let next = after
+            .unwrap_or_default()
+            .into_iter()
+            .find(|finding| self.order.contains(finding));
+        self.selected = next.or_else(|| self.order.last().copied());
+    }
+
+    /// Shows the flags set aside among the rest, or leaves them out again.
+    pub fn toggle_set_aside(&mut self, open: &OpenMatch) {
+        self.shows_set_aside = !self.shows_set_aside;
+        self.set_filter(self.filter, open);
+    }
+
+    pub fn shows_set_aside(&self) -> bool {
+        self.shows_set_aside
+    }
+
+    /// How many of the flags the filter shows were set aside.
+    pub fn set_aside_count(&self, open: &OpenMatch) -> usize {
+        let shown = queue_order(&open.findings, &self.filter);
+        shown
+            .iter()
+            .filter(|finding| self.set_aside.contains(finding))
+            .count()
     }
 
     pub fn filter(&self) -> FindingFilter {
@@ -46,7 +101,7 @@ impl ReviewQueue {
     /// if it is still shown.
     pub fn set_filter(&mut self, filter: FindingFilter, open: &OpenMatch) {
         self.filter = filter;
-        self.order = queue_order(&open.findings, &filter);
+        self.order = self.order_of(&filter, open);
         self.selected = self.selected.filter(|finding| self.order.contains(finding));
     }
 
@@ -65,7 +120,7 @@ impl ReviewQueue {
             flag: None,
             topic,
         };
-        queue_order(&open.findings, &filter).len()
+        self.order_of(&filter, open).len()
     }
 
     /// The findings shown, the gravest first.

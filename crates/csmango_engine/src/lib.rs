@@ -38,8 +38,12 @@ mod scene;
 mod aim;
 mod weapons;
 
+mod backup;
 mod finding;
+mod habits;
 mod judgment;
+mod kept;
+mod notes;
 mod round_view;
 mod scoreboard;
 
@@ -78,6 +82,7 @@ mod index;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
+pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name};
 pub use bundle::{
     CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
     is_current, manifest_from_json, manifest_json, new_manifest, plan_catch_up, plan_import,
@@ -117,6 +122,7 @@ pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
 };
 pub use gate::{GateCheck, check_facts};
+pub use habits::{Focus, FocusPlan, HabitChange, HabitChangeAt, Habits, read_habits, save_habits};
 pub use import::{
     Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
     OpenMatch, RoundRequest, StageTimes, StoreDrivers, catch_up_match, import_demo, open_match,
@@ -141,6 +147,7 @@ pub use maps::{
 };
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
+pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,
