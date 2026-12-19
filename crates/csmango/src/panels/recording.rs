@@ -1,4 +1,5 @@
 use csmango_engine::ClipSettings;
+use csmango_feature_clips::ClipSwitch;
 use gpui_kit::{
     AnyElement, App, Context, Div, IntoElement, ParentElement as _, Render, Styled as _, Window,
     div,
@@ -50,9 +51,12 @@ impl RecordingPanel {
         cx.notify();
     }
 
-    fn record_by_itself(&mut self, on: bool, cx: &mut Context<Self>) {
-        self.clips.record_by_itself = on;
-        self.store.ask(Ask::RecordByItself(on));
+    fn switch(&mut self, switch: ClipSwitch, on: bool, cx: &mut Context<Self>) {
+        match switch {
+            ClipSwitch::RecordByItself => self.clips.record_by_itself = on,
+            ClipSwitch::StretchToWide => self.clips.stretch_to_wide = on,
+        }
+        self.store.ask(Ask::ClipSwitch(switch, on));
         cx.notify();
     }
 
@@ -73,8 +77,12 @@ impl RecordingPanel {
         .into_any_element()
     }
 
-    fn on_off(&self, cx: &Context<Self>) -> Div {
-        let on = self.clips.record_by_itself;
+    /// On and Off for one switch, the one in use marked.
+    fn on_off(&self, ids: [&'static str; 2], switch: ClipSwitch, cx: &Context<Self>) -> Div {
+        let on = match switch {
+            ClipSwitch::RecordByItself => self.clips.record_by_itself,
+            ClipSwitch::StretchToWide => self.clips.stretch_to_wide,
+        };
         let choice = |id, label, chosen: bool| {
             if chosen {
                 style::small(style::quiet_button(id, label))
@@ -85,12 +93,12 @@ impl RecordingPanel {
         style::row()
             .gap_1()
             .child(
-                choice("record-by-itself-on", "On", on)
-                    .on_click(cx.listener(|panel, _, _, cx| panel.record_by_itself(true, cx))),
+                choice(ids[0], "On", on)
+                    .on_click(cx.listener(move |panel, _, _, cx| panel.switch(switch, true, cx))),
             )
             .child(
-                choice("record-by-itself-off", "Off", !on)
-                    .on_click(cx.listener(|panel, _, _, cx| panel.record_by_itself(false, cx))),
+                choice(ids[1], "Off", !on)
+                    .on_click(cx.listener(move |panel, _, _, cx| panel.switch(switch, false, cx))),
             )
     }
 }
@@ -113,13 +121,34 @@ fn setting(name: &'static str, does: String, control: impl IntoElement, cx: &App
         .child(control)
 }
 
-impl Render for RecordingPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl RecordingPanel {
+    fn by_itself_row(&self, cx: &Context<Self>) -> Div {
         let idle = self.clips.idle_minutes;
         let minutes = if idle == 1 { "minute" } else { "minutes" };
-        let by_itself = format!(
+        let does = format!(
             "Records a newly imported match's clips once CS2 is closed and the PC has been left alone for {idle} {minutes}."
         );
+        let switch = self.on_off(
+            ["record-by-itself-on", "record-by-itself-off"],
+            ClipSwitch::RecordByItself,
+            cx,
+        );
+        setting("Record by itself", does, switch, cx)
+    }
+
+    fn stretch_row(&self, cx: &Context<Self>) -> Div {
+        let switch = self.on_off(["stretch-on", "stretch-off"], ClipSwitch::StretchToWide, cx);
+        setting(
+            "Stretch 4:3 to wide",
+            "For a stretched 4:3 game: clips are widened to 16:9, as your screen shows it. CS2 itself records 4:3. Takes effect from the next recording.".to_owned(),
+            switch,
+            cx,
+        )
+    }
+}
+
+impl Render for RecordingPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let said = self.said.clone().map(|said| style::note(said, cx));
         let waiting = self
             .recorder
@@ -135,8 +164,9 @@ impl Render for RecordingPanel {
                 cx,
             ))
             .children(said)
-            .child(setting("Record by itself", by_itself, self.on_off(cx), cx))
+            .child(self.by_itself_row(cx))
             .children(waiting)
+            .child(self.stretch_row(cx))
             .child(setting(
                 "Where your clips are",
                 "Open a match and go to Deaths & clips (key 3). Record clips is over the list of your deaths; pick a death and press Play here to watch both views.".to_owned(),

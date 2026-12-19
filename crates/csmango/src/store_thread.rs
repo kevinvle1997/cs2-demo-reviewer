@@ -31,8 +31,8 @@ use csmango_engine::{
     recorder_ready, words_in,
 };
 use csmango_feature_clips::{
-    MatchClips, PlanClipsController, PlanRequest, RecordByItselfController, RecordClipsController,
-    RecordRequest, WatchClipController, WatchInGame, unpacked_demo,
+    ClipSwitch, ClipSwitchController, MatchClips, PlanClipsController, PlanRequest,
+    RecordClipsController, RecordRequest, WatchClipController, WatchInGame, unpacked_demo,
 };
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
@@ -98,8 +98,8 @@ pub(crate) enum Ask {
     Habit(HabitChange),
     /// Download HLAE and FFmpeg into the app's own folder.
     SetUpRecorder,
-    /// The user turns recording by itself on or off.
-    RecordByItself(bool),
+    /// The user turns a clip setting on or off.
+    ClipSwitch(ClipSwitch, bool),
 }
 
 /// A moment of a stored match to watch in the game.
@@ -377,7 +377,7 @@ impl Store {
             Ask::Note(change) => self.note(change),
             Ask::Habit(change) => self.change_habit(change),
             Ask::SetUpRecorder => self.set_up_recorder(),
-            Ask::RecordByItself(on) => self.record_by_itself(on),
+            Ask::ClipSwitch(switch, on) => self.clip_switch(switch, on),
             Ask::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&problem_from(error, &mut Vec::new()));
@@ -406,11 +406,11 @@ impl Store {
         }
     }
 
-    fn record_by_itself(&mut self, on: bool) {
-        let controller = RecordByItselfController {
+    fn clip_switch(&mut self, switch: ClipSwitch, on: bool) {
+        let controller = ClipSwitchController {
             settings: self.settings.as_ref(),
         };
-        match controller.set(on) {
+        match controller.set(switch, on) {
             Ok(reply) => self.settings_changed(reply.value),
             Err(problem) => self.say(&problem),
         }

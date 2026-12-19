@@ -14,7 +14,7 @@ use csmango_engine::{
     WatchRequest, open_match, read_settings,
 };
 use csmango_feature_clips::{
-    MatchClips, PlanClipsController, RecordByItselfController, RecordClipsController,
+    ClipSwitch, ClipSwitchController, MatchClips, PlanClipsController, RecordClipsController,
     RecordRequest, WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary,
     line_state, plan_request, recorded_sentence, unpacked_demo,
 };
@@ -341,8 +341,10 @@ fn recording_by_itself_is_on_at_first_and_turning_it_off_is_kept_for_the_next_ru
     let kept = KeptSettings::default();
     let first = read_settings(&kept, &mut Vec::new()).expect("no file reads as the defaults");
     assert!(first.clips.record_by_itself, "on until the user says no");
-    let controller = RecordByItselfController { settings: &kept };
-    let reply = controller.set(false).expect("the settings are kept");
+    let controller = ClipSwitchController { settings: &kept };
+    let reply = controller
+        .set(ClipSwitch::RecordByItself, false)
+        .expect("the settings are kept");
     assert!(
         !reply.value.clips.record_by_itself,
         "the reply holds the choice"
@@ -353,7 +355,33 @@ fn recording_by_itself_is_on_at_first_and_turning_it_off_is_kept_for_the_next_ru
         next.clips.idle_minutes, first.clips.idle_minutes,
         "nothing else changes"
     );
-    controller.set(true).expect("the settings are kept");
+    controller
+        .set(ClipSwitch::RecordByItself, true)
+        .expect("the settings are kept");
     let again = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
     assert!(again.clips.record_by_itself, "and it can be turned back on");
+}
+
+#[test]
+fn stretching_clips_to_wide_is_off_at_first_and_kept_once_turned_on() {
+    let kept = KeptSettings::default();
+    let first = read_settings(&kept, &mut Vec::new()).expect("no file reads as the defaults");
+    assert!(
+        !first.clips.stretch_to_wide,
+        "clips keep the game's own shape until asked"
+    );
+    let controller = ClipSwitchController { settings: &kept };
+    let reply = controller
+        .set(ClipSwitch::StretchToWide, true)
+        .expect("the settings are kept");
+    assert!(
+        reply.value.clips.stretch_to_wide,
+        "the reply holds the choice"
+    );
+    let next = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
+    assert!(next.clips.stretch_to_wide, "the next run reads it");
+    assert!(
+        next.clips.record_by_itself,
+        "the other switch is left alone"
+    );
 }

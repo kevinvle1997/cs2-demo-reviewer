@@ -324,3 +324,15 @@ environment on to the game.
 Steam itself also has to be open and signed in. Record clips and Watch
 in CS2 now check for `steam.exe` first and, when it is not running, say
 "Steam is not open" instead of starting a game that would quit.
+
+# Stretch 4:3 clips to wide (December 19, 2026)
+
+You play stretched 4:3 and want clips to look like your game. CS2
+renders 4:3 and your screen stretches it, so HLAE records 4:3. Settings,
+Clips has a new switch, **Stretch 4:3 to wide** (off until you turn it
+on; settings key `clips.stretch_to_wide`). When on, FFmpeg widens every
+frame to 16:9 at its own height before encoding
+(`-vf scale=trunc(ih*16/9/2)*2:ih,setsar=1`): 1280x960 becomes
+1706x960. A frame that is already 16:9 keeps its size. Clips already
+recorded are not changed. Your other video settings (resolution,
+quality) come from your own CS2 config, which CsMango does not touch.

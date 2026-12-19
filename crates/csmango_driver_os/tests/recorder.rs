@@ -38,6 +38,10 @@ fn clip(view: ClipView, viewer: u8) -> ClipRequest {
 }
 
 fn script_of(players: &[PlayerFact]) -> csmango_driver_os::HlaeScript {
+    script_with(players, &ClipSettings::default())
+}
+
+fn script_with(players: &[PlayerFact], settings: &ClipSettings) -> csmango_driver_os::HlaeScript {
     let plan = RecordingPlan {
         clips: vec![clip(ClipView::Own, 0), clip(ClipView::Killer, 7)],
     };
@@ -47,7 +51,7 @@ fn script_of(players: &[PlayerFact]) -> csmango_driver_os::HlaeScript {
         clips: Path::new("clips"),
         players,
         plan: &plan,
-        settings: &ClipSettings::default(),
+        settings,
     };
     hlae_script(&job)
 }
@@ -55,6 +59,26 @@ fn script_of(players: &[PlayerFact]) -> csmango_driver_os::HlaeScript {
 fn text<'a>(files: &'a [ScriptFile], name: &str) -> &'a str {
     let file = files.iter().find(|file| file.name == name);
     file.map_or("", |file| file.text.as_str())
+}
+
+#[test]
+fn a_stretched_run_widens_each_frame_to_16_9_before_encoding() {
+    let settings = ClipSettings {
+        stretch_to_wide: true,
+        ..ClipSettings::default()
+    };
+    let script = script_with(&[player(0, "me"), player(7, "the killer")], &settings);
+    let entry = text(&script.files, "csmango/record.cfg");
+    let encoder = entry
+        .lines()
+        .find(|line| line.contains("settings add ffmpeg"));
+    assert_eq!(
+        encoder,
+        Some(
+            r#"mirv_streams settings add ffmpeg csmango "-vf scale=trunc(ih*16/9/2)*2:ih,setsar=1 -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p {QUOTE}{AFX_STREAM_PATH}\video.mp4{QUOTE}""#
+        ),
+        "the frame is widened at its own height, then encoded as before"
+    );
 }
 
 #[test]
