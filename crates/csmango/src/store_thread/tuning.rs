@@ -175,13 +175,13 @@ impl Store {
     }
 
     /// The index row follows the bundle that was rewritten.
-    fn match_caught_up(&self, match_id: MatchId) {
+    fn match_caught_up(&mut self, match_id: MatchId) {
         let request = IndexRequest {
             match_id,
             now: now(),
         };
         match list_match(request, self.index_drivers()) {
-            Ok(rows) => self.tell(Told::Matches(rows)),
+            Ok(rows) => self.tell_matches(rows),
             Err(problem) => self.say(&problem),
         }
     }

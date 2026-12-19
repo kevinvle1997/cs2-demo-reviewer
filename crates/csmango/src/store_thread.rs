@@ -114,8 +114,12 @@ pub(crate) struct ClipsShown {
 
 /// What the store thread tells the window.
 pub(crate) enum Told {
-    /// Every match in the library, newest first.
-    Matches(Vec<MatchRow>),
+    /// Every match in the library, newest first, with the radar image of
+    /// each map the list has not been given yet, as PNG files' bytes by map.
+    Matches {
+        matches: Vec<MatchRow>,
+        art: Vec<(String, Vec<u8>)>,
+    },
     /// Every import that is not done: waiting, running or failed.
     Imports(Vec<JobRow>),
     Opened(Box<OpenedMatch>),
@@ -250,6 +254,8 @@ struct Store {
     /// Asked once per run of the app: a PC that is offline is not asked again
     /// for every match opened.
     radar_images_asked: bool,
+    /// The maps whose radar image the list of matches already has.
+    maps_told: std::collections::BTreeSet<String>,
     /// The thresholds as kept, which every match opens and imports with.
     tuning: Tuning,
     /// The match on show, and its facts once a threshold was moved: read
@@ -288,6 +294,7 @@ impl Store {
             recording: false,
             open_map: None,
             radar_images_asked: false,
+            maps_told: std::collections::BTreeSet::new(),
             tuning: Tuning::default(),
             open_match: None,
             open_facts: None,
@@ -498,13 +505,13 @@ impl Store {
         self.tell(Told::Said(sentence(problem)));
     }
 
-    fn list_matches(&self) {
+    fn list_matches(&mut self) {
         let controller = ListMatchesController {
             drivers: self.index_drivers(),
         };
         match controller.list(now()) {
             Ok(reply) => {
-                self.tell(Told::Matches(reply.value));
+                self.tell_matches(reply.value);
                 for said in reply.sentences {
                     self.tell(Told::Said(said));
                 }
@@ -569,6 +576,26 @@ impl Store {
     }
 
     /// A map without an image file is drawn on the stand-in grid.
+    fn tell_matches(&mut self, matches: Vec<MatchRow>) {
+        let art = self.new_map_art(&matches);
+        self.tell(Told::Matches { matches, art });
+    }
+
+    /// Each map's radar image once, the first time a listed match is on it.
+    fn new_map_art(&mut self, matches: &[MatchRow]) -> Vec<(String, Vec<u8>)> {
+        let mut art = Vec::new();
+        for row in matches {
+            if self.maps_told.contains(&row.map) {
+                continue;
+            }
+            if let Some(png) = self.radar_png(&row.map) {
+                self.maps_told.insert(row.map.clone());
+                art.push((row.map.clone(), png));
+            }
+        }
+        art
+    }
+
     fn radar_png(&self, map: &str) -> Option<Vec<u8>> {
         std::fs::read(self.radar_file(map)?).ok()
     }
@@ -595,7 +622,7 @@ impl Store {
         });
     }
 
-    fn radar_images_fetched(&self, fetch: RadarFetch) {
+    fn radar_images_fetched(&mut self, fetch: RadarFetch) {
         let images = fetch.fetched.as_ref().map_or(0, Vec::len);
         append_log(
             &self.data_folder,
@@ -606,7 +633,11 @@ impl Store {
             },
         );
         match fetch.fetched {
-            Ok(images) => self.keep_radar_images(&images),
+            Ok(images) => {
+                self.keep_radar_images(&images);
+                // The list of matches shows the maps it had no image for.
+                self.list_matches();
+            }
             Err(problem) => self.say(&problem),
         }
     }
@@ -670,7 +701,7 @@ impl Store {
                 now: now(),
             };
             match list_match(request, self.index_drivers()) {
-                Ok(rows) => self.tell(Told::Matches(rows)),
+                Ok(rows) => self.tell_matches(rows),
                 Err(problem) => self.say(&problem),
             }
         }

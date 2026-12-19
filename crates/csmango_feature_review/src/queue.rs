@@ -222,6 +222,9 @@ pub struct QueueLine {
     pub who: String,
     /// The round and the time into it.
     pub when: String,
+    /// The same, apart, for a row that sets them in columns.
+    pub round: u16,
+    pub clock: String,
 }
 
 pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLine {
@@ -233,15 +236,13 @@ pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLi
     let ticks_in = round.map_or(0, |round| (finding.tick.0 - round.start.0).max(0));
     // The game runs 64 ticks a second, on every server.
     let seconds = ticks_in / 64;
+    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
     QueueLine {
         title: flag_title(finding.flag, words),
         who: player.map(|player| player.name.clone()).unwrap_or_default(),
-        when: format!(
-            "Round {}, {}:{:02}",
-            finding.round,
-            seconds / 60,
-            seconds % 60
-        ),
+        when: format!("Round {}, {clock}", finding.round),
+        round: finding.round,
+        clock,
     }
 }
 

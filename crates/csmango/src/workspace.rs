@@ -1,12 +1,12 @@
 mod commands;
 
-use csmango_engine::{FlagTopic, Settings, map_title, score};
+use csmango_engine::{FlagTopic, MatchRow, Settings, map_title, score};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::component::sidebar::{
     Sidebar, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
 };
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight,
+    AnyElement, App, AppContext as _, Context, Div, Entity, ExternalPaths, FocusHandle,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Render,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
@@ -30,6 +30,8 @@ const SIDEBAR_WIDTH: Pixels = px(208.);
 /// Wide enough for a flag's evidence to read as sentences, and no wider:
 /// the rest of the window is the map's.
 const SIDE_COLUMN_WIDTH: Pixels = px(372.);
+/// The bar over every screen of an open match.
+const TOP_BAR_HEIGHT: Pixels = px(52.);
 /// Room for the aim view's three strips under the map.
 const AIM_DRAWER_HEIGHT: Pixels = px(232.);
 /// The frame-time check keeps the two panels that say how this PC does.
@@ -38,7 +40,7 @@ const CHECK_SIDE_WIDTH: Pixels = px(440.);
 /// from its numbers.
 const TABLE_WIDTH: Pixels = px(1040.);
 /// A settings card reads as a form up to here; wider, a name drifts from its value.
-const SETTINGS_WIDTH: Pixels = px(640.);
+const SETTINGS_WIDTH: Pixels = px(880.);
 /// The palette reads as one list of short lines at this width.
 const PALETTE_WIDTH: Pixels = px(560.);
 /// What lies over the screen starts this far down, where the eye already is.
@@ -143,7 +145,7 @@ struct KeyHint {
 }
 
 /// The few keys worth learning first. The sheet of keys has the rest.
-const MATCH_HINTS: [KeyHint; 5] = [
+const MATCH_HINTS: [KeyHint; 4] = [
     KeyHint {
         key: "N",
         does: "next",
@@ -155,10 +157,6 @@ const MATCH_HINTS: [KeyHint; 5] = [
     KeyHint {
         key: "Space",
         does: "play",
-    },
-    KeyHint {
-        key: "Ctrl K",
-        does: "search",
     },
     KeyHint {
         key: "?",
@@ -210,6 +208,19 @@ struct Library {
 }
 
 impl Library {
+    /// The matches the list shows, and the radar images of their maps.
+    fn show_matches(
+        &self,
+        matches: Vec<MatchRow>,
+        art: Vec<(String, Vec<u8>)>,
+        cx: &mut Context<Workspace>,
+    ) {
+        self.list.update(cx, |list, cx| {
+            list.show_map_art(art, cx);
+            list.show_matches(matches, cx);
+        });
+    }
+
     /// A match was opened: the replay takes it, and the panels that read
     /// the replay's match show their part of it.
     fn show_match(&self, opened: OpenedMatch, cx: &mut Context<Workspace>) {
@@ -276,7 +287,9 @@ impl Library {
         let total = score(&open.rounds);
         Some(MatchName {
             map: map_title(&open.header.map),
-            score: format!("{} : {}", total.team_a, total.team_b),
+            won: total.team_a,
+            lost: total.team_b,
+            rounds: open.rounds.len(),
         })
     }
 
@@ -291,7 +304,10 @@ impl Library {
 
 struct MatchName {
     map: String,
-    score: String,
+    /// Rounds won by the team that started on one side, then the other.
+    won: u16,
+    lost: u16,
+    rounds: usize,
 }
 
 impl Workspace {
@@ -339,9 +355,7 @@ impl Workspace {
             return;
         };
         match told {
-            Told::Matches(matches) => library
-                .list
-                .update(cx, |list, cx| list.show_matches(matches, cx)),
+            Told::Matches { matches, art } => library.show_matches(matches, art, cx),
             Told::Imports(imports) => library
                 .list
                 .update(cx, |list, cx| list.show_imports(imports, cx)),
@@ -439,7 +453,12 @@ impl Workspace {
                 self.sidebar_item("Notes", Ic::NotebookPen, Screen::Notes, cx),
                 library.notes.read(cx).moment_count(),
             ));
-        Some(SidebarGroup::new(format!("{}  {}", name.map, name.score)).child(menu))
+        let (won, lost) = (name.won, name.lost);
+        Some(
+            SidebarGroup::new(name.map.to_uppercase())
+                .suffix(move |_, cx| style::score(won, lost, cx).text_xs())
+                .child(menu),
+        )
     }
 
     /// Review, with the topics of its flags under it: each leads to the
@@ -505,17 +524,33 @@ impl Workspace {
             .on_click(cx.listener(move |workspace, _, window, cx| workspace.run(what, window, cx)))
     }
 
+    /// The app's mark over the sidebar, with its name and the way into the
+    /// palette under it while there is room.
+    fn app_head(&self, collapsed: bool, cx: &Context<Self>) -> Div {
+        let mark = style::row().gap_2().p_2().child(style::app_mark(cx));
+        if collapsed {
+            return mark;
+        }
+        let search = style::search_box("sidebar-search", key_label(PALETTE_KEY), cx).on_click(
+            cx.listener(|workspace, _, window, cx| workspace.run(Do::Palette, window, cx)),
+        );
+        style::column()
+            .w_full()
+            .gap_2()
+            .child(mark.child(style::app_name(cx)))
+            .child(search)
+    }
+
     /// The way around the app. It folds down to its icons, and it stays
     /// quieter than the screen beside it.
     fn sidebar(&self, library: &Library, cx: &Context<Self>) -> impl IntoElement + use<> {
         let collapsed = self.sidebar_collapsed;
-        let matches = SidebarGroup::new("Library").child(
+        let matches = SidebarGroup::new("LIBRARY").child(
             SidebarMenu::new()
                 .child(self.sidebar_item("Matches", Ic::Library, Screen::Matches, cx))
                 .child(self.sidebar_item("Focus", Ic::Goal, Screen::Focus, cx)),
         );
         let app = SidebarMenu::new()
-            .child(self.asked_item("Search", Ic::Search, PALETTE_KEY, cx))
             .child(self.asked_item("Keys", Ic::Keyboard, SHEET_KEY, cx))
             .child(self.settings_item(cx));
         let toggle = SidebarToggleButton::new()
@@ -524,10 +559,10 @@ impl Workspace {
         Sidebar::new("sidebar")
             .w(SIDEBAR_WIDTH)
             .collapsed(collapsed)
-            .header(app_head(collapsed, cx))
+            .header(self.app_head(collapsed, cx))
             .child(matches)
             .children(self.match_group(library, cx))
-            .child(SidebarGroup::new("App").child(app))
+            .child(SidebarGroup::new("APP").child(app))
             .footer(SidebarFooter::new().child(toggle))
     }
 
@@ -537,11 +572,10 @@ impl Workspace {
         let Some(name) = library.match_name(cx) else {
             return nothing_open(cx).into_any_element();
         };
-        let stage = style::surface(cx)
+        let stage = div()
             .flex_1()
             .min_h_0()
             .w_full()
-            .overflow_hidden()
             .child(library.replay.clone());
         let aim = library.shows_a_fight(cx).then(|| {
             style::surface(cx)
@@ -558,13 +592,17 @@ impl Workspace {
             .gap_4()
             .child(stage)
             .children(aim);
-        style::row()
-            .size_full()
-            .p_5()
-            .gap_5()
+        let body = style::row()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .items_start()
-            .child(left)
-            .child(side_column(library, list, &name, cx))
+            .child(left.p_4().pr_3())
+            .child(side_column(library, list, cx));
+        style::column()
+            .size_full()
+            .child(top_bar(&name, cx))
+            .child(body)
             .into_any_element()
     }
 
@@ -572,21 +610,24 @@ impl Workspace {
         let Some(name) = library.match_name(cx) else {
             return nothing_open(cx).into_any_element();
         };
-        style::column()
+        let table = style::column()
             .id("scoreboard-screen")
-            .size_full()
+            .flex_1()
+            .min_h_0()
+            .w_full()
             .overflow_y_scroll()
-            .px_10()
-            .py_8()
-            .gap_5()
-            .child(match_title(&name, cx))
+            .p_6()
             .child(
                 style::surface(cx)
                     .w_full()
                     .max_w(TABLE_WIDTH)
-                    .p_5()
+                    .overflow_hidden()
                     .children(library.replay.read(cx).scoreboard(cx)),
-            )
+            );
+        style::column()
+            .size_full()
+            .child(top_bar(&name, cx))
+            .child(table)
             .into_any_element()
     }
 
@@ -734,7 +775,7 @@ impl Workspace {
 
 /// The list that belongs to the screen, under the match's name and over
 /// the keys that work here.
-fn side_column(library: &Library, list: SideList, name: &MatchName, cx: &App) -> Div {
+fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
     let list = match list {
         SideList::Deaths => library.clips.clone().into_any_element(),
         SideList::Flags => library.review.clone().into_any_element(),
@@ -747,25 +788,38 @@ fn side_column(library: &Library, list: SideList, name: &MatchName, cx: &App) ->
         .w(SIDE_COLUMN_WIDTH)
         .h_full()
         .flex_none()
-        .gap_3()
-        .child(match_title(name, cx))
-        .child(div().flex_1().min_h_0().w_full().child(list))
-        .child(style::row().w_full().gap_3().flex_wrap().children(hints))
+        .border_l_1()
+        .border_color(style::line_color(cx))
+        .child(div().flex_1().min_h_0().w_full().p_4().child(list))
+        .child(
+            style::row()
+                .w_full()
+                .px_4()
+                .py_2()
+                .gap_3()
+                .flex_wrap()
+                .border_t_1()
+                .border_color(style::line_color(cx))
+                .children(hints),
+        )
 }
 
-fn match_title(name: &MatchName, cx: &App) -> Div {
+/// The bar over a match's screens: where the user is, the map, the score
+/// and how long the match was. Every screen of a match has the same one.
+fn top_bar(name: &MatchName, cx: &App) -> Div {
     style::row()
         .w_full()
+        .h(TOP_BAR_HEIGHT)
+        .flex_none()
+        .px_5()
         .gap_3()
-        .items_baseline()
-        .child(style::subtitle(name.map.clone(), cx))
-        .child(
-            div()
-                .text_lg()
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(style::quiet_color(cx))
-                .child(name.score.clone()),
-        )
+        .items_center()
+        .border_b_1()
+        .border_color(style::line_color(cx))
+        .child(style::note("Matches  /", cx))
+        .child(style::fact_name(name.map.clone(), cx))
+        .child(style::score(name.won, name.lost, cx))
+        .child(style::note(format!("{} rounds", name.rounds), cx))
 }
 
 fn settings_card(name: &'static str, cx: &App) -> Div {
@@ -824,16 +878,6 @@ fn keep_the_focus(window: &mut Window, cx: &mut Context<Workspace>) -> FocusHand
     })
     .detach();
     focus
-}
-
-/// The app's mark over the sidebar, with its name while there is room.
-fn app_head(collapsed: bool, cx: &App) -> Div {
-    let name = (!collapsed).then(|| style::app_name(cx));
-    style::row()
-        .gap_2()
-        .p_2()
-        .child(style::app_mark(cx))
-        .children(name)
 }
 
 /// A sidebar entry with the size of its list beside it, once that is known.

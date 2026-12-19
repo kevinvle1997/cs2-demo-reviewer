@@ -38,12 +38,11 @@ const NAME_LINE: f32 = 16.0;
 const NAME_GAP: f32 = 7.0;
 const NAME_PAD_X: f32 = 4.0;
 const NAME_PAD_Y: f32 = 1.0;
-const NAME_CORNER: f32 = 6.0;
+const NAME_CORNER: f32 = 3.0;
 const NAME_STACK_GAP: f32 = 1.0;
-/// The patch's edge has the side's colour, quietly: a stacked name keeps
-/// its side when it has moved away from its dot.
-const NAME_EDGE: f32 = 1.0;
-const NAME_EDGE_OPACITY: f32 = 0.55;
+/// A stacked name keeps its side by a short bar of the side's colour on
+/// the patch's left edge, not by a frame around it.
+const NAME_SIDE_BAR: f32 = 2.0;
 const OWN_RING_GAP: f32 = 5.0;
 const OWN_RING_WIDTH: f32 = 2.0;
 
@@ -170,15 +169,16 @@ fn paint_name(
     let at = label.at;
     let top_left = point(origin.x + px(at.left), origin.y + px(at.top));
     let patch = Bounds::new(top_left, size(px(at.width), px(at.height)));
-    let edge = side_color(job, label.dot.side).opacity(NAME_EDGE_OPACITY);
     window.paint_quad(quad(
         patch,
         px(NAME_CORNER),
         job.label_back,
-        px(NAME_EDGE),
-        edge,
+        px(0.0),
+        transparent_black(),
         BorderStyle::default(),
     ));
+    let bar = Bounds::new(top_left, size(px(NAME_SIDE_BAR), px(at.height)));
+    window.paint_quad(fill(bar, side_color(job, label.dot.side)));
     let text_at = point(top_left.x + px(NAME_PAD_X), top_left.y + px(NAME_PAD_Y));
     // A name that cannot be drawn this frame is drawn the next.
     label

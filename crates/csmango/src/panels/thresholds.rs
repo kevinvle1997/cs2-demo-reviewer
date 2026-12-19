@@ -20,7 +20,9 @@ use crate::style;
 
 /// Wide enough to drag a slider in fine steps, narrow enough to keep the
 /// value beside it in view.
-const SLIDER_WIDTH: f32 = 260.0;
+const SLIDER_WIDTH: f32 = 200.0;
+/// Room for "750 units" and, under it, "default 750 units".
+const VALUE_WIDTH: f32 = 130.0;
 
 /// The Thresholds card of Settings: a slider for every number a rule
 /// compares against. Each move is kept and the open match's flags are made
@@ -125,20 +127,31 @@ impl ThresholdsPanel {
     }
 
     fn rule_block(&self, rule: &RuleThresholds, cx: &Context<Self>) -> Div {
-        let count = rule.flags_in_match.map(|flags| match flags {
-            1 => "1 flag in the open match".to_owned(),
-            many => format!("{many} flags in the open match"),
+        let count = rule.flags_in_match.map(|flags| {
+            style::row()
+                .gap_1()
+                .items_baseline()
+                .child(style::count(flags, cx).text_sm())
+                .child(style::note("in the open match", cx).text_xs())
         });
         let head = style::row()
+            .w_full()
             .items_baseline()
             .gap_3()
-            .child(style::fact_name(rule.title.clone(), cx))
-            .children(count.map(|count| style::note(count, cx)));
+            .child(style::fact_name(rule.title.clone(), cx).flex_1())
+            .children(count);
         let lines = rule
             .thresholds
             .iter()
             .map(|line| self.threshold_row(rule.rule, line, cx));
-        style::column().gap_2().child(head).children(lines)
+        style::column()
+            .w_full()
+            .pt_4()
+            .gap_3()
+            .border_t_1()
+            .border_color(style::line_color(cx))
+            .child(head)
+            .children(lines)
     }
 
     fn threshold_row(&self, rule: &'static str, line: &ThresholdLine, cx: &Context<Self>) -> Div {
@@ -148,7 +161,13 @@ impl ThresholdsPanel {
         let default = line
             .moved
             .then(|| style::note(format!("default {}", line.default_text), cx));
+        let value = style::column()
+            .w(px(VALUE_WIDTH))
+            .flex_none()
+            .child(style::measure(&line.value_text, cx))
+            .children(default.map(|default| default.text_xs()));
         let control = style::row()
+            .flex_none()
             .gap_3()
             .items_center()
             .children(slider.map(|slider| {
@@ -156,11 +175,12 @@ impl ThresholdsPanel {
                     .w(px(SLIDER_WIDTH))
                     .child(Slider::new(&slider.state).horizontal())
             }))
-            .child(style::fact_value(line.value_text.clone(), cx))
-            .children(default);
-        style::column()
-            .gap_1()
-            .child(style::note(line.meaning.clone(), cx))
+            .child(value);
+        style::row()
+            .w_full()
+            .gap_6()
+            .items_center()
+            .child(style::note(line.meaning.clone(), cx).flex_1().min_w_0())
             .child(control)
     }
 
@@ -198,7 +218,7 @@ impl Render for ThresholdsPanel {
 
 fn intro(cx: &App) -> Div {
     style::note(
-        "Each rule flags a moment when it crosses these numbers. Moving one changes the open match's flags at once. Your other matches catch up in the background once you leave Settings.",
+        "Move a number and the open match's flags change at once. Other matches catch up after you leave Settings.",
         cx,
     )
 }

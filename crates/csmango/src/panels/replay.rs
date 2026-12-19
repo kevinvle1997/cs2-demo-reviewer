@@ -13,16 +13,15 @@ use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, FontWeight, Image, ImageFormat,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, RenderImage, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div,
-    fill, px,
+    App, AppContext as _, Context, Div, Entity, Image, ImageFormat, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, RenderImage, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div, fill, px,
 };
 
 use crate::frame_loop::FrameLoop;
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
 use crate::panels::replay_side::{
-    alive_count, kill_feed, roster_overlay, round_story, timeline_strip,
+    HudLine, hud, kill_feed, roster_overlay, round_story, timeline_strip,
 };
 use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
@@ -31,17 +30,19 @@ use crate::style::{self, Ic};
 
 /// The scrub bar moves in steps this fine: a thousandth of a round.
 const SCRUB_STEP: f32 = 0.001;
-const SCRUB_TO_MARKS_GAP: f32 = 2.0;
-/// The strip of rounds: a square a round, a dot over a flagged one, and a
-/// wider gap where the sides swap. Overtime has no such gap of its own.
-const ROUND_SQUARE_SIZE: f32 = 12.0;
+/// The strip of rounds: a numbered box a round, as wide as the strip
+/// allows up to a limit, a dot on a flagged one, and a wider gap where the
+/// sides swap. Overtime has no such gap of its own.
+const ROUND_BOX_HEIGHT: f32 = 22.0;
+const ROUND_BOX_MAX_WIDTH: f32 = 56.0;
 const ROUND_CORNER: f32 = 4.0;
-const ROUND_FLAG_SIZE: f32 = 4.0;
+const ROUND_FLAG_SIZE: f32 = 6.0;
 const ROUND_GAP: f32 = 3.0;
-const HALF_TIME_GAP: f32 = 6.0;
+const HALF_TIME_GAP: f32 = 10.0;
 const REGULATION_ROUNDS: usize = 24;
-/// The rounds that are not on show step back behind the one that is.
-const OTHER_ROUND_OPACITY: f32 = 0.38;
+/// A round not on show is a tint of the winner's colour, with its number
+/// in that colour; the one on show is filled.
+const OTHER_ROUND_TINT: f32 = 0.16;
 const SECONDS_A_MINUTE: u64 = 60;
 /// The speeds as the menu lists them, slowest first.
 const SPEEDS: [Speed; 5] = [
@@ -201,7 +202,7 @@ impl ReplayPanel {
     /// The open match's scoreboard, for the screen that shows it alone.
     pub(crate) fn scoreboard(&self, cx: &App) -> Option<Div> {
         let replay = self.replay.borrow();
-        Some(scoreboard_table(replay.as_ref()?, cx))
+        Some(scoreboard_table(replay.as_ref()?, self.me, cx))
     }
 
     /// The match on show, for the review panel to read beside this one.
@@ -373,14 +374,14 @@ impl ReplayPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.command(command, cx)))
     }
 
-    /// A square a round, in the colour of the side that won it, with a dot
-    /// over the rounds that hold a flag of the queue's list. A click goes
-    /// to the round.
+    /// A numbered box a round, tinted with the colour of the side that won
+    /// it, with a dot on the rounds that hold a flag of the queue's list. A
+    /// click goes to the round.
     fn round_strip(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rounds = &replay.open().rounds;
         let now = replay.playback().round;
         let last_of_first_half = rounds.len().min(REGULATION_ROUNDS) / 2;
-        let strip = style::row().items_end().gap(px(ROUND_GAP));
+        let strip = style::row().w_full().gap(px(ROUND_GAP));
         rounds.iter().fold(strip, |strip, round| {
             let square = RoundSquare {
                 number: round.number,
@@ -390,7 +391,7 @@ impl ReplayPanel {
             };
             let strip = strip.child(self.round_square(square, cx));
             if usize::from(round.number) == last_of_first_half {
-                return strip.child(div().w(px(HALF_TIME_GAP)));
+                return strip.child(div().flex_none().w(px(HALF_TIME_GAP)));
             }
             strip
         })
@@ -398,29 +399,42 @@ impl ReplayPanel {
 
     fn round_square(&self, round: RoundSquare, cx: &Context<Self>) -> Stateful<Div> {
         let color = style::side_color(round.winner, cx);
-        let flag = div().size(px(ROUND_FLAG_SIZE)).rounded_full();
-        let flag = if round.is_flagged {
-            flag.bg(style::flag_color(cx))
-        } else {
-            flag
-        };
-        let square = div().size(px(ROUND_SQUARE_SIZE)).rounded(px(ROUND_CORNER));
+        let number = round.number;
+        let label = style::digits(number.to_string(), cx).text_xs();
+        let square = div()
+            .id(("round", usize::from(number)))
+            .relative()
+            .flex_1()
+            .max_w(px(ROUND_BOX_MAX_WIDTH))
+            .h(px(ROUND_BOX_HEIGHT))
+            .rounded(px(ROUND_CORNER))
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer();
         let square = if round.is_on_show {
             square
                 .bg(color)
-                .border_2()
-                .border_color(style::text_color(cx))
+                .child(label.text_color(style::stage_text_color()))
         } else {
-            square.bg(color.opacity(OTHER_ROUND_OPACITY))
+            square
+                .bg(color.opacity(OTHER_ROUND_TINT))
+                .hover(move |square| square.bg(color.opacity(OTHER_ROUND_TINT * 2.0)))
+                .child(label.text_color(color))
         };
-        let number = round.number;
-        style::column()
-            .id(("round", usize::from(number)))
-            .items_center()
-            .gap(px(ROUND_GAP))
-            .cursor_pointer()
-            .child(flag)
-            .child(square)
+        let flag = round.is_flagged.then(|| {
+            div()
+                .absolute()
+                .top(px(-ROUND_FLAG_SIZE / 2.0))
+                .right(px(-ROUND_FLAG_SIZE / 2.0))
+                .size(px(ROUND_FLAG_SIZE))
+                .rounded_full()
+                .border_1()
+                .border_color(style::background_color(cx))
+                .bg(style::flag_color(cx))
+        });
+        square
+            .children(flag)
             .on_click(cx.listener(move |panel, _, _, cx| {
                 panel.command(PlaybackCommand::GoToRound(number), cx);
             }))
@@ -447,24 +461,17 @@ impl ReplayPanel {
     }
 
     /// The round on show and how far into it the replay is.
-    fn round_clock(replay: &Replay, cx: &App) -> Div {
+    fn hud_line(replay: &Replay) -> HudLine {
         let playback = replay.playback();
         let into_round = round_time(playback, &replay.open().rounds).as_secs();
-        let clock = format!(
-            "{}:{:02}",
-            into_round / SECONDS_A_MINUTE,
-            into_round % SECONDS_A_MINUTE
-        );
-        style::row()
-            .gap_2()
-            .items_center()
-            .pl_2()
-            .child(
-                div()
-                    .font_weight(FontWeight::MEDIUM)
-                    .child(format!("Round {}", playback.round)),
-            )
-            .child(style::mono(clock, cx))
+        HudLine {
+            round: playback.round,
+            clock: format!(
+                "{}:{:02}",
+                into_round / SECONDS_A_MINUTE,
+                into_round % SECONDS_A_MINUTE
+            ),
+        }
     }
 
     fn play_button(playing: bool, cx: &Context<Self>) -> Button {
@@ -507,9 +514,6 @@ impl ReplayPanel {
                 next,
                 cx,
             ))
-            .child(Self::round_clock(replay, cx))
-            .child(div().flex_1())
-            .child(self.round_strip(replay, cx))
             .child(div().flex_1())
             .child(players)
             .child(self.speed_menu(playback.speed, cx))
@@ -528,18 +532,18 @@ impl ReplayPanel {
             replay: self.replay.clone(),
             radar: self.radar.clone(),
             draw_list: self.draw_list.clone(),
-            t: style::side_color(Side::T, cx),
-            ct: style::side_color(Side::Ct, cx),
-            outline: style::dot_outline_color(cx),
-            floor: style::line_color(cx),
+            t: style::stage_side_color(Side::T),
+            ct: style::stage_side_color(Side::Ct),
+            outline: style::stage_color(),
+            floor: style::stage_raised_color(),
             good: style::good_color(cx),
             warn: style::warn_color(cx),
             names: Rc::new(names),
             me: my_place.and_then(|place| u8::try_from(place).ok().map(PlayerSlot)),
-            label: style::text_color(cx),
-            label_back: style::overlay_color(cx),
+            label: style::stage_text_color(),
+            label_back: style::stage_overlay_color(),
         };
-        let background = style::surface_color(cx);
+        let background = style::stage_color();
         canvas(
             |_, _, _| {},
             move |bounds, (), window, cx| {
@@ -550,41 +554,41 @@ impl ReplayPanel {
         .size_full()
     }
 
-    /// The map as large as its surface allows, with the count of players
-    /// alive, the kill feed and the rosters over its corners.
+    /// The map as large as its dark stage allows, with the heads-up
+    /// display, the kill feed and the rosters over its corners.
     fn stage(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rosters = self.shows_players.then(|| {
             [Side::T, Side::Ct].map(|side| roster_overlay(replay, &self.roster, side, cx))
         });
-        div()
+        style::stage(cx)
             .relative()
             .flex_1()
             .min_h_0()
             .w_full()
+            .overflow_hidden()
             .child(self.radar_canvas(replay, cx))
-            .child(alive_count(&self.roster, cx))
-            .child(kill_feed(replay, cx))
+            .child(hud(Self::hud_line(replay), &self.roster, cx))
+            .child(kill_feed(replay))
             .children(rosters.into_iter().flatten())
     }
 
-    /// The scrub bar over the round's marks, and under them what moves
-    /// the replay.
+    /// Under the stage: the rounds, the scrub bar with the round's marks
+    /// across it, what moves the replay, and the round's story.
     fn controls(&self, replay: &Replay, cx: &Context<Self>) -> Div {
-        let scrub = style::column()
+        let scrub = div()
+            .relative()
             .w_full()
-            .gap(px(SCRUB_TO_MARKS_GAP))
             .child(Slider::new(&self.scrub).horizontal())
             .child(timeline_strip(replay, cx));
         style::column()
             .w_full()
             .flex_none()
-            .px_5()
-            .pt_1()
-            .pb_4()
-            .gap_1()
-            .children(round_story(replay, cx))
+            .pt_3()
+            .gap_2()
+            .child(self.round_strip(replay, cx))
             .child(scrub)
             .child(self.transport(replay, cx))
+            .children(round_story(replay, cx))
     }
 }
 

@@ -1,5 +1,5 @@
-//! What stands around the replay's radar: the marks under the scrub bar,
-//! and over the map's corners the count of players alive, the kill feed and,
+//! What stands around the replay's radar: the marks across the scrub bar,
+//! and over the map's corners the heads-up display, the kill feed and,
 //! while they are asked for, the rosters.
 
 use csmango_engine::{KillFact, MarkerKind, PlayerSlot, RosterLine, RoundMarker, Side};
@@ -8,16 +8,19 @@ use gpui_kit::{App, Div, FontWeight, Hsla, ParentElement as _, Styled as _, div,
 
 use crate::style;
 
-/// The strip of timeline marks, and each mark in it. A flag is a dot wider
-/// than a kill's bar, so the flags are what the strip shows first.
-const STRIP_HEIGHT: f32 = 10.0;
+/// The marks lie across the scrub bar itself, centred on its track: a flag
+/// is a tall violet bar, what the game did a short tick. The Kit's slider
+/// is 24 px high with its track in the middle.
+const SCRUB_MIDDLE: f32 = 12.0;
+const FLAG_HEIGHT: f32 = 14.0;
+const FLAG_WIDTH: f32 = 3.0;
 const MARK_HEIGHT: f32 = 8.0;
 const MARK_WIDTH: f32 = 2.0;
-const FLAG_SIZE: f32 = 8.0;
 /// Kills and the bomb step back behind the flags.
 const MARK_OPACITY: f32 = 0.7;
-/// The dot of a side's colour before its count of players alive.
-const ALIVE_DOT_SIZE: f32 = 9.0;
+/// One square a player on the heads-up display, lit while they live.
+const PIP_SIZE: f32 = 8.0;
+const PIP_CORNER: f32 = 2.0;
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
 /// A dead player's line stays readable and steps back.
 const DEAD_LINE_OPACITY: f32 = 0.45;
@@ -29,11 +32,14 @@ const HEALTH_WIDTH: f32 = 30.0;
 /// A roster over a corner of the map: room for a name, a weapon and the
 /// numbers, and no more of the map covered than that.
 const ROSTER_WIDTH: f32 = 340.0;
+/// The corners of what lies over the map: small, like the map's own marks.
+const OVER_MAP_CORNER: f32 = 4.0;
 
-/// The round's kills, bomb and flags on one line, each where the scrub
-/// bar above it has that moment.
+/// The round's kills, bomb and flags, each across the scrub bar where the
+/// bar has that moment. The layer catches no clicks, so the bar under it
+/// still scrubs.
 pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
-    let strip = div().relative().w_full().h(px(STRIP_HEIGHT)).flex_none();
+    let strip = div().absolute().top_0().left_0().size_full();
     replay
         .markers()
         .iter()
@@ -42,19 +48,23 @@ pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
 
 fn timeline_mark(mark: &RoundMarker, cx: &App) -> Div {
     let color = marker_color(mark.kind, cx);
-    let placed = div().absolute().top_px().left(relative(mark.share));
-    if is_dot(mark.kind) {
-        return placed.size(px(FLAG_SIZE)).rounded_full().bg(color);
-    }
-    placed
-        .w(px(MARK_WIDTH))
-        .h(px(MARK_HEIGHT))
+    let (width, height, color) = if is_flag(mark.kind) {
+        (FLAG_WIDTH, FLAG_HEIGHT, color)
+    } else {
+        (MARK_WIDTH, MARK_HEIGHT, color.opacity(MARK_OPACITY))
+    };
+    div()
+        .absolute()
+        .top(px(SCRUB_MIDDLE - height / 2.0))
+        .left(relative(mark.share))
+        .w(px(width))
+        .h(px(height))
         .rounded_sm()
-        .bg(color.opacity(MARK_OPACITY))
+        .bg(color)
 }
 
-/// Flags and bookmarks are dots; what the game did is a tick.
-fn is_dot(kind: MarkerKind) -> bool {
+/// Flags and bookmarks stand tall; what the game did is a short tick.
+fn is_flag(kind: MarkerKind) -> bool {
     match kind {
         MarkerKind::Flag(_) | MarkerKind::Bookmark => true,
         MarkerKind::Kill(_)
@@ -66,41 +76,76 @@ fn is_dot(kind: MarkerKind) -> bool {
     }
 }
 
-/// How many of each side still stand, over the map's top left corner.
-pub(crate) fn alive_count(roster: &[RosterLine], cx: &App) -> Div {
-    style::row()
-        .absolute()
-        .top_3()
-        .left_3()
-        .px_3()
-        .py_1()
-        .gap_3()
-        .rounded_full()
-        .bg(style::overlay_color(cx))
-        .child(alive_on(Side::T, roster, cx))
-        .child(alive_on(Side::Ct, roster, cx))
+/// What the heads-up display over the map's top left corner says.
+pub(crate) struct HudLine {
+    pub(crate) round: u16,
+    pub(crate) clock: String,
 }
 
-fn alive_on(side: Side, roster: &[RosterLine], cx: &App) -> Div {
-    let alive = roster
-        .iter()
-        .filter(|line| line.side == side && line.alive)
-        .count();
-    style::row()
+/// The round, its clock and a square for each player, lit while they
+/// live: T on the left, CT on the right, as on the game's own HUD.
+pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
+    let round = style::row()
+        .gap_2()
+        .items_baseline()
+        .child(
+            div()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(style::stage_quiet_color())
+                .child("ROUND"),
+        )
+        .child(
+            style::digits(line.round.to_string(), cx)
+                .text_color(style::stage_text_color())
+                .font_weight(FontWeight::MEDIUM),
+        )
+        .child(
+            style::digits(line.clock, cx)
+                .text_sm()
+                .text_color(style::stage_quiet_color()),
+        );
+    let pips = style::row()
         .gap_1()
         .items_center()
-        .child(
-            div()
-                .size(px(ALIVE_DOT_SIZE))
-                .rounded_full()
-                .bg(style::side_color(side, cx)),
-        )
-        .child(
-            div()
-                .text_sm()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(alive.to_string()),
-        )
+        .child(side_tag(Side::T, cx))
+        .child(pips_of(Side::T, roster))
+        .child(div().w_3())
+        .child(pips_of(Side::Ct, roster))
+        .child(side_tag(Side::Ct, cx));
+    style::column()
+        .absolute()
+        .top_3()
+        .left_4()
+        .gap_2()
+        .child(round)
+        .child(pips)
+}
+
+fn side_tag(side: Side, cx: &App) -> Div {
+    let name = match side {
+        Side::T => "T",
+        Side::Ct => "CT",
+    };
+    style::digits(name, cx)
+        .text_xs()
+        .text_color(style::stage_side_color(side))
+}
+
+fn pips_of(side: Side, roster: &[RosterLine]) -> Div {
+    let color = style::stage_side_color(side);
+    let pips = style::row().gap_1();
+    roster
+        .iter()
+        .filter(|line| line.side == side)
+        .fold(pips, |pips, line| {
+            let lit = if line.alive {
+                color
+            } else {
+                style::stage_line_color()
+            };
+            pips.child(div().size(px(PIP_SIZE)).rounded(px(PIP_CORNER)).bg(lit))
+        })
 }
 
 /// One side's players over a bottom corner of the map, the T side on the
@@ -112,8 +157,8 @@ pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side,
         .w(px(ROSTER_WIDTH))
         .p_3()
         .gap_1()
-        .rounded_lg()
-        .bg(style::overlay_color(cx));
+        .rounded(px(OVER_MAP_CORNER))
+        .bg(style::stage_overlay_color());
     let card = match side {
         Side::T => card.left_3(),
         Side::Ct => card.right_3(),
@@ -122,6 +167,14 @@ pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side,
         .iter()
         .filter(|line| line.side == side)
         .fold(card, |card, line| card.child(roster_line(line, replay, cx)))
+}
+
+/// A quiet word over the stage.
+fn stage_note(text: impl Into<gpui_kit::SharedString>) -> Div {
+    div()
+        .text_sm()
+        .text_color(style::stage_quiet_color())
+        .child(text.into())
 }
 
 /// A kill has the colour of the side that lost the player.
@@ -143,7 +196,7 @@ fn player_name(replay: &Replay, slot: PlayerSlot) -> String {
 }
 
 fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
-    let color = style::side_color(line.side, cx);
+    let color = style::stage_side_color(line.side);
     let name = div()
         .flex_none()
         .max_w(px(NAME_WIDTH))
@@ -160,7 +213,7 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
     let weapon = names.get(usize::from(line.weapon)).cloned();
     // The weapon's name is the one part that gives way when the line is
     // too narrow for everything.
-    let weapon = style::note(weapon.unwrap_or_default(), cx)
+    let weapon = stage_note(weapon.unwrap_or_default())
         .flex_1()
         .min_w_0()
         .truncate()
@@ -170,7 +223,7 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
         .gap_2()
         .text_sm()
         .child(name)
-        .child(style::note(carries, cx).flex_none())
+        .child(stage_note(carries).flex_none())
         .child(weapon)
         .child(numbers(line, cx));
     let opacity = if line.alive { 1.0 } else { DEAD_LINE_OPACITY };
@@ -178,7 +231,7 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
         .w_full()
         .opacity(opacity)
         .child(top)
-        .child(health_bar(line, color, cx))
+        .child(health_bar(line, color))
 }
 
 /// The armor, the money and the health, right to the edge so the numbers
@@ -192,47 +245,52 @@ fn numbers(line: &RosterLine, cx: &App) -> Div {
     style::row()
         .flex_none()
         .gap_3()
-        .child(style::note(armor, cx))
-        .child(style::note(format!("${}", line.money), cx))
+        .child(stage_note(armor))
         .child(
-            div()
+            style::digits(format!("${}", line.money), cx)
+                .text_sm()
+                .text_color(style::stage_quiet_color()),
+        )
+        .child(
+            style::digits(line.health.to_string(), cx)
                 .w(px(HEALTH_WIDTH))
+                .text_sm()
                 .text_right()
-                .child(line.health.to_string()),
+                .text_color(style::stage_text_color()),
         )
 }
 
-fn health_bar(line: &RosterLine, color: Hsla, cx: &App) -> Div {
+fn health_bar(line: &RosterLine, color: Hsla) -> Div {
     let share = f32::from(line.health.min(100)) / 100.0;
     div()
         .w_full()
         .h(px(HEALTH_BAR_HEIGHT))
         .rounded_sm()
-        .bg(style::line_color(cx))
+        .bg(style::stage_line_color())
         .child(div().h_full().w(relative(share)).rounded_sm().bg(color))
 }
 
 /// The round's latest kills, over the radar's top right corner.
-pub(crate) fn kill_feed(replay: &Replay, cx: &App) -> Div {
+pub(crate) fn kill_feed(replay: &Replay) -> Div {
     let feed = style::column()
         .absolute()
         .top_3()
         .right_3()
+        .items_end()
         .gap_1()
         .text_sm();
     replay
         .kill_feed()
         .iter()
-        .fold(feed, |feed, kill| feed.child(feed_line(kill, replay, cx)))
+        .fold(feed, |feed, kill| feed.child(feed_line(kill, replay)))
 }
 
 /// Who killed whom with what. A fall or the bomb has no killer.
-fn feed_line(kill: &KillFact, replay: &Replay, cx: &App) -> Div {
+fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
     let named = |slot: PlayerSlot| {
-        let color = replay.side_of(slot).map_or_else(
-            || style::quiet_color(cx),
-            |side| style::side_color(side, cx),
-        );
+        let color = replay
+            .side_of(slot)
+            .map_or_else(style::stage_quiet_color, style::stage_side_color);
         div()
             .font_weight(FontWeight::MEDIUM)
             .text_color(color)
@@ -240,17 +298,24 @@ fn feed_line(kill: &KillFact, replay: &Replay, cx: &App) -> Div {
     };
     let killer = kill.attacker.filter(|attacker| *attacker != kill.victim);
     let how = if kill.headshot {
-        format!("{} (headshot)", kill.weapon)
+        format!("{} · HS", kill.weapon)
     } else {
         kill.weapon.clone()
     };
     style::row()
         .gap_2()
         .px_2()
-        .rounded_md()
-        .bg(style::overlay_color(cx))
+        .py_0p5()
+        .items_center()
+        .rounded(px(OVER_MAP_CORNER))
+        .bg(style::stage_overlay_color())
         .children(killer.map(named))
-        .child(style::note(how, cx))
+        .child(
+            div()
+                .text_xs()
+                .text_color(style::stage_quiet_color())
+                .child(how),
+        )
         .child(named(kill.victim))
 }
 
@@ -265,10 +330,11 @@ pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
             row.child(
                 div()
                     .px_2()
-                    .rounded_full()
+                    .rounded(px(OVER_MAP_CORNER))
+                    .border_1()
+                    .border_color(style::line_color(cx))
                     .text_xs()
                     .font_weight(FontWeight::MEDIUM)
-                    .bg(style::tint_color(cx))
                     .text_color(style::text_color(cx))
                     .child(tag.clone()),
             )
@@ -277,5 +343,12 @@ pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
         .text_sm()
         .text_color(style::quiet_color(cx))
         .child(story.sentences.join(" "));
-    Some(style::column().w_full().gap_1().child(tags).child(told))
+    Some(
+        style::row()
+            .w_full()
+            .gap_3()
+            .items_center()
+            .child(tags.flex_none())
+            .child(told.flex_1().min_w_0().truncate()),
+    )
 }

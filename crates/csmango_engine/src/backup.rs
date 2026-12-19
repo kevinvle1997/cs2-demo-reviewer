@@ -24,6 +24,21 @@ pub fn day_name(at: UnixMillis) -> String {
     format!("{year:04}-{month:02}-{day:02}")
 }
 
+/// The day a moment falls on, in UTC, as a list shows it: "Dec 19".
+pub fn short_day(at: UnixMillis) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let days = i64::try_from(at.0 / MILLIS_A_DAY).unwrap_or(i64::MAX);
+    let (_, month, day) = civil_from_days(days);
+    let name = usize::try_from(month - 1)
+        .ok()
+        .and_then(|index| MONTHS.get(index))
+        .copied()
+        .unwrap_or_default();
+    format!("{name} {day}")
+}
+
 /// Howard Hinnant's algorithm: days since 1970-01-01 to a calendar date.
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
