@@ -313,25 +313,30 @@ impl Workspace {
         }
     }
 
-    /// What the palette offers, made as it opens: the keys of the screen
-    /// on show, and what has no key of its own.
+    /// What the palette offers, made as it opens. First what the screen on
+    /// show is for: on Matches the matches themselves, elsewhere the keys
+    /// of the screen. Then the open match's other commands, then every
+    /// match, then Settings.
     fn palette_groups(&self, cx: &Context<Self>) -> Vec<PaletteGroup> {
         let Some(library) = self.library() else {
             return Vec::new();
         };
         let has_match = library.match_name(cx).is_some();
         let live = self.live_scopes();
-        let by_scope = PALETTE_SCOPES.iter().map(|scope| {
-            let keys = live.contains(scope).then(|| key_entries(*scope));
+        let group_of = |scope: Scope| {
+            let keys = live.contains(&scope).then(|| key_entries(scope));
             let mut entries = keys.unwrap_or_default();
             if has_match {
-                entries.extend(self.unkeyed_entries(*scope, library, cx));
+                entries.extend(self.unkeyed_entries(scope, library, cx));
             }
             PaletteGroup {
-                name: scope_name(*scope),
+                name: scope_name(scope),
                 entries,
             }
-        });
+        };
+        let (on_screen, elsewhere): (Vec<Scope>, Vec<Scope>) = PALETTE_SCOPES
+            .iter()
+            .partition(|scope| live.contains(scope));
         let matches = PaletteGroup {
             name: "Matches",
             entries: match_entries(library, cx),
@@ -340,8 +345,19 @@ impl Workspace {
             name: "Settings",
             entries: settings_entries(),
         };
-        let groups = by_scope.chain([matches, settings]);
-        groups.filter(|group| !group.entries.is_empty()).collect()
+        let mut groups = Vec::with_capacity(PALETTE_SCOPES.len() + 2);
+        let (matches_first, matches_later) = if self.screen == Screen::Matches {
+            (Some(matches), None)
+        } else {
+            (None, Some(matches))
+        };
+        groups.extend(matches_first);
+        groups.extend(on_screen.into_iter().map(group_of));
+        groups.extend(elsewhere.into_iter().map(group_of));
+        groups.extend(matches_later);
+        groups.push(settings);
+        groups.retain(|group| !group.entries.is_empty());
+        groups
     }
 
     /// What a scope can do to the open match that no key does.

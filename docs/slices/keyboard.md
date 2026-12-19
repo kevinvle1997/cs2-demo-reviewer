@@ -122,10 +122,11 @@ All of these are proposals until you have used it.
    players over the map.
 10. **Ctrl K and Ctrl P both open the palette**, since both habits are
     common. Pressing either again closes it.
-11. **The palette shows what the screen can do first**, then the open
-    match's other commands, then every match, then Settings. A line
-    about flags or deaths chosen from another screen goes to that
-    screen first.
+11. **The palette shows what the screen is for first.** On Matches
+    that is the matches themselves; elsewhere it is the screen's keys.
+    Then come the open match's other commands, then every match, then
+    Settings. A line about flags or deaths chosen from another screen
+    goes to that screen first.
 12. **Starting CS2 and recording have no key**, only palette lines
     ("Watch the picked death in CS2", "Record this match's clips"), so
     a slip of a finger cannot start the game.
