@@ -94,15 +94,49 @@ pub fn next_job(jobs: &[JobRow]) -> Option<&JobRow> {
         .min_by_key(|job| job.id)
 }
 
+/// The files a worker is pointed at: the library it stores into, and the
+/// settings file whose thresholds its rules run with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WorkerPlaces<'a> {
+    pub library: &'a Path,
+    pub settings: &'a Path,
+}
+
 /// What the worker is started with for a job. The same words work by hand.
-pub fn import_arguments(job: &JobRow, library: &Path) -> Vec<OsString> {
+pub fn import_arguments(job: &JobRow, places: WorkerPlaces<'_>) -> Vec<OsString> {
     vec![
         "import".into(),
         "--lines".into(),
         "--library".into(),
-        library.into(),
+        places.library.into(),
+        "--settings".into(),
+        places.settings.into(),
         job.demo.clone().into(),
     ]
+}
+
+/// What the worker is started with to catch one stored match up.
+pub fn catch_up_arguments(match_id: MatchId, places: WorkerPlaces<'_>) -> Vec<OsString> {
+    vec![
+        "catch-up".into(),
+        "--lines".into(),
+        "--library".into(),
+        places.library.into(),
+        "--settings".into(),
+        places.settings.into(),
+        match_id.hex().into(),
+    ]
+}
+
+/// A catch-up is followed as an import job is, but the index never keeps
+/// it: whether a match needs one is worked out again from its bundle.
+/// Its `demo` names the match.
+pub fn catch_up_job(match_id: MatchId) -> JobRow {
+    JobRow {
+        id: JobId(0),
+        demo: PathBuf::from(match_id.hex()),
+        state: JobState::Queued,
+    }
 }
 
 /// What a worker prints when the app runs it: one of these per line, as JSON.

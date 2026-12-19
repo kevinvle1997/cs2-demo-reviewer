@@ -78,6 +78,7 @@ fn a_stored_match_is_stale_once_the_parser_or_the_game_build_differs() {
         rules: vec![RuleStamp {
             key: "untraded_death".to_owned(),
             version: 2,
+            limits: Vec::new(),
         }],
     };
     assert!(

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ClipView, DriverError, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
-    RecordingJob, Settings, SteamId, Take, Tick, WatchRequest, open_match,
+    AimAsk, ClipView, DriverError, MatchAsk, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
+    RecordingJob, Settings, SteamId, Take, Tick, UNTUNED, WatchRequest, open_match,
 };
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, RecordClipsController, RecordRequest, WatchClipController,
@@ -24,8 +24,15 @@ use csmango_feature_clips::{
 fn clips_of(steam_id: u64) -> MatchClips {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new())
-        .expect("the match is stored");
+    let open = open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    )
+    .expect("the match is stored");
     let settings = Settings {
         my_steam_id: Some(SteamId(steam_id)),
         ..Settings::default()
@@ -75,8 +82,15 @@ fn my_death_is_planned_as_two_clips_and_listed_as_one_line() {
 fn nothing_is_planned_until_i_say_who_i_am_or_when_i_did_not_play() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let open = open_match(match_id(&store), drivers_of(&store), &mut Vec::new())
-        .expect("the match is stored");
+    let open = open_match(
+        MatchAsk {
+            match_id: match_id(&store),
+            tuning: &UNTUNED,
+        },
+        drivers_of(&store),
+        &mut Vec::new(),
+    )
+    .expect("the match is stored");
     assert_eq!(
         plan_request(&open, &Settings::default()),
         None,

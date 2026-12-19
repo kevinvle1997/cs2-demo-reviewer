@@ -2,6 +2,7 @@
 //! It calls the engine directly and is the only program that links the
 //! demo driver.
 
+mod catch_up;
 mod import;
 mod import_report;
 mod lines;
@@ -13,15 +14,16 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use csmango_engine::{
-    DemoDriver, DriverError, Language, LibraryDriver, MachineDriver, Problem, TableDriver,
-    problem_from, problem_message, words_in,
+    DemoDriver, DriverError, Language, LibraryDriver, MachineDriver, Problem, TableDriver, Tuning,
+    problem_from, problem_message, settings_from_json, words_in,
 };
 
 use crate::import::Opened;
 
 const USAGE: &str = "\
 Usage: csmango_worker parse <demo> [<demo> ...]
-       csmango_worker import [--lines] [--library <folder>] <demo> [<demo> ...]
+       csmango_worker import [--lines] [--library <folder>] [--settings <file>] <demo> [<demo> ...]
+       csmango_worker catch-up [--lines] [--library <folder>] [--settings <file>] <match> [<match> ...]
 
 parse   prints each demo's map, game build, rounds, players and timings.
 import  stores each demo and its tables in the library, reads them back,
@@ -29,7 +31,13 @@ import  stores each demo and its tables in the library, reads them back,
         --library, the library is the one in CsMango's data folder. With
         --lines it prints one line of JSON per stage and per demo, and
         stops as soon as its input closes, which is how CsMango itself
-        follows an import and ends one.";
+        follows an import and ends one. With --settings the rules run with
+        the thresholds that settings file holds, and at their defaults
+        without it.
+catch-up  brings stored matches, named by their match IDs, up to this
+        build and those thresholds: the rules run again over the stored
+        tables, or the stored demo is decoded again when this build would
+        decode it differently. It takes the same flags as import.";
 
 /// The library folder inside CsMango's data folder.
 const LIBRARY_FOLDER: &str = "library";
@@ -56,6 +64,7 @@ pub fn run(arguments: &[String], openers: &Openers, console: &mut Console<'_>) -
     let outcome = match command {
         "parse" => parse_command(rest, openers, console),
         "import" => import_command(rest, openers, console),
+        "catch-up" => catch_up_command(rest, openers, console),
         _ => usage(console),
     };
     // A console that cannot be written to, such as a closed pipe, is a failed run.
@@ -94,32 +103,39 @@ fn parse_command(
     Ok(exit_for(every_demo_parsed))
 }
 
-/// What an import command line asks for.
-struct ImportRequest<'a> {
+/// What an import or catch-up command line asks for.
+struct StoreRequest<'a> {
     library: Option<&'a Path>,
+    settings: Option<&'a Path>,
     /// Whether to print worker lines for the app in place of sentences.
     lines: bool,
-    demos: &'a [String],
+    /// Demos to import, or match IDs to catch up.
+    items: &'a [String],
 }
 
-/// The flags come first, in any order, and at least one demo follows.
-fn import_request(arguments: &[String]) -> Option<ImportRequest<'_>> {
-    let mut request = ImportRequest {
+/// The flags come first, in any order, and at least one item follows.
+fn store_request(arguments: &[String]) -> Option<StoreRequest<'_>> {
+    let mut request = StoreRequest {
         library: None,
+        settings: None,
         lines: false,
-        demos: arguments,
+        items: arguments,
     };
     loop {
-        match request.demos {
+        match request.items {
             [flag, rest @ ..] if flag == "--lines" => {
                 request.lines = true;
-                request.demos = rest;
+                request.items = rest;
             }
             [flag, folder, rest @ ..] if flag == "--library" => {
                 request.library = Some(Path::new(folder));
-                request.demos = rest;
+                request.items = rest;
             }
-            [flag] if flag == "--library" => return None,
+            [flag, file, rest @ ..] if flag == "--settings" => {
+                request.settings = Some(Path::new(file));
+                request.items = rest;
+            }
+            [flag] if flag == "--library" || flag == "--settings" => return None,
             [] => return None,
             [..] => return Some(request),
         }
@@ -131,24 +147,14 @@ fn import_command(
     openers: &Openers,
     console: &mut Console<'_>,
 ) -> io::Result<ExitCode> {
-    let Some(request) = import_request(arguments) else {
+    let Some(request) = store_request(arguments) else {
         return usage(console);
     };
-    let mut diagnostics = Vec::new();
-    let opened = match open_for_import(request.library, openers) {
-        Ok(opened) => opened,
-        Err(error) => {
-            let problem = problem_from(error, &mut diagnostics);
-            if request.lines {
-                lines::write_failed(console.out, &problem)?;
-            }
-            report::write_problem(console.err, &problem)?;
-            report::write_diagnostics(console.err, &diagnostics)?;
-            return Ok(ExitCode::FAILURE);
-        }
+    let Some(opened) = opened_or_reported(&request, openers, console)? else {
+        return Ok(ExitCode::FAILURE);
     };
     let mut every_demo_imported = true;
-    for demo in request.demos {
+    for demo in request.items {
         every_demo_imported &= if request.lines {
             lines::import_one(demo.as_ref(), &opened, console)?
         } else {
@@ -161,8 +167,50 @@ fn import_command(
     Ok(exit_for(every_demo_imported))
 }
 
-fn open_for_import(library: Option<&Path>, openers: &Openers) -> Result<Opened, DriverError> {
-    let folder = match library {
+fn catch_up_command(
+    arguments: &[String],
+    openers: &Openers,
+    console: &mut Console<'_>,
+) -> io::Result<ExitCode> {
+    let Some(request) = store_request(arguments) else {
+        return usage(console);
+    };
+    let Some(opened) = opened_or_reported(&request, openers, console)? else {
+        return Ok(ExitCode::FAILURE);
+    };
+    let run = catch_up::CatchUpRun {
+        opened: &opened,
+        lines: request.lines,
+    };
+    let mut every_match_caught_up = true;
+    for item in request.items {
+        every_match_caught_up &= catch_up::catch_up_one(item, &run, console)?;
+    }
+    Ok(exit_for(every_match_caught_up))
+}
+
+/// The drivers, or `None` once the reason they could not be opened is written.
+fn opened_or_reported(
+    request: &StoreRequest<'_>,
+    openers: &Openers,
+    console: &mut Console<'_>,
+) -> io::Result<Option<Opened>> {
+    let mut diagnostics = Vec::new();
+    let error = match open_for_store(request, openers) {
+        Ok(opened) => return Ok(Some(opened)),
+        Err(error) => error,
+    };
+    let problem = problem_from(error, &mut diagnostics);
+    if request.lines {
+        lines::write_failed(console.out, &problem)?;
+    }
+    report::write_problem(console.err, &problem)?;
+    report::write_diagnostics(console.err, &diagnostics)?;
+    Ok(None)
+}
+
+fn open_for_store(request: &StoreRequest<'_>, openers: &Openers) -> Result<Opened, DriverError> {
+    let folder = match request.library {
         Some(folder) => folder.to_owned(),
         None => default_library(openers)?,
     };
@@ -170,7 +218,15 @@ fn open_for_import(library: Option<&Path>, openers: &Openers) -> Result<Opened, 
         demo: (openers.demo)()?,
         library: (openers.library)(&folder)?,
         tables: (openers.tables)(),
+        tuning: request.settings.map(kept_tuning).unwrap_or_default(),
     })
+}
+
+/// The thresholds a settings file holds. A file that is missing or cannot
+/// be read gives the defaults, as it does for the app.
+fn kept_tuning(file: &Path) -> Tuning {
+    let text = std::fs::read_to_string(file).unwrap_or_default();
+    settings_from_json(&text).thresholds
 }
 
 fn default_library(openers: &Openers) -> Result<PathBuf, DriverError> {

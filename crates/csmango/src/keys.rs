@@ -34,6 +34,8 @@ pub(crate) enum Do {
     OpenRow,
     Playback(PlaybackCommand),
     Players,
+    /// Marks the moment the replay stands at.
+    Bookmark,
     Review(ReviewDo),
     Clips(ClipsDo),
 }
@@ -149,7 +151,8 @@ pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
             Scope::Match,
             Scope::Deaths,
         ],
-        Screen::Scoreboard | Screen::Settings => &[Scope::Anywhere, Scope::Window],
+        Screen::Notes => &[Scope::Anywhere, Scope::Window, Scope::Match],
+        Screen::Scoreboard | Screen::Focus | Screen::Settings => &[Scope::Anywhere, Scope::Window],
     }
 }
 
@@ -179,7 +182,7 @@ const fn playback(
     on(Scope::Match, keys, does, Do::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 34] = [
+pub(crate) const SHORTCUTS: [Shortcut; 37] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -223,6 +226,8 @@ pub(crate) const SHORTCUTS: [Shortcut; 34] = [
         "Go to Settings",
         Do::Go(Screen::Settings),
     ),
+    on(Scope::Window, &["6"], "Go to Notes", Do::Go(Screen::Notes)),
+    on(Scope::Window, &["7"], "Go to Focus", Do::Go(Screen::Focus)),
     on(Scope::Window, &["?"], "Show every key", Do::KeySheet),
     on(
         Scope::Window,
@@ -280,6 +285,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 34] = [
         "Show or hide the players",
         Do::Players,
     ),
+    on(Scope::Match, &["b"], "Bookmark this moment", Do::Bookmark),
     on(Scope::Review, &["n"], "Next flag", Do::Row(ListStep::Next)),
     on(
         Scope::Review,
@@ -290,13 +296,13 @@ pub(crate) const SHORTCUTS: [Shortcut; 34] = [
     on(
         Scope::Review,
         &["r"],
-        "The flag was right",
+        "A fair flag",
         Do::Review(ReviewDo::Judge(Verdict::Right)),
     ),
     on(
         Scope::Review,
         &["w"],
-        "The flag was wrong",
+        "Not a mistake: set the flag aside",
         Do::Review(ReviewDo::Judge(Verdict::Wrong)),
     ),
     on(

@@ -4,7 +4,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DemoDriver, ImportDrivers, ImportOutcome, ImportStage, Imported, LibraryDriver, MatchId,
-    Problem, RoundRequest, StoreDrivers, TableDriver, import_demo, stored_match, stored_round,
+    Problem, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo, stored_match,
+    stored_round,
 };
 
 use crate::Console;
@@ -17,10 +18,12 @@ pub(crate) struct Opened {
     pub(crate) demo: Box<dyn DemoDriver>,
     pub(crate) library: Box<dyn LibraryDriver>,
     pub(crate) tables: Box<dyn TableDriver>,
+    /// The thresholds the rules run with.
+    pub(crate) tuning: Tuning,
 }
 
 impl Opened {
-    fn store(&self) -> StoreDrivers<'_> {
+    pub(crate) fn store(&self) -> StoreDrivers<'_> {
         StoreDrivers {
             library: self.library.as_ref(),
             tables: self.tables.as_ref(),
@@ -76,6 +79,7 @@ pub(crate) fn import(
         store: opened.store(),
         now: &|| started.elapsed(),
         stage,
+        tuning: &opened.tuning,
     };
     let mut diagnostics = Vec::new();
     let rejected = |problem, diagnostics| Rejection {

@@ -9,8 +9,8 @@ use common::VALVE_FIXTURE;
 use csmango_driver_library::open_library;
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    ImportStage, JobId, JobRow, JobState, Problem, Reason, Supervision, import_arguments,
-    supervise, supervised,
+    ImportStage, JobId, JobRow, JobState, Problem, Reason, Supervision, WorkerPlaces,
+    import_arguments, supervise, supervised,
 };
 
 const WORKER: &str = env!("CARGO_BIN_EXE_csmango_worker");
@@ -29,12 +29,21 @@ fn job_for(demo: &str) -> JobRow {
     }
 }
 
+/// The test's library, and a settings file that is never there: the
+/// rules run at their defaults.
+fn places_of(library: &Path) -> WorkerPlaces<'_> {
+    WorkerPlaces {
+        library,
+        settings: "no-settings-here.json".as_ref(),
+    }
+}
+
 /// Runs one job to its end the way the app does. `kill_at` stops the worker
 /// from outside the moment it names that stage, as a crash would.
 fn run_job(job: JobRow, library: &Path, kill_at: Option<ImportStage>) -> JobState {
     let started = Instant::now();
     let mut worker = open_worker_driver(WORKER.as_ref())
-        .start(&import_arguments(&job, library))
+        .start(&import_arguments(&job, places_of(library)))
         .expect("the worker starts");
     let mut watch = supervised(job, started.elapsed());
     loop {
@@ -103,7 +112,10 @@ fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() 
 /// The worker as the app starts it, with the app's end of its input kept.
 fn started_by_an_app(library: &Path) -> std::process::Child {
     std::process::Command::new(WORKER)
-        .args(import_arguments(&job_for(VALVE_FIXTURE), library))
+        .args(import_arguments(
+            &job_for(VALVE_FIXTURE),
+            places_of(library),
+        ))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())

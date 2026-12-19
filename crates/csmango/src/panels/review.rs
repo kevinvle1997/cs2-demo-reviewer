@@ -3,13 +3,15 @@ use std::iter::successors;
 use std::rc::Rc;
 
 use csmango_engine::{
-    FindingFilter, FlagTopic, Judgments, Language, OpenMatch, PlayerFact, Settings, SteamId,
+    FindingFilter, FlagTopic, Focus, Judgments, Language, OpenMatch, PlayerFact, Settings, SteamId,
     Verdict, Words, flag_topic, words_in,
 };
+use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
     QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title, flagged_rounds,
-    judge_request, judged_line, metric_lines, player_after, queue_line, verdict_of,
+    judge_request, judged_line, metric_lines, player_after, queue_line, set_aside_findings,
+    verdict_of,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
@@ -44,6 +46,8 @@ pub(crate) struct ReviewPanel {
     one_at_a_time: bool,
     /// Keeps a flag reached by key inside the part of the list on show.
     scroll: ScrollHandle,
+    /// The habit the user works on, shown over the queue.
+    focus: Option<Focus>,
 }
 
 /// One entry of a filter's menu.
@@ -79,6 +83,7 @@ impl ReviewPanel {
             lists_all: false,
             one_at_a_time: false,
             scroll: ScrollHandle::new(),
+            focus: None,
         }
     }
 
@@ -91,8 +96,20 @@ impl ReviewPanel {
             .map(|replay| ReviewQueue::new(replay.open(), &self.settings));
         self.queue = queue;
         self.lists_all = false;
-        self.mark_flags(cx);
-        cx.notify();
+        self.refresh_set_aside(cx);
+    }
+
+    /// The open match's flags were made again with other thresholds. The
+    /// list keeps its filter; what was selected may be another flag now.
+    pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
+        {
+            let replay = self.replay.borrow();
+            let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
+                return;
+            };
+            queue.findings_changed(replay.open());
+        }
+        self.refresh_set_aside(cx);
     }
 
     /// The settings as kept. They decide whose flags the next match opens
@@ -105,6 +122,40 @@ impl ReviewPanel {
     /// The judgments as kept, after the start and after each new one.
     pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
         self.judgments = judgments;
+        self.refresh_set_aside(cx);
+    }
+
+    /// The current focus, if the user has one.
+    pub(crate) fn show_focus(&mut self, focus: Option<Focus>, cx: &mut Context<Self>) {
+        self.focus = focus;
+        cx.notify();
+    }
+
+    /// The queue leaves out the flags set aside as not a mistake. One just
+    /// set aside gives way to the next, which the replay goes to.
+    fn refresh_set_aside(&mut self, cx: &mut Context<Self>) {
+        let moved_to = {
+            let replay = self.replay.borrow();
+            let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
+                return;
+            };
+            let before = queue.selected();
+            queue.set_aside(
+                set_aside_findings(&self.judgments, replay.open()),
+                replay.open(),
+            );
+            queue.selected().filter(|_| queue.selected() != before)
+        };
+        self.mark_flags(cx);
+        self.go_to(moved_to, cx);
+    }
+
+    /// Shows the flags set aside among the rest, or leaves them out again.
+    pub(crate) fn toggle_set_aside(&mut self, cx: &mut Context<Self>) {
+        if let (Some(replay), Some(queue)) = (self.replay.borrow().as_ref(), &mut self.queue) {
+            queue.toggle_set_aside(replay.open());
+        }
+        self.mark_flags(cx);
         cx.notify();
     }
 
@@ -609,6 +660,66 @@ impl ReviewPanel {
     }
 }
 
+impl ReviewPanel {
+    /// The habit the user works on, its cue, and how often this match
+    /// flags it for the player shown.
+    fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
+        let focus = self.focus.as_ref()?;
+        let lines = focus_lines(focus, &self.words);
+        let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
+        let slips = slips.map(|(count, flag)| format!("{flag}: {count} in this match"));
+        let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));
+        Some(
+            style::surface(cx)
+                .w_full()
+                .flex_none()
+                .px_4()
+                .py_3()
+                .gap_1()
+                .flex()
+                .flex_col()
+                .child(style::fact_name("Your focus", cx))
+                .child(div().text_sm().child(lines.habit))
+                .children(cue.map(|cue| style::note(cue, cx)))
+                .children(slips.map(|slips| style::note(slips, cx))),
+        )
+    }
+
+    /// How many flags were set aside as not a mistake, and the way to see
+    /// them again.
+    fn set_aside_line(
+        &self,
+        queue: &ReviewQueue,
+        open: &OpenMatch,
+        cx: &Context<Self>,
+    ) -> Option<Div> {
+        let count = queue.set_aside_count(open);
+        if count == 0 {
+            return None;
+        }
+        let label = if queue.shows_set_aside() {
+            "Hide them"
+        } else {
+            "Show them"
+        };
+        let toggle = style::small(style::ghost_button("toggle-set-aside", label))
+            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_set_aside(cx)));
+        Some(
+            style::row()
+                .w_full()
+                .flex_none()
+                .px_1()
+                .gap_2()
+                .items_center()
+                .child(style::note(
+                    format!("{count} set aside as not a mistake"),
+                    cx,
+                ))
+                .child(toggle),
+        )
+    }
+}
+
 /// The surface a flag's evidence opens on.
 fn flag_card(cx: &App) -> Div {
     style::surface(cx).w_full().flex_none().flex().flex_col()
@@ -673,10 +784,14 @@ impl Render for ReviewPanel {
             ));
         };
         let open = replay.open();
-        let body = body.child(self.filters(queue, open, cx));
-        if self.one_at_a_time {
-            return body.child(self.walk(queue, open, cx));
-        }
-        body.child(self.list(queue, open, cx))
+        let body = body
+            .children(self.focus_banner(queue, open, cx))
+            .child(self.filters(queue, open, cx));
+        let body = if self.one_at_a_time {
+            body.child(self.walk(queue, open, cx))
+        } else {
+            body.child(self.list(queue, open, cx))
+        };
+        body.children(self.set_aside_line(queue, open, cx))
     }
 }

@@ -7,7 +7,7 @@ use gpui_kit::{
     Styled as _, Window, div, px,
 };
 
-use crate::store_thread::{Ask, StoreHandle, sentence};
+use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
 use crate::style::{self, Ic};
 
 /// The newest things the user was told stay on show. Older ones scroll away.
@@ -26,6 +26,8 @@ pub(crate) struct LibraryPanel {
     matches: Option<Vec<MatchRow>>,
     imports: Vec<JobRow>,
     said: Vec<String>,
+    /// Stored matches being brought up to this build and the user's thresholds.
+    catch_up: CatchUpShown,
     /// The match the keyboard is on, by its place in the list.
     highlighted: Option<usize>,
     /// Keeps the match the keyboard is on inside the part of the list on show.
@@ -40,6 +42,7 @@ impl LibraryPanel {
             matches: None,
             imports: Vec::new(),
             said: Vec::new(),
+            catch_up: CatchUpShown::default(),
             highlighted: None,
             scroll: ScrollHandle::new(),
         }
@@ -76,6 +79,31 @@ impl LibraryPanel {
             .iter()
             .enumerate()
             .filter(|(_, job)| !is_done(&job.state))
+    }
+
+    pub(crate) fn show_catch_up(&mut self, catch_up: CatchUpShown, cx: &mut Context<Self>) {
+        self.catch_up = catch_up;
+        cx.notify();
+    }
+
+    /// How many stored matches still wait for their flags to be made again.
+    fn catch_up_note(&self, cx: &Context<Self>) -> Option<Div> {
+        let CatchUpShown { left, stage } = self.catch_up;
+        if left == 0 {
+            return None;
+        }
+        let matches = if left == 1 { "match" } else { "matches" };
+        let doing = stage.map_or("waiting", stage_name);
+        let text = format!(
+            "Bringing {left} stored {matches} up to your thresholds and this version ({doing}). The flags of one you open are already current."
+        );
+        Some(
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(Spinner::new().small())
+                .child(style::note(text, cx)),
+        )
     }
 
     pub(crate) fn show_matches(&mut self, matches: Vec<MatchRow>, cx: &mut Context<Self>) {
@@ -252,6 +280,7 @@ impl Render for LibraryPanel {
             .max_w(px(PAGE_WIDTH))
             .gap_5()
             .child(self.head(cx))
+            .children(self.catch_up_note(cx))
             .children(said)
             .child(self.body(cx))
             .children(self.clear_failed_imports());

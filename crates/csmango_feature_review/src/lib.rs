@@ -7,9 +7,12 @@ mod judge;
 mod measures;
 mod queue;
 mod set_me;
+mod thresholds;
+mod tune;
 
 pub use judge::{
-    JudgeController, JudgeRequest, judge_request, judged_line, kept_judgments, verdict_of,
+    JudgeController, JudgeRequest, judge_request, judged_line, kept_judgments, set_aside_findings,
+    verdict_of,
 };
 pub use measures::{MetricLine, metric_lines};
 pub use queue::{
@@ -17,3 +20,5 @@ pub use queue::{
     player_after, queue_line,
 };
 pub use set_me::{SetMeController, kept_settings};
+pub use thresholds::{RuleThresholds, ThresholdLine, rule_thresholds, threshold_step, value_text};
+pub use tune::{Tune, TuneController, retuned};

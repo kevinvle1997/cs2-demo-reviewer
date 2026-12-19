@@ -7,7 +7,7 @@ use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
     FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
     MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
-    TableWrite, import_demo,
+    TableWrite, UNTUNED, import_demo,
 };
 
 use super::{Scripted, eventful_demo};
@@ -51,6 +51,16 @@ impl LibraryDriver for MemoryStore {
     fn unpack_demo(&self, _: MatchId, to: &Path) -> Result<(), DriverError> {
         self.unpacked.borrow_mut().push(to.to_path_buf());
         Ok(())
+    }
+
+    fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError> {
+        let is_stored = self.demos.borrow().contains(&id);
+        if !is_stored {
+            return Err(DriverError {
+                reason: Reason::StoredMatchDamaged("the demo is not stored".to_owned()),
+            });
+        }
+        Ok(DEMO.to_vec())
     }
 
     fn bundle_folder(&self, id: MatchId) -> PathBuf {
@@ -186,6 +196,7 @@ pub(crate) fn import_of(
         store: drivers_of(store),
         now: &|| Duration::ZERO,
         stage: &|_| {},
+        tuning: &UNTUNED,
     };
     import_demo(DEMO, &drivers, &mut Vec::new()).map(|imported| imported.outcome)
 }

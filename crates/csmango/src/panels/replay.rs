@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundRequest,
-    RoundTicks, Side, Speed, SteamId, round_share, round_time,
+    RoundTicks, Side, Speed, SteamId, Tick, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -24,7 +24,7 @@ use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
 use crate::panels::replay_side::{alive_count, kill_feed, roster_overlay, timeline_strip};
 use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
-use crate::store_thread::{Ask, OpenedMatch, StoreHandle};
+use crate::store_thread::{Ask, OpenedMatch, Retuned, StoreHandle};
 use crate::style::{self, Ic};
 
 /// The scrub bar moves in steps this fine: a thousandth of a round.
@@ -115,6 +115,20 @@ impl ReplayPanel {
         self.asked_round = None;
         self.scrub_is_stale = true;
         *self.replay.borrow_mut() = Replay::new(opened.opened);
+        cx.notify();
+    }
+
+    /// The open match's flags as other thresholds made them. Flags made for
+    /// a match that is no longer on show are dropped.
+    pub(crate) fn show_retuned(&mut self, retuned: Retuned, cx: &mut Context<Self>) {
+        let mut replay = self.replay.borrow_mut();
+        let Some(replay) = replay.as_mut() else {
+            return;
+        };
+        if replay.open().match_id != retuned.match_id {
+            return;
+        }
+        replay.show_findings(retuned.findings, retuned.metrics);
         cx.notify();
     }
 
@@ -234,6 +248,14 @@ impl ReplayPanel {
     pub(crate) fn show_flags(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.show_flags(filter);
+        }
+        cx.notify();
+    }
+
+    /// Marks on the timeline the moments the user marked.
+    pub(crate) fn show_bookmarks(&mut self, bookmarks: Vec<(u16, Tick)>, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.show_bookmarks(bookmarks);
         }
         cx.notify();
     }

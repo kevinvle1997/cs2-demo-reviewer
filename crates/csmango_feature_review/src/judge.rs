@@ -70,6 +70,13 @@ pub fn verdict_of(judgments: &Judgments, open: &OpenMatch, finding: usize) -> Op
     judgments.verdict(&request.judged())
 }
 
+/// The open match's findings the user set aside as not a mistake.
+pub fn set_aside_findings(judgments: &Judgments, open: &OpenMatch) -> Vec<usize> {
+    (0..open.findings.len())
+        .filter(|finding| verdict_of(judgments, open, *finding) == Some(Verdict::Wrong))
+        .collect()
+}
+
 /// How many flags the user has judged in all, right and wrong, as a line
 /// for under the queue.
 pub fn judged_line(judgments: &Judgments) -> String {
@@ -79,5 +86,5 @@ pub fn judged_line(judgments: &Judgments) -> String {
         .filter(|judgment| judgment.verdict == Verdict::Right)
         .count();
     let wrong = judgments.judged.len() - right;
-    format!("Judged so far: {right} right, {wrong} wrong")
+    format!("Judged so far: {right} right, {wrong} not a mistake")
 }

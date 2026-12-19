@@ -5,8 +5,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::driver::{SettingsDriver, problem_from};
+use crate::driver::SettingsDriver;
 use crate::finding::{Evidence, Finding, Flag};
+use crate::kept::{read_kept, save_kept};
 use crate::problem::Problem;
 use crate::types::{MatchId, SteamId};
 
@@ -60,6 +61,13 @@ impl Judgments {
         })
     }
 
+    /// Whether the user set this flag aside as not a mistake. It stays
+    /// set aside after the rules run again, since the key it is kept
+    /// under names the event and not a tick.
+    pub fn dismissed(&self, of: &Judged<'_>) -> bool {
+        self.verdict(of) == Some(Verdict::Wrong)
+    }
+
     pub fn verdict(&self, of: &Judged<'_>) -> Option<Verdict> {
         let judgment = self.place(of).and_then(|place| self.judged.get(place))?;
         Some(judgment.verdict)
@@ -95,23 +103,12 @@ impl Judgments {
     }
 }
 
-/// The judgments as kept. A file that was never written gives none. One
-/// this version cannot read is an error, since writing over it would
-/// lose what the user said.
+/// The judgments as kept.
 pub fn read_judgments(
     driver: &dyn SettingsDriver,
     diagnostics: &mut Vec<String>,
 ) -> Result<Judgments, Problem> {
-    let kept = driver
-        .read()
-        .map_err(|error| problem_from(error, diagnostics))?;
-    let Some(json) = kept else {
-        return Ok(Judgments::default());
-    };
-    serde_json::from_str(&json).map_err(|error| {
-        diagnostics.push(error.to_string());
-        Problem::SettingsNotKept
-    })
+    read_kept(driver, diagnostics)
 }
 
 pub fn save_judgments(
@@ -119,9 +116,5 @@ pub fn save_judgments(
     driver: &dyn SettingsDriver,
     diagnostics: &mut Vec<String>,
 ) -> Result<(), Problem> {
-    let json =
-        serde_json::to_string_pretty(judgments).expect("judgments hold only text and numbers");
-    driver
-        .write(&json)
-        .map_err(|error| problem_from(error, diagnostics))
+    save_kept(judgments, driver, diagnostics)
 }

@@ -38,8 +38,12 @@ mod scene;
 mod aim;
 mod weapons;
 
+mod backup;
 mod finding;
+mod habits;
 mod judgment;
+mod kept;
+mod notes;
 mod round_view;
 mod scoreboard;
 
@@ -63,6 +67,7 @@ mod rule_untraded_death;
 mod rule_whiffed_duel;
 
 mod review;
+mod tuning;
 
 mod clips;
 mod settings;
@@ -77,9 +82,10 @@ mod index;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
+pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name};
 pub use bundle::{
-    DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp, is_current,
-    manifest_from_json, manifest_json, new_manifest, plan_import,
+    CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
+    is_current, manifest_from_json, manifest_json, new_manifest, plan_catch_up, plan_import,
 };
 pub use check::{
     CheckFrame, CheckReport, CheckResult, CheckStep, FrameCheck, PhaseResult, RefreshSource,
@@ -116,18 +122,20 @@ pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
 };
 pub use gate::{GateCheck, check_facts};
+pub use habits::{Focus, FocusPlan, HabitChange, HabitChangeAt, Habits, read_habits, save_habits};
 pub use import::{
-    ImportDrivers, ImportOutcome, ImportReport, Imported, OpenMatch, RoundRequest, StageTimes,
-    StoreDrivers, import_demo, open_match, stored_match, stored_round,
+    Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
+    OpenMatch, RoundRequest, StageTimes, StoreDrivers, catch_up_match, import_demo, open_match,
+    stale_matches, stored_match, stored_round,
 };
 pub use index::{
     IndexDrivers, IndexPlan, IndexRefresh, IndexRequest, MatchRow, StoredStamp, index_match,
     plan_index, refresh_index,
 };
 pub use jobs::{
-    ImportStage, JobId, JobRow, JobState, Supervised, Supervision, WorkerLine, import_arguments,
-    job_state_from_json, job_state_json, new_jobs, next_job, resumed_jobs, supervise, supervised,
-    worker_line_from, worker_line_text,
+    ImportStage, JobId, JobRow, JobState, Supervised, Supervision, WorkerLine, WorkerPlaces,
+    catch_up_arguments, catch_up_job, import_arguments, job_state_from_json, job_state_json,
+    new_jobs, next_job, resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use list_place::{ListStep, place_after};
@@ -139,6 +147,7 @@ pub use maps::{
 };
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
+pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,
@@ -155,7 +164,7 @@ pub use review::{
 };
 pub use round_view::{
     EventScene, MarkerKind, RosterAt, RosterLine, RoundEvents, RoundMarker, bomb_carrier,
-    fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
+    bookmark_markers, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
 };
 pub use rule::{Rule, RuleInput, ThresholdSpec, Unit};
 pub use scene::{
@@ -164,11 +173,12 @@ pub use scene::{
     fill_replay_draw_list, screen_pos, stack_labels, view_fitting,
 };
 pub use scoreboard::{PlayerRound, ScoreFacts, ScoreLine, player_rounds, scoreboard};
-pub use settings::{Settings, read_settings, save_settings};
+pub use settings::{Settings, read_settings, save_settings, settings_from_json};
 pub use shots::{AimRound, Hit, Shot, round_shots};
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };
+pub use tuning::{ThresholdOf, ThresholdRow, Tuning, UNTUNED, rule_limits, threshold_rows};
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

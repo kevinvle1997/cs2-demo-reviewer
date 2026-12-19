@@ -43,7 +43,7 @@ pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
 fn timeline_mark(mark: &RoundMarker, cx: &App) -> Div {
     let color = marker_color(mark.kind, cx);
     let placed = div().absolute().top_px().left(relative(mark.share));
-    if is_flag(mark.kind) {
+    if is_dot(mark.kind) {
         return placed.size(px(FLAG_SIZE)).rounded_full().bg(color);
     }
     placed
@@ -53,9 +53,10 @@ fn timeline_mark(mark: &RoundMarker, cx: &App) -> Div {
         .bg(color.opacity(MARK_OPACITY))
 }
 
-fn is_flag(kind: MarkerKind) -> bool {
+/// Flags and bookmarks are dots; what the game did is a tick.
+fn is_dot(kind: MarkerKind) -> bool {
     match kind {
-        MarkerKind::Flag(_) => true,
+        MarkerKind::Flag(_) | MarkerKind::Bookmark => true,
         MarkerKind::Kill(_)
         | MarkerKind::BombPlanted
         | MarkerKind::BombDefused
@@ -132,6 +133,7 @@ fn marker_color(kind: MarkerKind, cx: &App) -> Hsla {
         MarkerKind::BombExploded => style::warn_color(cx),
         MarkerKind::Live | MarkerKind::End => style::quiet_color(cx),
         MarkerKind::Flag(_) => style::flag_color(cx),
+        MarkerKind::Bookmark => style::text_color(cx),
     }
 }
 

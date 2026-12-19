@@ -1,6 +1,6 @@
 use crate::driver::{DriverError, IndexDriver, problem_from};
 use crate::facts::{Score, score};
-use crate::import::{OpenMatch, StoreDrivers, open_match};
+use crate::import::{OpenMatch, StoreDrivers, open_stored_match};
 use crate::log::UnixMillis;
 use crate::problem::Problem;
 use crate::types::{GameBuild, MatchId};
@@ -136,7 +136,7 @@ pub fn index_match(
         .manifest(match_id)
         .map_err(|error| problem_from(error, diagnostics))?
         .ok_or(Problem::StoredMatchDamaged)?;
-    let open = open_match(match_id, drivers.store, diagnostics)?;
+    let open = open_stored_match(match_id, drivers.store, diagnostics)?;
     let row = match_row(&open, library.digest(manifest.as_bytes()), now);
     drivers
         .index

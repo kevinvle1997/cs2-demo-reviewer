@@ -3,8 +3,8 @@ use std::fs;
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
     BombMoment, DemoDriver, Flag, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence,
-    Problem, RULES, ScoreFacts, ScoreLine, Side, Site, Team, demo_facts, demo_header, demo_outline,
-    run_rules, scoreboard,
+    Problem, RULES, ScoreFacts, ScoreLine, Side, Site, Team, UNTUNED, demo_facts, demo_header,
+    demo_outline, run_rules, scoreboard,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -182,7 +182,7 @@ fn assert_the_aim_facts_are_there(facts: &MatchFacts) {
 /// default thresholds, pinned so that a change to a rule, to the model or
 /// to the decode that moves a flag has to say so here.
 fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
-    let found = run_rules(RULES, facts);
+    let found = run_rules(RULES, facts, &UNTUNED);
     assert_eq!(
         found.failed,
         Vec::<&str>::new(),
@@ -211,7 +211,7 @@ fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
     );
     assert_eq!(
         found,
-        run_rules(RULES, facts),
+        run_rules(RULES, facts, &UNTUNED),
         "a second run finds the same, in the same order"
     );
 }

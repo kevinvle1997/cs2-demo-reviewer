@@ -65,12 +65,21 @@ impl ClipsPanel {
     /// The settings as kept. Who the user is decides whose clips these
     /// are, so the plan is asked for again.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
-        let changed = settings != self.settings;
+        // The thresholds change on every move of a slider and do not
+        // decide whose clips these are.
+        let changed = settings.my_steam_id != self.settings.my_steam_id
+            || settings.clips != self.settings.clips;
         self.settings = settings;
         if changed {
             self.ask_for_the_plan();
         }
         cx.notify();
+    }
+
+    /// The open match's flags were made again: clips of whiffed duels
+    /// follow them.
+    pub(crate) fn findings_changed(&mut self, _: &mut Context<Self>) {
+        self.ask_for_the_plan();
     }
 
     fn ask_for_the_plan(&self) {

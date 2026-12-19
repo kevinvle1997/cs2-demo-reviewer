@@ -8,8 +8,8 @@ use std::time::Duration;
 use common::duel::{DEATH, duel_demo};
 use common::store::{MemoryStore, drivers_of, import, import_of, match_id};
 use csmango_engine::{
-    AimAsk, BombShown, DrawList, FightEnd, FindingFilter, Flag, MarkerKind, MatchId,
-    PlaybackCommand, PlayerSlot, Problem, ScreenPos, Side, Tick, ViewTransform,
+    AimAsk, BombShown, DrawList, FightEnd, FindingFilter, Flag, MarkerKind, MatchAsk, MatchId,
+    PlaybackCommand, PlayerSlot, Problem, ScreenPos, Side, Tick, UNTUNED, ViewTransform,
 };
 use csmango_feature_replay::{OpenMatchController, Replay, ReplayMoment, ReplayPaint, load_round};
 
@@ -37,7 +37,10 @@ fn opened(store: &MemoryStore) -> Replay {
         store: drivers_of(store),
     };
     let reply = controller
-        .open(match_id(store))
+        .open(MatchAsk {
+            match_id: match_id(store),
+            tuning: &UNTUNED,
+        })
         .expect("the match is stored");
     Replay::new(reply.value).expect("the match has a first round")
 }
@@ -62,7 +65,12 @@ fn a_match_the_library_does_not_hold_does_not_open() {
         store: drivers_of(&store),
     };
     assert_eq!(
-        controller.open(MatchId([9; 32])).map(|_| ()),
+        controller
+            .open(MatchAsk {
+                match_id: MatchId([9; 32]),
+                tuning: &UNTUNED
+            })
+            .map(|_| ()),
         Err(Problem::StoredMatchDamaged),
         "there is no such match"
     );
