@@ -52,8 +52,8 @@ pub(super) const SORT_FLAGS: SortColumn = SortColumn {
     name: "Flags",
     id: "sort-flags",
 };
-/// The last column says how much is reviewed; its head sorts by when the
-/// match was added, the list's own order.
+/// The last column says how much is reviewed; a click on its head puts
+/// the list back in its own order, newest first.
 pub(super) const SORT_ADDED: SortColumn = SortColumn {
     column: MatchColumn::Added,
     name: "Reviewed",
@@ -73,9 +73,12 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// A column's name, with an arrow while the list is sorted by it.
+    /// A column's name, with an arrow while the list is sorted by it. The
+    /// list's own order, newest first, has no arrow: it is what the list
+    /// is until a head is clicked.
     pub(super) fn sort_head(&self, sort: SortColumn, cx: &Context<Self>) -> impl IntoElement {
-        let arrow = (self.query.column == sort.column).then(|| {
+        let sorted_here = self.query.column == sort.column && sort.column != MatchColumn::Added;
+        let arrow = sorted_here.then(|| {
             let icon = match self.query.order {
                 SortOrder::Descending => Ic::ArrowDown,
                 SortOrder::Ascending => Ic::ArrowUp,

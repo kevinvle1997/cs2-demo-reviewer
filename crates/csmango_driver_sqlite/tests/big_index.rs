@@ -57,7 +57,7 @@ fn timed<T>(work: impl FnOnce() -> T) -> (T, Duration) {
 }
 
 #[test]
-#[ignore = "a timing check over 5,000 matches: run it in release with --include-ignored"]
+#[ignore = "a timing check over 5,000 matches: held to its budget only in release"]
 fn five_thousand_matches_list_and_scan_inside_their_budgets() {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("big-index");
     let _ = std::fs::remove_dir_all(&folder);
@@ -75,6 +75,11 @@ fn five_thousand_matches_list_and_scan_inside_their_budgets() {
     let (stale, scanned) = timed(|| stale_in_index(&rows, "today"));
     assert_eq!(rows.len(), 5_000, "every match is listed");
     assert_eq!(stale.len(), 500, "one in ten waits to catch up");
+    // A debug build is many times slower: the budgets are for the app as
+    // it ships, so only a release build is held to them.
+    if cfg!(debug_assertions) {
+        return;
+    }
     assert!(opened < OPEN_BUDGET, "opened in {opened:?}");
     assert!(listed < LIST_BUDGET, "listed in {listed:?}");
     assert!(scanned < STALE_SCAN_BUDGET, "scanned in {scanned:?}");

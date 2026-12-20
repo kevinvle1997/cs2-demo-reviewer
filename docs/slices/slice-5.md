@@ -1,8 +1,9 @@
-# Slice 5: the hands-off library (design note, not built)
+# Slice 5: the hands-off library
 
 This is the one-page note the plan asks for before a slice is built. It
 says what slice 5 adds on top of today's main, and the calls it makes.
-Every call is a proposal until you answer it.
+Every call is a proposal until you answer it. **As built** at the end says
+where the build went another way than the plan below.
 
 Much of what the architecture spec put in slice 5 is already on main:
 stored matches catch up on their own after an app update or a threshold
@@ -24,9 +25,9 @@ analyzed and its whiffed duels recorded without touching the app.
    folders) and in any folder you add under **Settings > Library**. A
    new demo there is queued as if you had dropped it.
 2. **Packed demos.** A demo can arrive as `.dem`, `.dem.bz2` (Valve's
-   downloads), `.dem.gz`, `.dem.zst` or a `.zip` holding demos. Each is
-   unpacked in the helper program, never in the window, and the library
-   keeps its own zstd copy as today.
+   downloads), `.dem.gz` or `.dem.zst`. Each is unpacked in the helper
+   program, never in the window, and the library keeps its own zstd copy
+   as today. (A `.zip` was planned; see As built.)
 3. **Run conditions.** Imports and catch-ups that CsMango started by
    itself wait while CS2 runs, so nothing heavy competes with the game.
    A demo you drop yourself runs at once.
@@ -84,3 +85,69 @@ kinds, retry plan per failure class, seen-file rows, run conditions),
 (unpacking), `driver_sqlite` (`seen_files`, retry columns, stamps),
 a `csmango_feature_activity` crate, and the window (Activity screen,
 Library card in Settings, search and sort on Matches).
+
+## As built
+
+One pull request, in this order: packed demos; watched folders, run
+conditions and retries; the Activity screen and the Library card;
+search, filter and sort; the stamps in the index and the budgets.
+
+**Where it differs from the plan**
+
+- **No `.zip`.** The layer rules give the `zip` crate to the download
+  driver alone, and a zip holding several demos is one job turning into
+  many. Packed demos are `.dem.zst`, `.dem.gz` and `.dem.bz2`, told apart
+  by their first bytes, not their names. bzip2 uses `bzip2-rs` (pure Rust,
+  MIT or Apache-2.0): the `bzip2` crate brings a C licence the deny list
+  refuses.
+- **Call 2, settling.** A file is taken once two looks in a row, 30 seconds
+  apart, list it with the same size and change time. No separate 10 second
+  wait and no open-for-reading check.
+- **Call 3, the table** is `taken_files` (path, size, change time). A file
+  written over with another match is new. On the first run, every demo already in
+  a watched folder is imported, so the matches CS2 downloaded before
+  CsMango are picked up too.
+- **Call 6, NotReady** is retried every minute, ten times, then shown: the
+  only NotReady problems today are "CS2 is open" and "Steam is not
+  running", which time mends. **Copy details** on a Bug was not built.
+- **Call 8, stamps.** Each index row keeps an `analysis` stamp: a digest
+  of the bundle's schema and every rule's version and thresholds. Finding
+  the matches to catch up compares that with today's stamp and opens no
+  manifest. Listing the library reads a manifest only for a stored match
+  the index has no row for (or only a row an older index kept): the app
+  writes a match's row each time it writes its bundle. A bundle changed
+  by hand outside the app is not noticed until the index is rebuilt.
+- **Call 10** was already proved on main: the worker killed mid-write
+  leaves no match and the job run again stores it
+  (`csmango_worker/tests/supervised.rs`), staging an hour old is removed
+  when the library opens, and a job left running is queued again at
+  start. Slice 5 adds that a stopped worker (a Bug) is now tried once more
+  by itself a minute later.
+- **No `csmango_feature_activity` crate.** Try again and the watch
+  settings are two small controllers in `csmango_feature_import`, beside
+  the jobs they change.
+- **Activity lives under Library** in the sidebar (key 8), beside
+  Matches, with the count of imports not done. "Ended lately" holds the
+  last 50 imports since the app started; it is not kept between runs.
+- **Search** finds a map by either name. Searching by a player's name
+  needs names in the index, which it does not keep yet.
+- **The filter bar** shows once there are 8 matches. The Reviewed head
+  puts the list back in its own order, newest first.
+
+**Measured** (cloud box, 4 cores, release build; two `#[ignore]` timing
+tests run them: `big_index.rs` in the SQLite driver, `big_library.rs` in
+the library driver):
+
+| At 5,000 matches | Budget | Measured |
+| --- | --- | --- |
+| Index opens | 100 ms | 0.3 ms |
+| Every row and player line read from the index | 50 ms | 26 ms |
+| Every stored match listed from its folders | 50 ms | 17 ms |
+| Matches to catch up found | 100 ms | 0.4 ms |
+
+The window shows the index's rows at start before the library folders
+are listed. Only the rows of the list in sight are drawn.
+
+**Still to confirm on your PC**: that CS2 puts the matches it downloads
+in `game\csgo\replays`; that `tasklist` sees `cs2.exe` while you play, so
+found demos wait; and the whole loop of the "Done when" line above.

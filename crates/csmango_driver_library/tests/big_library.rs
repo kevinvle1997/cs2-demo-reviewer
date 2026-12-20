@@ -11,7 +11,7 @@ const MATCHES: u32 = 5_000;
 const LIST_BUDGET: Duration = Duration::from_millis(50);
 
 #[test]
-#[ignore = "a timing check over 5,000 bundles: run it in release with --include-ignored"]
+#[ignore = "a timing check over 5,000 bundles: held to its budget only in release"]
 fn five_thousand_stored_matches_are_listed_inside_the_budget() {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("big-library");
     let _ = std::fs::remove_dir_all(&root);
@@ -30,5 +30,10 @@ fn five_thousand_stored_matches_are_listed_inside_the_budget() {
     let stored = library.stored_matches().expect("the library is listed");
     let listed = started.elapsed();
     assert_eq!(stored.len(), 5_000, "every bundle is listed");
+    // A debug build is many times slower: the budgets are for the app as
+    // it ships, so only a release build is held to them.
+    if cfg!(debug_assertions) {
+        return;
+    }
     assert!(listed < LIST_BUDGET, "listed in {listed:?}");
 }

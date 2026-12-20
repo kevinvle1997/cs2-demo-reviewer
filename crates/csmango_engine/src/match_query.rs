@@ -56,9 +56,12 @@ impl MatchQuery {
             || self.flagged_only
     }
 
-    /// The query sorted by a column: the same column again turns its order.
+    /// The query sorted by a column: the same column again turns its
+    /// order. The list's own order, newest first, never turns: it is the
+    /// way back from any other.
     pub fn sorted_by(self, column: MatchColumn) -> Self {
-        let order = match (self.column == column, self.order) {
+        let again = self.column == column && column != MatchColumn::Added;
+        let order = match (again, self.order) {
             (true, SortOrder::Descending) => SortOrder::Ascending,
             (true, SortOrder::Ascending) | (false, _) => first_order(column),
         };

@@ -379,9 +379,8 @@ impl Store {
         self.tell_user_data();
         self.read_the_clip_queue();
         recording::start_the_clock(self.work.clone());
-        // The first look lists the watched folders: what settled is taken
-        // on the next one.
-        self.watch_tick();
+        // The clock's first tick is the first look in the watched
+        // folders; what settled is taken on the next, 30 seconds later.
         self.start_a_job_if_none_runs();
         for work in work {
             match work {

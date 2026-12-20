@@ -124,6 +124,15 @@ fn a_column_sorts_biggest_first_then_turns_and_a_match_not_played_stays_last() {
     let by_result = turned.sorted_by(MatchColumn::Result);
     let shown = matches_shown(&rows, &by_result, Some(ME));
     assert_eq!(ids(&shown, &rows), [1, 3, 2, 4], "+8, -1, -3");
+    let back = by_result
+        .sorted_by(MatchColumn::Added)
+        .sorted_by(MatchColumn::Added);
+    let shown = matches_shown(&rows, &back, Some(ME));
+    assert_eq!(
+        ids(&shown, &rows),
+        [4, 3, 2, 1],
+        "newest first, however often asked"
+    );
 }
 
 #[test]
