@@ -152,8 +152,8 @@ pub use import::{
     stale_matches, stored_match, stored_round,
 };
 pub use index::{
-    IndexDrivers, IndexPlan, IndexRefresh, IndexRequest, MatchRow, StoredStamp, index_match,
-    plan_index, refresh_index,
+    IndexDrivers, IndexPlan, IndexRefresh, IndexRequest, MatchRow, analysis_stamp, index_match,
+    plan_index, refresh_index, stale_in_index, todays_analysis,
 };
 pub use jobs::{
     Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, RunConditions, Supervised,

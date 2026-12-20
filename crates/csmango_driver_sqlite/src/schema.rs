@@ -25,10 +25,13 @@ const TABLES: &str = "
     ) STRICT;
 ";
 
-/// Who asked for each job, and every file a watched folder handed over,
-/// new in version 3. A job kept by an older version was the user's own.
+/// Who asked for each job, every file a watched folder handed over, and
+/// what each match's flags were made with, new in version 3. A job kept
+/// by an older version was the user's own; a match kept by one is read
+/// again from its bundle.
 const WATCH_TABLES: &str = "
     ALTER TABLE jobs ADD COLUMN origin TEXT NOT NULL DEFAULT 'handed';
+    ALTER TABLE matches ADD COLUMN analysis TEXT NOT NULL DEFAULT '';
     CREATE TABLE taken_files (
         path TEXT NOT NULL,
         size INTEGER NOT NULL,

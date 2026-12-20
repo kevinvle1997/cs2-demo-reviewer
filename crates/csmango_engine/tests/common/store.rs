@@ -30,7 +30,11 @@ impl LibraryDriver for MemoryStore {
     }
 
     fn digest(&self, bytes: &[u8]) -> String {
-        format!("digest of {} bytes", bytes.len())
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+        // Any change to the bytes changes the digest, as BLAKE3's would.
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        format!("digest {:016x}", hasher.finish())
     }
 
     fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError> {

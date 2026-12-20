@@ -358,6 +358,12 @@ impl Store {
     }
 
     fn run(&mut self, work: &Receiver<Work>) {
+        // The list shows what the index holds at once; the window's ask
+        // to list the matches then brings the index in line with the
+        // library, which lists every bundle folder.
+        if let Ok(rows) = self.index.matches() {
+            self.tell_matches(rows);
+        }
         match jobs_at_start(self.index.as_ref()) {
             Ok(_) => self.tell_imports(),
             Err(problem) => self.say(&problem),

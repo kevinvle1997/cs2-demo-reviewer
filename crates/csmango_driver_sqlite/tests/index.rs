@@ -55,6 +55,7 @@ fn row(id: u8, added: u64) -> MatchRow {
         kills: 214,
         lines: lines(id),
         manifest_digest: format!("digest {id}"),
+        analysis: format!("analysis {id}"),
         added: UnixMillis(added),
     }
 }
@@ -120,6 +121,7 @@ fn an_index_of_version_1_keeps_its_matches_and_reads_them_again() {
     let expected = MatchRow {
         lines: Vec::new(),
         manifest_digest: String::new(),
+        analysis: String::new(),
         ..row(1, 100)
     };
     assert_eq!(
@@ -134,7 +136,13 @@ fn an_index_of_version_2_keeps_its_jobs_as_the_user_s_own() {
     let file = index_file("version_2");
     let old = rusqlite::Connection::open(&file).expect("a file can be made");
     old.execute_batch(
-        "CREATE TABLE jobs (id INTEGER PRIMARY KEY, demo TEXT NOT NULL, state TEXT NOT NULL) STRICT;
+        "CREATE TABLE matches (
+            match_id TEXT PRIMARY KEY, map TEXT NOT NULL, game_build INTEGER NOT NULL,
+            rounds INTEGER NOT NULL, score_a INTEGER NOT NULL, score_b INTEGER NOT NULL,
+            players INTEGER NOT NULL, kills INTEGER NOT NULL, manifest_digest TEXT NOT NULL,
+            added_ms INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE jobs (id INTEGER PRIMARY KEY, demo TEXT NOT NULL, state TEXT NOT NULL) STRICT;
         INSERT INTO jobs VALUES (4, 'old.dem', '{\"state\":\"queued\"}');
         PRAGMA user_version = 2;",
     )

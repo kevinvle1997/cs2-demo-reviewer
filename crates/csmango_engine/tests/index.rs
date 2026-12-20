@@ -4,21 +4,14 @@ use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
     Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchAsk,
     MatchEnd, MatchId, MatchRow, OpenMatch, PlayerLine, Problem, Score, ScoreFacts, ScoreLine,
-    SteamId, StoredStamp, Team, UNTUNED, UnixMillis, Verdict, index_match, my_record, open_match,
-    plan_index, refresh_index, scoreboard,
+    SteamId, Team, UNTUNED, UnixMillis, Verdict, index_match, my_record, open_match, plan_index,
+    refresh_index, scoreboard, stale_in_index, todays_analysis,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
     IndexDrivers {
         store: drivers_of(store),
         index,
-    }
-}
-
-fn stamp(id: u8, digest: &str) -> StoredStamp {
-    StoredStamp {
-        match_id: MatchId([id; 32]),
-        manifest_digest: digest.to_owned(),
     }
 }
 
@@ -33,6 +26,7 @@ fn row(id: u8, digest: &str) -> MatchRow {
         kills: 2,
         lines: Vec::new(),
         manifest_digest: digest.to_owned(),
+        analysis: digest.to_owned(),
         added: UnixMillis(5),
     }
 }
@@ -65,9 +59,9 @@ fn a_match_is_listed_with_what_its_bundle_says() {
 }
 
 #[test]
-fn the_plan_adds_what_is_new_or_stale_and_removes_what_is_gone() {
-    let stored = [stamp(1, "same"), stamp(2, "new digest"), stamp(3, "x")];
-    let indexed = [row(1, "same"), row(2, "old digest"), row(4, "y")];
+fn the_plan_adds_what_is_new_or_kept_by_an_older_index_and_removes_what_is_gone() {
+    let stored = [MatchId([1; 32]), MatchId([2; 32]), MatchId([3; 32])];
+    let indexed = [row(1, "same"), row(2, ""), row(4, "y")];
     let expected = IndexPlan {
         add: vec![MatchId([2; 32]), MatchId([3; 32])],
         remove: vec![MatchId([4; 32])],
@@ -75,7 +69,34 @@ fn the_plan_adds_what_is_new_or_stale_and_removes_what_is_gone() {
     assert_eq!(
         plan_index(&stored, &indexed),
         expected,
-        "match 1 is current, 2 is stale, 3 is new and 4 is no longer stored"
+        "match 1 is current, 2 was kept by an older index, 3 is new and 4 is no longer stored"
+    );
+}
+
+#[test]
+fn a_listed_match_carries_today_s_stamp_until_the_thresholds_move() {
+    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
+    import(&store, "1").expect("the demo is sound");
+    let request = IndexRequest {
+        match_id: match_id(&store),
+        now: UnixMillis(7),
+    };
+    let row = index_match(request, drivers(&store, &index), &mut Vec::new())
+        .expect("the match is listed");
+    let today = todays_analysis(&UNTUNED, &store);
+    assert!(
+        stale_in_index(std::slice::from_ref(&row), &today).is_empty(),
+        "made with today's rules and thresholds"
+    );
+    let tuning = csmango_engine::settings_from_json(
+        r#"{"thresholds": {"untraded_death.trade_window": 2.0}}"#,
+    )
+    .thresholds;
+    let moved = todays_analysis(&tuning, &store);
+    assert_eq!(
+        stale_in_index(&[row], &moved),
+        [match_id(&store)],
+        "a moved threshold makes it stale"
     );
 }
 

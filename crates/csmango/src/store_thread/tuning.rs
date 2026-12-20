@@ -8,7 +8,8 @@ use std::time::Instant;
 
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    IndexRequest, JobRow, JobState, LogEvent, MatchId, Settings, stale_matches, stored_match,
+    IndexRequest, JobRow, JobState, LogEvent, MatchId, Settings, problem_from, stale_in_index,
+    stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
@@ -129,10 +130,14 @@ impl Store {
         if self.catch_up.held || self.game_running {
             return;
         }
-        let stale = match stale_matches(self.library.as_ref(), &self.tuning, &mut Vec::new()) {
-            Ok(stale) => stale,
-            Err(problem) => return self.say(&problem),
+        // The index keeps what each match's flags were made with, so this
+        // reads no manifest: it runs after every import and every tick.
+        let rows = match self.index.matches() {
+            Ok(rows) => rows,
+            Err(error) => return self.say(&problem_from(error, &mut Vec::new())),
         };
+        let today = todays_analysis(&self.tuning, self.library.as_ref());
+        let stale = stale_in_index(&rows, &today);
         let failed = &self.catch_up.failed;
         let waiting: Vec<MatchId> = stale
             .into_iter()
