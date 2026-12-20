@@ -107,10 +107,10 @@ fn a_take_looks_through_its_viewer_and_the_last_one_closes_the_game() {
     assert_eq!(
         text(&script.files, "csmango/take_1_look.cfg"),
         format!(
-            "spec_player \"the killer\"\nmirv_streams record name \"{}\"\n",
+            "spec_player \"the killer\"\nmirv_panorama panelStyle panelId=HudDemoController opacity=0\nmirv_streams record name \"{}\"\n",
             folder("killer").display()
         ),
-        "the killer's view is recorded into the killer clip's own folder"
+        "the killer's view, without the demo bar, is recorded into the killer clip's own folder"
     );
     assert_eq!(
         text(&script.files, "csmango/take_0_stop.cfg"),

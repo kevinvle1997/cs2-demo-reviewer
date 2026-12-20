@@ -35,6 +35,11 @@ const QUIT_AFTER_TICKS: i32 = 128;
 const FFMPEG_OPTIONS: &str =
     r"-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p {QUOTE}{AFX_STREAM_PATH}\video.mp4{QUOTE}";
 
+/// Hides CS2's demo playback bar from the picture: HLAE's
+/// `mirv_panorama` (in HLAE since 0.37.6) sets the bar's panel see-through.
+/// The panel is there once a demo plays, so each take sets it again.
+const HIDE_DEMO_BAR: &str = "mirv_panorama panelStyle panelId=HudDemoController opacity=0";
+
 /// One config file of a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptFile {
@@ -140,6 +145,7 @@ fn look_file(clip: usize, job: &RecordingJob<'_>, folder: Option<&Path>) -> Scri
     let folder = folder.unwrap_or(job.clips);
     let lines = [
         format!("spec_player \"{name}\""),
+        HIDE_DEMO_BAR.to_owned(),
         format!("mirv_streams record name \"{}\"", folder.display()),
     ];
     file(&format!("take_{clip}_look"), &lines)

@@ -359,5 +359,10 @@ in-app player to go full screen with one view at a time.
   the clips are read again at 640x360 (the side-by-side player reads
   384x216), which keeps both views of a six-second clip at about 330 MB.
 
+- **No demo bar in clips.** Before each take the recorder runs
+  `mirv_panorama panelStyle panelId=HudDemoController opacity=0`, which
+  makes CS2's demo playback bar see-through (HLAE 0.37.6 and newer).
+  Watch in CS2 keeps the bar.
+
 Calls made here, Claude's proposal: the 2% and 24-of-255 thresholds, the
 640x360 full-screen size, and Tab for the view switch.
