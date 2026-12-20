@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, CheckFrame, CheckReport, CheckResult, CheckStep, CheckVerdict, Frame, FrameCheck,
-    MachineFacts, PowerUse, Redraw, RefreshSource, WindowPlace, check_step, write_check_report,
+    MachineFacts, PowerUse, Redraw, RefreshSource, WindowPixels, WindowPlace, check_step,
+    write_check_report,
 };
 
 fn frame(gap_micros: u64, cost_micros: u64) -> CheckFrame {
@@ -29,6 +30,10 @@ fn report_text(result: &CheckResult) -> String {
         build: "release",
         system: "windows x86_64",
         machine: Some(&machine),
+        pixels: Some(WindowPixels {
+            scale: 1.5,
+            screen_pixels: true,
+        }),
         result,
     };
     let mut text = String::new();
@@ -176,6 +181,7 @@ System        windows x86_64
 This PC       16 threads, 32.0 GB memory (20.0 GB free), 400.0 GB disk free
 Display       144.0 Hz, 6.94 ms a refresh, measured from the gaps between frames
 Frame budget  3.47 ms, half a refresh
+Scale         150%, drawn at the screen's own pixels
 
 Redrawing every refresh
   Frames      2880 in 20.0 s, 2880 expected

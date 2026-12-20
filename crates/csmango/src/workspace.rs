@@ -354,7 +354,8 @@ impl Workspace {
         .detach();
         let machine = start_machine_reading(cx);
         let window_id = window.window_handle().window_id();
-        let frame_loop = cx.new(|_| FrameLoop::new(window_id, machine.clone()));
+        let frame_loop =
+            cx.new(|_| FrameLoop::new(window_id, machine.clone(), launch.screen_pixels));
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
         let shows = if launch.check_and_quit {
             // Started from a console, the window can open behind it.

@@ -234,7 +234,20 @@ pub struct CheckReport<'a> {
     pub build: &'a str,
     pub system: &'a str,
     pub machine: Option<&'a MachineFacts>,
+    pub pixels: Option<WindowPixels>,
     pub result: &'a CheckResult,
+}
+
+/// How the window is put on the screen, which decides whether lines and
+/// letters are sharp.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WindowPixels {
+    /// Screen pixels to one layout pixel, as the window sees it: 1.5 at 150%.
+    pub scale: f32,
+    /// Whether the window is drawn at the screen's own pixels. When it is
+    /// not, a display set above 100% gets a 100% drawing stretched to fit,
+    /// and every line and letter comes out soft.
+    pub screen_pixels: bool,
 }
 
 /// Plain text, made to be pasted into a message: numbers only, nothing that
@@ -252,6 +265,9 @@ pub fn write_check_report(out: &mut dyn Write, report: &CheckReport<'_>) -> fmt:
         write_machine(out, machine)?;
     }
     write_display(out, result)?;
+    if let Some(pixels) = report.pixels {
+        write_pixels(out, pixels)?;
+    }
     writeln!(out)?;
     writeln!(out, "Redrawing every refresh")?;
     write_phase(out, &result.every_refresh)?;
@@ -291,6 +307,15 @@ fn write_display(out: &mut dyn Write, result: &CheckResult) -> fmt::Result {
         "Frame budget  {}, half a refresh",
         millis(result.plan.budget)
     )
+}
+
+fn write_pixels(out: &mut dyn Write, pixels: WindowPixels) -> fmt::Result {
+    let how = if pixels.screen_pixels {
+        "drawn at the screen's own pixels"
+    } else {
+        "not marked for display scaling, so the system may stretch it and soften lines"
+    };
+    writeln!(out, "Scale         {:.0}%, {how}", pixels.scale * 100.0)
 }
 
 fn write_phase(out: &mut dyn Write, phase: &PhaseResult) -> fmt::Result {
