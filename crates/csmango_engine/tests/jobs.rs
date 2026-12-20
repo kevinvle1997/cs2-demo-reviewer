@@ -2,10 +2,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use csmango_engine::{
-    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, MatchId, Problem, RunConditions,
-    Supervised, Supervision, Until, WorkerEvent, WorkerLine, WorkerPlaces, after_failure,
-    found_jobs, import_arguments, job_state_from_json, job_state_json, may_run, new_jobs, next_job,
-    resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from, worker_line_text,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem,
+    RunConditions, Supervised, Supervision, Until, WorkerEvent, WorkerLine, WorkerPlaces,
+    after_failure, found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait,
+    may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again, tries_of,
+    worker_line_from, worker_line_text,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -403,4 +404,56 @@ fn a_waiting_job_still_waits_after_the_app_starts_again() {
         [waiting],
         "its wait and its tries are kept"
     );
+}
+
+/// A job, the moment it is looked at, and what it waits for then.
+type WaitCase = (JobRow, RunConditions<'static>, JobWait);
+
+fn wait_cases() -> Vec<WaitCase> {
+    let playing = RunConditions {
+        game_running: true,
+        ..FREE
+    };
+    let found = |state: JobState| JobRow {
+        origin: JobOrigin::Found,
+        ..job(1, state)
+    };
+    let later = FREE.now_ms + MINUTE_MS;
+    vec![
+        (job(1, JobState::Queued), playing, JobWait::InLine),
+        (found(JobState::Queued), playing, JobWait::ForTheGame),
+        (found(JobState::Queued), FREE, JobWait::InLine),
+        (
+            found(waiting_until(Problem::DownloadFailed, 1, later)),
+            playing,
+            JobWait::ForTime { at_ms: later },
+        ),
+        (
+            found(failed_with(Problem::DemoFailedChecks, 0)),
+            FREE,
+            JobWait::ForUpdate,
+        ),
+        (
+            job(
+                1,
+                JobState::Failed {
+                    problem: Problem::NotADemo,
+                },
+            ),
+            FREE,
+            JobWait::ForYou,
+        ),
+        (
+            job(1, JobState::Running { stage: None }),
+            FREE,
+            JobWait::Running,
+        ),
+    ]
+}
+
+#[test]
+fn each_job_says_what_it_waits_for() {
+    for (row, when, expected) in wait_cases() {
+        assert_eq!(job_wait(&row, &when), expected, "{row:?} with {when:?}");
+    }
 }

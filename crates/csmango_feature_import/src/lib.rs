@@ -7,8 +7,8 @@ mod run_job;
 mod watch;
 
 pub use import_demos::{
-    ClearFailedImportsController, ImportDemosController, StartedJob, jobs_at_start, record_job,
-    start_next_job,
+    ClearFailedImportsController, ImportDemosController, StartedJob, TryAgainController,
+    jobs_at_start, record_job, start_next_job,
 };
 pub use run_job::{JobRun, run_catch_up, run_import_job};
-pub use watch::{Looked, WatchController};
+pub use watch::{Looked, WatchController, WatchSettingsController};

@@ -1,6 +1,9 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{FileSeen, WatchSettings, files_to_take, is_demo_name, watched_folders};
+use csmango_engine::{
+    FileSeen, WatchChange, WatchSettings, files_to_take, is_demo_name, watch_changed,
+    watched_folders,
+};
 
 fn seen(path: &str, size: u64) -> FileSeen {
     FileSeen {
@@ -85,4 +88,20 @@ fn a_demo_is_taken_once_it_is_listed_the_same_twice_and_never_again() {
         [seen("a.dem", 30)],
         "a demo written over with another match is new"
     );
+}
+
+#[test]
+fn a_folder_added_twice_is_watched_once_and_one_removed_is_gone() {
+    let mine = PathBuf::from("mine");
+    let added = [
+        WatchChange::Add(mine.clone()),
+        WatchChange::Add(mine.clone()),
+    ]
+    .into_iter()
+    .fold(WatchSettings::default(), watch_changed);
+    assert_eq!(added.folders, std::slice::from_ref(&mine), "added once");
+    let removed = watch_changed(added, WatchChange::Remove(mine));
+    assert!(removed.folders.is_empty(), "and removed");
+    let off = watch_changed(removed, WatchChange::GameReplays(false));
+    assert!(!off.game_replays, "the game's folder is turned off");
 }

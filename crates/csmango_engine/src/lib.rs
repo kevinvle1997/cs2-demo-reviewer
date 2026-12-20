@@ -155,10 +155,11 @@ pub use index::{
     plan_index, refresh_index,
 };
 pub use jobs::{
-    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, RunConditions, Supervised,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, RunConditions, Supervised,
     Supervision, Until, WorkerLine, WorkerPlaces, after_failure, catch_up_arguments, catch_up_job,
-    found_jobs, import_arguments, job_state_from_json, job_state_json, may_run, new_jobs, next_job,
-    resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from, worker_line_text,
+    found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait, may_run, new_jobs,
+    next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
+    worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use list_place::{ListStep, place_after};
@@ -216,6 +217,9 @@ pub use video::{
     PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoDriver,
     VideoFrame,
 };
-pub use watch::{FileSeen, WatchSettings, files_to_take, is_demo_name, watched_folders};
+pub use watch::{
+    FileSeen, WatchChange, WatchSettings, files_to_take, is_demo_name, watch_changed,
+    watched_folders,
+};
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

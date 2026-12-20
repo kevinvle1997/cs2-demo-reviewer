@@ -167,10 +167,7 @@ pub fn may_run(job: &JobRow, when: &RunConditions<'_>) -> bool {
     let free = job.origin == JobOrigin::Handed || !when.game_running;
     let due = match &job.state {
         JobState::Queued => true,
-        JobState::Waiting { until, .. } => match until {
-            Until::Time { at_ms } => *at_ms <= when.now_ms,
-            Until::NewerApp { version } => version != when.app_version,
-        },
+        JobState::Waiting { until, .. } => may_run_by_time(until, when),
         JobState::Running { .. } | JobState::Done { .. } | JobState::Failed { .. } => false,
     };
     free && due
@@ -212,6 +209,52 @@ pub fn after_failure(failure: Failure<'_>) -> JobState {
         None => JobState::Failed {
             problem: failure.problem,
         },
+    }
+}
+
+/// Where a job that is not done stands, as the Activity screen says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JobWait {
+    Running,
+    /// Runs when the jobs before it are done.
+    InLine,
+    /// Found by the app, and held back while CS2 runs.
+    ForTheGame,
+    /// Failed, and tried again by itself at this time.
+    ForTime {
+        at_ms: u64,
+    },
+    /// Failed, and tried again by itself after an update.
+    ForUpdate,
+    /// Failed, and left for the user.
+    ForYou,
+    Done,
+}
+
+pub fn job_wait(job: &JobRow, when: &RunConditions<'_>) -> JobWait {
+    let held = job.origin == JobOrigin::Found && when.game_running;
+    let due = match &job.state {
+        JobState::Running { .. } => return JobWait::Running,
+        JobState::Done { .. } => return JobWait::Done,
+        JobState::Failed { .. } => return JobWait::ForYou,
+        JobState::Queued => true,
+        JobState::Waiting { until, .. } => may_run_by_time(until, when),
+    };
+    match (&job.state, due, held) {
+        (_, true, true) => JobWait::ForTheGame,
+        (_, true, false) => JobWait::InLine,
+        (JobState::Waiting { until, .. }, false, _) => match until {
+            Until::Time { at_ms } => JobWait::ForTime { at_ms: *at_ms },
+            Until::NewerApp { .. } => JobWait::ForUpdate,
+        },
+        (_, false, _) => JobWait::InLine,
+    }
+}
+
+fn may_run_by_time(until: &Until, when: &RunConditions<'_>) -> bool {
+    match until {
+        Until::Time { at_ms } => *at_ms <= when.now_ms,
+        Until::NewerApp { version } => version != when.app_version,
     }
 }
 

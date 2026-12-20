@@ -17,7 +17,7 @@ use csmango_engine::{
 };
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, Looked, StartedJob,
-    WatchController, jobs_at_start, record_job, run_import_job, start_next_job,
+    TryAgainController, WatchController, jobs_at_start, record_job, run_import_job, start_next_job,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -313,4 +313,41 @@ fn a_worker_that_cannot_start_fails_the_job() {
         problem: Problem::WorkerNotStarted,
     };
     assert_eq!(finished, job(1, failed), "the job says why");
+}
+
+#[test]
+fn an_import_tried_again_is_queued_and_one_that_did_not_fail_is_left_alone() {
+    let index = MemoryIndex::default();
+    let failed = job(
+        1,
+        JobState::Failed {
+            problem: Problem::WorkerStopped,
+        },
+    );
+    index.put_job(&failed).expect("written");
+    index
+        .put_job(&job(2, JobState::Running { stage: None }))
+        .expect("written");
+    let controller = TryAgainController { index: &index };
+    let jobs = controller
+        .try_again(JobId(1))
+        .expect("the index is read")
+        .value;
+    let jobs = controller
+        .try_again(JobId(2))
+        .map(|reply| (jobs, reply.value));
+    assert_eq!(
+        jobs,
+        Ok((
+            vec![
+                job(1, JobState::Queued),
+                job(2, JobState::Running { stage: None })
+            ],
+            vec![
+                job(1, JobState::Queued),
+                job(2, JobState::Running { stage: None })
+            ],
+        )),
+        "the failed job waits its turn again, and the running one runs on"
+    );
 }

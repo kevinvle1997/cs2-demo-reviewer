@@ -8,6 +8,7 @@ mod user_data;
 mod watch;
 
 pub(crate) use recording::RecorderShown;
+pub(crate) use watch::{ActivityShown, Ended};
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -25,11 +26,11 @@ use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
     ClipQueue, DriverError, FileSeen, Finding, HabitChange, Habits, ImportStage, IndexDriver,
-    IndexDrivers, IndexRequest, JobRow, JobState, Judgments, Language, LibraryDriver, LogEvent,
-    MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
-    RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick,
-    Tuning, UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message, radar_file_name,
-    recorder_ready, words_in,
+    IndexDrivers, IndexRequest, JobId, JobRow, JobState, Judgments, Language, LibraryDriver,
+    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem,
+    RadarImage, RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers,
+    TableDriver, Tick, Tuning, UnixMillis, WatchChange, WorkerPlaces, clip_file, problem_from,
+    problem_message, radar_file_name, recorder_ready, words_in,
 };
 use csmango_feature_clips::{
     ClipSwitch, ClipSwitchController, MatchClips, PlanClipsController, PlanRequest,
@@ -101,6 +102,10 @@ pub(crate) enum Ask {
     SetUpRecorder,
     /// The user turns a clip setting on or off.
     ClipSwitch(ClipSwitch, bool),
+    /// The user asks for a failed import to be tried again now.
+    TryAgain(JobId),
+    /// The user changes which folders are watched for new demos.
+    Watch(WatchChange),
 }
 
 /// A moment of a stored match to watch in the game.
@@ -165,6 +170,9 @@ pub(crate) enum Told {
     UserData(UserData),
     /// Whether recording is set up, and what the clip queue waits for.
     Recorder(RecorderShown),
+    /// What the hands-off library is doing: after every look in the
+    /// watched folders, and after every import.
+    Activity(Box<ActivityShown>),
 }
 
 /// What the user wrote, as kept after the start and after each change.
@@ -269,6 +277,12 @@ struct Store {
     game_running: bool,
     /// What the watched folders held at the last look.
     watch_listed: Vec<FileSeen>,
+    /// The folders looked in at the last look.
+    watched: Vec<PathBuf>,
+    /// CS2's replays folder, when CS2 was found at the last look.
+    game_replays: Option<PathBuf>,
+    /// The imports that ended since the app started, newest first.
+    recent: std::collections::VecDeque<Ended>,
     started: Instant,
     /// One recording run at a time: the game cannot be open twice.
     recording: bool,
@@ -323,6 +337,9 @@ impl Store {
             running_tries: 0,
             game_running: false,
             watch_listed: Vec::new(),
+            watched: Vec::new(),
+            game_replays: None,
+            recent: std::collections::VecDeque::new(),
             started: Instant::now(),
             recording: false,
             setting_up: false,
@@ -356,6 +373,9 @@ impl Store {
         self.tell_user_data();
         self.read_the_clip_queue();
         recording::start_the_clock(self.work.clone());
+        // The first look lists the watched folders: what settled is taken
+        // on the next one.
+        self.watch_tick();
         self.start_a_job_if_none_runs();
         for work in work {
             match work {
@@ -392,6 +412,8 @@ impl Store {
             Ask::Habit(change) => self.change_habit(change),
             Ask::SetUpRecorder => self.set_up_recorder(),
             Ask::ClipSwitch(switch, on) => self.clip_switch(switch, on),
+            Ask::TryAgain(id) => self.try_again(id),
+            Ask::Watch(change) => self.change_watch(change),
             Ask::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&problem_from(error, &mut Vec::new()));
@@ -755,6 +777,8 @@ impl Store {
         self.log_job_ended(job);
         let job = &self.after_its_failure(job.clone());
         self.keep_job(job);
+        self.remember_ended(job);
+        self.tell_activity();
         if let JobState::Done { match_id } = job.state {
             self.queue_clips_of(match_id);
             let request = IndexRequest {

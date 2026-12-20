@@ -8,9 +8,10 @@ use csmango_engine::{
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Image, ImageFormat, InteractiveElement as _,
-    IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, ScrollHandle, Stateful,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window, div, img, px,
+    AnyElement, App, Context, Div, ElementId, EventEmitter, Image, ImageFormat,
+    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, RenderImage,
+    ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window,
+    div, img, px,
 };
 
 use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
@@ -97,8 +98,7 @@ impl LibraryPanel {
     pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
         self.highlighted = place_after(self.highlighted, step, self.matches().len());
         if let Some(place) = self.highlighted {
-            let imports_listed = self.imports_listed().count();
-            self.scroll.scroll_to_item(imports_listed + place);
+            self.scroll.scroll_to_item(place);
         }
         cx.notify();
     }
@@ -111,14 +111,6 @@ impl LibraryPanel {
         if let Some(row) = row {
             self.store.ask(Ask::OpenMatch(row.match_id));
         }
-    }
-
-    /// The imports that are not done, which the list shows over the matches.
-    fn imports_listed(&self) -> impl Iterator<Item = (usize, &JobRow)> {
-        self.imports
-            .iter()
-            .enumerate()
-            .filter(|(_, job)| !is_done(&job.state))
     }
 
     pub(crate) fn show_catch_up(&mut self, catch_up: CatchUpShown, cx: &mut Context<Self>) {
@@ -191,23 +183,6 @@ impl LibraryPanel {
                 "Anywhere on this window works. It shows up here once it is read.",
                 cx,
             ))
-    }
-
-    /// A demo on its way in: its file, and how far it is or why it failed.
-    fn import_row(place: usize, job: &JobRow, cx: &Context<Self>) -> Stateful<Div> {
-        let name = job.demo.file_name().unwrap_or(job.demo.as_os_str());
-        let lead = if is_failed(&job.state) {
-            style::icon(Ic::TriangleAlert, style::warn_color(cx))
-                .small()
-                .into_any_element()
-        } else {
-            Spinner::new().small().into_any_element()
-        };
-        match_list_row(("import", place), cx)
-            .child(lead)
-            .child(style::fact_name(name.to_string_lossy().into_owned(), cx))
-            .child(div().flex_1())
-            .child(style::note(import_state(&job.state), cx))
     }
 
     /// A stored match. The newest one carries the page's one filled button.
@@ -318,15 +293,12 @@ impl LibraryPanel {
     }
 
     fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Stateful<Div> {
-        let imports = self
-            .imports_listed()
-            .map(|(place, job)| Self::import_row(place, job, cx));
         let matches = matches
             .iter()
             .enumerate()
             .map(|(place, row)| self.match_row(place, row, cx));
         let line = style::line_color(cx);
-        let mut rows: Vec<Stateful<Div>> = imports.chain(matches).collect();
+        let mut rows: Vec<Stateful<Div>> = matches.collect();
         let last = rows.pop();
         style::surface(cx)
             .id("match-list")
@@ -356,20 +328,6 @@ impl LibraryPanel {
                     .map(|row| row.border_b_1().border_color(line)),
             )
             .children(last)
-    }
-
-    fn clear_failed_imports(&self) -> Option<Div> {
-        self.imports
-            .iter()
-            .any(|job| is_failed(&job.state))
-            .then_some(())?;
-        let store = self.store.clone();
-        let clear = style::small(style::ghost_button(
-            "clear-failed-imports",
-            "Clear failed imports",
-        ))
-        .on_click(move |_, _, _| store.ask(Ask::ClearFailedImports));
-        Some(style::row().child(clear))
     }
 
     /// The page's title with how many matches there are, and how to add one.
@@ -431,6 +389,38 @@ impl LibraryPanel {
         )
     }
 
+    /// One line on the imports that are not done, which the Activity
+    /// screen lists one by one.
+    fn imports_note(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let open: Vec<&JobRow> = self
+            .imports
+            .iter()
+            .filter(|job| !is_done(&job.state))
+            .collect();
+        if open.is_empty() {
+            return None;
+        }
+        let failed = open.iter().filter(|job| is_failed(&job.state)).count();
+        let text = imports_text(open.len(), failed);
+        let lead = if failed > 0 {
+            style::icon(Ic::TriangleAlert, style::warn_color(cx))
+                .small()
+                .into_any_element()
+        } else {
+            Spinner::new().small().into_any_element()
+        };
+        let open_activity = style::small(style::ghost_button("open-activity", "Open Activity"))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowActivity)));
+        Some(
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(lead)
+                .child(style::note(text, cx))
+                .child(open_activity),
+        )
+    }
+
     fn body(&self, cx: &Context<Self>) -> AnyElement {
         let Some(matches) = &self.matches else {
             return style::note("Reading the library", cx).into_any_element();
@@ -439,6 +429,32 @@ impl LibraryPanel {
             return Self::drop_card(cx).into_any_element();
         }
         self.list(matches, cx).into_any_element()
+    }
+}
+
+/// Asks the window for the Activity screen.
+pub(crate) struct ShowActivity;
+
+impl EventEmitter<ShowActivity> for LibraryPanel {}
+
+/// "Importing 3 demos, 1 of them failed."
+fn imports_text(open: usize, failed: usize) -> String {
+    let importing = open - failed;
+    let demos = |count: usize| {
+        if count == 1 {
+            "1 demo".to_owned()
+        } else {
+            format!("{count} demos")
+        }
+    };
+    match (importing, failed) {
+        (_, 0) => format!("Importing {}.", demos(importing)),
+        (0, _) => format!("{} could not be imported.", demos(failed)),
+        (_, _) => format!(
+            "Importing {}. {} could not be imported.",
+            demos(importing),
+            demos(failed)
+        ),
     }
 }
 
@@ -457,8 +473,8 @@ impl Render for LibraryPanel {
             .children(self.record(cx))
             .children(self.catch_up_note(cx))
             .children(said)
-            .child(self.body(cx))
-            .children(self.clear_failed_imports());
+            .children(self.imports_note(cx))
+            .child(self.body(cx));
         style::column().size_full().px_10().py_8().child(page)
     }
 }
@@ -654,7 +670,7 @@ fn is_done(state: &JobState) -> bool {
     }
 }
 
-fn import_state(state: &JobState) -> String {
+pub(super) fn import_state(state: &JobState) -> String {
     match state {
         JobState::Queued => "Waiting".to_owned(),
         JobState::Running { stage: None } => "Starting".to_owned(),
@@ -663,6 +679,12 @@ fn import_state(state: &JobState) -> String {
         JobState::Failed { problem } => sentence(problem),
         JobState::Waiting { .. } => "Failed, and tried again by itself".to_owned(),
     }
+}
+
+/// A job's demo by its file name alone.
+pub(super) fn job_file_name(job: &JobRow) -> String {
+    let name = job.demo.file_name().unwrap_or(job.demo.as_os_str());
+    name.to_string_lossy().into_owned()
 }
 
 fn stage_name(stage: ImportStage) -> &'static str {

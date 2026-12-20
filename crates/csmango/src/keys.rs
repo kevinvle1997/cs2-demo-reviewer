@@ -154,7 +154,9 @@ pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
             Scope::Deaths,
         ],
         Screen::Notes => &[Scope::Anywhere, Scope::Window, Scope::Match],
-        Screen::Scoreboard | Screen::Focus | Screen::Settings => &[Scope::Anywhere, Scope::Window],
+        Screen::Activity | Screen::Scoreboard | Screen::Focus | Screen::Settings => {
+            &[Scope::Anywhere, Scope::Window]
+        }
     }
 }
 
@@ -184,7 +186,7 @@ const fn playback(
     on(Scope::Match, keys, does, Do::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 38] = [
+pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -230,6 +232,12 @@ pub(crate) const SHORTCUTS: [Shortcut; 38] = [
     ),
     on(Scope::Window, &["6"], "Go to Notes", Do::Go(Screen::Notes)),
     on(Scope::Window, &["7"], "Go to Focus", Do::Go(Screen::Focus)),
+    on(
+        Scope::Window,
+        &["8"],
+        "Go to Activity",
+        Do::Go(Screen::Activity),
+    ),
     on(Scope::Window, &["?"], "Show every key", Do::KeySheet),
     on(
         Scope::Window,
@@ -402,8 +410,9 @@ mod tests {
     use super::{SHEET_SCOPES, SHORTCUTS, Scope, scopes_on};
     use crate::workspace::Screen;
 
-    const SCREENS: [Screen; 5] = [
+    const SCREENS: [Screen; 6] = [
         Screen::Matches,
+        Screen::Activity,
         Screen::Review,
         Screen::Deaths,
         Screen::Scoreboard,

@@ -72,3 +72,26 @@ pub fn files_to_take(now: &[FileSeen], before: &[FileSeen], taken: &[FileSeen]) 
         .cloned()
         .collect()
 }
+
+/// The user changes which folders are watched.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WatchChange {
+    GameReplays(bool),
+    Add(PathBuf),
+    Remove(PathBuf),
+}
+
+/// The watched folders after a change. A folder added twice is kept once.
+pub fn watch_changed(settings: WatchSettings, change: WatchChange) -> WatchSettings {
+    let mut settings = settings;
+    match change {
+        WatchChange::GameReplays(on) => settings.game_replays = on,
+        WatchChange::Add(folder) => {
+            if !settings.folders.contains(&folder) {
+                settings.folders.push(folder);
+            }
+        }
+        WatchChange::Remove(folder) => settings.folders.retain(|kept| *kept != folder),
+    }
+    settings
+}

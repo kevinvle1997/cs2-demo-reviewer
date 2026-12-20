@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use csmango_engine::{
-    IndexDriver, JobRow, JobState, Problem, Reply, RunConditions, new_jobs, next_job, problem_from,
-    resumed_jobs, tries_of,
+    IndexDriver, JobId, JobRow, JobState, Problem, Reply, RunConditions, new_jobs, next_job,
+    problem_from, resumed_jobs, tried_again, tries_of,
 };
 
 /// The user handed over demos: each becomes a queued job in the index.
@@ -22,6 +22,26 @@ impl ImportDemosController<'_> {
             self.index.put_job(job).map_err(&mut failed)?;
         }
         Ok(Reply::of(jobs))
+    }
+}
+
+/// The user asks for an import that failed to be tried again now.
+pub struct TryAgainController<'a> {
+    pub index: &'a dyn IndexDriver,
+}
+
+impl TryAgainController<'_> {
+    /// Every job afterwards. A job that is gone, or did not fail, is left
+    /// as it is: the list the user saw was a moment old.
+    pub fn try_again(&self, id: JobId) -> Result<Reply<Vec<JobRow>>, Problem> {
+        let mut diagnostics = Vec::new();
+        let mut failed = |error| problem_from(error, &mut diagnostics);
+        let jobs = self.index.jobs().map_err(&mut failed)?;
+        let queued = jobs.iter().find(|job| job.id == id).and_then(tried_again);
+        if let Some(job) = queued {
+            self.index.put_job(&job).map_err(&mut failed)?;
+        }
+        Ok(Reply::of(self.index.jobs().map_err(&mut failed)?))
     }
 }
 
