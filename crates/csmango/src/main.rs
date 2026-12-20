@@ -3,6 +3,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod frame_loop;
+mod icons;
 mod key_sheet;
 mod keys;
 mod log_file;
@@ -12,7 +13,6 @@ mod panels;
 mod radar_image;
 mod store_thread;
 mod style;
-mod thin_icons;
 mod workspace;
 
 use std::ffi::OsString;
@@ -61,7 +61,7 @@ fn main() {
     let pixels = draw_at_screen_pixels();
     let launch = launch(pixels);
     gpui_kit::application()
-        .with_assets(thin_icons::ThinIcons)
+        .with_assets(icons::Icons)
         .run(move |cx| {
             gpui_kit::init(cx);
             style::install_fonts(cx);
