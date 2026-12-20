@@ -1,21 +1,25 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+mod filters;
+
 use csmango_engine::{
-    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchRow, MyRecord, PlayerLine,
-    SteamId, judged_in, map_title, my_record, place_after, short_day,
+    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchQuery, MatchRow, MyRecord,
+    PlayerLine, SteamId, judged_in, map_title, matches_shown, my_record, place_after, short_day,
 };
 use gpui_kit::component::Sizable as _;
+use gpui_kit::component::input::InputState;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, EventEmitter, Image, ImageFormat,
+    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, Image, ImageFormat,
     InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, RenderImage,
-    ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _, Window,
-    div, img, px,
+    ScrollStrategy, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
+    Subscription, UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
 use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
 use crate::style::{self, Ic};
+use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
 /// The newest things the user was told stay on show. Older ones scroll away.
 const SENTENCES_SHOWN: usize = 3;
@@ -49,10 +53,17 @@ pub(crate) struct LibraryPanel {
     said: Vec<String>,
     /// Stored matches being brought up to this build and the user's thresholds.
     catch_up: CatchUpShown,
-    /// The match the keyboard is on, by its place in the list.
+    /// The match the keyboard is on, by its place in the list on show.
     highlighted: Option<usize>,
     /// Keeps the match the keyboard is on inside the part of the list on show.
-    scroll: ScrollHandle,
+    scroll: UniformListScrollHandle,
+    /// What the user narrowed the list to, and how it is sorted.
+    query: MatchQuery,
+    /// The places in `matches` of the rows on show, in the query's order.
+    shown: Vec<usize>,
+    /// The search box, made at the first draw: it needs the window.
+    search: Option<Entity<InputState>>,
+    _typed: Option<Subscription>,
     /// Each map's radar image, by the map's name in the game.
     map_art: BTreeMap<String, Arc<RenderImage>>,
     /// Whose results the table shows: the user, once they have said who
@@ -72,7 +83,11 @@ impl LibraryPanel {
             said: Vec::new(),
             catch_up: CatchUpShown::default(),
             highlighted: None,
-            scroll: ScrollHandle::new(),
+            scroll: UniformListScrollHandle::new(),
+            query: MatchQuery::default(),
+            shown: Vec::new(),
+            search: None,
+            _typed: None,
             map_art: BTreeMap::new(),
             me: None,
             judgments: Judgments::default(),
@@ -81,6 +96,7 @@ impl LibraryPanel {
 
     pub(crate) fn show_me(&mut self, me: Option<SteamId>, cx: &mut Context<Self>) {
         self.me = me;
+        self.refresh_shown();
         cx.notify();
     }
 
@@ -94,20 +110,32 @@ impl LibraryPanel {
         self.matches.as_deref().unwrap_or_default()
     }
 
-    /// Moves the keyboard's place one match down or up the list.
+    /// Moves the keyboard's place one match down or up the list on show.
     pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
-        self.highlighted = place_after(self.highlighted, step, self.matches().len());
+        self.highlighted = place_after(self.highlighted, step, self.shown.len());
         if let Some(place) = self.highlighted {
-            self.scroll.scroll_to_item(place);
+            self.scroll.scroll_to_item(place, ScrollStrategy::Nearest);
         }
         cx.notify();
     }
 
+    /// The match at a place in the list on show.
+    fn shown_row(&self, place: usize) -> Option<&MatchRow> {
+        self.matches().get(*self.shown.get(place)?)
+    }
+
+    /// Works out the rows on show again, after the matches, the user or
+    /// the query changed. The keyboard's place starts over.
+    fn refresh_shown(&mut self) {
+        self.shown = matches_shown(self.matches(), &self.query, self.me);
+        self.highlighted = None;
+    }
+
     /// Opens the match the keyboard is on. Before it has moved, that is
-    /// the newest match, the one that carries the filled button.
+    /// the first match on show.
     pub(crate) fn open_highlighted(&self) {
         let place = self.highlighted.unwrap_or_default();
-        let row = self.matches().get(place);
+        let row = self.shown_row(place);
         if let Some(row) = row {
             self.store.ask(Ask::OpenMatch(row.match_id));
         }
@@ -152,6 +180,7 @@ impl LibraryPanel {
 
     pub(crate) fn show_matches(&mut self, matches: Vec<MatchRow>, cx: &mut Context<Self>) {
         self.matches = Some(matches);
+        self.refresh_shown();
         cx.notify();
     }
 
@@ -269,10 +298,11 @@ impl LibraryPanel {
         ]
     }
 
-    /// The names of the table's columns, over its rows.
-    fn table_head(cx: &Context<Self>) -> Div {
+    /// The names of the table's columns, over its rows. A click on one
+    /// sorts by it, and again the other way.
+    fn table_head(&self, cx: &Context<Self>) -> Div {
         let head =
-            |name: &'static str, width: f32| div().w(px(width)).child(style::group_label(name, cx));
+            |column: SortColumn, width: f32| div().w(px(width)).child(self.sort_head(column, cx));
         style::row()
             .w_full()
             .px_4()
@@ -283,51 +313,56 @@ impl LibraryPanel {
             .border_color(style::line_color(cx))
             .bg(style::background_color(cx))
             .child(div().w(px(THUMB_SIZE)).flex_none())
-            .child(div().flex_1().child(style::group_label("Map", cx)))
-            .child(head("Result", RESULT_COLUMN_WIDTH))
-            .child(head("K – D", KD_COLUMN_WIDTH))
-            .child(head("ADR", ADR_COLUMN_WIDTH))
-            .child(head("Flags", FLAGS_COLUMN_WIDTH))
-            .child(head("Reviewed", REVIEWED_COLUMN_WIDTH))
+            .child(div().flex_1().child(self.sort_head(SORT_MAP, cx)))
+            .child(head(SORT_RESULT, RESULT_COLUMN_WIDTH))
+            .child(head(SORT_KD, KD_COLUMN_WIDTH))
+            .child(head(SORT_ADR, ADR_COLUMN_WIDTH))
+            .child(head(SORT_FLAGS, FLAGS_COLUMN_WIDTH))
+            .child(head(SORT_ADDED, REVIEWED_COLUMN_WIDTH))
             .child(div().w_4().flex_none())
     }
 
-    fn list(&self, matches: &[MatchRow], cx: &Context<Self>) -> Stateful<Div> {
-        let matches = matches
-            .iter()
-            .enumerate()
-            .map(|(place, row)| self.match_row(place, row, cx));
+    /// Only the rows in sight are drawn, so a library of thousands of
+    /// matches scrolls as one of ten does.
+    fn rows_in_sight(&self, cx: &Context<Self>) -> gpui_kit::UniformList {
         let line = style::line_color(cx);
-        let mut rows: Vec<Stateful<Div>> = matches.collect();
-        let last = rows.pop();
+        let draw = cx.processor(move |panel, range: std::ops::Range<usize>, _, cx| {
+            let row = |place| {
+                let row = panel.shown_row(place)?;
+                let drawn = panel.match_row(place, row, cx);
+                Some(drawn.border_b_1().border_color(line))
+            };
+            range.filter_map(row).collect::<Vec<_>>()
+        });
+        uniform_list("match-rows", self.shown.len(), draw)
+            .track_scroll(&self.scroll)
+            .flex_1()
+            .min_h_0()
+            .w_full()
+    }
+
+    fn list(&self, cx: &Context<Self>) -> Stateful<Div> {
+        let body = if self.shown.is_empty() {
+            div()
+                .p_6()
+                .child(style::note(
+                    "No match fits. Clear the filters to see them all.",
+                    cx,
+                ))
+                .into_any_element()
+        } else {
+            self.rows_in_sight(cx).into_any_element()
+        };
         style::surface(cx)
             .id("match-list")
             .w_full()
+            .flex_1()
             .min_h_0()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .child(Self::table_head(cx))
-            .child(self.rows(rows, last, line))
-    }
-
-    fn rows(
-        &self,
-        rows: Vec<Stateful<Div>>,
-        last: Option<Stateful<Div>>,
-        line: gpui_kit::Hsla,
-    ) -> Stateful<Div> {
-        style::column()
-            .id("match-rows")
-            .w_full()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
-            .children(
-                rows.into_iter()
-                    .map(|row| row.border_b_1().border_color(line)),
-            )
-            .children(last)
+            .child(self.table_head(cx))
+            .child(body)
     }
 
     /// The page's title with how many matches there are, and how to add one.
@@ -425,10 +460,12 @@ impl LibraryPanel {
         let Some(matches) = &self.matches else {
             return style::note("Reading the library", cx).into_any_element();
         };
-        if matches.is_empty() && self.imports.is_empty() {
-            return Self::drop_card(cx).into_any_element();
+        match (matches.is_empty(), self.imports.is_empty()) {
+            (true, true) => Self::drop_card(cx).into_any_element(),
+            (true, false) => style::note("Your matches show up here as they are imported.", cx)
+                .into_any_element(),
+            (false, _) => self.list(cx).into_any_element(),
         }
-        self.list(matches, cx).into_any_element()
     }
 }
 
@@ -459,7 +496,8 @@ fn imports_text(open: usize, failed: usize) -> String {
 }
 
 impl Render for LibraryPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let filters = self.filters(window, cx);
         let said = self
             .said
             .iter()
@@ -474,6 +512,7 @@ impl Render for LibraryPanel {
             .children(self.catch_up_note(cx))
             .children(said)
             .children(self.imports_note(cx))
+            .children(filters)
             .child(self.body(cx));
         style::column().size_full().px_10().py_8().child(page)
     }

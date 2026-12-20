@@ -92,6 +92,7 @@ mod engine;
 mod import;
 mod index;
 mod match_line;
+mod match_query;
 mod my_record;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
@@ -170,6 +171,7 @@ pub use maps::{
     radar_file_name, radar_pos,
 };
 pub use match_line::PlayerLine;
+pub use match_query::{MatchColumn, MatchQuery, SortOrder, maps_in, matches_shown};
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
 pub use my_record::{MatchEnd, MyRecord, judged_in, my_record};

@@ -287,7 +287,9 @@ impl Library {
 
     /// Whether a text box holds the keyboard, so single keys must rest.
     fn is_typing(&self, window: &Window, cx: &App) -> bool {
-        self.notes.read(cx).is_typing(window, cx) || self.focus.read(cx).is_typing(window, cx)
+        self.notes.read(cx).is_typing(window, cx)
+            || self.focus.read(cx).is_typing(window, cx)
+            || self.list.read(cx).is_typing(window, cx)
     }
 
     fn show_settings(&self, settings: &Settings, cx: &mut Context<Workspace>) {
