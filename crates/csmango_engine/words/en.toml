@@ -29,6 +29,7 @@ game_is_open = "CS2 is open. CsMango records clips only while the game is closed
 recording_failed = "The recorder could not be started, so no clips were made. This is a bug in CsMango, not in your demo."
 steam_not_running = "Steam is not open. CS2 starts only through a signed-in Steam, so open Steam, sign in, and try again."
 recording_timed_out = "Recording took far too long, so CsMango closed the game. Clips that were finished are kept."
+packed_demo_broken = "This demo is compressed, but it does not unpack. It may be cut short: downloading it again may help."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

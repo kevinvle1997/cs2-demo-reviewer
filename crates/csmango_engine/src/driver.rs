@@ -65,6 +65,9 @@ pub trait LibraryDriver {
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     /// A stored demo as it was imported, read back in whole.
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
+    /// A packed demo file unpacked, stopping a byte past `limit`. Which
+    /// packing it is comes from `packing_of`.
+    fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError>;
     /// Where a match's bundle is kept, whether or not it has one yet.
     fn bundle_folder(&self, id: MatchId) -> PathBuf;
     /// The manifest of a stored match, or `None` if the match has no bundle.
@@ -213,6 +216,8 @@ pub enum Reason {
     RecorderFailed(String),
     /// The game ran past its limit and was stopped.
     RecorderTimedOut,
+    /// A packed demo that does not unpack, with the system's text.
+    PackedDemoBroken(String),
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -240,6 +245,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::SteamNotRunning => Problem::SteamNotRunning,
         Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
         Reason::RecorderTimedOut => Problem::RecordingTimedOut,
+        Reason::PackedDemoBroken(text) => noted(text, Problem::PackedDemoBroken, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

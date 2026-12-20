@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
-    FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
-    MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
-    TableWrite, UNTUNED, import_demo,
+    Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DemoPacking, DriverBuild,
+    DriverError, FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow,
+    LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo,
+    TableDriver, TableRead, TableWrite, UNTUNED, import_demo, packing_of,
 };
 
 use super::{Scripted, eventful_demo};
@@ -61,6 +61,22 @@ impl LibraryDriver for MemoryStore {
             });
         }
         Ok(DEMO.to_vec())
+    }
+
+    /// A packed file here is its packing's first bytes and then the demo
+    /// itself, so unpacking takes the first bytes off.
+    fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError> {
+        let magic = match packing_of(file) {
+            DemoPacking::Plain => 0,
+            DemoPacking::Gzip => 2,
+            DemoPacking::Bzip2 => 3,
+            DemoPacking::Zstd => 4,
+        };
+        let demo = file.get(magic..).ok_or_else(|| DriverError {
+            reason: Reason::PackedDemoBroken("shorter than its first bytes".to_owned()),
+        })?;
+        let kept = usize::try_from(limit.0 + 1).unwrap_or(usize::MAX);
+        Ok(demo.iter().copied().take(kept).collect())
     }
 
     fn bundle_folder(&self, id: MatchId) -> PathBuf {

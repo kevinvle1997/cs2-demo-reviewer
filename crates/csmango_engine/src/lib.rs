@@ -22,6 +22,7 @@ mod log;
 mod jobs;
 
 mod driver;
+mod packed;
 
 mod bundle;
 mod gate;
@@ -124,7 +125,9 @@ pub use driver::{
     StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent, problem_from,
 };
 pub use engagements::{Engagement, Fighter, round_engagements};
-pub use engine::{Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine};
+pub use engine::{
+    Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine, unpacked_demo,
+};
 pub use event_facts::{
     BlindFact, BombFact, DamageFact, EventFacts, GrenadeFact, GrenadePaths, PurchaseFact, ShotFact,
     Site,
@@ -167,6 +170,7 @@ pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
 pub use my_record::{MatchEnd, MyRecord, judged_in, my_record};
 pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
+pub use packed::{DemoPacking, packing_of};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,

@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use csmango_engine::{
     DemoDriver, ImportDrivers, ImportOutcome, ImportStage, Imported, LibraryDriver, MatchId,
     Problem, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo, stored_match,
-    stored_round,
+    stored_round, unpacked_demo,
 };
 
 use crate::Console;
@@ -71,7 +71,7 @@ pub(crate) fn import(
     opened: &Opened,
     stage: &dyn Fn(ImportStage),
 ) -> Result<ImportSummary, Rejection> {
-    let (demo, read_ms) = read_demo(path)?;
+    let (demo, read_ms) = read_unpacked(path, opened.library.as_ref())?;
     let demo_bytes = demo.len() as u64;
     let started = Instant::now();
     let drivers = ImportDrivers {
@@ -104,6 +104,23 @@ pub(crate) fn import(
         read_ms,
         read_back,
     })
+}
+
+/// The file read and, if it came packed, unpacked: the demo itself.
+/// Reading time covers both.
+fn read_unpacked(path: &Path, library: &dyn LibraryDriver) -> Result<(Vec<u8>, u32), Rejection> {
+    let started = Instant::now();
+    let (file, _) = read_demo(path)?;
+    let file_bytes = file.len() as u64;
+    let mut diagnostics = Vec::new();
+    match unpacked_demo(file, library, &mut diagnostics) {
+        Ok(demo) => Ok((demo, import_report::millis(started.elapsed()))),
+        Err(problem) => Err(Rejection {
+            problem,
+            demo_bytes: file_bytes,
+            diagnostics,
+        }),
+    }
 }
 
 fn read_back(
