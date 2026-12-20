@@ -1,5 +1,6 @@
 //! The one crate that asks the operating system anything.
 
+mod fill;
 mod hlae_script;
 mod idle;
 mod instance;
@@ -9,6 +10,7 @@ mod settings;
 mod video;
 mod worker;
 
+pub use fill::{Crop, crop_in, fill_clip, fill_filter, frame_size_in};
 pub use hlae_script::{
     HlaePlaces, HlaeScript, RECORD_ENTRY, SCRIPT_FOLDER, ScriptFile, WATCH_ENTRY, hlae_arguments,
     hlae_script, hlae_watch_script, steam_environment,

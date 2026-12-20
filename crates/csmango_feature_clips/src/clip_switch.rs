@@ -6,8 +6,8 @@ pub enum ClipSwitch {
     /// A new match's clips are recorded once CS2 is closed and the PC is
     /// left alone.
     RecordByItself,
-    /// Clips are stretched to 16:9, as a stretched 4:3 game looks.
-    StretchToWide,
+    /// Clips are made to fill 16:9 after recording: bars cut, 4:3 widened.
+    FillWide,
 }
 
 /// The user turns a clip setting on or off.
@@ -24,7 +24,7 @@ impl ClipSwitchController<'_> {
         let mut settings = read_settings(self.settings, &mut diagnostics)?;
         let kept = match switch {
             ClipSwitch::RecordByItself => &mut settings.clips.record_by_itself,
-            ClipSwitch::StretchToWide => &mut settings.clips.stretch_to_wide,
+            ClipSwitch::FillWide => &mut settings.clips.fill_wide,
         };
         *kept = on;
         save_settings(&settings, self.settings, &mut diagnostics)?;

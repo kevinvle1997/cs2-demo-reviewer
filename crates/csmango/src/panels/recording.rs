@@ -54,7 +54,7 @@ impl RecordingPanel {
     fn switch(&mut self, switch: ClipSwitch, on: bool, cx: &mut Context<Self>) {
         match switch {
             ClipSwitch::RecordByItself => self.clips.record_by_itself = on,
-            ClipSwitch::StretchToWide => self.clips.stretch_to_wide = on,
+            ClipSwitch::FillWide => self.clips.fill_wide = on,
         }
         self.store.ask(Ask::ClipSwitch(switch, on));
         cx.notify();
@@ -81,7 +81,7 @@ impl RecordingPanel {
     fn on_off(&self, ids: [&'static str; 2], switch: ClipSwitch, cx: &Context<Self>) -> Div {
         let on = match switch {
             ClipSwitch::RecordByItself => self.clips.record_by_itself,
-            ClipSwitch::StretchToWide => self.clips.stretch_to_wide,
+            ClipSwitch::FillWide => self.clips.fill_wide,
         };
         let choice = |id, label, chosen: bool| {
             if chosen {
@@ -137,10 +137,10 @@ impl RecordingPanel {
     }
 
     fn stretch_row(&self, cx: &Context<Self>) -> Div {
-        let switch = self.on_off(["stretch-on", "stretch-off"], ClipSwitch::StretchToWide, cx);
+        let switch = self.on_off(["fill-wide-on", "fill-wide-off"], ClipSwitch::FillWide, cx);
         setting(
-            "Stretch 4:3 to wide",
-            "For a stretched 4:3 game: clips are widened to 16:9, as your screen shows it. CS2 itself records 4:3. Takes effect from the next recording.".to_owned(),
+            "Fill 16:9",
+            "After each recording, black bars are cut away and a 4:3 picture is stretched to 16:9, as a stretched game looks on your screen. Takes effect from the next recording.".to_owned(),
             switch,
             cx,
         )

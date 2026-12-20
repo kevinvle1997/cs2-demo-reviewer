@@ -363,23 +363,20 @@ fn recording_by_itself_is_on_at_first_and_turning_it_off_is_kept_for_the_next_ru
 }
 
 #[test]
-fn stretching_clips_to_wide_is_off_at_first_and_kept_once_turned_on() {
+fn filling_clips_to_wide_is_on_at_first_and_can_be_turned_off() {
     let kept = KeptSettings::default();
     let first = read_settings(&kept, &mut Vec::new()).expect("no file reads as the defaults");
     assert!(
-        !first.clips.stretch_to_wide,
-        "clips keep the game's own shape until asked"
+        first.clips.fill_wide,
+        "clips fill 16:9 until the user says no"
     );
     let controller = ClipSwitchController { settings: &kept };
     let reply = controller
-        .set(ClipSwitch::StretchToWide, true)
+        .set(ClipSwitch::FillWide, false)
         .expect("the settings are kept");
-    assert!(
-        reply.value.clips.stretch_to_wide,
-        "the reply holds the choice"
-    );
+    assert!(!reply.value.clips.fill_wide, "the reply holds the choice");
     let next = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
-    assert!(next.clips.stretch_to_wide, "the next run reads it");
+    assert!(!next.clips.fill_wide, "the next run reads it");
     assert!(
         next.clips.record_by_itself,
         "the other switch is left alone"

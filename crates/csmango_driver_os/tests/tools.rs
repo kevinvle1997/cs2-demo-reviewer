@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use csmango_driver_os::{install_tools, open_video_driver};
+use csmango_driver_os::{fill_clip, frame_size_in, install_tools, open_video_driver};
 use csmango_engine::{ArchiveFile, VideoAsk};
 
 fn scratch(name: &str) -> PathBuf {
@@ -132,4 +132,70 @@ fn a_file_that_is_not_a_clip_gives_no_frames() {
         .map(|mut stream| stream.next_frame());
 
     assert!(matches!(frames, Ok(None) | Err(_)));
+}
+
+/// One second of a white 4:3 picture between black bars in a 16:9
+/// frame, as a stretched game in a borderless window records.
+fn barred_clip(folder: &Path) -> PathBuf {
+    let clip = folder.join("barred.mp4");
+    let made = Command::new("ffmpeg")
+        .args(["-v", "error", "-f", "lavfi", "-i"])
+        .arg("color=c=white:duration=1:size=480x360:rate=30")
+        .args(["-vf", "pad=640:360:80:0:black"])
+        .args(["-pix_fmt", "yuv420p", "-y"])
+        .arg(&clip)
+        .status()
+        .expect("installed");
+    assert!(made.success());
+    clip
+}
+
+fn frame_size(clip: &Path) -> (u32, u32) {
+    let said = Command::new("ffmpeg")
+        .args(["-hide_banner", "-i"])
+        .arg(clip)
+        .output()
+        .expect("installed");
+    frame_size_in(&String::from_utf8_lossy(&said.stderr)).expect("a video stream")
+}
+
+#[test]
+fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
+    if !ffmpeg_runs() {
+        // FFmpeg is not on the path: filling a clip is not tried.
+        return;
+    }
+    let folder = scratch("fill");
+    let barred = barred_clip(&folder);
+    let bytes = fill_clip(Path::new("ffmpeg"), &barred).expect("the clip is filled");
+    assert!(bytes > 0);
+    assert_eq!(
+        frame_size(&barred),
+        (640, 360),
+        "16:9 again, at the same height"
+    );
+    let ask = VideoAsk {
+        file: &barred,
+        width: 64,
+        height: 36,
+        frames_per_second: 30,
+    };
+    let mut stream = open_video_driver(&folder)
+        .open(&ask)
+        .expect("the clip opens");
+    let first = stream.next_frame().expect("a frame");
+    // White at the left edge, where a bar was.
+    assert!(
+        first.bgra[..3].iter().all(|&channel| channel > 100),
+        "no bar left"
+    );
+
+    let wide = test_clip(&folder);
+    let before = fs::read(&wide).expect("written");
+    fill_clip(Path::new("ffmpeg"), &wide).expect("nothing to do");
+    assert_eq!(
+        fs::read(&wide).expect("kept"),
+        before,
+        "a 16:9 clip is not touched"
+    );
 }

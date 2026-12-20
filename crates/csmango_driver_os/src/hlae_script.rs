@@ -10,8 +10,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ClipRequest, ClipSettings, Pass, PlayerFact, RecordingJob, RecordingPlan, TakeSteps, Then,
-    Tick, WatchRequest, clip_stem, recording_passes,
+    ClipRequest, Pass, PlayerFact, RecordingJob, RecordingPlan, TakeSteps, Then, Tick,
+    WatchRequest, clip_stem, recording_passes,
 };
 
 /// The folder under the game's `cfg` folder that holds a run's files.
@@ -34,22 +34,6 @@ const QUIT_AFTER_TICKS: i32 = 128;
 /// in the take's folder and the quotes.
 const FFMPEG_OPTIONS: &str =
     r"-c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p {QUOTE}{AFX_STREAM_PATH}\video.mp4{QUOTE}";
-
-/// Widens each frame to 16:9 at its own height, with square pixels, the
-/// way a wide screen shows a stretched 4:3 game. A frame that is 16:9
-/// already keeps its size. No comma or quote inside an expression, so
-/// the game's console and FFmpeg read it as one piece.
-const STRETCH_TO_WIDE: &str = "-vf scale=trunc(ih*16/9/2)*2:ih,setsar=1 ";
-
-/// The encoder's options for a run, stretched when the settings say so.
-fn ffmpeg_options(settings: &ClipSettings) -> String {
-    let stretch = if settings.stretch_to_wide {
-        STRETCH_TO_WIDE
-    } else {
-        ""
-    };
-    format!("{stretch}{FFMPEG_OPTIONS}")
-}
 
 /// One config file of a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,10 +103,7 @@ fn entry_file(job: &RecordingJob<'_>) -> ScriptFile {
     let lines = [
         format!("mirv_streams record fps {}", job.settings.frames_per_second),
         "mirv_streams record screen enabled 1".to_owned(),
-        format!(
-            "mirv_streams settings add ffmpeg csmango \"{}\"",
-            ffmpeg_options(job.settings)
-        ),
+        format!("mirv_streams settings add ffmpeg csmango \"{FFMPEG_OPTIONS}\""),
         "mirv_streams record screen settings csmango".to_owned(),
         "mirv_cmd clear".to_owned(),
         format!("mirv_cmd addAtTick {DEMO_LOADED_TICK} exec {SCRIPT_FOLDER}/pass_0"),
