@@ -78,7 +78,7 @@ fn settings_entries() -> Vec<PaletteEntry> {
 }
 
 impl Workspace {
-    fn library(&self) -> Option<&Library> {
+    pub(super) fn library(&self) -> Option<&Library> {
         match &self.shows {
             Shows::Library(library) => Some(library),
             Shows::Check(_) => None,
@@ -144,7 +144,7 @@ impl Workspace {
                 }
             }
             Do::Review(what) => self.run_in_review(what, cx),
-            Do::Clips(what) => self.run_in_clips(what, cx),
+            Do::Clips(what) => self.run_in_clips(what, window, cx),
         }
     }
 
@@ -314,14 +314,20 @@ impl Workspace {
         }
     }
 
-    fn run_in_clips(&mut self, what: ClipsDo, cx: &mut Context<Self>) {
-        let Some(clips) = self.library().map(|library| library.clips.clone()) else {
+    fn run_in_clips(&mut self, what: ClipsDo, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(library) = self.library() else {
             return;
         };
+        let (clips, replay) = (library.clips.clone(), library.replay.clone());
+        if what == ClipsDo::FullScreen {
+            replay.update(cx, |replay, cx| replay.toggle_full_clips(window, cx));
+            return;
+        }
         self.show_screen(Screen::Deaths, cx);
         match what {
             ClipsDo::Record => clips.update(cx, ClipsPanel::record),
             ClipsDo::WatchInGame => clips.read(cx).watch_selected(),
+            ClipsDo::FullScreen => {}
         }
     }
 

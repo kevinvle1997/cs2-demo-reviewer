@@ -773,6 +773,21 @@ impl Workspace {
 
     /// The palette or the sheet of keys over a veil. A click on the veil
     /// puts it away.
+    /// The clip player, while it is full screen: over the whole window.
+    fn full_clips_layer(&self, cx: &Context<Self>) -> Option<Div> {
+        let player = self.library()?.replay.read(cx).full_clip_player(cx)?;
+        Some(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .bg(style::background_color(cx))
+                .occlude()
+                .child(player),
+        )
+    }
+
     fn overlay_layer(&self, cx: &Context<Self>) -> Option<Div> {
         let card = match self.overlay.as_ref()? {
             Overlay::Palette(palette) => div().w(PALETTE_WIDTH).child(palette.element(cx)),
@@ -975,6 +990,8 @@ impl Render for Workspace {
                     .child(self.library_screens(library, cx))
             }
         };
-        window.children(self.overlay_layer(cx))
+        window
+            .children(self.full_clips_layer(cx))
+            .children(self.overlay_layer(cx))
     }
 }

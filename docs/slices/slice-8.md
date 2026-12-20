@@ -336,3 +336,28 @@ frame to 16:9 at its own height before encoding
 1706x960. A frame that is already 16:9 keeps its size. Clips already
 recorded are not changed. Your other video settings (resolution,
 quality) come from your own CS2 config, which CsMango does not touch.
+
+# No black bars, and a full-screen player (December 20, 2026)
+
+You asked for FFmpeg to get rid of the black bars by itself, and for the
+in-app player to go full screen with one view at a time.
+
+- **Fill 16:9, on by default.** This replaces the stretch switch above.
+  A stretched 4:3 game records either as a 4:3 frame or as 4:3 between
+  black bars in a 16:9 frame. After each recording run, FFmpeg's
+  `cropdetect` reads the whole clip and finds the bars (anything at or
+  below 24 of 255 brightness, kept only when a bar is at least 2% of the
+  frame). The clip is then re-encoded with the same x264 settings, cut
+  free of the bars and widened to 16:9 at its own height. A clip that
+  already fills 16:9 is not touched, a wider one is never squeezed, and a
+  clip that cannot be filled is kept as recorded. Settings key
+  `clips.fill_wide`, switch "Fill 16:9" in Settings, Clips.
+- **Full screen.** The player's new button, or **F** on Deaths & clips,
+  puts the window in full screen with the player over everything, one
+  view at a time. **Tab** or the two buttons at the top switch between
+  your view and the killer's. **Esc** or **F** comes back. In full screen
+  the clips are read again at 640x360 (the side-by-side player reads
+  384x216), which keeps both views of a six-second clip at about 330 MB.
+
+Calls made here, Claude's proposal: the 2% and 24-of-255 thresholds, the
+640x360 full-screen size, and Tab for the view switch.

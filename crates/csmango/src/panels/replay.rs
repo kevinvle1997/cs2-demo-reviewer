@@ -19,7 +19,7 @@ use gpui_kit::{
 };
 
 use crate::frame_loop::FrameLoop;
-use crate::panels::clip_player::{ClipPlayer, ClipPlayerClosed, ClipsToPlay};
+use crate::panels::clip_player::{ClipPlayer, ClipPlayerEvent, ClipsToPlay};
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
 use crate::panels::replay_side::{
     HudLine, hud, kill_feed, roster_overlay, round_story, timeline_strip,
@@ -213,20 +213,47 @@ impl ReplayPanel {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
         let player = cx.new(|cx| ClipPlayer::new(play, window, cx));
-        let closed = cx.subscribe(&player, |panel, _, _: &ClipPlayerClosed, cx| {
-            panel.clip_player = None;
+        let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
+            if matches!(event, ClipPlayerEvent::Closed) {
+                panel.clip_player = None;
+            }
+            // The window draws a player in full screen over everything.
             cx.notify();
         });
         self.clip_player = Some((player, closed));
         cx.notify();
     }
 
-    /// Escape closes the clips on show, or else the rosters.
+    /// Escape leaves full screen, or closes the clips on show, or else
+    /// the rosters.
     pub(crate) fn close_what_lies_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.clip_player.as_ref() {
+            Some((player, _)) if player.read(cx).is_full() => {
+                player.update(cx, |player, cx| player.toggle_full(window, cx));
+            }
             Some((player, _)) => player.update(cx, |player, cx| player.close(window, cx)),
             None => self.hide_players(cx),
         }
+    }
+
+    /// The clips on show go full screen, or come back. True when there
+    /// were clips to do it to.
+    pub(crate) fn toggle_full_clips(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((player, _)) = &self.clip_player else {
+            return false;
+        };
+        player.update(cx, |player, cx| player.toggle_full(window, cx));
+        true
+    }
+
+    /// The clip player, while it covers the whole window.
+    pub(crate) fn full_clip_player(&self, cx: &App) -> Option<Entity<ClipPlayer>> {
+        let (player, _) = self.clip_player.as_ref()?;
+        player.read(cx).is_full().then(|| player.clone())
     }
 
     /// Play and the steps of a tick move the clips while they are on show.
@@ -254,7 +281,13 @@ impl ReplayPanel {
         true
     }
 
+    /// Tab: with clips on show it switches the view in full screen;
+    /// otherwise it shows or hides the players.
     pub(crate) fn toggle_players(&mut self, cx: &mut Context<Self>) {
+        if let Some((player, _)) = &self.clip_player {
+            player.update(cx, ClipPlayer::switch_view);
+            return;
+        }
         self.shows_players = !self.shows_players;
         cx.notify();
     }
@@ -665,6 +698,10 @@ impl Render for ReplayPanel {
             return style::column().size_full();
         };
         if let Some((player, _)) = &self.clip_player {
+            // In full screen the window draws the player over everything.
+            if player.read(cx).is_full() {
+                return style::column().size_full();
+            }
             return style::column().size_full().child(player.clone());
         }
         replay.fill_roster(&mut self.roster);

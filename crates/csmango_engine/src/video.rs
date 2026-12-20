@@ -10,6 +10,11 @@ use crate::driver::DriverError;
 /// screen, and a clip's frames fit in memory.
 pub const PLAYER_WIDTH: u32 = 384;
 pub const PLAYER_HEIGHT: u32 = 216;
+/// Full screen shows one view at a time, read again this large: sharper,
+/// while both views' frames of a six-second clip still fit in about
+/// 330 MB.
+pub const FULL_PLAYER_WIDTH: u32 = 640;
+pub const FULL_PLAYER_HEIGHT: u32 = 360;
 /// Read back at this rate whatever the clip was recorded at: enough for
 /// a fight at a quarter of its speed.
 pub const PLAYER_FRAMES_PER_SECOND: u16 = 30;
