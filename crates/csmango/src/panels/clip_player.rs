@@ -7,12 +7,12 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::open_video_driver;
 use csmango_engine::{
-    ClipClock, FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed,
-    VideoAsk, VideoFrame,
+    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FramesHeld, PLAYER_FRAMES_PER_SECOND,
+    PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoFrame,
 };
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use gpui_kit::component::Selectable as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
     App, Bounds, Context, Corners, Div, EventEmitter, FontWeight, Image, ImageFormat, IntoElement,
     ParentElement as _, Pixels, Render, RenderImage, SharedString, Styled as _, Window, canvas,
@@ -40,12 +40,17 @@ pub(crate) struct ClipsToPlay {
     pub(crate) tools: PathBuf,
 }
 
-/// Told to the replay panel, which then takes the player away.
-pub(crate) struct ClipPlayerClosed;
+/// Told to the replay panel: the player asks to be taken away, or went
+/// into full screen or out of it.
+pub(crate) enum ClipPlayerEvent {
+    Closed,
+    FullScreen,
+}
 
 /// One clip as read so far.
 struct View {
     label: &'static str,
+    file: PathBuf,
     /// Each frame as a picture GPUI can decode, made on the reading thread.
     frames: Vec<Image>,
     complete: bool,
@@ -62,6 +67,15 @@ impl View {
 pub(crate) struct ClipPlayer {
     title: SharedString,
     views: Vec<View>,
+    /// Where the FFmpeg that reads the clips is.
+    tools: PathBuf,
+    /// Counts the times the clips were read; frames of an older reading
+    /// are dropped.
+    reading: u32,
+    /// The player covers the whole screen, one view at a time.
+    full: bool,
+    /// The view on show in full screen, by its place.
+    shown: usize,
     clock: ClipClock,
     last_tick: Option<Instant>,
     tick_requested: bool,
@@ -69,7 +83,7 @@ pub(crate) struct ClipPlayer {
     stale: Vec<Arc<RenderImage>>,
 }
 
-impl EventEmitter<ClipPlayerClosed> for ClipPlayer {}
+impl EventEmitter<ClipPlayerEvent> for ClipPlayer {}
 
 impl ClipPlayer {
     /// Starts reading every clip, each on a thread of its own, and plays
@@ -80,25 +94,81 @@ impl ClipPlayer {
         let views = play
             .clips
             .into_iter()
-            .enumerate()
-            .map(|(place, clip)| {
-                read_clip(place, clip.file, play.tools.clone(), window, cx);
-                View {
-                    label: clip.label,
-                    frames: Vec::new(),
-                    complete: false,
-                    on_show: None,
-                }
+            .map(|clip| View {
+                label: clip.label,
+                file: clip.file,
+                frames: Vec::new(),
+                complete: false,
+                on_show: None,
             })
             .collect();
-        Self {
+        let mut player = Self {
             title: play.title,
             views,
+            tools: play.tools,
+            reading: 0,
+            full: false,
+            shown: 0,
             clock,
             last_tick: None,
             tick_requested: false,
             stale: Vec::new(),
+        };
+        player.read_all(window, cx);
+        player
+    }
+
+    /// Reads every clip from the start, at the size the player has now.
+    /// The clock keeps its place.
+    fn read_all(&mut self, window: &Window, cx: &mut Context<Self>) {
+        self.reading = self.reading.wrapping_add(1);
+        let size = if self.full {
+            (FULL_PLAYER_WIDTH, FULL_PLAYER_HEIGHT)
+        } else {
+            (PLAYER_WIDTH, PLAYER_HEIGHT)
+        };
+        for (place, view) in self.views.iter_mut().enumerate() {
+            view.frames.clear();
+            view.complete = false;
+            self.stale
+                .extend(view.on_show.take().map(|(_, image)| image));
+            let reading = Reading {
+                place,
+                number: self.reading,
+                size,
+            };
+            read_clip(reading, view.file.clone(), self.tools.clone(), window, cx);
         }
+    }
+
+    /// Full screen and back. The window goes full screen with the player,
+    /// and the clips are read again at the size that suits it.
+    pub(crate) fn toggle_full(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.full = !self.full;
+        if window.is_fullscreen() != self.full {
+            window.toggle_fullscreen();
+        }
+        self.free_stale(window);
+        self.read_all(window, cx);
+        cx.emit(ClipPlayerEvent::FullScreen);
+        cx.notify();
+    }
+
+    pub(crate) fn is_full(&self) -> bool {
+        self.full
+    }
+
+    /// Full screen shows the other view: the user's own or the killer's.
+    pub(crate) fn switch_view(&mut self, cx: &mut Context<Self>) {
+        if self.views.len() > 1 {
+            self.shown = (self.shown + 1) % self.views.len();
+        }
+        cx.notify();
+    }
+
+    fn show_view(&mut self, place: usize, cx: &mut Context<Self>) {
+        self.shown = place.min(self.views.len().saturating_sub(1));
+        cx.notify();
     }
 
     /// The frames every view can show: the shortest clip read so far,
@@ -112,8 +182,11 @@ impl ClipPlayer {
         }
     }
 
-    fn took_frame(&mut self, place: usize, frame: Image, cx: &mut Context<Self>) {
-        let Some(view) = self.views.get_mut(place) else {
+    fn took_frame(&mut self, reading: Reading, frame: Image, cx: &mut Context<Self>) {
+        if reading.number != self.reading {
+            return;
+        }
+        let Some(view) = self.views.get_mut(reading.place) else {
             return;
         };
         view.frames.push(frame);
@@ -124,8 +197,11 @@ impl ClipPlayer {
         }
     }
 
-    fn read_to_the_end(&mut self, place: usize, cx: &mut Context<Self>) {
-        if let Some(view) = self.views.get_mut(place) {
+    fn read_to_the_end(&mut self, reading: Reading, cx: &mut Context<Self>) {
+        if reading.number != self.reading {
+            return;
+        }
+        if let Some(view) = self.views.get_mut(reading.place) {
             view.complete = true;
         }
         cx.notify();
@@ -155,14 +231,18 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    /// Frees the textures on show, then asks to be taken away.
+    /// Frees the textures on show, leaves full screen, then asks to be
+    /// taken away.
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for view in &mut self.views {
             self.stale
                 .extend(view.on_show.take().map(|(_, image)| image));
         }
         self.free_stale(window);
-        cx.emit(ClipPlayerClosed);
+        if self.full && window.is_fullscreen() {
+            window.toggle_fullscreen();
+        }
+        cx.emit(ClipPlayerEvent::Closed);
     }
 
     fn free_stale(&mut self, window: &mut Window) {
@@ -225,16 +305,48 @@ impl ClipPlayer {
     fn top(&self, cx: &Context<Self>) -> Div {
         let close = style::icon_button("close-clips", Ic::X, "Close (Esc)")
             .on_click(cx.listener(|player, _, window, cx| player.close(window, cx)));
+        let (icon, tip) = if self.full {
+            (Ic::Minimize, "Leave full screen (F or Esc)")
+        } else {
+            (Ic::Maximize, "Full screen, one view at a time (F)")
+        };
+        let full = style::icon_button("clips-full-screen", icon, tip)
+            .on_click(cx.listener(|player, _, window, cx| player.toggle_full(window, cx)));
+        let views = self.full.then(|| self.view_choice(cx));
         style::row()
             .w_full()
             .items_center()
-            .justify_between()
+            .gap_2()
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.title.clone()),
             )
+            .children(views)
+            .child(full)
             .child(close)
+    }
+
+    /// In full screen, which view is on show: one button each, and Tab
+    /// to switch.
+    fn view_choice(&self, cx: &Context<Self>) -> Div {
+        let buttons = self.views.iter().enumerate().map(|(place, view)| {
+            let id = ("clip-view", place);
+            let label = if self.views.len() > 1 {
+                format!("{} (Tab)", view.label)
+            } else {
+                view.label.to_owned()
+            };
+            Button::new(id)
+                .ghost()
+                .label(label)
+                .selected(self.shown == place)
+                .on_click(cx.listener(move |player, _, _, cx| player.show_view(place, cx)))
+        });
+        style::row().gap_1().children(buttons)
     }
 
     fn controls(&self, cx: &Context<Self>) -> Div {
@@ -290,7 +402,7 @@ impl ClipPlayer {
         format!("{now:.2} s, reading the clip")
     }
 
-    fn view(view: &View, cx: &Context<Self>) -> Div {
+    fn view(view: &View, full: bool, cx: &Context<Self>) -> Div {
         let picture = match (&view.on_show, view.failed()) {
             (Some((_, image)), _) => picture(image.clone(), cx).into_any_element(),
             (None, true) => style::note(
@@ -300,12 +412,14 @@ impl ClipPlayer {
             .into_any_element(),
             (None, false) => style::note("Reading the clip", cx).into_any_element(),
         };
+        // In full screen the label is the chosen button over the picture.
+        let label = (!full).then(|| style::note(view.label, cx));
         style::column()
             .flex_1()
             .min_w_0()
             .h_full()
             .gap_1()
-            .child(style::note(view.label, cx))
+            .children(label)
             .child(div().flex_1().min_h_0().child(picture))
     }
 }
@@ -343,42 +457,61 @@ fn fit(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-/// Reads one clip on a thread of its own and hands each frame to the
-/// player. Closing the player ends the thread at its next frame, and with
-/// it FFmpeg.
-fn read_clip(
+/// Which clip a reading is of, which reading it is, and the frame size.
+#[derive(Clone, Copy)]
+struct Reading {
     place: usize,
+    number: u32,
+    size: (u32, u32),
+}
+
+/// Reads one clip on a thread of its own and hands each frame to the
+/// player. Closing the player, or a newer reading, ends the thread at its
+/// next frame, and with it FFmpeg.
+fn read_clip(
+    reading: Reading,
     file: PathBuf,
     tools: PathBuf,
     window: &Window,
     cx: &mut Context<ClipPlayer>,
 ) {
     let (sent, mut received) = unbounded();
-    let reading = std::thread::Builder::new()
+    let size = reading.size;
+    let thread = std::thread::Builder::new()
         .name("clip reader".to_owned())
-        .spawn(move || read_frames(&file, &tools, &sent));
+        .spawn(move || read_frames(&file, &tools, size, &sent));
     // A thread that cannot start drops its sender: the clip reads as
     // empty and the player says it could not be read.
-    drop(reading);
+    drop(thread);
     cx.spawn_in(window, async move |player, cx| {
         while let Ok(frame) = received.recv().await {
-            let taken = player.update(cx, |player, cx| player.took_frame(place, frame, cx));
-            if taken.is_err() {
+            let taken = player.update(cx, |player, cx| {
+                // An older reading stops here, and its FFmpeg with it.
+                let current = player.reading == reading.number;
+                player.took_frame(reading, frame, cx);
+                current
+            });
+            if !taken.unwrap_or(false) {
                 return;
             }
         }
         player
-            .update(cx, |player, cx| player.read_to_the_end(place, cx))
+            .update(cx, |player, cx| player.read_to_the_end(reading, cx))
             .ok();
     })
     .detach();
 }
 
-fn read_frames(file: &std::path::Path, tools: &std::path::Path, sent: &UnboundedSender<Image>) {
+fn read_frames(
+    file: &std::path::Path,
+    tools: &std::path::Path,
+    (width, height): (u32, u32),
+    sent: &UnboundedSender<Image>,
+) {
     let ask = VideoAsk {
         file,
-        width: PLAYER_WIDTH,
-        height: PLAYER_HEIGHT,
+        width,
+        height,
         frames_per_second: PLAYER_FRAMES_PER_SECOND,
     };
     let Ok(mut stream) = open_video_driver(tools).open(&ask) else {
@@ -422,7 +555,13 @@ impl Render for ClipPlayer {
         self.request_tick(window, cx);
         self.bring_frames_up(cx);
         self.free_stale(window);
-        let views = self.views.iter().map(|view| Self::view(view, cx));
+        let shown = self.shown;
+        let views = self
+            .views
+            .iter()
+            .enumerate()
+            .filter(|(place, _)| !self.full || *place == shown)
+            .map(|(_, view)| Self::view(view, self.full, cx));
         style::column()
             .size_full()
             .px_5()

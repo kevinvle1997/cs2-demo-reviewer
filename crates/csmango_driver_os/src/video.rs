@@ -15,13 +15,20 @@ const FFMPEG_ON_PATH: &str = "ffmpeg";
 
 /// `tools` is the app's HLAE folder, looked in before the path.
 pub fn open_video_driver(tools: &Path) -> Box<dyn VideoDriver> {
+    Box::new(Ffmpeg {
+        program: ffmpeg_in(tools),
+    })
+}
+
+/// The FFmpeg inside `tools`, the app's HLAE folder, or else the one on
+/// the path.
+pub(crate) fn ffmpeg_in(tools: &Path) -> PathBuf {
     let set_up = tools.join(FFMPEG_IN_TOOLS);
-    let program = if set_up.is_file() {
+    if set_up.is_file() {
         set_up
     } else {
         PathBuf::from(FFMPEG_ON_PATH)
-    };
-    Box::new(Ffmpeg { program })
+    }
 }
 
 struct Ffmpeg {

@@ -205,8 +205,9 @@ pub use table::{
 pub use tuning::{ThresholdOf, ThresholdRow, Tuning, UNTUNED, rule_limits, threshold_rows};
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
 pub use video::{
-    ClipClock, FrameStream, FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH,
-    PlayerSpeed, VideoAsk, VideoDriver, VideoFrame,
+    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameStream, FramesHeld,
+    PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoDriver,
+    VideoFrame,
 };
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

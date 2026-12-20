@@ -14,10 +14,12 @@ use csmango_engine::{
     WatchRequest, clip_file,
 };
 
+use crate::fill::fill_clip;
 use crate::hlae_script::{
     HlaePlaces, RECORD_ENTRY, SCRIPT_FOLDER, ScriptFile, WATCH_ENTRY, hlae_arguments, hlae_script,
     hlae_watch_script, steam_environment,
 };
+use crate::video::ffmpeg_in;
 use crate::worker::without_a_console_window;
 
 const GAME_PROGRAM: &str = "cs2.exe";
@@ -207,6 +209,19 @@ fn start(places: &HlaePlaces, entry: &str) -> Result<(), DriverError> {
         .map_err(|error| failed("starting HLAE", &error))
 }
 
+/// Makes every recorded clip fill 16:9. A clip that cannot be filled is
+/// kept as the game recorded it.
+fn fill_each(ffmpeg: &Path, job: &RecordingJob<'_>, takes: &mut [Take]) {
+    for (take, clip) in takes.iter_mut().zip(&job.plan.clips) {
+        if let Take::Recorded { bytes } = take {
+            let file = clip_file(job.clips, job.match_id, clip);
+            if let Ok(filled) = fill_clip(ffmpeg, &file) {
+                *bytes = filled;
+            }
+        }
+    }
+}
+
 /// How a wait on the game ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ended {
@@ -299,7 +314,11 @@ impl RecorderDriver for HlaeRecorder {
             None => Take::Skipped,
         };
         let folders = script.takes.iter().map(Option::as_deref);
-        let takes: Vec<Take> = folders.zip(&job.plan.clips).map(take).collect();
+        let mut takes: Vec<Take> = folders.zip(&job.plan.clips).map(take).collect();
+        if job.settings.fill_wide {
+            let ffmpeg = ffmpeg_in(places.hlae.parent().unwrap_or(Path::new("")));
+            fill_each(&ffmpeg, job, &mut takes);
+        }
         // The run's files are of no use to the next one.
         let _ = fs::remove_dir_all(cfg.join(SCRIPT_FOLDER));
         let any_recorded = takes

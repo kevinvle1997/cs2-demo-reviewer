@@ -60,6 +60,8 @@ pub(crate) enum ClipsDo {
     Record,
     /// Opens the game on the death picked.
     WatchInGame,
+    /// The clips on show go full screen, or come back.
+    FullScreen,
 }
 
 /// The action every key of the table is bound to. It carries what to do,
@@ -182,7 +184,7 @@ const fn playback(
     on(Scope::Match, keys, does, Do::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 37] = [
+pub(crate) const SHORTCUTS: [Shortcut; 38] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -324,6 +326,12 @@ pub(crate) const SHORTCUTS: [Shortcut; 37] = [
         Do::Review(ReviewDo::NextTopic),
     ),
     on(Scope::Deaths, &["n"], "Next death", Do::Row(ListStep::Next)),
+    on(
+        Scope::Deaths,
+        &["f"],
+        "Clips full screen, or back",
+        Do::Clips(ClipsDo::FullScreen),
+    ),
     on(
         Scope::Deaths,
         &["p"],

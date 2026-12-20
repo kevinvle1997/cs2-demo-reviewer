@@ -5,8 +5,9 @@
 use std::path::{Path, PathBuf};
 
 use csmango_driver_os::{
-    HlaePlaces, ScriptFile, game_listed_in, hlae_arguments, hlae_script, hlae_watch_script,
-    steam_environment, steam_folder_in, steam_libraries_in, steam_listed_in,
+    Crop, HlaePlaces, ScriptFile, crop_in, fill_filter, frame_size_in, game_listed_in,
+    hlae_arguments, hlae_script, hlae_watch_script, steam_environment, steam_folder_in,
+    steam_libraries_in, steam_listed_in,
 };
 use csmango_engine::{
     ClipAnchor, ClipRequest, ClipSettings, ClipView, MatchId, PlayerFact, PlayerSlot, RecordingJob,
@@ -38,10 +39,6 @@ fn clip(view: ClipView, viewer: u8) -> ClipRequest {
 }
 
 fn script_of(players: &[PlayerFact]) -> csmango_driver_os::HlaeScript {
-    script_with(players, &ClipSettings::default())
-}
-
-fn script_with(players: &[PlayerFact], settings: &ClipSettings) -> csmango_driver_os::HlaeScript {
     let plan = RecordingPlan {
         clips: vec![clip(ClipView::Own, 0), clip(ClipView::Killer, 7)],
     };
@@ -51,7 +48,7 @@ fn script_with(players: &[PlayerFact], settings: &ClipSettings) -> csmango_drive
         clips: Path::new("clips"),
         players,
         plan: &plan,
-        settings,
+        settings: &ClipSettings::default(),
     };
     hlae_script(&job)
 }
@@ -59,26 +56,6 @@ fn script_with(players: &[PlayerFact], settings: &ClipSettings) -> csmango_drive
 fn text<'a>(files: &'a [ScriptFile], name: &str) -> &'a str {
     let file = files.iter().find(|file| file.name == name);
     file.map_or("", |file| file.text.as_str())
-}
-
-#[test]
-fn a_stretched_run_widens_each_frame_to_16_9_before_encoding() {
-    let settings = ClipSettings {
-        stretch_to_wide: true,
-        ..ClipSettings::default()
-    };
-    let script = script_with(&[player(0, "me"), player(7, "the killer")], &settings);
-    let entry = text(&script.files, "csmango/record.cfg");
-    let encoder = entry
-        .lines()
-        .find(|line| line.contains("settings add ffmpeg"));
-    assert_eq!(
-        encoder,
-        Some(
-            r#"mirv_streams settings add ffmpeg csmango "-vf scale=trunc(ih*16/9/2)*2:ih,setsar=1 -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p {QUOTE}{AFX_STREAM_PATH}\video.mp4{QUOTE}""#
-        ),
-        "the frame is widened at its own height, then encoded as before"
-    );
 }
 
 #[test]
@@ -130,10 +107,10 @@ fn a_take_looks_through_its_viewer_and_the_last_one_closes_the_game() {
     assert_eq!(
         text(&script.files, "csmango/take_1_look.cfg"),
         format!(
-            "spec_player \"the killer\"\nmirv_streams record name \"{}\"\n",
+            "spec_player \"the killer\"\nmirv_panorama panelStyle panelId=HudDemoController opacity=0\nmirv_streams record name \"{}\"\n",
             folder("killer").display()
         ),
-        "the killer's view is recorded into the killer clip's own folder"
+        "the killer's view, without the demo bar, is recorded into the killer clip's own folder"
     );
     assert_eq!(
         text(&script.files, "csmango/take_0_stop.cfg"),
@@ -323,4 +300,60 @@ fn off_windows_the_recorder_says_that_clips_need_windows() {
         Err(Reason::ClipsNeedWindows),
         "CS2 runs on Windows only, and so does its recorder"
     );
+}
+
+#[test]
+fn the_frame_size_and_the_bars_are_read_from_what_ffmpeg_prints() {
+    let said = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'clip.mp4':\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 4096 kb/s, 60 fps\n[Parsed_cropdetect_0 @ 0x1] x1:240 x2:1679 y1:0 y2:1079 w:1440 h:1072 x:240 y:4 pts:1 t:0.1 limit:0.094 crop=1440:1072:240:4\n[Parsed_cropdetect_0 @ 0x1] x1:240 x2:1679 y1:0 y2:1079 w:1440 h:1080 x:240 y:0 pts:2 t:0.2 limit:0.094 crop=1440:1080:240:0\n";
+    assert_eq!(frame_size_in(said), Some((1920, 1080)));
+    assert_eq!(
+        crop_in(said),
+        Some(Crop {
+            width: 1440,
+            height: 1080,
+            x: 240,
+            y: 0
+        }),
+        "the last box, which covers every frame read"
+    );
+    assert_eq!(crop_in("no box here"), None);
+}
+
+/// A box as `cropdetect` prints it: width, height, left, top.
+fn crop([width, height, x, y]: [u32; 4]) -> Option<Crop> {
+    Some(Crop {
+        width,
+        height,
+        x,
+        y,
+    })
+}
+
+#[test]
+fn a_clip_is_cut_free_of_bars_and_widened_only_when_it_needs_to_be() {
+    assert_eq!(
+        fill_filter((1920, 1080), crop([1440, 1080, 240, 0])).as_deref(),
+        Some("crop=1440:1080:240:0,scale=1920:1080,setsar=1"),
+        "4:3 between bars: cut, then widened"
+    );
+    assert_eq!(
+        fill_filter((1280, 960), crop([1280, 960, 0, 0])).as_deref(),
+        Some("scale=1706:960,setsar=1"),
+        "a 4:3 frame: widened at its own height"
+    );
+    let full = crop([1920, 1080, 0, 0]);
+    assert_eq!(fill_filter((1920, 1080), full), None, "16:9 already");
+    assert_eq!(
+        fill_filter((1920, 1080), None),
+        None,
+        "nothing found, nothing done"
+    );
+    let dark_edge = crop([1904, 1080, 8, 0]);
+    assert_eq!(
+        fill_filter((1920, 1080), dark_edge),
+        None,
+        "a thin dark edge is the map, not a bar"
+    );
+    let ultrawide = crop([2560, 1080, 0, 0]);
+    assert_eq!(fill_filter((2560, 1080), ultrawide), None, "never squeezed");
 }
