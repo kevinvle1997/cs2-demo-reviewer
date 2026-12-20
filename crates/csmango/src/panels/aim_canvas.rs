@@ -23,7 +23,9 @@ const LEAST_SPEED_TOP: f32 = 260.0;
 /// A series is a step line with the area under it lightly filled.
 const SERIES_LINE: f32 = 2.0;
 const SERIES_AREA_OPACITY: f32 = 0.14;
-const SHOT_LINE: f32 = 1.5;
+/// A shot's line is one whole pixel: a width of a pixel and a half lands
+/// as one pixel or two depending on where the shot falls.
+const SHOT_LINE: f32 = 1.0;
 const SHOT_DOT: f32 = 7.0;
 const CURSOR_LINE: f32 = 1.0;
 /// The spray canvas shows at least this many degrees to each side.

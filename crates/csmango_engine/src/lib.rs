@@ -105,7 +105,7 @@ pub use bundle::{
 };
 pub use check::{
     CheckFrame, CheckReport, CheckResult, CheckStep, CheckVerdict, FrameCheck, PhaseResult,
-    PowerUse, RefreshSource, WindowPlace, check_step, write_check_report,
+    PowerUse, RefreshSource, WindowPixels, WindowPlace, check_step, write_check_report,
 };
 pub use clips::{
     ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,

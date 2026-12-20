@@ -44,7 +44,8 @@ const NAME_STACK_GAP: f32 = 1.0;
 /// the patch's left edge, not by a frame around it.
 const NAME_SIDE_BAR: f32 = 2.0;
 const OWN_RING_GAP: f32 = 5.0;
-const OWN_RING_WIDTH: f32 = 2.0;
+/// One pixel at 100%, two at 175% and up: as thin as the dots' outline.
+const OWN_RING_WIDTH: f32 = 1.5;
 
 /// Everything one frame's paint needs, gathered before the canvas runs.
 pub(crate) struct ReplayPaintJob {

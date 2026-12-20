@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     CheckFrame, CheckReport, CheckResult, CheckStep, Frame, FrameCheck, FramePlan, FrameReading,
-    FrameTimes, LogEvent, MachineFacts, PowerUse, Redraw, WindowPlace, check_step, plan_frames,
-    refresh_interval, write_check_report,
+    FrameTimes, LogEvent, MachineFacts, PowerUse, Redraw, WindowPixels, WindowPlace, check_step,
+    plan_frames, refresh_interval, write_check_report,
 };
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FrameEvent, FrameTiming, FrameTimingCollector,
@@ -54,6 +54,8 @@ pub(crate) enum Check {
 struct Surroundings {
     window: WindowPlace,
     power: PowerUse,
+    /// Screen pixels to one layout pixel.
+    scale: f32,
 }
 
 impl Surroundings {
@@ -65,6 +67,7 @@ impl Surroundings {
                 WindowPlace::Behind
             },
             power: power_use(cx.power_mode()),
+            scale: window.scale_factor(),
         }
     }
 }
@@ -98,11 +101,17 @@ pub(crate) struct FrameLoop {
     shown: Option<Shown>,
     shown_at: Option<Instant>,
     surroundings: Surroundings,
+    /// Whether the window is drawn at the screen's own pixels.
+    screen_pixels: bool,
     check: Check,
 }
 
 impl FrameLoop {
-    pub(crate) fn new(window: WindowId, machine: Entity<MachineReading>) -> Self {
+    pub(crate) fn new(
+        window: WindowId,
+        machine: Entity<MachineReading>,
+        screen_pixels: bool,
+    ) -> Self {
         Self {
             window,
             machine,
@@ -119,7 +128,9 @@ impl FrameLoop {
             surroundings: Surroundings {
                 window: WindowPlace::InFront,
                 power: PowerUse::Normal,
+                scale: 1.0,
             },
+            screen_pixels,
             check: Check::NotRun,
         }
     }
@@ -334,6 +345,10 @@ impl FrameLoop {
             },
             system: &format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
             machine: facts.as_ref(),
+            pixels: Some(WindowPixels {
+                scale: self.surroundings.scale,
+                screen_pixels: self.screen_pixels,
+            }),
             result,
         };
         let mut text = String::new();

@@ -3,6 +3,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod frame_loop;
+mod icons;
 mod key_sheet;
 mod keys;
 mod log_file;
@@ -17,6 +18,7 @@ mod workspace;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use csmango_driver_os::{PixelMode, draw_at_screen_pixels};
 use gpui_kit::{
     App, AppContext as _, TaskExt as _, TitlebarOptions, WindowBounds, WindowOptions, px, size,
 };
@@ -34,9 +36,12 @@ pub(crate) struct Launch {
     /// Demo files named on the command line, as when demos are dropped on
     /// the program's icon. They are imported as the window opens.
     pub(crate) demos: Vec<PathBuf>,
+    /// Whether the window is drawn at the screen's own pixels, which is what
+    /// keeps lines and letters sharp on a display set above 100%.
+    pub(crate) screen_pixels: bool,
 }
 
-fn launch() -> Launch {
+fn launch(pixels: PixelMode) -> Launch {
     let arguments: Vec<OsString> = std::env::args_os().skip(1).collect();
     let is_flag = |argument: &&OsString| argument.to_string_lossy().starts_with("--");
     Launch {
@@ -46,13 +51,17 @@ fn launch() -> Launch {
             .filter(|argument| !is_flag(argument))
             .map(PathBuf::from)
             .collect(),
+        screen_pixels: pixels != PixelMode::Unchanged,
     }
 }
 
 fn main() {
-    let launch = launch();
+    // Before anything opens a window: Windows decides here whether it draws
+    // the window itself at full sharpness or stretches a 100% drawing.
+    let pixels = draw_at_screen_pixels();
+    let launch = launch(pixels);
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::AllAssets)
+        .with_assets(icons::Icons)
         .run(move |cx| {
             gpui_kit::init(cx);
             style::install_fonts(cx);

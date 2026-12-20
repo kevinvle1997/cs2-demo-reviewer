@@ -10,17 +10,19 @@ use crate::style;
 
 /// The marks lie across the scrub bar itself, centred on its track: a flag
 /// is a tall violet bar, what the game did a short tick. The Kit's slider
-/// is 24 px high with its track in the middle.
+/// is 24 px high with its track in the middle. Both are whole pixels wide
+/// with square ends: rounding a bar this thin only blurs it.
 const SCRUB_MIDDLE: f32 = 12.0;
 const FLAG_HEIGHT: f32 = 14.0;
-const FLAG_WIDTH: f32 = 3.0;
+const FLAG_WIDTH: f32 = 2.0;
 const MARK_HEIGHT: f32 = 8.0;
-const MARK_WIDTH: f32 = 2.0;
+const MARK_WIDTH: f32 = 1.0;
 /// Kills and the bomb step back behind the flags.
 const MARK_OPACITY: f32 = 0.7;
 /// One square a player on the heads-up display, lit while they live.
 const PIP_SIZE: f32 = 8.0;
 const PIP_CORNER: f32 = 2.0;
+/// Square ends, like the scrub bar's marks: a bar this thin blurs when rounded.
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
 /// A dead player's line stays readable and steps back.
 const DEAD_LINE_OPACITY: f32 = 0.45;
@@ -59,7 +61,6 @@ fn timeline_mark(mark: &RoundMarker, cx: &App) -> Div {
         .left(relative(mark.share))
         .w(px(width))
         .h(px(height))
-        .rounded_sm()
         .bg(color)
 }
 
@@ -265,9 +266,8 @@ fn health_bar(line: &RosterLine, color: Hsla) -> Div {
     div()
         .w_full()
         .h(px(HEALTH_BAR_HEIGHT))
-        .rounded_sm()
         .bg(style::stage_line_color())
-        .child(div().h_full().w(relative(share)).rounded_sm().bg(color))
+        .child(div().h_full().w(relative(share)).bg(color))
 }
 
 /// The round's latest kills, over the radar's top right corner.

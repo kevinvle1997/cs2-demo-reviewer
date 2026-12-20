@@ -5,6 +5,7 @@ mod hlae_script;
 mod idle;
 mod instance;
 mod machine;
+mod pixels;
 mod recorder;
 mod settings;
 mod video;
@@ -18,6 +19,7 @@ pub use hlae_script::{
 pub use idle::idle_time;
 pub use instance::{InstanceLock, hold_instance_lock};
 pub use machine::open_machine_driver;
+pub use pixels::{PixelMode, draw_at_screen_pixels};
 pub use recorder::{
     RecorderPlaces, game_listed_in, install_tools, open_recorder_driver, show_file,
     steam_folder_in, steam_libraries_in, steam_listed_in,
