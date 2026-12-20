@@ -5,6 +5,7 @@
 mod recording;
 mod tuning;
 mod user_data;
+mod watch;
 
 pub(crate) use recording::RecorderShown;
 
@@ -23,11 +24,11 @@ use csmango_driver_os::{
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    ClipQueue, DriverError, Finding, HabitChange, Habits, ImportStage, IndexDriver, IndexDrivers,
-    IndexRequest, JobRow, JobState, Judgments, Language, LibraryDriver, LogEvent, MatchAsk,
-    MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage, RoundRequest,
-    RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, Tuning,
-    UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message, radar_file_name,
+    ClipQueue, DriverError, FileSeen, Finding, HabitChange, Habits, ImportStage, IndexDriver,
+    IndexDrivers, IndexRequest, JobRow, JobState, Judgments, Language, LibraryDriver, LogEvent,
+    MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
+    RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick,
+    Tuning, UnixMillis, WorkerPlaces, clip_file, problem_from, problem_message, radar_file_name,
     recorder_ready, words_in,
 };
 use csmango_feature_clips::{
@@ -261,6 +262,13 @@ struct Store {
     habits: Box<dyn SettingsDriver>,
     job_running: bool,
     job_started: Instant,
+    /// How many times the running import had failed before this run.
+    running_tries: u32,
+    /// Whether CS2 ran at the last tick. Work the app found by itself
+    /// waits while it does.
+    game_running: bool,
+    /// What the watched folders held at the last look.
+    watch_listed: Vec<FileSeen>,
     started: Instant,
     /// One recording run at a time: the game cannot be open twice.
     recording: bool,
@@ -312,6 +320,9 @@ impl Store {
             index,
             job_running: false,
             job_started: Instant::now(),
+            running_tries: 0,
+            game_running: false,
+            watch_listed: Vec::new(),
             started: Instant::now(),
             recording: false,
             setting_up: false,
@@ -356,7 +367,10 @@ impl Store {
                 Work::CatchUpProgressed(job) => self.catch_up_progressed(&job),
                 Work::CatchUpFinished(job) => self.catch_up_finished(&job),
                 Work::RecorderSetUp(done) => self.recorder_set_up(done),
-                Work::RecordingTick => self.recording_tick(),
+                Work::RecordingTick => {
+                    self.recording_tick();
+                    self.watch_tick();
+                }
             }
         }
     }
@@ -738,8 +752,9 @@ impl Store {
 
     fn job_finished(&mut self, job: &JobRow) {
         self.job_running = false;
-        self.keep_job(job);
         self.log_job_ended(job);
+        let job = &self.after_its_failure(job.clone());
+        self.keep_job(job);
         if let JobState::Done { match_id } = job.state {
             self.queue_clips_of(match_id);
             let request = IndexRequest {
@@ -757,7 +772,10 @@ impl Store {
     fn log_job_ended(&self, job: &JobRow) {
         let problem = match &job.state {
             JobState::Failed { problem } => Some(problem.clone()),
-            JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => None,
+            JobState::Queued
+            | JobState::Running { .. }
+            | JobState::Done { .. }
+            | JobState::Waiting { .. } => None,
         };
         let ran_ms = u32::try_from(self.job_started.elapsed().as_millis()).unwrap_or(u32::MAX);
         append_log(
@@ -772,12 +790,14 @@ impl Store {
         if self.job_running {
             return;
         }
-        let job = match start_next_job(self.index.as_ref()) {
-            Ok(Some(job)) => job,
+        let started = match start_next_job(self.index.as_ref(), &self.run_conditions()) {
+            Ok(Some(started)) => started,
             // Imports come first: a catch-up only runs when none waits.
             Ok(None) => return self.start_a_catch_up(),
             Err(problem) => return self.say(&problem),
         };
+        let job = started.job;
+        self.running_tries = started.tries;
         self.job_running = true;
         self.job_started = Instant::now();
         self.tell_imports();

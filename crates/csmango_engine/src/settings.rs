@@ -5,6 +5,7 @@ use crate::driver::{SettingsDriver, problem_from};
 use crate::problem::Problem;
 use crate::tuning::Tuning;
 use crate::types::SteamId;
+use crate::watch::WatchSettings;
 
 /// What the user has told the app about themselves. Kept as one small
 /// file in the data folder, outside the library and its index.
@@ -19,6 +20,9 @@ pub struct Settings {
     /// The thresholds the user moved away from their defaults.
     #[serde(default)]
     pub thresholds: Tuning,
+    /// The folders new demos are picked up from.
+    #[serde(default)]
+    pub watch: WatchSettings,
 }
 
 /// The settings as kept. A file that was never written, or that this

@@ -637,14 +637,20 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
 fn is_failed(state: &JobState) -> bool {
     match state {
         JobState::Failed { .. } => true,
-        JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => false,
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Done { .. }
+        | JobState::Waiting { .. } => false,
     }
 }
 
 fn is_done(state: &JobState) -> bool {
     match state {
         JobState::Done { .. } => true,
-        JobState::Queued | JobState::Running { .. } | JobState::Failed { .. } => false,
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Failed { .. }
+        | JobState::Waiting { .. } => false,
     }
 }
 
@@ -655,6 +661,7 @@ fn import_state(state: &JobState) -> String {
         JobState::Running { stage: Some(stage) } => stage_name(*stage).to_owned(),
         JobState::Done { .. } => "In the library".to_owned(),
         JobState::Failed { problem } => sentence(problem),
+        JobState::Waiting { .. } => "Failed, and tried again by itself".to_owned(),
     }
 }
 

@@ -1,7 +1,8 @@
 use std::path::PathBuf;
 
 use csmango_engine::{
-    IndexDriver, JobRow, JobState, Problem, Reply, new_jobs, next_job, problem_from, resumed_jobs,
+    IndexDriver, JobRow, JobState, Problem, Reply, RunConditions, new_jobs, next_job, problem_from,
+    resumed_jobs, tries_of,
 };
 
 /// The user handed over demos: each becomes a queued job in the index.
@@ -41,11 +42,14 @@ pub fn jobs_at_start(index: &dyn IndexDriver) -> Result<Vec<JobRow>, Problem> {
 
 /// The oldest queued job, marked as running in the index. `None` when
 /// nothing waits.
-pub fn start_next_job(index: &dyn IndexDriver) -> Result<Option<JobRow>, Problem> {
+pub fn start_next_job(
+    index: &dyn IndexDriver,
+    when: &RunConditions<'_>,
+) -> Result<Option<StartedJob>, Problem> {
     let mut diagnostics = Vec::new();
     let mut failed = |error| problem_from(error, &mut diagnostics);
     let jobs = index.jobs().map_err(&mut failed)?;
-    let Some(next) = next_job(&jobs) else {
+    let Some(next) = next_job(&jobs, when) else {
         return Ok(None);
     };
     let running = JobRow {
@@ -53,7 +57,17 @@ pub fn start_next_job(index: &dyn IndexDriver) -> Result<Option<JobRow>, Problem
         ..next.clone()
     };
     index.put_job(&running).map_err(&mut failed)?;
-    Ok(Some(running))
+    Ok(Some(StartedJob {
+        job: running,
+        tries: tries_of(&next.state),
+    }))
+}
+
+/// A job that just started, and how many times it had failed before.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartedJob {
+    pub job: JobRow,
+    pub tries: u32,
 }
 
 /// Keeps a job's latest state in the index. A job that is done leaves the
@@ -61,7 +75,10 @@ pub fn start_next_job(index: &dyn IndexDriver) -> Result<Option<JobRow>, Problem
 pub fn record_job(job: &JobRow, index: &dyn IndexDriver) -> Result<(), Problem> {
     let recorded = match job.state {
         JobState::Done { .. } => index.remove_job(job.id),
-        JobState::Queued | JobState::Running { .. } | JobState::Failed { .. } => index.put_job(job),
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Failed { .. }
+        | JobState::Waiting { .. } => index.put_job(job),
     };
     recorded.map_err(|error| problem_from(error, &mut Vec::new()))
 }

@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DemoPacking, DriverBuild,
-    DriverError, FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow,
-    LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo,
+    DriverError, FileFacts, FileSeen, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId,
+    JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo,
     TableDriver, TableRead, TableWrite, UNTUNED, import_demo, packing_of,
 };
 
@@ -233,6 +233,7 @@ pub(crate) fn match_id(store: &MemoryStore) -> MatchId {
 pub(crate) struct MemoryIndex {
     pub(crate) matches: RefCell<Vec<MatchRow>>,
     pub(crate) jobs: RefCell<Vec<JobRow>>,
+    pub(crate) taken: RefCell<Vec<FileSeen>>,
 }
 
 impl IndexDriver for MemoryIndex {
@@ -280,5 +281,17 @@ impl IndexDriver for MemoryIndex {
 
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError> {
         Ok(self.jobs.borrow().clone())
+    }
+
+    fn taken_files(&self) -> Result<Vec<FileSeen>, DriverError> {
+        Ok(self.taken.borrow().clone())
+    }
+
+    fn put_taken_file(&self, file: &FileSeen) -> Result<(), DriverError> {
+        let mut taken = self.taken.borrow_mut();
+        if !taken.contains(file) {
+            taken.push(file.clone());
+        }
+        Ok(())
     }
 }

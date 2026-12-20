@@ -57,7 +57,10 @@ impl CatchUp {
         let ended = self.running.take();
         let failed = match job.state {
             JobState::Failed { .. } => ended,
-            JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => None,
+            JobState::Queued
+            | JobState::Running { .. }
+            | JobState::Done { .. }
+            | JobState::Waiting { .. } => None,
         };
         self.failed.extend(failed);
         self.shown = CatchUpShown {
@@ -122,7 +125,8 @@ impl Store {
     /// Starts the worker on the first stored match that is not current,
     /// unless the user is still tuning. Called only when no job runs.
     pub(super) fn start_a_catch_up(&mut self) {
-        if self.catch_up.held {
+        // A catch-up is the app's own work: it waits while CS2 runs.
+        if self.catch_up.held || self.game_running {
             return;
         }
         let stale = match stale_matches(self.library.as_ref(), &self.tuning, &mut Vec::new()) {
@@ -157,7 +161,10 @@ impl Store {
         let ran_ms = u32::try_from(self.job_started.elapsed().as_millis()).unwrap_or(u32::MAX);
         let problem = match &job.state {
             JobState::Failed { problem } => Some(problem.clone()),
-            JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => None,
+            JobState::Queued
+            | JobState::Running { .. }
+            | JobState::Done { .. }
+            | JobState::Waiting { .. } => None,
         };
         append_log(
             &self.data_folder,
@@ -169,7 +176,13 @@ impl Store {
         match (problem, job.state.clone()) {
             (Some(problem), _) => self.say(&problem),
             (None, JobState::Done { match_id }) => self.match_caught_up(match_id),
-            (None, JobState::Queued | JobState::Running { .. } | JobState::Failed { .. }) => {}
+            (
+                None,
+                JobState::Queued
+                | JobState::Running { .. }
+                | JobState::Failed { .. }
+                | JobState::Waiting { .. },
+            ) => {}
         }
         self.start_a_job_if_none_runs();
     }

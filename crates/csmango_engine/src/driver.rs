@@ -10,6 +10,7 @@ use crate::machine::MachineFacts;
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
 use crate::types::{Bytes, MatchId};
+use crate::watch::FileSeen;
 
 /// The seam for demo files. A driver reports what the file says and fails one
 /// way. The engine makes the decisions.
@@ -106,6 +107,9 @@ pub trait IndexDriver {
     fn remove_job(&self, id: JobId) -> Result<(), DriverError>;
     /// Oldest first.
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;
+    /// Every file a watched folder ever handed over.
+    fn taken_files(&self) -> Result<Vec<FileSeen>, DriverError>;
+    fn put_taken_file(&self, file: &FileSeen) -> Result<(), DriverError>;
 }
 
 /// One file out of a fetched archive, under the name the archive gives it.
@@ -157,6 +161,14 @@ pub enum WorkerEvent {
 }
 
 /// The seam for the PC the app runs on.
+/// The seam for folders the app watches for new demos.
+pub trait FolderDriver {
+    /// The files in a folder, not looking into folders inside it.
+    fn files_in(&self, folder: &Path) -> Result<Vec<FileSeen>, DriverError>;
+    /// Where CS2 keeps the matches it downloads, when CS2 is found.
+    fn game_replays(&self) -> Option<PathBuf>;
+}
+
 pub trait MachineDriver {
     fn data_folder(&self) -> Result<PathBuf, DriverError>;
     /// `folder` names the disk whose free space is reported. It need not exist yet.

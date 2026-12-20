@@ -23,6 +23,7 @@ mod jobs;
 
 mod driver;
 mod packed;
+mod watch;
 
 mod bundle;
 mod gate;
@@ -121,8 +122,9 @@ pub use decoded::{
 pub use demo::{DemoHeader, DemoOutline, DemoPlayer};
 pub use driver::{
     ArchiveFile, ArchiveRequest, DemoDriver, DownloadDriver, DriverBuild, DriverError, FileFacts,
-    Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker, SettingsDriver,
-    StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent, problem_from,
+    FolderDriver, Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker,
+    SettingsDriver, StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent,
+    problem_from,
 };
 pub use engagements::{Engagement, Fighter, round_engagements};
 pub use engine::{
@@ -153,9 +155,10 @@ pub use index::{
     plan_index, refresh_index,
 };
 pub use jobs::{
-    ImportStage, JobId, JobRow, JobState, Supervised, Supervision, WorkerLine, WorkerPlaces,
-    catch_up_arguments, catch_up_job, import_arguments, job_state_from_json, job_state_json,
-    new_jobs, next_job, resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, RunConditions, Supervised,
+    Supervision, Until, WorkerLine, WorkerPlaces, after_failure, catch_up_arguments, catch_up_job,
+    found_jobs, import_arguments, job_state_from_json, job_state_json, may_run, new_jobs, next_job,
+    resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from, worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use list_place::{ListStep, place_after};
@@ -213,5 +216,6 @@ pub use video::{
     PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoDriver,
     VideoFrame,
 };
+pub use watch::{FileSeen, WatchSettings, files_to_take, is_demo_name, watched_folders};
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

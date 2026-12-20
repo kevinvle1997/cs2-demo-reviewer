@@ -1,9 +1,9 @@
 use rusqlite::Connection;
 
 /// Raised with every change to the tables below. An index file of another
-/// version is emptied and filled again from the library, but for version 1,
-/// which is brought up to this one.
-const INDEX_VERSION: i64 = 2;
+/// version is emptied and filled again from the library, but for versions
+/// 1 and 2, which are brought up to this one.
+const INDEX_VERSION: i64 = 3;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -22,6 +22,18 @@ const TABLES: &str = "
         id INTEGER PRIMARY KEY,
         demo TEXT NOT NULL,
         state TEXT NOT NULL
+    ) STRICT;
+";
+
+/// Who asked for each job, and every file a watched folder handed over,
+/// new in version 3. A job kept by an older version was the user's own.
+const WATCH_TABLES: &str = "
+    ALTER TABLE jobs ADD COLUMN origin TEXT NOT NULL DEFAULT 'handed';
+    CREATE TABLE taken_files (
+        path TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        changed_ms INTEGER NOT NULL,
+        PRIMARY KEY (path, size, changed_ms)
     ) STRICT;
 ";
 
@@ -45,6 +57,7 @@ const DROP_TABLES: &str = "
     DROP TABLE IF EXISTS matches;
     DROP TABLE IF EXISTS match_players;
     DROP TABLE IF EXISTS jobs;
+    DROP TABLE IF EXISTS taken_files;
 ";
 
 pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
@@ -57,11 +70,16 @@ pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
         return Ok(());
     }
     if version == 1 {
-        return from_version_1(connection);
+        from_version_1(connection)?;
+    }
+    if version == 1 || version == 2 {
+        connection.execute_batch(WATCH_TABLES)?;
+        return connection.pragma_update(None, "user_version", INDEX_VERSION);
     }
     connection.execute_batch(DROP_TABLES)?;
     connection.execute_batch(TABLES)?;
     connection.execute_batch(PLAYERS_TABLE)?;
+    connection.execute_batch(WATCH_TABLES)?;
     connection.pragma_update(None, "user_version", INDEX_VERSION)
 }
 
@@ -70,5 +88,5 @@ pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
 fn from_version_1(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute_batch(PLAYERS_TABLE)?;
     connection.execute("UPDATE matches SET manifest_digest = ''", [])?;
-    connection.pragma_update(None, "user_version", INDEX_VERSION)
+    Ok(())
 }
