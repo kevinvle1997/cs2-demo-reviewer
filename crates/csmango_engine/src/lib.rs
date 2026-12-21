@@ -63,19 +63,7 @@ mod metric;
 mod model;
 mod rule;
 
-mod rule_bad_buy;
-mod rule_bomb_clock;
-mod rule_counter_strafe;
-mod rule_crosshair_far;
-mod rule_died_flashed;
-mod rule_no_effect_utility;
-mod rule_off_guard;
-mod rule_repeated_death_spot;
-mod rule_spray_control;
-mod rule_team_flash;
-mod rule_untraded_death;
-mod rule_unused_utility;
-mod rule_whiffed_duel;
+mod rules;
 
 mod review;
 mod tuning;

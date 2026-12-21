@@ -7,7 +7,7 @@ use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::types::Tick;
 
-/// A6: two buys that leave a player worse off. Spending big while the
+/// Two buys that leave a player worse off. Spending big while the
 /// rest of the team saves, so the guns fight alone; and a rifle or a
 /// sniper bought with no armor to go with it. Pistol rounds are left
 /// out: everyone starts with the same money.
