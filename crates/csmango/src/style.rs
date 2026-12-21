@@ -349,30 +349,15 @@ pub(crate) fn choice_button(
     small(button)
 }
 
-/// The app's mark: a mango drawn on a 16 by 16 grid, one letter for each
+/// The app's mark: a mango drawn on an 8 by 8 grid, one letter for each
 /// square. A dot is left clear.
-const MANGO: [&str; 16] = [
-    "...........sGG..",
-    "..........sGggG.",
-    ".......oooo.GG..",
-    ".....ooyyYYoo...",
-    "....oywYYYYYYo..",
-    "...oywwYYYYOOOo.",
-    "..oywYYYYYOOOOo.",
-    ".oYYYYYYOOOOOOo.",
-    ".oYYYYOOOOOORRo.",
-    ".oYYYOOOOORRRRo.",
-    ".oYOOOOOORRRRo..",
-    ".oOOOOORRRRRro..",
-    ".oOOORRRRRrro...",
-    "..oORRRRRroo....",
-    "..ooRRRooo......",
-    "....ooo.........",
+const MANGO: [&str; 8] = [
+    "......sG", "....oosG", "..ooyYOo", ".oywYOOo", ".oyYOORo", "oYOORRo.", "oORRro..", ".ooo....",
 ];
 
 /// How wide one of the mark's squares is meant to be, before it is fitted
-/// to whole screen pixels.
-const MARK_SQUARE: f32 = 2.;
+/// to whole screen pixels: 8 squares make a 32 px mark.
+const MARK_SQUARE: f32 = 4.;
 
 fn mango_color(letter: u8) -> Option<u32> {
     let hex = match letter {
@@ -392,7 +377,7 @@ fn mango_color(letter: u8) -> Option<u32> {
 }
 
 /// One row of the mark as runs of the same letter, so a row is a few
-/// boxes rather than sixteen.
+/// boxes rather than eight.
 fn runs(row: &str) -> Vec<(u8, u16)> {
     let mut runs: Vec<(u8, u16)> = Vec::new();
     for letter in row.bytes() {
@@ -757,10 +742,10 @@ mod tests {
     use super::{MANGO, mango_color, runs};
 
     #[test]
-    fn the_mark_is_sixteen_squares_each_way_in_known_colours() {
-        assert_eq!(MANGO.len(), 16);
+    fn the_mark_is_eight_squares_each_way_in_known_colours() {
+        assert_eq!(MANGO.len(), 8);
         for row in MANGO {
-            assert_eq!(row.len(), 16, "{row}");
+            assert_eq!(row.len(), 8, "{row}");
             for letter in row.bytes().filter(|letter| *letter != b'.') {
                 assert!(mango_color(letter).is_some(), "{}", char::from(letter));
             }
