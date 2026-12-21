@@ -1,6 +1,3 @@
-//! Imports on the store thread: the job queue, one worker run at a time
-//! on a thread of its own, and what each job's end is told and logged as.
-
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -40,7 +37,6 @@ impl Store {
         }
     }
 
-    /// The window shows every import the index holds: a done one has left it.
     pub(super) fn tell_imports(&self) {
         match self.index.jobs() {
             Ok(jobs) => self.tell(StoreEvent::Imports(jobs)),
@@ -91,8 +87,6 @@ impl Store {
         );
     }
 
-    /// One worker at a time for now. The job runs on a thread of its own,
-    /// which only waits on the worker process and reports back here.
     pub(super) fn start_a_job_if_none_runs(&mut self) {
         if self.job_running {
             return;
@@ -120,7 +114,6 @@ impl Store {
     }
 }
 
-/// `WorkerPlaces` as a thread of its own holds them.
 pub(super) struct PlacesForWorker {
     library: PathBuf,
     settings: PathBuf,
@@ -157,6 +150,5 @@ pub(super) fn worker_program() -> PathBuf {
     let beside_the_app = std::env::current_exe()
         .ok()
         .and_then(|app| Some(app.parent()?.join(WORKER_PROGRAM)));
-    // Without a path of its own the app's, the system looks the name up.
     beside_the_app.unwrap_or_else(|| PathBuf::from(WORKER_PROGRAM))
 }

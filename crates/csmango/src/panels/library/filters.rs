@@ -1,6 +1,3 @@
-//! The bar over the list of matches: a search box, a map, a result, only
-//! matches with flags, and the column heads that sort the list.
-
 use csmango_engine::{MatchColumn, MatchEnd, MatchQuery, SortOrder, map_title, maps_in};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -14,12 +11,9 @@ use gpui_kit::{
 use super::LibraryPanel;
 use crate::style::{self, Ic};
 
-/// The search box is as wide as a long map name and the words around it.
 const SEARCH_WIDTH: f32 = 240.0;
-/// The bar shows once there are this many matches: fewer fit on one look.
 const FILTERS_FROM: usize = 8;
 
-/// A column head the list can be sorted by.
 #[derive(Clone, Copy)]
 pub(super) struct SortColumn {
     column: MatchColumn,
@@ -52,15 +46,12 @@ pub(super) const SORT_FLAGS: SortColumn = SortColumn {
     name: "Flags",
     id: "sort-flags",
 };
-/// The last column says how much is reviewed; a click on its head puts
-/// the list back in its own order, newest first.
 pub(super) const SORT_ADDED: SortColumn = SortColumn {
     column: MatchColumn::Added,
     name: "Reviewed",
     id: "sort-added",
 };
 
-/// One choice of a filter's menu.
 struct Choice<T> {
     label: SharedString,
     value: T,
@@ -73,9 +64,6 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// A column's name, with an arrow while the list is sorted by it. The
-    /// list's own order, newest first, has no arrow: it is what the list
-    /// is until a head is clicked.
     pub(super) fn sort_head(&self, sort: SortColumn, cx: &Context<Self>) -> impl IntoElement {
         let sorted_here = self.query.column == sort.column && sort.column != MatchColumn::Added;
         let arrow = sorted_here.then(|| {
@@ -122,14 +110,12 @@ impl LibraryPanel {
         search
     }
 
-    /// Whether the search box holds the keyboard, so single keys must rest.
     pub(crate) fn is_typing(&self, window: &Window, cx: &gpui_kit::App) -> bool {
         self.search
             .as_ref()
             .is_some_and(|search| search.read(cx).focus_handle(cx).is_focused(window))
     }
 
-    /// The bar over the list, once the list is long enough to need it.
     pub(super) fn filters(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let count = self.matches().len();
         if count < FILTERS_FROM {
@@ -211,7 +197,6 @@ impl LibraryPanel {
         self.menu(menu, cx)
     }
 
-    /// A button that names the choice in use and opens the others.
     fn menu<T>(&self, menu: Menu<T>, cx: &Context<Self>) -> impl IntoElement + use<T>
     where
         T: Clone + PartialEq + 'static,
@@ -259,8 +244,6 @@ impl LibraryPanel {
     }
 }
 
-/// A filter's menu: its choices, the one in use, and how picking one
-/// changes the query.
 struct Menu<T> {
     id: &'static str,
     choices: Vec<Choice<T>>,

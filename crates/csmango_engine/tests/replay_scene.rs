@@ -19,8 +19,6 @@ const UNMOVED: ViewTransform = ViewTransform {
     shift: ScreenPos { x: 0.0, y: 0.0 },
 };
 
-/// Round 1 of the hand-written demo: a player's x is its Steam ID and its y
-/// is the tick. Steam IDs 1 and 2 are on T in slots 0 and 1.
 fn round_one(change: impl FnOnce(&mut DecodedDemo)) -> RoundTicks {
     let mut demo = two_round_demo();
     change(&mut demo);

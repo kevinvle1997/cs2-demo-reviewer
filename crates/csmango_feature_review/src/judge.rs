@@ -3,16 +3,12 @@ use csmango_engine::{
     SteamId, Verdict, read_judgments, save_judgments,
 };
 
-/// The user's word on one flag, with all that names it outside its match.
 #[derive(Clone, Debug, PartialEq)]
 pub struct JudgeRequest {
     pub match_id: MatchId,
-    /// Whom the flag is about.
     pub player: SteamId,
     pub finding: Finding,
-    /// `None` takes an earlier word back.
     pub verdict: Option<Verdict>,
-    /// Why it was not on the user. Kept only with "not on me".
     pub reason: Option<NotOnMe>,
 }
 
@@ -26,13 +22,11 @@ impl JudgeRequest {
     }
 }
 
-/// The user says a flag was right or wrong, or takes that back.
 pub struct JudgeController<'a> {
     pub judgments: &'a dyn SettingsDriver,
 }
 
 impl JudgeController<'_> {
-    /// Keeps the word and returns every judgment as they now are.
     pub fn judge(&self, request: &JudgeRequest) -> Result<Reply<Judgments>, Problem> {
         // Judgments have no job row to keep diagnostics beside, so the
         // system's text stops here.
@@ -45,13 +39,10 @@ impl JudgeController<'_> {
     }
 }
 
-/// The judgments as the last run of the app left them.
 pub fn kept_judgments(judgments: &dyn SettingsDriver) -> Result<Judgments, Problem> {
     read_judgments(judgments, &mut Vec::new())
 }
 
-/// The request that gives one of the open match's findings a verdict.
-/// `None` for a place the match has no finding at.
 pub fn judge_request(
     open: &OpenMatch,
     finding: usize,
@@ -68,27 +59,22 @@ pub fn judge_request(
     })
 }
 
-/// What the user said of one of the open match's findings, if anything.
 pub fn verdict_of(judgments: &Judgments, open: &OpenMatch, finding: usize) -> Option<Verdict> {
     let request = judge_request(open, finding, None)?;
     judgments.verdict(&request.judged())
 }
 
-/// Why the user said one of the open match's findings was not on them.
 pub fn reason_of(judgments: &Judgments, open: &OpenMatch, finding: usize) -> Option<NotOnMe> {
     let request = judge_request(open, finding, None)?;
     judgments.reason(&request.judged())
 }
 
-/// The open match's findings the user set aside as not a mistake.
 pub fn set_aside_findings(judgments: &Judgments, open: &OpenMatch) -> Vec<usize> {
     (0..open.findings.len())
         .filter(|finding| verdict_of(judgments, open, *finding) == Some(Verdict::Wrong))
         .collect()
 }
 
-/// How many flags the user has judged in all, right and wrong, as a line
-/// for under the queue.
 pub fn judged_line(judgments: &Judgments) -> String {
     let right = judgments
         .judged

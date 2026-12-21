@@ -9,14 +9,11 @@ use csmango_engine::{
     watch_changed,
 };
 
-/// One look in the watched folders.
 pub struct WatchController<'a> {
     pub folders: &'a dyn FolderDriver,
     pub index: &'a dyn IndexDriver,
 }
 
-/// What a look found: every file listed, to compare the next look with,
-/// and the jobs it queued.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct WatchScan {
     pub listed: Vec<FileSeen>,
@@ -24,8 +21,6 @@ pub struct WatchScan {
 }
 
 impl WatchController<'_> {
-    /// `before` is what the last look listed. A folder that cannot be
-    /// listed, gone or unplugged, is passed over until it is back.
     pub fn look(
         &self,
         watched: &[PathBuf],
@@ -51,13 +46,11 @@ impl WatchController<'_> {
     }
 }
 
-/// The user changes which folders are watched, in Settings.
 pub struct WatchSettingsController<'a> {
     pub settings: &'a dyn SettingsDriver,
 }
 
 impl WatchSettingsController<'_> {
-    /// Keeps the change and returns the settings as they now are.
     pub fn change(&self, change: WatchChange) -> Result<Reply<Settings>, Problem> {
         // Settings have no job row to keep diagnostics beside, so the
         // system's text stops here.

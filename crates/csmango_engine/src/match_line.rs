@@ -6,24 +6,18 @@ use crate::import::OpenMatch;
 use crate::scoreboard::{ScoreFacts, scoreboard};
 use crate::types::{PlayerSlot, SteamId, Team};
 
-/// One player's line of a listed match: the counts the list shows.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlayerLine {
     pub steam_id: SteamId,
     pub team: Team,
     pub kills: u16,
-    /// Every death, the fall and the bomb included.
     pub deaths: u16,
-    /// Health taken off enemies over the match.
     pub damage: u32,
-    /// The scored rounds the player was in.
     pub rounds: u16,
-    /// The flags the rules raised about the player.
     pub flags: u16,
 }
 
 impl PlayerLine {
-    /// Average damage per round.
     pub fn adr(&self) -> f32 {
         if self.rounds == 0 {
             return 0.0;
@@ -32,8 +26,6 @@ impl PlayerLine {
     }
 }
 
-/// One line per roster slot, in slot order, counted from the match's facts
-/// and the findings its bundle holds.
 pub(crate) fn player_lines(open: &OpenMatch) -> Vec<PlayerLine> {
     let lines = scoreboard(ScoreFacts {
         players: &open.players,

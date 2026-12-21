@@ -1,8 +1,3 @@
-//! The decision rules against rounds written out by hand: deaths while
-//! blind or with grenades left, buys, the bomb's clock and what was in
-//! hand at a death. Most of these read the demo's own events, so each
-//! scenario brings the demo it needs.
-
 use csmango_engine::{
     BombMoment, DecodedBlind, DecodedBombEvent, DecodedDemo, DecodedGrenadeEvent, DecodedPurchase,
     Flag, Gear, GrenadeKind, GrenadeMoment, PlayerSlot, RoundEventKind, Side, SteamId, Tick,
@@ -12,7 +7,6 @@ use csmango_engine::{
 use super::common::{event, samples, two_round_demo};
 use super::{Scenario, death, scenario};
 
-/// The two-round demo with slot 0 blinded at tick 112 for `seconds`.
 fn blinded_for(seconds: f32, at: i32) -> DecodedDemo {
     let mut demo = two_round_demo();
     demo.events.blinds.push(DecodedBlind {
@@ -42,14 +36,12 @@ fn died_flashed_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// The two-round demo with slot 0 buying `items` before the death.
 fn bought(items: &[&str]) -> DecodedDemo {
     let mut demo = two_round_demo();
     buys_at(&mut demo, (105, items));
     demo
 }
 
-/// Slot 0 buying `items` at one tick.
 fn buys_at(demo: &mut DecodedDemo, (tick, items): (i32, &[&str])) {
     demo.events
         .purchases
@@ -62,7 +54,6 @@ fn buys_at(demo: &mut DecodedDemo, (tick, items): (i32, &[&str])) {
         }));
 }
 
-/// A flash slot 0 threw, seen from tick 112 and going off at 115.
 fn throws_a_flash(demo: &mut DecodedDemo) {
     for tick in 112..=115 {
         demo.projectiles.tick.push(Tick(tick));
@@ -115,7 +106,6 @@ fn unused_utility_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// One player's gear in round 2, the first round past the pistol round.
 fn gear(slot: u8, best: Option<WeaponClass>, spent: i32) -> Gear {
     Gear {
         round: 2,
@@ -128,7 +118,6 @@ fn gear(slot: u8, best: Option<WeaponClass>, spent: i32) -> Gear {
     }
 }
 
-/// Slot 0's gear and four teammates holding `theirs`.
 fn team(mine: Gear, theirs: Option<WeaponClass>) -> Vec<Gear> {
     let mut all = vec![mine];
     all.extend((1..=4).map(|slot| gear(slot, theirs, 0)));
@@ -173,7 +162,6 @@ fn rifle_without_armor_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// A demo of one long round, from tick 100 to 2700, ended for `reason`.
 fn long_round(reason: &str) -> DecodedDemo {
     let mut demo = two_round_demo();
     demo.round_events = vec![
@@ -202,8 +190,6 @@ fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {
     }
 }
 
-/// The bomb planted at tick 120, and a defuse begun `seconds` later by
-/// slot 2, with a kit or not.
 fn defused_after(seconds: i32, kit: bool) -> DecodedDemo {
     let mut demo = long_round("bomb_exploded");
     let started = 120 + seconds * 64;
@@ -256,7 +242,6 @@ fn lost_on_time_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// The two-round demo with slot 0 holding `weapon` at every tick.
 fn holding(weapon: &str) -> DecodedDemo {
     let mut demo = two_round_demo();
     let index = demo.samples.name_index(weapon);

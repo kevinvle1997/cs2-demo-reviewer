@@ -4,7 +4,6 @@ use gpui_kit::{Context, Div, Entity, IntoElement, ParentElement as _, Render, Wi
 use crate::machine_reading::MachineReading;
 use crate::style;
 
-/// The PC as the app found it, and the limits the engine worked out from it.
 pub(crate) struct MachinePanel {
     machine: Entity<MachineReading>,
 }

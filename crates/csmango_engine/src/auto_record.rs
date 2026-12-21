@@ -1,7 +1,3 @@
-//! Recording without being asked: each match imported waits in a queue
-//! until CS2 is closed and the PC has been left alone for a while, and is
-//! then recorded like a press of Record clips.
-
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -11,15 +7,12 @@ use crate::kept::{read_kept, save_kept};
 use crate::problem::Problem;
 use crate::types::MatchId;
 
-/// The matches whose clips wait to be recorded, oldest first. Kept in a
-/// file, so a queue survives the app closing before the PC was idle.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClipQueue {
     pub matches: Vec<MatchId>,
 }
 
 impl ClipQueue {
-    /// Adds a match at the end, once.
     pub fn add(&mut self, match_id: MatchId) {
         if !self.matches.contains(&match_id) {
             self.matches.push(match_id);
@@ -50,17 +43,12 @@ pub fn save_clip_queue(
     save_kept(queue, driver, diagnostics)
 }
 
-/// What decides whether a waiting match is recorded now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AutoRecordFacts {
-    /// The user has not switched recording by itself off.
     pub on: bool,
-    /// HLAE and the game are found.
     pub set_up: bool,
-    /// The user has said which player they are.
     pub me_known: bool,
     pub waiting: usize,
-    /// A run is under way already.
     pub recording: bool,
     pub game_running: bool,
     /// How long since the last key press or mouse move. `None` where the
@@ -69,7 +57,6 @@ pub struct AutoRecordFacts {
     pub idle_needed: Duration,
 }
 
-/// Whether to start the next run, or what it waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AutoRecord {
     Start,
@@ -82,8 +69,6 @@ pub enum AutoRecord {
     NotIdle,
 }
 
-/// The order of the checks is the order the user would be told them in:
-/// the first thing that stops a run is the one worth saying.
 pub fn auto_record(facts: &AutoRecordFacts) -> AutoRecord {
     let idle = facts.idle.is_some_and(|idle| idle >= facts.idle_needed);
     let checks = [
@@ -99,8 +84,6 @@ pub fn auto_record(facts: &AutoRecordFacts) -> AutoRecord {
     first_failed.map_or(AutoRecord::Start, |(_, waits)| waits)
 }
 
-/// What the Clips screen says about the queue, `None` when there is
-/// nothing to say.
 pub fn auto_record_line(
     state: AutoRecord,
     waiting: usize,

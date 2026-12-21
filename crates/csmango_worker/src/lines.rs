@@ -1,6 +1,3 @@
-//! An import as the app follows it: one worker line per stage, then one
-//! that says how the demo ended. Sentences and log lines still go to `err`.
-
 use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::Path;
@@ -12,7 +9,6 @@ use crate::import::{Opened, import};
 use crate::import_report;
 use crate::report;
 
-/// Whether the demo is in the library now. Its last line is already written.
 pub(crate) fn import_one(
     path: &Path,
     opened: &Opened,
@@ -48,8 +44,6 @@ pub(crate) fn write_failed(out: &mut dyn Write, problem: &Problem) -> io::Result
     write_line(out, &WorkerLine::Failed { problem })
 }
 
-/// Each line is flushed as it is written: the app is waiting on the other
-/// end of a pipe, and a line held back looks like a worker that hangs.
 pub(crate) fn write_line(out: &mut dyn Write, line: &WorkerLine) -> io::Result<()> {
     writeln!(out, "{}", worker_line_text(line))?;
     out.flush()

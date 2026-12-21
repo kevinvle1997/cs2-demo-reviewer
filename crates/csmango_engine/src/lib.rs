@@ -1,6 +1,3 @@
-//! The engine: pure logic with no window, no file and no clock.
-//! Modules depend in one order, lowest first, as listed here.
-
 mod types;
 mod video;
 

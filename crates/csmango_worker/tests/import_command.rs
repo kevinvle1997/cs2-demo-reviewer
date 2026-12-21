@@ -6,8 +6,6 @@ use std::process::ExitCode;
 
 use common::{Ran, VALVE_FIXTURE, run_worker};
 
-/// A library folder of its own under the build's scratch space, gone at the
-/// start of each test.
 fn scratch_library(test: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
     let _ = fs::remove_dir_all(&folder);
@@ -189,7 +187,6 @@ fn with_lines_an_import_names_each_stage_and_then_the_match() {
     );
 }
 
-/// The one demo a library holds, as the library keeps it: packed by zstd.
 fn packed_demo(library: &PathBuf) -> PathBuf {
     let is_packed = |file: &PathBuf| file.to_string_lossy().ends_with(".dem.zst");
     let packed = files_under(library).into_iter().find(is_packed);

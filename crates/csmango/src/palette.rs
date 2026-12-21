@@ -1,7 +1,3 @@
-//! The palette: one field to type in over everything the app can do and
-//! every match in the library. It is how a hand that stays on the keyboard
-//! reaches what has no key of its own.
-
 use std::rc::Rc;
 
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
@@ -18,8 +14,6 @@ use crate::workspace::Workspace;
 /// without the palette covering the map it is over.
 const PALETTE_LIST_HEIGHT: f32 = 480.0;
 
-/// One line of the palette: what it says, the key that does the same if
-/// there is one, and what choosing it does.
 pub(crate) struct PaletteEntry {
     pub(crate) label: SharedString,
     pub(crate) keys: Option<&'static str>,
@@ -31,15 +25,12 @@ pub(crate) struct PaletteGroup {
     pub(crate) entries: Vec<PaletteEntry>,
 }
 
-/// The palette while it is open. Its lines are made when it opens, from
-/// what the app could do at that moment.
 pub(crate) struct Palette {
     state: Entity<CommandState>,
     groups: Rc<Vec<PaletteGroup>>,
 }
 
 impl Palette {
-    /// Opens the palette and puts the keyboard in its field.
     pub(crate) fn open(
         groups: Vec<PaletteGroup>,
         window: &mut Window,
@@ -71,7 +62,6 @@ impl Palette {
                 let Some(run) = entry.map(|entry| entry.run) else {
                     return;
                 };
-                // A window that closed in the meantime has nothing to run it.
                 let _gone = chosen_in.update(cx, |workspace, cx| {
                     workspace.run_from_palette(run, window, cx);
                 });
@@ -90,7 +80,6 @@ impl Palette {
     }
 }
 
-/// A line as the palette draws it: the words, and the key at the far end.
 fn line(entry: &PaletteEntry) -> CommandItem {
     let (label, keys) = (entry.label.clone(), entry.keys);
     CommandItem::new()

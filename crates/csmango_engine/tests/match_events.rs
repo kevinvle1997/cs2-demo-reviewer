@@ -1,6 +1,3 @@
-//! How the decoded events become the event fact tables: rounds, slots,
-//! grenades put together from their rows and events, and the bomb's site.
-
 mod common;
 
 use common::{facts_of, two_round_demo};
@@ -23,7 +20,6 @@ fn damage(tick: i32, victim: u64) -> DecodedDamage {
     }
 }
 
-/// One row of a thrown grenade: its x is the tick it was seen at.
 fn seen(demo: &mut DecodedDemo, tick: i32, grenade: (i32, GrenadeKind, u64)) {
     let (entity, kind, thrower) = grenade;
     let rows = &mut demo.projectiles;
@@ -302,7 +298,6 @@ fn a_grenade_never_seen_in_the_air_still_went_off() {
     assert_eq!(path_ticks, [180], "with one point for a path");
 }
 
-/// From a tick on, the game says a player stands on bomb site B.
 fn stand_on_site_b(demo: &mut DecodedDemo, steam_id: u64, from: i32) {
     let site_b = demo.samples.name_index("BombsiteB");
     for row in 0..demo.samples.tick.len() {

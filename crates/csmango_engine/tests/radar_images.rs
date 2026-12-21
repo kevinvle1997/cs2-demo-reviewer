@@ -1,6 +1,3 @@
-//! Radar images: which files of the fetched archive are kept, and what the
-//! user hears when none arrive.
-
 use std::cell::RefCell;
 
 use csmango_engine::{
@@ -10,7 +7,6 @@ use csmango_engine::{
 
 const PNG_START: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
 
-/// Hands out a fixed archive, or fails, and remembers what was asked.
 struct Archive {
     files: Result<Vec<ArchiveFile>, Reason>,
     asked: RefCell<Vec<(String, u64)>>,

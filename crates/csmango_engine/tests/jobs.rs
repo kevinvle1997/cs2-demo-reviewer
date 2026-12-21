@@ -406,7 +406,6 @@ fn a_waiting_job_still_waits_after_the_app_starts_again() {
     );
 }
 
-/// A job, the moment it is looked at, and what it waits for then.
 type WaitCase = (JobRow, RunConditions<'static>, JobWait);
 
 fn wait_cases() -> Vec<WaitCase> {

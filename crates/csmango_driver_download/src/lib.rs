@@ -1,6 +1,3 @@
-//! The download driver: one zip archive fetched over HTTPS and unpacked in
-//! memory. Requests block the thread that makes them.
-
 mod failure;
 mod unpack;
 
@@ -11,7 +8,6 @@ use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 use crate::failure::failed;
 use crate::unpack::unpacked;
 
-/// Opens the driver. Nothing touches the network until an archive is asked for.
 pub fn open_download_driver() -> Box<dyn DownloadDriver> {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)

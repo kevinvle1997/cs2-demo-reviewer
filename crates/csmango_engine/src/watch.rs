@@ -1,7 +1,3 @@
-//! Watched folders: CS2's replays folder and any folder the user adds. A
-//! demo that appears in one is queued as if it had been dropped, once it
-//! has stopped growing, and never twice.
-
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -10,7 +6,6 @@ use serde::{Deserialize, Serialize};
 /// packed. Anything else in a watched folder is passed over.
 const DEMO_ENDINGS: &[&str] = &[".dem", ".dem.zst", ".dem.gz", ".dem.bz2"];
 
-/// One file in a watched folder, as the system lists it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileSeen {
     pub path: PathBuf,
@@ -19,13 +14,10 @@ pub struct FileSeen {
     pub changed_ms: u64,
 }
 
-/// Which folders are watched.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct WatchSettings {
-    /// CS2's own replays folder, where the game keeps matches it downloads.
     pub game_replays: bool,
-    /// Folders the user added.
     pub folders: Vec<PathBuf>,
 }
 
@@ -46,8 +38,6 @@ pub fn is_demo_name(path: &Path) -> bool {
     DEMO_ENDINGS.iter().any(|ending| name.ends_with(ending))
 }
 
-/// Every folder to look in: the game's replays folder when it is watched
-/// and found, then the user's own, each once.
 pub fn watched_folders(settings: &WatchSettings, game_replays: Option<PathBuf>) -> Vec<PathBuf> {
     let game = game_replays.filter(|_| settings.game_replays);
     let mut folders: Vec<PathBuf> = game.into_iter().collect();
@@ -59,11 +49,6 @@ pub fn watched_folders(settings: &WatchSettings, game_replays: Option<PathBuf>) 
     folders
 }
 
-/// The demos to queue now. A file is taken once it is listed the same in
-/// two looks in a row, so a demo still being written is left for later,
-/// and once taken it is never taken again, even after its match is
-/// removed from the library. A file that changes after it was taken is a
-/// new file.
 pub fn files_to_take(now: &[FileSeen], before: &[FileSeen], taken: &[FileSeen]) -> Vec<FileSeen> {
     now.iter()
         .filter(|file| is_demo_name(&file.path))
@@ -73,7 +58,6 @@ pub fn files_to_take(now: &[FileSeen], before: &[FileSeen], taken: &[FileSeen]) 
         .collect()
 }
 
-/// The user changes which folders are watched.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WatchChange {
     GameReplays(bool),
@@ -81,7 +65,6 @@ pub enum WatchChange {
     Remove(PathBuf),
 }
 
-/// The watched folders after a change. A folder added twice is kept once.
 pub fn watch_changed(settings: WatchSettings, change: WatchChange) -> WatchSettings {
     let mut settings = settings;
     match change {

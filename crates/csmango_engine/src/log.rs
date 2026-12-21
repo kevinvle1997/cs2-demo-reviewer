@@ -6,9 +6,6 @@ use strum::EnumIter;
 use crate::frames::Redraw;
 use crate::problem::Problem;
 
-/// Every line the app or the worker can log. A field is a number, a bool or
-/// one of our enums, never free text, so nothing the user owns (a path, a
-/// player name, a Steam ID) can reach a log.
 #[derive(Clone, Debug, PartialEq, Serialize, EnumIter)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum LogEvent {
@@ -51,7 +48,6 @@ pub enum LogEvent {
     DemoAlreadyImported {
         demo_bytes: u64,
     },
-    /// A stored match's rules ran again over its stored tables.
     MatchAnalyzedAgain {
         findings: u32,
         read_ms: u32,
@@ -59,21 +55,15 @@ pub enum LogEvent {
         write_ms: u32,
         check_ms: u32,
     },
-    /// A stored match asked to catch up already held what this build stores.
     MatchAlreadyCurrent,
-    /// The app's catch-up of one stored match ended. `problem` is `None`
-    /// when the match is current now.
     CatchUpEnded {
         ran_ms: u32,
         problem: Option<Problem>,
     },
-    /// An import job ended in the app. `problem` is `None` when the match
-    /// is in the library.
     ImportJobEnded {
         ran_ms: u32,
         problem: Option<Problem>,
     },
-    /// The radar images were asked for over the network.
     RadarImagesFetched {
         images: u16,
         took_ms: u32,
@@ -82,7 +72,6 @@ pub enum LogEvent {
     MatchOpened {
         rounds: u16,
         players: u8,
-        /// Reading the match and its first round from the library.
         read_micros: u32,
     },
     FramesMeasured {
@@ -175,7 +164,6 @@ struct LogLine<'a> {
     event: &'a LogEvent,
 }
 
-/// The one door: every log line is written here, as one line of JSON.
 pub fn write_log_line(out: &mut dyn Write, at: UnixMillis, event: &LogEvent) -> io::Result<()> {
     let line = LogLine {
         at_ms: at,

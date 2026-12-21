@@ -1,6 +1,3 @@
-//! Watched folders: what files a folder holds, and where CS2 keeps the
-//! matches it downloads.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -42,13 +39,10 @@ impl FolderDriver for SystemFolders {
             game.parent()?.to_owned()
         };
         let replays = win64.parent()?.parent()?.join(REPLAYS_FROM_GAME);
-        // The folder is made by the game on its first download.
         replays.is_dir().then_some(replays)
     }
 }
 
-/// A file as the folder lists it. Folders, and files whose facts the
-/// system will not give, are left out.
 fn seen(entry: fs::DirEntry) -> Option<FileSeen> {
     let facts = entry.metadata().ok()?;
     if !facts.is_file() {

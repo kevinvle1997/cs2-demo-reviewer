@@ -29,11 +29,7 @@ use crate::radar_image::placeholder_radar;
 use crate::store_thread::{OpenedMatch, RetunedFindings, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
-/// The scrub bar moves in steps this fine: a thousandth of a round.
 const SCRUB_STEP: f32 = 0.001;
-/// The strip of rounds: a numbered box a round, as wide as the strip
-/// allows up to a limit, a dot on a flagged one, and a wider gap where the
-/// sides swap. Overtime has no such gap of its own.
 const ROUND_BOX_HEIGHT: f32 = 22.0;
 const ROUND_BOX_MAX_WIDTH: f32 = 56.0;
 const ROUND_CORNER: f32 = 4.0;
@@ -41,8 +37,6 @@ const ROUND_FLAG_SIZE: f32 = 6.0;
 const ROUND_GAP: f32 = 3.0;
 const HALF_TIME_GAP: f32 = 10.0;
 const REGULATION_ROUNDS: usize = 24;
-/// A round not shown is a tint of the winner's colour, with its number
-/// in that colour; the current one is filled.
 const OTHER_ROUND_TINT: f32 = 0.16;
 const SECONDS_A_MINUTE: u64 = 60;
 /// The speeds as the menu lists them, slowest first.
@@ -54,31 +48,21 @@ const SPEEDS: [Speed; 5] = [
     Speed::Quadruple,
 ];
 
-/// One stored match, played back on its map.
 pub(crate) struct ReplayPanel {
     frame_loop: Entity<FrameLoop>,
     store: StoreHandle,
-    /// Shared with the canvas, which draws it during paint.
     replay: Rc<RefCell<Option<Replay>>>,
     radar: Option<Arc<RenderImage>>,
     scrub: Entity<SliderState>,
-    /// Filled again every frame and never reallocated.
     draw_list: Rc<RefCell<DrawList>>,
-    /// The roster of the current moment, refilled the same way.
     roster: Vec<RosterLine>,
-    /// The replay moved and the scrub bar has not followed yet.
     scrub_is_stale: bool,
     tick_requested: bool,
     last_tick: Option<Instant>,
-    /// The round whose ticks were asked for and have not arrived.
     asked_round: Option<u16>,
-    /// Who the user is, to ring their dot on the map.
     me: Option<SteamId>,
-    /// The rosters overlay the map only while they are asked for.
     shows_players: bool,
-    /// The rounds that hold a flag the review queue has in its list.
     flagged_rounds: Vec<u16>,
-    /// A death's clips, played over the map until closed.
     clip_player: Option<(Entity<ClipPlayer>, Subscription)>,
     _scrubbed: Subscription,
 }
@@ -115,7 +99,6 @@ impl ReplayPanel {
         }
     }
 
-    /// A match the store thread opened replaces whatever was shown.
     pub(crate) fn show_match(&mut self, opened: OpenedMatch, cx: &mut Context<Self>) {
         let map_image = opened.radar_png.and_then(|png| radar_image(png, cx));
         self.radar = map_image.or_else(|| placeholder_radar(cx));
@@ -126,8 +109,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// The open match's flags as other thresholds made them. Flags made for
-    /// a match that is no longer shown are dropped.
     pub(crate) fn show_retuned(&mut self, retuned: RetunedFindings, cx: &mut Context<Self>) {
         let mut replay = self.replay.borrow_mut();
         let Some(replay) = replay.as_mut() else {
@@ -140,8 +121,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// A radar image that was fetched after its match was opened. By then
-    /// another map may be shown, and then it is not for this replay.
     pub(crate) fn show_radar(&mut self, map: &str, png: Vec<u8>, cx: &mut Context<Self>) {
         let is_on_show = self
             .replay
@@ -189,7 +168,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Marks on the strip of rounds those that hold a flag of the queue's list.
     pub(crate) fn show_flagged_rounds(&mut self, rounds: Vec<u16>, cx: &mut Context<Self>) {
         self.flagged_rounds = rounds;
         cx.notify();
@@ -199,14 +177,12 @@ impl ReplayPanel {
         self.command(PlaybackCommand::TogglePlaying, cx);
     }
 
-    /// Plays a death's clips over the map, the replay paused behind them.
     pub(crate) fn play_clips(
         &mut self,
         play: ClipsToPlay,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // A player in full screen hands it on to the next clips.
         let mut full = None;
         if let Some((player, _)) = self.clip_player.take() {
             full = player.update(cx, |player, cx| player.hand_on(window, cx));
@@ -219,15 +195,12 @@ impl ReplayPanel {
             if matches!(event, ClipPlayerEvent::Closed) {
                 panel.clip_player = None;
             }
-            // The window draws a player in full screen over everything.
             cx.notify();
         });
         self.clip_player = Some((player, closed));
         cx.notify();
     }
 
-    /// Escape leaves full screen, or closes the current clips, or else
-    /// the rosters.
     pub(crate) fn close_what_lies_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.clip_player.as_ref() {
             Some((player, _)) if player.read(cx).is_full() => {
@@ -238,8 +211,6 @@ impl ReplayPanel {
         }
     }
 
-    /// The current clips go full screen, or come back. True when there
-    /// were clips to do it to.
     pub(crate) fn toggle_full_clips(
         &mut self,
         window: &mut Window,
@@ -252,18 +223,15 @@ impl ReplayPanel {
         true
     }
 
-    /// Whether clips are shown in full screen.
     pub(crate) fn clips_are_full(&self, cx: &App) -> bool {
         self.full_clip_player(cx).is_some()
     }
 
-    /// The clip player, while it covers the whole window.
     pub(crate) fn full_clip_player(&self, cx: &App) -> Option<Entity<ClipPlayer>> {
         let (player, _) = self.clip_player.as_ref()?;
         player.read(cx).is_full().then(|| player.clone())
     }
 
-    /// Play and the steps of a tick move the clips while they are shown.
     fn command_for_clips(&self, command: PlaybackCommand, cx: &mut Context<Self>) -> bool {
         let Some((player, _)) = &self.clip_player else {
             return false;
@@ -299,18 +267,15 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// The open match's scoreboard, for the screen that shows it alone.
     pub(crate) fn scoreboard(&self, cx: &App) -> Option<Div> {
         let replay = self.replay.borrow();
         Some(scoreboard_table(replay.as_ref()?, self.me, cx))
     }
 
-    /// The current match, for the review panel to read beside this one.
     pub(crate) fn shared_replay(&self) -> Rc<RefCell<Option<Replay>>> {
         self.replay.clone()
     }
 
-    /// Plays from a little before one of the match's flags.
     pub(crate) fn go_to_flag(&mut self, finding: usize, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.go_to_flag(finding);
@@ -320,7 +285,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// The flag's moment plays again from its start when it ends, or plays on.
     pub(crate) fn toggle_loop(&mut self, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.toggle_loop();
@@ -328,7 +292,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// The map zooms to the flag's moment, or shows all of itself.
     pub(crate) fn toggle_zoom(&mut self, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.toggle_zoom();
@@ -336,7 +299,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// No flag is under review: the map shows everyone in full again.
     pub(crate) fn leave_flag(&mut self, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.leave_spot();
@@ -344,8 +306,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Plays from a moment of the match and shows its fight in the Aim
-    /// view: a death picked in the clips list.
     pub(crate) fn go_to_moment(&mut self, moment: &ReplayMoment, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.go_to_moment(moment);
@@ -355,8 +315,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Plays the current fight in the aim view again from its start, at a
-    /// quarter of the speed.
     pub(crate) fn replay_fight_slowly(&mut self, cx: &mut Context<Self>) {
         let from = self.replay.borrow().as_ref().and_then(|replay| {
             let view = replay.aim_view()?;
@@ -371,7 +329,6 @@ impl ReplayPanel {
         }
     }
 
-    /// Marks on the timeline the flags the review queue shows.
     pub(crate) fn show_flags(&mut self, filter: FindingFilter, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.show_flags(filter);
@@ -379,7 +336,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Marks on the timeline the moments the user marked.
     pub(crate) fn show_bookmarks(&mut self, bookmarks: Vec<(u16, Tick)>, cx: &mut Context<Self>) {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.show_bookmarks(bookmarks);
@@ -387,7 +343,6 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Puts away the players over the map.
     pub(crate) fn hide_players(&mut self, cx: &mut Context<Self>) {
         self.shows_players = false;
         cx.notify();
@@ -400,14 +355,11 @@ impl ReplayPanel {
         if let Some(replay) = self.replay.borrow_mut().as_mut() {
             replay.command(command);
         }
-        // A scrub came from the bar itself, which is where it should be.
         self.scrub_is_stale = !matches!(command, PlaybackCommand::Scrub(_));
         self.ask_for_a_missing_round();
         cx.notify();
     }
 
-    /// Puts the scrub bar where the replay is, after the replay moved
-    /// without it: a match was opened or the round changed while paused.
     fn move_scrub_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.scrub_is_stale {
             return;
@@ -420,7 +372,6 @@ impl ReplayPanel {
             .update(cx, |scrub, cx| scrub.set_value(share, window, cx));
     }
 
-    /// The ticks of a round the replay moved to are read off this thread.
     fn ask_for_a_missing_round(&mut self) {
         let missing = self
             .replay
@@ -443,8 +394,6 @@ impl ReplayPanel {
             .is_some_and(|replay| replay.playback().playing)
     }
 
-    /// Asks for the next frame while the replay plays or a frame-time check
-    /// runs. A paused replay asks for nothing, so an idle window draws nothing.
     fn request_tick(&mut self, window: &Window, cx: &mut Context<Self>) {
         let frame_loop = self.frame_loop.read(cx);
         let wanted = self.is_playing() || frame_loop.is_checking();
@@ -501,9 +450,6 @@ impl ReplayPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.command(command, cx)))
     }
 
-    /// A numbered box a round, tinted with the colour of the side that won
-    /// it, with a dot on the rounds that hold a flag of the queue's list. A
-    /// click goes to the round.
     fn round_strip(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rounds = &replay.open().rounds;
         let now = replay.playback().round;
@@ -567,7 +513,6 @@ impl ReplayPanel {
             }))
     }
 
-    /// The speed the replay runs at. Its menu holds the other speeds.
     fn speed_menu(&self, now: Speed, cx: &Context<Self>) -> impl IntoElement + use<> {
         let panel = cx.entity();
         style::small(style::quiet_button("speed", speed_label(now)))
@@ -587,7 +532,6 @@ impl ReplayPanel {
             })
     }
 
-    /// The current round and how far into it the replay is.
     fn hud_line(replay: &Replay) -> HudLine {
         let playback = replay.playback();
         let into_round = round_time(playback, &replay.open().rounds).as_secs();
@@ -614,8 +558,6 @@ impl ReplayPanel {
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_playing(cx)))
     }
 
-    /// Loop and zoom, offered only while a flag's moment is on the map,
-    /// where they mean something.
     fn flag_switches(replay: &Replay, cx: &Context<Self>) -> Vec<Button> {
         if !replay.shows_spot() {
             return Vec::new();
@@ -629,7 +571,6 @@ impl ReplayPanel {
         vec![looping, zoom]
     }
 
-    /// Everything that moves the replay, in one row under the scrub bar.
     fn transport(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let playback = replay.playback();
         let previous = PlaybackCommand::PreviousRound;
@@ -698,8 +639,6 @@ impl ReplayPanel {
         .size_full()
     }
 
-    /// The map as large as its dark stage allows, with the heads-up
-    /// display, the kill feed and the rosters over its corners.
     fn stage(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rosters = self.shows_players.then(|| {
             [Side::T, Side::Ct].map(|side| roster_overlay(replay, &self.roster, side, cx))
@@ -716,8 +655,6 @@ impl ReplayPanel {
             .children(rosters.into_iter().flatten())
     }
 
-    /// Under the stage: the rounds, the scrub bar with the round's marks
-    /// across it, what moves the replay, and the round's story.
     fn controls(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let scrub = div()
             .relative()
@@ -746,7 +683,6 @@ impl Render for ReplayPanel {
             return style::column().size_full();
         };
         if let Some((player, _)) = &self.clip_player {
-            // In full screen the window draws the player over everything.
             if player.read(cx).is_full() {
                 return style::column().size_full();
             }
@@ -760,7 +696,6 @@ impl Render for ReplayPanel {
     }
 }
 
-/// What one square of the strip of rounds shows.
 #[derive(Clone, Copy)]
 struct RoundSquare {
     number: u16,
@@ -779,7 +714,6 @@ fn speed_label(speed: Speed) -> &'static str {
     }
 }
 
-/// A PNG file's bytes as a texture. A file that is not a picture gives none.
 fn radar_image(png: Vec<u8>, cx: &mut Context<ReplayPanel>) -> Option<Arc<RenderImage>> {
     let image = Image::from_bytes(ImageFormat::Png, png);
     image.to_image_data(cx.svg_renderer()).ok()

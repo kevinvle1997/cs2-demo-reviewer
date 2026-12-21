@@ -1,8 +1,3 @@
-//! The fact tables with a row per thing that happened: damage, shots,
-//! blinds, grenades and their paths, the bomb and purchases. Each has its
-//! declaration, then both directions, with the columns in declared order
-//! in all three.
-
 use crate::decoded::{BombMoment, Bullet, GrenadeKind};
 use crate::facts::{column, round_number, slot_from, slot_number};
 use crate::table::{
@@ -10,7 +5,6 @@ use crate::table::{
 };
 use crate::types::{PlayerSlot, Tick};
 
-/// The event tables of one match, each in tick order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EventFacts {
     pub damages: Vec<DamageFact>,
@@ -27,10 +21,8 @@ pub struct DamageFact {
     pub round: u16,
     pub tick: Tick,
     pub victim: PlayerSlot,
-    /// `None` when the world did it: a fall, the bomb, a fire nobody owns.
     pub attacker: Option<PlayerSlot>,
     pub weapon: String,
-    /// As the game reports it, which can be more than the victim had left.
     pub health_damage: u16,
     pub armor_damage: u16,
     pub hit_group: String,
@@ -43,7 +35,6 @@ pub struct ShotFact {
     pub tick: Tick,
     pub shooter: PlayerSlot,
     pub weapon: String,
-    /// Where the bullet went, when the weapon fired one and the demo says.
     pub bullet: Option<Bullet>,
 }
 
@@ -56,30 +47,21 @@ pub struct BlindFact {
     pub seconds: f32,
 }
 
-/// One thrown grenade, from the hand to the end of what it did.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GrenadeFact {
     pub round: u16,
     pub kind: GrenadeKind,
     pub thrower: Option<PlayerSlot>,
-    /// The first tick it was seen in the air.
     pub thrown: Tick,
-    /// When it went off or started. `None` for one that never did: the
-    /// round ended first, or a fire grenade burnt out in the air.
     pub effect: Option<Tick>,
-    /// When a smoke, fire or decoy ended, if the demo says.
     pub ended: Option<Tick>,
-    /// Where it went off, or where it was last seen.
     pub x: f32,
     pub y: f32,
     pub z: f32,
-    /// Its flight: this many rows of the path table, from this row on.
     pub path_start: u32,
     pub path_rows: u32,
 }
 
-/// Where every grenade was at each tick of its flight, as columns. A
-/// grenade names its rows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct GrenadePaths {
     pub tick: Vec<Tick>,
@@ -100,10 +82,7 @@ pub struct BombFact {
     pub tick: Tick,
     pub moment: BombMoment,
     pub player: Option<PlayerSlot>,
-    /// Known once the bomb is being planted.
     pub site: Option<Site>,
-    /// Where the player stood, which is where the bomb is. An explosion
-    /// names nobody and is where the plant was.
     pub x: f32,
     pub y: f32,
     pub z: f32,
@@ -216,10 +195,8 @@ pub(crate) static PURCHASES: TableSpec = TableSpec {
     ],
 };
 
-/// In a column that holds a tick, no tick.
 const NO_TICK: i32 = -1;
 
-/// A column of whole numbers, one per row.
 fn ints<T>(rows: &[T], value: fn(&T) -> i32) -> Column {
     Column::Ints(rows.iter().map(value).collect())
 }
@@ -273,7 +250,6 @@ pub(crate) fn damages_from(group: RowGroup) -> Result<Vec<DamageFact>, Damage> {
     (0..round.len()).map(damage).collect()
 }
 
-/// A shot with no bullet keeps zeros in the bullet's columns.
 fn shot_rows(shots: &[ShotFact]) -> RowGroup {
     let of_bullet = |value: fn(&Bullet) -> f32| {
         let column = shots

@@ -15,19 +15,14 @@ use gpui_kit::{
 use crate::log_file::append_log;
 use crate::machine_reading::MachineReading;
 
-/// The panels show a new reading this often. Every frame would make the
-/// numbers unreadable and make showing them part of the cost they report.
 const SHOWN_EVERY: Duration = Duration::from_millis(250);
 
 const REPORT_FILE: &str = "spike-a-report.txt";
 const NO_FRAMES_REPORT: &str = "No frames measured. Keep the window visible.";
 
-/// What the frame-time panel shows.
 pub(crate) struct FrameStats {
     pub(crate) reading: FrameReading,
     pub(crate) refresh: Duration,
-    /// Whether the system reported the refresh interval. Otherwise it is the
-    /// usual gap between frames, which is only as steady as the frames are.
     pub(crate) refresh_reported: bool,
     pub(crate) plan: FramePlan,
 }
@@ -40,7 +35,6 @@ pub(crate) enum Check {
         quit_when_done: bool,
     },
     Reported {
-        /// The text that gets pasted back.
         report: String,
         /// `None` when no frame was measured.
         result: Option<Box<CheckResult>>,
@@ -53,7 +47,6 @@ pub(crate) enum Check {
 struct Surroundings {
     window: WindowPlace,
     power: PowerUse,
-    /// Screen pixels to one layout pixel.
     scale: f32,
 }
 
@@ -78,14 +71,11 @@ fn power_use(mode: PowerMode) -> PowerUse {
     }
 }
 
-/// A frame that was drawn and is waiting to be handed to the display.
 struct DrawnFrame {
     frame: Frame,
     at: Instant,
 }
 
-/// The playing test scene and what its frames cost. GPUI's frame trace says
-/// what each frame took; the engine says what that means.
 pub(crate) struct FrameLoop {
     window: WindowId,
     machine: Entity<MachineReading>,
@@ -100,7 +90,6 @@ pub(crate) struct FrameLoop {
     shown: Option<FrameStats>,
     shown_at: Option<Instant>,
     surroundings: Surroundings,
-    /// Whether the window is drawn at the screen's own pixels.
     screen_pixels: bool,
     check: Check,
 }
@@ -154,7 +143,6 @@ impl FrameLoop {
         matches!(self.check, Check::Running { .. })
     }
 
-    /// How often the scene should redraw right now.
     pub(crate) fn redraw(&self, now: Instant) -> Redraw {
         if let Check::Running { started, .. } = &self.check {
             return match check_step(now.duration_since(*started)) {
@@ -186,7 +174,6 @@ impl FrameLoop {
         cx.notify();
     }
 
-    /// Called once before each frame of the playing scene, outside the draw.
     pub(crate) fn tick(&mut self, now: Instant, window: &Window, cx: &mut Context<Self>) {
         if !self.playing {
             return;
@@ -316,7 +303,6 @@ impl FrameLoop {
         let quit_when_done = *quit_when_done;
         let result = frames.result(self.reported_refresh).map(Box::new);
         let report = self.report(result.as_deref(), cx);
-        // One small file, written once the measuring is over.
         let saved_to = self.save_report(&report, cx);
         self.check = Check::Reported {
             report,

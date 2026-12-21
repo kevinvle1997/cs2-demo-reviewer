@@ -1,6 +1,3 @@
-//! The list of matches as the user narrows it: words typed, a map, a
-//! result, only matches with flags, and a column to sort by.
-
 use std::cmp::Ordering;
 
 use crate::index::MatchRow;
@@ -9,23 +6,17 @@ use crate::match_line::PlayerLine;
 use crate::my_record::MatchEnd;
 use crate::types::{SteamId, Team};
 
-/// A column of the list of matches the user can sort by.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum MatchColumn {
-    /// When the match was added: the list's own order.
     #[default]
     Added,
     Map,
-    /// By rounds won less rounds lost.
     Result,
-    /// By kills less deaths.
     KillsDeaths,
     Adr,
     Flags,
 }
 
-/// Which way a column is sorted. Each column starts on what is most
-/// often wanted: the newest, the biggest number, A before Z.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum SortOrder {
     #[default]
@@ -35,20 +26,15 @@ pub enum SortOrder {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MatchQuery {
-    /// Words the map's name must hold, in any case.
     pub text: String,
-    /// The map in the game's own name, `de_mirage`.
     pub map: Option<String>,
-    /// Only matches that ended this way for the user.
     pub end: Option<MatchEnd>,
-    /// Only matches where the user has flags.
     pub flagged_only: bool,
     pub column: MatchColumn,
     pub order: SortOrder,
 }
 
 impl MatchQuery {
-    /// Whether the user narrowed the list at all; the sort does not count.
     pub fn narrows(&self) -> bool {
         !self.text.trim().is_empty()
             || self.map.is_some()
@@ -56,9 +42,6 @@ impl MatchQuery {
             || self.flagged_only
     }
 
-    /// The query sorted by a column: the same column again turns its
-    /// order. The list's own order, newest first, never turns: it is the
-    /// way back from any other.
     pub fn sorted_by(self, column: MatchColumn) -> Self {
         let again = self.column == column && column != MatchColumn::Added;
         let order = match (again, self.order) {
@@ -84,10 +67,6 @@ fn first_order(column: MatchColumn) -> SortOrder {
     }
 }
 
-/// The places in `matches` of the rows the query keeps, in its order.
-/// Rows tie on the newest first. A match the user did not play is kept
-/// only while nothing about the user is asked, and sorts last on the
-/// user's own columns.
 pub fn matches_shown(matches: &[MatchRow], query: &MatchQuery, me: Option<SteamId>) -> Vec<usize> {
     let words = query.text.trim().to_lowercase();
     let mut shown: Vec<usize> = matches
@@ -158,8 +137,6 @@ fn in_order(ordering: Ordering, order: SortOrder) -> Ordering {
     }
 }
 
-/// What a row sorts on, `None` for a column of the user's own when the
-/// user did not play.
 fn key(row: &MatchRow, column: MatchColumn, me: Option<SteamId>) -> Option<f64> {
     let line = row.line_of(me);
     let of_line = |value: fn(&MatchRow, &PlayerLine) -> f64| line.map(|line| value(row, line));
@@ -183,7 +160,6 @@ fn margin(row: &MatchRow, team: Team) -> f64 {
     }
 }
 
-/// Every map the list holds, by its shown name, for the filter.
 pub fn maps_in(matches: &[MatchRow]) -> Vec<String> {
     let mut maps: Vec<String> = matches.iter().map(|row| row.map.clone()).collect();
     maps.sort_by_cached_key(|map| (map_title(map), map.clone()));

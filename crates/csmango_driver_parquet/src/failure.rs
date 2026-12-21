@@ -12,8 +12,6 @@ pub(crate) fn write_failure(file: &Path, error: &ParquetError) -> DriverError {
     }
 }
 
-/// What a Parquet error means while reading: the file is not what this
-/// driver wrote for that declaration.
 pub(crate) fn read_failure(file: &Path, error: &ParquetError) -> DriverError {
     DriverError {
         reason: Reason::StoredMatchDamaged(format!("reading {}: {error}", file.display())),

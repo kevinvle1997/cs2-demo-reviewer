@@ -1,9 +1,3 @@
-//! The aim view: one fight seen from one of its two players, tick by
-//! tick. It gives the five readings of a duel: how far the crosshair was
-//! from the enemy, how fast the player moved at each shot, where each
-//! bullet of a spray went, which keys were held, and how long the first
-//! shot took. Built from one round's stored facts and never stored.
-
 use crate::aim::{Aim, angle_off, eye};
 use crate::constants::{
     ACCURATE_SPEED_SHARE, AIM_VIEW_LEAD_TICKS, AIM_VIEW_TAIL_TICKS, ENGAGEMENT_GAP_TICKS,
@@ -14,18 +8,13 @@ use crate::finding::{EvidenceKind, Finding, Flag, Measure};
 use crate::shots::{AimRound, Shot, round_shots, spot_at};
 use crate::types::{PlayerSlot, Tick};
 
-/// Whose fight to show, and which one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AimAsk {
     pub player: PlayerSlot,
-    /// The fight at this tick, or else the nearest to it.
     pub tick: Tick,
-    /// Whom the fight was with, when that is known.
     pub opponent: Option<PlayerSlot>,
 }
 
-/// The fight a finding is about, for the flags that are about one: the
-/// mechanics flags, and a death nobody traded. `None` for the others.
 pub fn aim_ask(finding: &Finding) -> Option<AimAsk> {
     let is_about_a_fight = match finding.flag {
         Flag::ShotWhileMoving
@@ -68,54 +57,39 @@ pub fn aim_ask(finding: &Finding) -> Option<AimAsk> {
     })
 }
 
-/// One tick of the player in the view.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AimMoment {
     pub tick: Tick,
-    /// How far the crosshair was from the middle of the opponent's head,
-    /// in degrees. `None` while either of the two was dead.
     pub error: Option<f32>,
-    /// Over the ground, in units a second.
     pub speed: f32,
-    /// The keys held, as the bits of `Keys`.
     pub keys: u8,
     pub airborne: bool,
 }
 
-/// One of the player's bullets in the view.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AimShot {
     pub tick: Tick,
     pub speed: f32,
-    /// The speed under which the gun was accurate.
     pub accurate_speed: f32,
     pub moving: bool,
-    /// Whether it was meant for the opponent, and not for someone else
-    /// or for nobody.
     pub at_opponent: bool,
     pub hit: bool,
     pub head: bool,
-    /// Its place in its spray: 0 for a first bullet.
     pub spray: u8,
-    /// Where the bullet left against its spray's first bullet, in degrees
-    /// to the right and up.
     pub right: f32,
     pub up: f32,
 }
 
-/// One of the opponent's bullets meant for the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AimAnswer {
     pub tick: Tick,
     pub hit: bool,
 }
 
-/// How the fight ended for the player.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FightEnd {
     Won,
     Lost,
-    /// Neither killed the other.
     Open,
 }
 
@@ -124,36 +98,24 @@ pub struct AimView {
     pub round: u16,
     pub player: PlayerSlot,
     pub opponent: PlayerSlot,
-    /// The first and the last tick shown.
     pub first: Tick,
     pub last: Tick,
-    /// The fight's first bullet, and its last bullet or its death.
     pub fight: (Tick, Tick),
-    /// Since when the player had the opponent on their radar before the
-    /// fight: the game's own rough check, so an estimate of first sight.
     pub seen: Option<Tick>,
-    /// The player's first bullet meant for the opponent.
     pub first_shot: Option<Tick>,
     pub end: FightEnd,
-    /// One for each tick shown at which the player was in the round.
     pub moments: Vec<AimMoment>,
-    /// Every bullet the player fired from a gun while the view runs.
     pub shots: Vec<AimShot>,
     pub answers: Vec<AimAnswer>,
 }
 
 impl AimView {
-    /// Ticks from the first sight of the opponent to the first bullet at
-    /// them. `None` when the radar never showed the opponent before the
-    /// bullet, which is most of the time, or when the player never shot.
     pub fn reaction_ticks(&self) -> Option<i32> {
         let (seen, shot) = (self.seen?, self.first_shot?);
         (shot >= seen).then_some(shot.0 - seen.0)
     }
 }
 
-/// The view of the player's fight at or nearest the asked tick. `None`
-/// when the player was in no fight within reach of it.
 pub fn aim_view(input: &AimRound<'_>, ask: &AimAsk) -> Option<AimView> {
     let shots = round_shots(input);
     let engagements = round_engagements(input, &shots);
@@ -196,9 +158,6 @@ fn fight_end(fight: &Engagement, player: PlayerSlot) -> FightEnd {
     }
 }
 
-/// The player's fight that holds the asked tick or lies nearest to it.
-/// Of two as near, the one the player lost comes first: a flag hangs on
-/// the death that ended it.
 fn nearest_fight<'a>(engagements: &'a [Engagement], ask: &AimAsk) -> Option<&'a Engagement> {
     let away = |fight: &Engagement| {
         let before = (fight.first.0 - ask.tick.0).max(0);
@@ -246,8 +205,6 @@ fn crosshair_error(ticks: &RoundTicks, pair: (PlayerSlot, PlayerSlot), tick: Tic
     (ticks.alive[own] && ticks.alive[other]).then(|| angle_off(view, from, head))
 }
 
-/// The player's bullets, each placed against the first bullet of its
-/// spray.
 fn own_shots<'a>(
     shots: impl Iterator<Item = &'a Shot>,
     pair: (PlayerSlot, PlayerSlot),

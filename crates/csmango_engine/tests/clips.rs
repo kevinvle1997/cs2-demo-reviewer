@@ -1,6 +1,3 @@
-//! The clip planner against matches written out by hand, the trigger
-//! list against its promises, and the recorder's passes and checks.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
@@ -32,7 +29,6 @@ fn round() -> RoundFact {
     }
 }
 
-/// My death in round 3, to the killer, at the death tick.
 fn death() -> Death {
     Death {
         round: 3,
@@ -63,7 +59,6 @@ fn fighter(player: PlayerSlot) -> Fighter {
     }
 }
 
-/// The fight I lost, whose first bullet came at `first`.
 fn lost_fight(first: i32) -> Engagement {
     Engagement {
         round: 3,
@@ -277,8 +272,6 @@ fn a_clips_file_is_named_by_match_player_round_kill_and_view() {
     );
 }
 
-/// Two deaths of mine: one in round 3, and one `gap` ticks after its
-/// clip ends.
 fn two_deaths(gap: i32) -> RecordingPlan {
     let second = Death {
         order: 6,

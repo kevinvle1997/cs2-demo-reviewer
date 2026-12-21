@@ -134,7 +134,6 @@ fn a_knife_round_and_a_repeated_round_end_are_not_rounds() {
     assert_eq!(numbers, [1, 2], "two scored rounds");
 }
 
-/// Round 2 is played with the sides swapped.
 fn swap_sides_from_round_two(demo: &mut DecodedDemo) {
     for row in 0..demo.samples.tick.len() {
         let swapped = demo.samples.tick[row] >= Tick(150);

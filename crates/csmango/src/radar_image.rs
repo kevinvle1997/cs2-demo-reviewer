@@ -13,16 +13,11 @@ const WALL: [u8; 3] = [0x21, 0x26, 0x2a];
 const FLOOR: [u8; 3] = [0x3c, 0x44, 0x4a];
 const LINE: [u8; 3] = [0x2d, 0x33, 0x38];
 
-/// A stand-in radar image for the test scene. It is a real texture of the
-/// real size, so the frame-time check measures what a replay frame costs.
-/// `None` if GPUI cannot decode it; the scene then draws a flat square.
 pub(crate) fn placeholder_radar(cx: &App) -> Option<Arc<RenderImage>> {
     let image = Image::from_bytes(ImageFormat::Bmp, placeholder_bmp());
     image.to_image_data(cx.svg_renderer()).ok()
 }
 
-/// A 24-bit BMP is a fixed header and raw pixels, which GPUI already decodes,
-/// so the app needs no image library of its own.
 fn placeholder_bmp() -> Vec<u8> {
     let pixel_bytes = SIDE * SIDE * BYTES_PER_PIXEL;
     let pixels_start = FILE_HEADER_BYTES + INFO_HEADER_BYTES;
@@ -47,7 +42,6 @@ fn placeholder_bmp() -> Vec<u8> {
     bmp
 }
 
-/// Blue, green, red. Blocks of floor between walls, with a grid over both.
 fn pixel(x: u32, y: u32) -> [u8; 3] {
     let on_grid_line = x % CELL < 2 || y % CELL < 2;
     if on_grid_line {

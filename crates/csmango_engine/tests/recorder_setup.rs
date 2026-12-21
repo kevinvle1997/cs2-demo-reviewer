@@ -1,6 +1,3 @@
-//! One-click setup: which files of HLAE's and FFmpeg's archives are kept,
-//! and what the user hears when a download fails.
-
 use std::cell::RefCell;
 use std::sync::Mutex;
 use std::time::Duration;
@@ -92,7 +89,6 @@ fn ffmpeg_is_taken_alone_and_put_where_hlae_looks() {
     );
 }
 
-/// Serves the release and the two archives, or fails on one address.
 struct Downloads {
     failing: Option<&'static str>,
     asked: RefCell<Vec<(String, Duration)>>,
@@ -134,7 +130,6 @@ impl DownloadDriver for Downloads {
     }
 }
 
-/// Keeps the names of the files it was handed.
 #[derive(Default)]
 struct Recorder {
     installed: Mutex<Vec<String>>,

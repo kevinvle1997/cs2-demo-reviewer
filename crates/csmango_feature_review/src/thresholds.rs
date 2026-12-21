@@ -2,13 +2,10 @@ use csmango_engine::{Finding, RULES, ThresholdSpec, Tuning, Unit, Words, rule_of
 
 use crate::queue::plain;
 
-/// One rule on the thresholds page: its name, how many flags it raised in
-/// the open match, and each number it compares against.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RuleThresholds {
     pub rule: &'static str,
     pub title: String,
-    /// `None` when no match is open.
     pub flags_in_match: Option<usize>,
     pub thresholds: Vec<ThresholdLine>,
 }
@@ -16,7 +13,6 @@ pub struct RuleThresholds {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThresholdLine {
     pub spec: &'static ThresholdSpec,
-    /// What the threshold decides, in the user's language.
     pub meaning: String,
     pub value: f32,
     pub value_text: String,
@@ -24,8 +20,6 @@ pub struct ThresholdLine {
     pub moved: bool,
 }
 
-/// Every rule that has a threshold, in the rule list's order. `findings`
-/// are the open match's, made with `tuning`.
 pub fn rule_thresholds(
     tuning: &Tuning,
     findings: Option<&[Finding]>,
@@ -60,8 +54,6 @@ fn flags_of(rule: &str, findings: &[Finding]) -> usize {
     findings.iter().filter(raised_by_rule).count()
 }
 
-/// How far one step of a slider moves a threshold: as fine as the
-/// demo's own numbers are worth reading.
 pub fn threshold_step(unit: Unit) -> f32 {
     match unit {
         Unit::Seconds => 0.1,

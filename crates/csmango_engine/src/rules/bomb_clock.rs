@@ -11,9 +11,6 @@ use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::types::{PlayerSlot, Tick};
 
-/// The bomb and the round clock. A defuse begun with no kit when
-/// too little was left on the bomb for one, and a round the terrorists
-/// lost on time with players alive and no bomb down.
 pub(crate) struct BombClock;
 
 static READS: [&TableSpec; 4] = [&BOMB, &ROUNDS, &KILLS, &TICKS];
@@ -30,9 +27,7 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
     },
 ];
 
-/// The bomb's fuse in a competitive match.
 const BOMB_SECONDS: f64 = 40.0;
-/// A defuse with no kit.
 const DEFUSE_SECONDS: f64 = 10.0;
 /// What the game names a round the terrorists ran out of time in.
 const TIME_RAN_OUT: &str = "time_ran_out";

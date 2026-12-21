@@ -1,8 +1,3 @@
-//! Clips: which moments of a match are recorded in the game, from whose
-//! eyes, and from which tick to which. The trigger list says what is
-//! recorded without being asked; the planner turns a match's deaths and
-//! flags into clip requests. Recording itself is the recorder's work.
-
 use serde::{Deserialize, Serialize};
 
 use crate::aim_view::aim_ask;
@@ -15,23 +10,18 @@ use crate::finding::{Finding, Flag};
 use crate::model::{Death, MatchModel};
 use crate::types::{MatchId, PlayerSlot, Tick};
 
-/// What a trigger follows: every death of the player, or one flag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSource {
     Death,
     Flag(Flag),
 }
 
-/// One kind of moment that is recorded without being asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipTrigger {
-    /// Stable: settings and clip files name a trigger by it.
     pub key: &'static str,
     pub follows: TriggerSource,
 }
 
-/// Every automatic trigger, one line each. A new one is a line here and
-/// its name in the words file.
 pub static TRIGGERS: &[ClipTrigger] = &[
     ClipTrigger {
         key: "death",
@@ -43,34 +33,18 @@ pub static TRIGGERS: &[ClipTrigger] = &[
     },
 ];
 
-/// How clips are cut and recorded. Part of the settings file.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClipSettings {
-    /// How long before its duel begins a clip starts.
     pub before_duel_millis: u32,
-    /// How long past the death a clip runs.
     pub after_death_millis: u32,
     pub frames_per_second: u16,
-    /// Whether each moment is recorded a second time from the eyes of
-    /// the player who won it.
     pub killer_view: bool,
-    /// The triggers switched off, by key.
     pub triggers_off: Vec<String>,
-    /// Where HLAE is, when it is not where its installer puts it: its
-    /// folder or the program itself.
     pub hlae_folder: Option<String>,
-    /// Where CS2 is, when Steam's own list of libraries does not lead to
-    /// it: the folder of `cs2.exe` or the program itself.
     pub game_folder: Option<String>,
-    /// Whether an imported match's clips are recorded by themselves, once
-    /// CS2 is closed and the PC has been left alone.
     pub record_by_itself: bool,
-    /// How long the PC must go without a key press or a mouse move first.
     pub idle_minutes: u16,
-    /// Whether each recorded clip is made to fill 16:9 afterwards: black
-    /// bars cut away and a 4:3 picture widened, as a stretched game looks
-    /// on a wide screen. The recording holds only what the game drew.
     pub fill_wide: bool,
 }
 
@@ -91,18 +65,13 @@ impl Default for ClipSettings {
     }
 }
 
-/// Whose eyes a clip looks through.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClipView {
-    /// The player the clip is about.
     Own,
-    /// The player who killed them.
     Killer,
 }
 
-/// What a clip hangs on in its round: a kill's place among the round's
-/// kills, or else a flag's event. Never a tick, which a re-decode moves.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ClipAnchor {
@@ -110,22 +79,16 @@ pub enum ClipAnchor {
     Event(u16),
 }
 
-/// One recording to make: these ticks, through this player's eyes.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipRequest {
     pub round: u16,
     pub anchor: ClipAnchor,
-    /// Whom the clip is about.
     pub subject: PlayerSlot,
     pub view: ClipView,
-    /// Whose eyes it looks through.
     pub viewer: PlayerSlot,
-    /// The first and last tick kept.
     pub first: Tick,
     pub last: Tick,
-    /// The death or flag the clip is about, for the replay to go to.
     pub moment: Tick,
-    /// The triggers that asked for it, by key.
     pub triggers: Vec<&'static str>,
 }
 
@@ -134,15 +97,12 @@ impl ClipRequest {
         f64::from(self.last.0 - self.first.0) / TICKS_PER_SECOND
     }
 
-    /// The frames a whole recording of it holds.
     pub fn frames(&self, frames_per_second: u16) -> u32 {
         let frames = self.seconds() * f64::from(frames_per_second);
         frames.round().max(0.0) as u32
     }
 }
 
-/// Every clip of one match for one player, in the order of their first
-/// ticks, a player's own view before the killer's.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RecordingPlan {
     pub clips: Vec<ClipRequest>,
@@ -152,25 +112,20 @@ pub struct ClipInput<'a> {
     pub model: &'a MatchModel,
     pub rounds: &'a [RoundFact],
     pub findings: &'a [Finding],
-    /// Whose clips to plan.
     pub subject: PlayerSlot,
     pub settings: &'a ClipSettings,
 }
 
-/// A moment worth a clip, before it is cut and given its views.
 #[derive(Clone, Debug)]
 struct Moment {
     round: u16,
     anchor: ClipAnchor,
     opponent: Option<PlayerSlot>,
-    /// When what led to it began: the duel, or else the moment itself.
     begins: Tick,
     at: Tick,
     trigger: &'static str,
 }
 
-/// A clip from the subject's own eyes while the plan is being put
-/// together, with the opponent a second view would look through.
 struct Cut {
     own: ClipRequest,
     opponent: Option<PlayerSlot>,
@@ -263,9 +218,6 @@ fn ticks_of(millis: u32) -> i32 {
     (f64::from(millis) / 1000.0 * TICKS_PER_SECOND).round() as i32
 }
 
-/// The clip of one moment from the subject's own eyes: it starts before
-/// the duel began, within the least and the most a clip shows before its
-/// moment, and never leaves its round.
 fn cut(moment: &Moment, input: &ClipInput<'_>) -> Cut {
     let settings = input.settings;
     let wanted = moment.begins.0 - ticks_of(settings.before_duel_millis);
@@ -295,8 +247,6 @@ fn cut(moment: &Moment, input: &ClipInput<'_>) -> Cut {
     }
 }
 
-/// Whether a new cut belongs to a clip already planned: the same round,
-/// the same opponent, and ticks that overlap or nearly touch.
 fn joins(planned: &Cut, cut: &Cut) -> bool {
     let (old, new) = (&planned.own, &cut.own);
     let same_fight = old.round == new.round && planned.opponent == cut.opponent;
@@ -305,8 +255,6 @@ fn joins(planned: &Cut, cut: &Cut) -> bool {
     same_fight && touch
 }
 
-/// One clip for two moments. A clip that hung on a flag's event hangs on
-/// the kill from then on, which is the steadier of the two.
 fn join(planned: &mut ClipRequest, cut: &ClipRequest) {
     planned.first = planned.first.min(cut.first);
     planned.last = planned.last.max(cut.last);
@@ -321,8 +269,6 @@ fn join(planned: &mut ClipRequest, cut: &ClipRequest) {
     }
 }
 
-/// The subject's own view, and the killer's over the same ticks when
-/// there was a killer and the setting asks for it.
 fn views(cut: &Cut, settings: &ClipSettings) -> Vec<ClipRequest> {
     let killer = cut.opponent.filter(|_| settings.killer_view);
     let theirs = killer.map(|killer| ClipRequest {
@@ -340,8 +286,6 @@ fn view_key(view: ClipView) -> &'static str {
     }
 }
 
-/// The name a clip's file goes by, without its ending: the match, the
-/// player, the round, what the clip hangs on, and the view.
 pub fn clip_stem(match_id: MatchId, clip: &ClipRequest) -> String {
     let anchor = match clip.anchor {
         ClipAnchor::Kill(order) => format!("k{order}"),

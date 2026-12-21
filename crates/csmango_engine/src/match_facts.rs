@@ -8,8 +8,6 @@ use crate::gate::{GateCheck, check_facts};
 use crate::match_events::{Shaping, event_facts};
 use crate::types::{PlayerSlot, SteamId, Team, Tick};
 
-/// Shapes what the driver decoded into the fact tables, and passes them
-/// through the gate.
 pub(crate) fn match_facts(decoded: DecodedDemo) -> Result<MatchFacts, GateCheck> {
     let last_tick = decoded.samples.tick.last().copied().unwrap_or_default();
     let rounds = round_facts(&decoded.round_events, last_tick)?;
@@ -42,7 +40,6 @@ pub(crate) fn match_facts(decoded: DecodedDemo) -> Result<MatchFacts, GateCheck>
     Ok(facts)
 }
 
-/// A round under way: what has been seen of it before its end.
 #[derive(Default)]
 struct OpenRound {
     start: Option<Tick>,
@@ -75,8 +72,6 @@ fn round_facts(events: &[RoundEvent], last_tick: Tick) -> Result<Vec<RoundFact>,
     Ok(rounds)
 }
 
-/// `None` for a round end that scores nothing: a warm-up or knife round, or
-/// an end the demo repeats with no round started before it.
 fn scored_round(event: &RoundEvent, open: &mut OpenRound) -> Result<Option<RoundFact>, GateCheck> {
     let RoundEventKind::End { winner, reason } = &event.kind else {
         return Ok(None);
@@ -93,16 +88,12 @@ fn scored_round(event: &RoundEvent, open: &mut OpenRound) -> Result<Option<Round
         end: event.tick,
         last: event.tick,
         winner: winner.ok_or(GateCheck::RoundWithoutWinner)?,
-        // Both worked out from who stands where, once the ticks are shaped.
         t_team: Team::A,
         lineup: 0,
         reason: reason.clone(),
     }))
 }
 
-/// A round runs on to the tick before the next round starts, whether or
-/// not that next round counts. A round that was started and then played
-/// again leaves ticks between two scored rounds that belong to neither.
 fn set_last_ticks(rounds: &mut [RoundFact], events: &[RoundEvent], last_tick: Tick) {
     let next_start_after = |end: Tick| {
         let later = |event: &&RoundEvent| event.kind == RoundEventKind::Start && event.tick > end;
@@ -124,7 +115,6 @@ fn set_last_ticks(rounds: &mut [RoundFact], events: &[RoundEvent], last_tick: Ti
     }
 }
 
-/// Everyone who played, in slot order: team A, then team B, each by Steam ID.
 fn roster(decoded: &DecodedDemo, first_live_tick: Tick) -> Vec<PlayerFact> {
     let mut teams: BTreeMap<SteamId, Team> = BTreeMap::new();
     let samples = &decoded.samples;
@@ -152,9 +142,6 @@ fn roster(decoded: &DecodedDemo, first_live_tick: Tick) -> Vec<PlayerFact> {
         .collect()
 }
 
-/// The team a newly seen player is on: the team of anyone already known who
-/// is on the same side at that tick. The very first players start the match,
-/// where the T side is team A.
 fn team_joined(samples: &TickSamples, row: usize, teams: &BTreeMap<SteamId, Team>) -> Team {
     let tick = samples.tick[row];
     let side = samples.presence[row];
@@ -180,8 +167,6 @@ fn team_joined(samples: &TickSamples, row: usize, teams: &BTreeMap<SteamId, Team
     team.other()
 }
 
-/// Sets each round's lineup and T-side team from where its players stand
-/// once the round is live.
 fn with_lineups(
     mut rounds: Vec<RoundFact>,
     ticks: &[RoundTicks],
@@ -196,7 +181,6 @@ fn with_lineups(
                 Presence::Ct => Some(player.team.other()),
             }
         };
-        // A round nobody stands in fails the gate, so any team will do here.
         round.t_team = players.iter().find_map(side_of).unwrap_or(Team::A);
         round.lineup = players
             .iter()
@@ -254,8 +238,6 @@ fn round_ticks(
     tables
 }
 
-/// The driver's set of spotters, each a place in its own list, as a set
-/// of roster slots. A spotter who is not in the roster is left out.
 fn spotted_by_slots(spotted_by: u32, spotters: &[Option<PlayerSlot>]) -> u16 {
     if spotted_by == 0 {
         return 0;
@@ -271,8 +253,6 @@ fn spotted_by_slots(spotted_by: u32, spotters: &[Option<PlayerSlot>]) -> u16 {
         .fold(0, |slots, bit| slots | bit)
 }
 
-/// Kills outside every scored round (warm-up, a knife round) are left out,
-/// and so is a kill of someone who is not in the roster.
 fn kill_facts(kills: &[DecodedKill], shaping: &Shaping<'_>) -> Vec<KillFact> {
     let slot_of =
         |steam_id: &Option<SteamId>| steam_id.and_then(|id| shaping.slots.get(&id).copied());

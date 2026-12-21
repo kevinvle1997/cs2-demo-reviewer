@@ -1,30 +1,20 @@
-//! Who the user is, worked out without asking: the Steam account that last
-//! signed in on this PC, or the one player who is in every demo imported.
-
 use crate::index::MatchRow;
 use crate::settings::{MeFound, Settings};
 use crate::types::SteamId;
 
-/// A Steam account as Steam's own list of sign-ins names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SteamAccount {
     pub steam_id: SteamId,
-    /// The name the account shows in Steam, which a demo may not use.
     pub name: String,
 }
 
-/// Who the app takes the user to be, worked out without asking.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MeGuess {
     pub steam_id: SteamId,
     pub found: MeFound,
-    /// Steam's name for the account, when Steam is how it was found.
     pub name: Option<String>,
 }
 
-/// What the app may take the user to be: the account signed in to Steam
-/// on this PC, or else the one player in every match. `None` once the user
-/// has said who they are, or that the app's guess was wrong.
 pub fn guess_me(
     settings: &Settings,
     signed_in: Option<&SteamAccount>,
@@ -47,7 +37,6 @@ pub fn guess_me(
     })
 }
 
-/// One account's entry in `loginusers.vdf`, as it is read.
 #[derive(Default)]
 struct Entry {
     steam_id: u64,
@@ -56,9 +45,6 @@ struct Entry {
     timestamp: u64,
 }
 
-/// The account that signed in last, from the text of Steam's
-/// `config/loginusers.vdf`: the one marked `MostRecent`, or else the one
-/// with the latest `Timestamp`. `None` for text that lists no account.
 pub fn signed_in_account(vdf: &str) -> Option<SteamAccount> {
     let entries = vdf_entries(vdf);
     let latest = entries.iter().max_by_key(|entry| entry.timestamp);
@@ -69,7 +55,6 @@ pub fn signed_in_account(vdf: &str) -> Option<SteamAccount> {
     })
 }
 
-/// Every account block: a quoted 17 digit Steam ID, then its keys.
 fn vdf_entries(vdf: &str) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
     for line in vdf.lines() {
@@ -99,13 +84,10 @@ fn keep_value(entry: &mut Entry, key: &str, value: &str) {
     }
 }
 
-/// A 64 bit Steam ID of a person: 17 digits starting 7656.
 fn is_steam_id(text: &str) -> bool {
     text.len() == 17 && text.starts_with("7656") && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-/// The one player who is in every match. `None` for fewer than two
-/// matches, or when more than one player, or none, is in all of them.
 pub fn player_in_every_match(rows: &[MatchRow]) -> Option<SteamId> {
     let (first, rest) = rows.split_first().filter(|(_, rest)| !rest.is_empty())?;
     let mut everywhere = first.lines.iter().map(|line| line.steam_id).filter(|id| {

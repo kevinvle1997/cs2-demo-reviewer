@@ -17,15 +17,11 @@ use crate::style;
 /// Wide enough for a habit in a sentence, narrow enough to read at a glance.
 const FOCUS_WIDTH: f32 = 640.0;
 
-/// The Focus screen: the one habit the user works on, its cue, a way to
-/// start the next one, and the ones before (HB1).
 pub(crate) struct FocusPanel {
     store: StoreHandle,
     habits: Habits,
     words: Words,
-    /// Made on the first draw, which has the window an input needs.
     inputs: Option<FocusInputs>,
-    /// The flag the next focus watches, if any.
     flag: Option<Flag>,
 }
 
@@ -50,8 +46,6 @@ impl FocusPanel {
         cx.notify();
     }
 
-    /// Whether a box of the form holds the keyboard: the screen's single
-    /// keys rest while it does.
     pub(crate) fn is_typing(&self, window: &Window, cx: &App) -> bool {
         self.inputs.as_ref().is_some_and(|inputs| {
             [&inputs.habit, &inputs.cue]
@@ -79,7 +73,6 @@ impl FocusPanel {
         (habit, cue)
     }
 
-    /// Starts the focus the form holds, ending the one before.
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(inputs) = &self.inputs else {
             return;
@@ -109,7 +102,6 @@ impl FocusPanel {
         cx.notify();
     }
 
-    /// The flag the next focus watches, picked from a menu of every kind.
     fn flag_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let name = |flag: Option<Flag>| {
             flag.map_or_else(|| "No flag".to_owned(), |flag| flag_name(flag, &self.words))

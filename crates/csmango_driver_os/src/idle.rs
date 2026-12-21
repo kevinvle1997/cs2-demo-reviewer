@@ -1,9 +1,5 @@
-//! How long the PC has gone without a key press or a mouse move, which is
-//! when recording may take the screen.
-
 use std::time::Duration;
 
-/// `None` where the system does not say.
 #[cfg(windows)]
 #[allow(
     unsafe_code,

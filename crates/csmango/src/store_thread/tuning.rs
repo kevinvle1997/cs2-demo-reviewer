@@ -1,7 +1,3 @@
-//! The user's thresholds on the store thread: the open match's flags made
-//! again on every move, and stored matches caught up one at a time when
-//! the user is done moving them.
-
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::Instant;
@@ -19,18 +15,10 @@ use super::imports::{PlacesForWorker, worker_program};
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
 use crate::log_file::append_log;
 
-/// The catch-up of stored matches. One match at a time, in the worker
-/// slot imports use, and only when no import waits.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct CatchUp {
-    /// The match under way.
     running: Option<MatchId>,
-    /// Matches whose catch-up failed in this run of the app. They are not
-    /// tried again until the app starts again, so one damaged match does
-    /// not keep the worker busy.
     failed: Vec<MatchId>,
-    /// The user is moving thresholds: a catch-up now would be made again
-    /// on the next move.
     held: bool,
     shown: CatchUpShown,
 }
@@ -77,8 +65,6 @@ impl CatchUp {
 }
 
 impl Store {
-    /// The settings as kept now: the window is told, and matches open and
-    /// import with their thresholds from here on.
     pub(super) fn settings_changed(&mut self, settings: Settings) {
         self.tuning.clone_from(&settings.thresholds);
         self.tell(StoreEvent::Settings(settings));
@@ -96,8 +82,6 @@ impl Store {
         self.retune_open_match();
     }
 
-    /// Makes the open match's flags again with the thresholds as they are.
-    /// Its facts are read the first time only.
     fn retune_open_match(&mut self) {
         let Some(match_id) = self.open_match else {
             return;
@@ -124,8 +108,6 @@ impl Store {
         self.start_a_job_if_none_runs();
     }
 
-    /// Starts the worker on the first stored match that is not current,
-    /// unless the user is still tuning. Called only when no job runs.
     pub(super) fn start_a_catch_up(&mut self) {
         // A catch-up is the app's own work: it waits while CS2 runs.
         if self.catch_up.held || self.game_running {
@@ -193,7 +175,6 @@ impl Store {
         self.start_a_job_if_none_runs();
     }
 
-    /// The index row follows the bundle that was rewritten.
     fn match_caught_up(&mut self, match_id: MatchId) {
         let request = IndexRequest {
             match_id,

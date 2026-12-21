@@ -13,20 +13,17 @@ impl Bytes {
         self.0 / Self::MEGABYTE
     }
 
-    /// For display to one decimal place, which a float holds for any real size.
     pub fn gigabytes(self) -> f64 {
         self.0 as f64 / Self::GIGABYTE as f64
     }
 }
 
-/// The CS2 build that wrote a demo.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct GameBuild(pub u32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct SteamId(pub u64);
 
-/// T or CT, which swaps at half time. Not a team, which stays fixed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
@@ -34,8 +31,6 @@ pub enum Side {
     Ct,
 }
 
-/// A match is named by the BLAKE3 hash of its uncompressed demo, so the same
-/// match arriving twice is one match, and notes keyed on it outlive a re-decode.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(into = "String", try_from = "String")]
 pub struct MatchId(pub [u8; 32]);
@@ -76,18 +71,12 @@ impl TryFrom<String> for MatchId {
     }
 }
 
-/// The unit of record. Seconds are always worked out from ticks and the
-/// demo's own tick rate.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Tick(pub i32);
 
-/// A player's index in the match roster. Tick columns hold this one byte in
-/// place of the eight-byte Steam ID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PlayerSlot(pub u8);
 
-/// The five players together. A team keeps its letter through the half
-/// swap; team A is the one that starts on the T side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Team {

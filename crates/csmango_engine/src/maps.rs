@@ -7,8 +7,6 @@ use crate::facts::RoundTicks;
 use crate::problem::Problem;
 use crate::scene::RadarPos;
 
-/// How a map's world lies on its square radar image: the world position of
-/// the image's top left corner, and how many world units one pixel covers.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MapProjection {
     pub left: f32,
@@ -16,8 +14,6 @@ pub struct MapProjection {
     pub units_per_pixel: f32,
 }
 
-/// The game's own overview numbers for each map (`pos_x`, `pos_y`, `scale`
-/// in its `resource/overviews` files), as collected in awpy-data.
 const PROJECTIONS: &[(&str, MapProjection)] = &[
     ("cs_italy", projection(-2647.0, 2592.0, 4.6)),
     ("cs_office", projection(-1838.0, 1858.0, 4.1)),
@@ -43,7 +39,6 @@ const fn projection(left: f32, top: f32, units_per_pixel: f32) -> MapProjection 
     }
 }
 
-/// `None` for a map the table does not hold yet.
 pub fn map_projection(map: &str) -> Option<MapProjection> {
     PROJECTIONS
         .iter()
@@ -51,7 +46,6 @@ pub fn map_projection(map: &str) -> Option<MapProjection> {
         .map(|(_, projection)| *projection)
 }
 
-/// World y grows to the north and image y grows downward.
 pub fn radar_pos(x: f32, y: f32, projection: &MapProjection) -> RadarPos {
     RadarPos {
         x: (x - projection.left) / projection.units_per_pixel,
@@ -59,11 +53,8 @@ pub fn radar_pos(x: f32, y: f32, projection: &MapProjection) -> RadarPos {
     }
 }
 
-/// The share of the image left empty on each side of a fitted round.
 const FIT_MARGIN: f32 = 0.08;
 
-/// A projection for a map without one: everywhere anyone stood in the round,
-/// centered in the image. `None` when nobody stood anywhere.
 pub fn projection_fitting(round: &RoundTicks) -> Option<MapProjection> {
     let there = |row: &usize| round.presence[*row] != Presence::Absent;
     let rows = || (0..round.x.len()).filter(there);
@@ -81,10 +72,8 @@ pub fn projection_fitting(round: &RoundTicks) -> Option<MapProjection> {
     })
 }
 
-/// How every PNG file starts.
 const PNG_SIGNATURE: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
-/// A map's radar image, as the PNG file it arrived as.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RadarImage {
     pub map: String,
@@ -95,8 +84,6 @@ pub struct RadarImage {
 /// the map was made for.
 const MAP_KIND_PREFIXES: [&str; 3] = ["de_", "cs_", "ar_"];
 
-/// A map as players say it: "Inferno" for `de_inferno`. A name with no
-/// known prefix is said as it is written.
 #[must_use]
 pub fn map_title(map: &str) -> String {
     let own_name = MAP_KIND_PREFIXES
@@ -110,8 +97,6 @@ pub fn map_title(map: &str) -> String {
     )
 }
 
-/// A callout as players say it: the game writes "PalaceInterior" and
-/// "CTSpawn", which read as "Palace Interior" and "CT Spawn".
 #[must_use]
 pub fn place_title(place: &str) -> String {
     let letters: Vec<char> = place
@@ -136,8 +121,6 @@ pub fn place_title(place: &str) -> String {
     said
 }
 
-/// The file a map's radar image is kept in, or `None` for a map name that
-/// is not safe to use as a file name. Map names come out of demos.
 pub fn radar_file_name(map: &str) -> Option<String> {
     let is_a_plain_name = !map.is_empty()
         && map
@@ -146,9 +129,6 @@ pub fn radar_file_name(map: &str) -> Option<String> {
     is_a_plain_name.then(|| format!("{map}.png"))
 }
 
-/// Fetches the radar images of every map the source has. The network's own
-/// text goes to `diagnostics`; the user hears one thing, that the images
-/// did not arrive.
 pub fn fetch_radar_images(
     download: &dyn DownloadDriver,
     diagnostics: &mut Vec<String>,
@@ -172,8 +152,6 @@ pub fn fetch_radar_images(
     Ok(images)
 }
 
-/// An archive file is a radar image when it is named `<map>.png`, in any
-/// folder, and is a PNG file.
 fn radar_image(file: ArchiveFile) -> Option<RadarImage> {
     let name = file.name.rsplit('/').next()?;
     let map = name.strip_suffix(".png")?;

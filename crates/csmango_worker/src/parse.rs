@@ -27,11 +27,9 @@ pub(crate) struct Timings {
 pub(crate) struct Rejection {
     pub(crate) problem: Problem,
     pub(crate) demo_bytes: u64,
-    /// A library's own words for a failure nothing claimed. Never logged.
     pub(crate) diagnostics: Vec<String>,
 }
 
-/// Whether the demo parsed. The summary or the failure is already written.
 pub(crate) fn parse_one(
     path: &Path,
     driver: &dyn DemoDriver,
@@ -65,7 +63,6 @@ fn summarize(path: &Path, driver: &dyn DemoDriver) -> Result<Summary, Rejection>
     })
 }
 
-/// The size is checked from the file's metadata, before a byte is read.
 pub(crate) fn read_demo(path: &Path) -> Result<(Vec<u8>, u32), Rejection> {
     let started = Instant::now();
     let rejected = |problem, demo_bytes| Rejection {

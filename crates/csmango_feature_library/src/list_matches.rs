@@ -3,15 +3,11 @@ use csmango_engine::{
     problem_from, problem_message, refresh_index, words_in,
 };
 
-/// The user opens the library: the index is brought in line with the
-/// bundles on disk, and every match is listed.
 pub struct ListMatchesController<'a> {
     pub drivers: IndexDrivers<'a>,
 }
 
 impl ListMatchesController<'_> {
-    /// Every match, newest first. A stored match that cannot be listed is
-    /// left out, and the reply says why in a sentence of its own.
     pub fn list(&self, now: UnixMillis) -> Result<Reply<Vec<MatchRow>>, Problem> {
         // No job row keeps diagnostics yet, so the system's text stops here.
         let refresh = refresh_index(now, self.drivers, &mut Vec::new())?;
@@ -28,8 +24,6 @@ impl ListMatchesController<'_> {
     }
 }
 
-/// Lists one match that was just imported and returns the whole list,
-/// newest first.
 pub fn list_match(
     request: IndexRequest,
     drivers: IndexDrivers<'_>,

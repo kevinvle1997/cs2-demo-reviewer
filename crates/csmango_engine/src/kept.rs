@@ -1,7 +1,3 @@
-//! What the user writes is kept in small text files beside the settings,
-//! one per kind, each read and replaced whole. None of it is worked out
-//! from a demo, so nothing that rebuilds the library touches it.
-
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 

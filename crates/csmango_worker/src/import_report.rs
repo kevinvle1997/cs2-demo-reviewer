@@ -22,7 +22,6 @@ pub(crate) fn write_import(
     }
 }
 
-/// The log line alone, for an import whose summary nobody reads.
 pub(crate) fn write_log(err: &mut dyn Write, summary: &ImportSummary) -> io::Result<()> {
     let event = match &summary.imported.outcome {
         ImportOutcome::AlreadyCurrent => LogEvent::DemoAlreadyImported {
@@ -122,7 +121,6 @@ fn write_timings(
     )
 }
 
-/// `read_ms` is how long reading the demo file took.
 pub(crate) fn imported(demo_bytes: u64, read_ms: u32, report: &ImportReport) -> LogEvent {
     LogEvent::DemoImported {
         demo_bytes,
@@ -146,7 +144,6 @@ pub(crate) fn millis(time: Duration) -> u32 {
     u32::try_from(time.as_millis()).unwrap_or(u32::MAX)
 }
 
-/// To one decimal place, which is as much as a size on disk says.
 fn megabytes(size: Bytes) -> String {
     format!("{:.1} MB", size.0 as f64 / Bytes::MEGABYTE as f64)
 }

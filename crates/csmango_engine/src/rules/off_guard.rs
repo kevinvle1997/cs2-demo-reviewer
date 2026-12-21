@@ -49,7 +49,6 @@ impl Rule for OffGuard {
     }
 }
 
-/// What the player held the tick before the death, by its shown name.
 fn held_before<'a>(input: &RuleInput<'a>, death: &Death) -> Option<&'a str> {
     let ticks = round_ticks(&input.facts.ticks, death.round)?;
     let row = ticks.row(death.victim, Tick(death.tick.0 - 1))?;

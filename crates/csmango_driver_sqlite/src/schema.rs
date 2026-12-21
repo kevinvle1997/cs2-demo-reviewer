@@ -64,8 +64,6 @@ const DROP_TABLES: &str = "
 ";
 
 pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
-    // A write-ahead log lets a reader go on while a row is written, and a
-    // crash loses at most the last write, which the library can supply again.
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -86,8 +84,6 @@ pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "user_version", INDEX_VERSION)
 }
 
-/// Version 1 had no players' lines. Its matches keep the time they were
-/// added and lose their digest, so the next listing reads them again.
 fn from_version_1(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute_batch(PLAYERS_TABLE)?;
     connection.execute("UPDATE matches SET manifest_digest = ''", [])?;

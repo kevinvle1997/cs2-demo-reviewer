@@ -1,4 +1,3 @@
-// The engine's in-memory doubles, shared by path.
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 

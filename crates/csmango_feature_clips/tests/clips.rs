@@ -19,9 +19,6 @@ use csmango_feature_clips::{
     line_state, plan_request, recorded_sentence, unpacked_demo,
 };
 
-/// The clips of the hand-written demo for the player with this Steam ID.
-/// Player 3 is killed by player 2 at tick 120 of round 1, which starts at
-/// tick 100.
 fn clips_of(steam_id: u64) -> MatchClips {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
@@ -134,7 +131,6 @@ fn the_list_says_what_is_recorded_and_how_much_there_is() {
     );
 }
 
-/// A recorder that notes what it was asked and records every other clip.
 struct Recorder {
     facts: RecorderFacts,
     asked: Mutex<Vec<String>>,
@@ -262,7 +258,6 @@ fn nothing_is_recorded_or_watched_while_the_game_is_open() {
     );
 }
 
-/// The hand-written match's round 1, watched through player 3's eyes.
 fn moment(store: &MemoryStore) -> WatchInGame {
     import(store, "1").expect("the demo is sound");
     WatchInGame {
@@ -319,7 +314,6 @@ fn the_demo_is_unpacked_under_a_short_name_in_the_recording_folder() {
     );
 }
 
-/// A settings file kept in memory.
 #[derive(Default)]
 struct KeptSettings {
     text: Mutex<Option<String>>,

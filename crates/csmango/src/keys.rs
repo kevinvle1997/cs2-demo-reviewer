@@ -1,6 +1,3 @@
-//! Everything the keyboard can do, in one table: the keys are bound from
-//! it, the sheet of keys is drawn from it, and the palette lists it.
-
 use csmango_engine::{
     FindingFilter, FlagTopic, ListStep, MatchId, PlaybackCommand, Speed, Verdict,
 };
@@ -13,7 +10,6 @@ use crate::workspace::{Screen, SettingsPart};
 /// fight that came next.
 const SKIP_SECONDS: i32 = 5;
 
-/// One thing the app does when asked by a key, by the palette or by both.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum AppCommand {
     Go(Screen),
@@ -21,32 +17,22 @@ pub(crate) enum AppCommand {
     Sidebar,
     Palette,
     KeySheet,
-    /// Closes whatever overlays the screen: the palette, the sheet of
-    /// keys, or the players over the map.
     Close,
     AddDemos,
     Look(ThemeChoice),
     Fonts(FontChoice),
     OpenMatch(MatchId),
-    /// A step through the list of the current screen: matches, flags or
-    /// deaths.
     Row(ListStep),
-    /// Opens the match picked, or plays the flag or death picked again.
     OpenRow,
     Playback(PlaybackCommand),
     Players,
-    /// The flag's moment plays again from its start, or plays on.
     Loop,
-    /// The map zooms to the flag's moment, or shows all of itself.
     Zoom,
-    /// Marks the moment the replay stands at.
     Bookmark,
     Review(ReviewCommand),
     Clips(ClipsCommand),
 }
 
-/// What is done to the flags of the open match. Asked from another
-/// screen, it shows Review first.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ReviewCommand {
     Judge(Verdict),
@@ -56,45 +42,31 @@ pub(crate) enum ReviewCommand {
     Topic(Option<FlagTopic>),
     Filter(FindingFilter),
     ThisIsMe,
-    /// Takes back the last word given on a flag.
     Undo,
 }
 
-/// What is done to the deaths of the open match. Asked from another
-/// screen, it shows Deaths first.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum ClipsCommand {
     Record,
-    /// Opens the game on the death picked.
     WatchInGame,
-    /// The current clips go full screen, or come back.
     FullScreen,
 }
 
-/// The action every key of the table is bound to. It carries what to do,
-/// so one handler in the window serves them all.
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = csmango, no_json)]
 pub(crate) struct Run(pub(crate) AppCommand);
 
-/// Where a key works.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Scope {
-    /// Everywhere, also while typing in the palette: held with Ctrl only.
     Anywhere,
-    /// On any screen, while no overlay is open.
     Window,
-    /// On the screens that play the match.
     Match,
-    /// On the screens with a list to step through.
     List,
     Review,
     Deaths,
-    /// While the sheet of keys is up.
     Sheet,
 }
 
-/// The scopes in the order the sheet of keys shows them.
 pub(crate) const SHEET_SCOPES: [Scope; 6] = [
     Scope::Anywhere,
     Scope::Window,
@@ -104,7 +76,6 @@ pub(crate) const SHEET_SCOPES: [Scope; 6] = [
     Scope::Deaths,
 ];
 
-/// A scope as the sheet of keys and the palette head its keys.
 pub(crate) fn scope_name(scope: Scope) -> &'static str {
     match scope {
         Scope::Anywhere => "Anywhere",
@@ -117,7 +88,6 @@ pub(crate) fn scope_name(scope: Scope) -> &'static str {
     }
 }
 
-/// The tags the window's key context carries, which the scopes ask for.
 pub(crate) mod context {
     pub(crate) const WINDOW: &str = "CsMango";
     pub(crate) const MATCH: &str = "CsMangoMatch";
@@ -129,7 +99,6 @@ pub(crate) mod context {
     pub(crate) const SHEET: &str = "CsMangoSheet";
 }
 
-/// The tag a scope's keys ask for. The keys of `Anywhere` ask for none.
 pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
     match scope {
         Scope::Anywhere => None,
@@ -142,7 +111,6 @@ pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
     }
 }
 
-/// The scopes whose keys work on a screen while no overlay is open.
 pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
     match screen {
         Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],
@@ -167,9 +135,7 @@ pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
     }
 }
 
-/// Some keys, where they work and what they do there.
 pub(crate) struct Shortcut {
-    /// The keys as GPUI spells them. Each one alone does it.
     pub(crate) keys: &'static [&'static str],
     pub(crate) does: &'static str,
     pub(crate) scope: Scope,
@@ -399,7 +365,6 @@ pub(crate) const SHORTCUTS: [Shortcut; 42] = [
     ),
 ];
 
-/// The speeds the palette offers by name. The keys only step through them.
 pub(crate) const SPEEDS: [(Speed, &str); 5] = [
     (Speed::Quarter, "Speed 0.25x"),
     (Speed::Half, "Speed 0.5x"),
@@ -408,7 +373,6 @@ pub(crate) const SPEEDS: [(Speed, &str); 5] = [
     (Speed::Quadruple, "Speed 4x"),
 ];
 
-/// Binds every key of the table to the one action that carries what it does.
 pub(crate) fn bind_keys(cx: &mut App) {
     let bindings = SHORTCUTS.iter().flat_map(|shortcut| {
         let context = scope_context(shortcut.scope);
@@ -420,7 +384,6 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys(bindings);
 }
 
-/// A key as a person reads it: "ctrl-k" is "Ctrl K" and "left" is an arrow.
 pub(crate) fn key_label(keys: &str) -> String {
     if keys == "-" {
         return keys.to_owned();

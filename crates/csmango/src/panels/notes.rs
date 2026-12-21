@@ -18,16 +18,11 @@ use crate::style::{self, Ic};
 /// A note is gone to from a little before it, so what led up to it shows.
 const LEAD_IN_TICKS: i32 = 2 * 64;
 
-/// The open match's bookmarks and notes, beside the replay. A note is
-/// written at the moment the replay stands at; a bookmark is a note with
-/// no words.
 pub(crate) struct NotesPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
     replay: Rc<RefCell<Option<Replay>>>,
-    /// Every moment the user marked, in every match.
     notes: Notes,
-    /// Made on the first draw, which has the window an input needs.
     input: Option<Entity<InputState>>,
     _entered: Option<Subscription>,
 }
@@ -49,14 +44,12 @@ impl NotesPanel {
         }
     }
 
-    /// The notes as kept, after the start and after each change.
     pub(crate) fn show_notes(&mut self, notes: Notes, cx: &mut Context<Self>) {
         self.notes = notes;
         self.mark_timeline(cx);
         cx.notify();
     }
 
-    /// A match was opened: its moments go on its timeline.
     pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
         self.mark_timeline(cx);
         cx.notify();
@@ -76,14 +69,12 @@ impl NotesPanel {
             .update(cx, |replay, cx| replay.show_bookmarks(ticks, cx));
     }
 
-    /// How many moments the open match has marked, for the sidebar.
     pub(crate) fn moment_count(&self) -> Option<usize> {
         let replay = self.replay.borrow();
         let match_id = replay.as_ref()?.open().match_id;
         Some(self.notes.of_match(match_id).len())
     }
 
-    /// Where the replay stands, if a match is open.
     fn here(&self) -> Option<ReplayPosition> {
         let replay = self.replay.borrow();
         let replay = replay.as_ref()?;
@@ -95,15 +86,12 @@ impl NotesPanel {
         })
     }
 
-    /// Marks where the replay stands, with no words.
     pub(crate) fn bookmark_here(&self) {
         if let Some(here) = self.here() {
             self.store.ask(StoreRequest::Note(mark_here(here, "")));
         }
     }
 
-    /// Keeps what was typed as a note on the moment the replay stands at,
-    /// and empties the box for the next one.
     fn write_here(&self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(here), Some(input)) = (self.here(), &self.input) else {
             return;
@@ -114,7 +102,6 @@ impl NotesPanel {
         }
         self.store.ask(StoreRequest::Note(mark_here(here, &text)));
         input.update(cx, |input, cx| input.set_value("", window, cx));
-        // The keys of the screen work again once the note is kept.
         window.blur(cx);
     }
 
@@ -139,8 +126,6 @@ impl NotesPanel {
             .update(cx, |replay, cx| replay.command(command, cx));
     }
 
-    /// Whether the note box holds the keyboard: the screen's single keys
-    /// rest while it does, so a letter typed is only a letter.
     pub(crate) fn is_typing(&self, window: &Window, cx: &gpui_kit::App) -> bool {
         self.input
             .as_ref()

@@ -1,9 +1,6 @@
 use serde::{Deserialize, Serialize};
 use strum::EnumIter;
 
-/// A failure the user is told about. The serde tag is the stable key stored
-/// with a failed job and looked up in the words file: never rename one.
-/// Facts are numbers or our enums, never text, so a Problem may be logged.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, EnumIter)]
 #[serde(tag = "key", rename_all = "snake_case")]
 pub enum Problem {
@@ -40,13 +37,11 @@ pub enum Problem {
     RecordingFailed,
     RecordingTimedOut,
     RecorderSetupFailed,
-    /// CS2 needs Steam open and signed in to start, even through HLAE.
     SteamNotRunning,
     PackedDemoBroken,
     UpdaterNotStarted,
 }
 
-/// What to do next about a failure. The job scheduler reads only this.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FailureClass {

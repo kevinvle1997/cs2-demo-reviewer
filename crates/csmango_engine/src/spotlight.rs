@@ -11,29 +11,20 @@ use crate::review::flag_start;
 use crate::scene::{DotMark, RadarBox, RadarPos, ScreenPos, SpotMarks, ViewTransform};
 use crate::types::{PlayerSlot, Tick};
 
-/// How long the moment plays on after the flag before it starts again.
 const TAIL_SECONDS: f64 = 1.5;
-/// Every how many ticks the players' paths are sampled to frame them.
 const FRAME_SAMPLE_TICKS: usize = 8;
 /// The least of the map a zoomed view shows, in radar pixels, so a fight
 /// in one corner still shows the corner around it.
 const LEAST_FOCUS_SIDE: f32 = 280.0;
-/// Room around the players' paths, in radar pixels.
 const FOCUS_MARGIN: f32 = 60.0;
 
-/// One flag, as the map shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spotlight {
     pub round: u16,
-    /// Whom the flag is about.
     pub player: PlayerSlot,
-    /// The others the flag names: the killer, the target, the flasher.
     pub others: Vec<PlayerSlot>,
-    /// The moment plays from here, which is where the replay goes for it.
     pub from: Tick,
-    /// To here, a little after the flag.
     pub until: Tick,
-    /// The distance the rule held the nearest teammate to, in game units.
     pub teammate_limit: Option<f32>,
     /// The rule measured how far the nearest teammate stood.
     pub shows_teammate: bool,
@@ -65,7 +56,6 @@ pub fn spotlight(finding: &Finding, kills: &[KillFact], rounds: &[RoundFact]) ->
     }
 }
 
-/// The players a flag names, and whoever killed its player at its moment.
 fn others_in(finding: &Finding, kills: &[KillFact]) -> Vec<PlayerSlot> {
     let named = finding.evidence.iter().filter_map(|evidence| {
         if let Measure::Player(slot) = evidence.value {
@@ -90,28 +80,22 @@ fn others_in(finding: &Finding, kills: &[KillFact]) -> Vec<PlayerSlot> {
 }
 
 impl Spotlight {
-    /// The flag's player first, then the others.
     pub fn involved(&self) -> Vec<PlayerSlot> {
         std::iter::once(self.player)
             .chain(self.others.iter().copied())
             .collect()
     }
 
-    /// Whether the replay, at this round and moment, is inside it.
     pub fn holds(&self, round: u16, tick: f64) -> bool {
         round == self.round && tick >= f64::from(self.from.0) && tick <= f64::from(self.until.0)
     }
 
-    /// Whether a replay that moved from one moment to another in this
-    /// round just played past its end, and should go back to its start.
     pub fn played_past(&self, round: u16, (before, after): (f64, f64)) -> bool {
         let end = f64::from(self.until.0);
         round == self.round && before >= f64::from(self.from.0) && before <= end && after > end
     }
 }
 
-/// The part of the map the players in the moment move through, with room
-/// around it. `None` while the round's ticks are another round's.
 pub fn spot_box(
     spot: &Spotlight,
     ticks: &RoundTicks,
@@ -147,7 +131,6 @@ pub fn spot_box(
     Some(grown(RadarBox { min, max }))
 }
 
-/// A box with its margin, and at least the least side.
 fn grown(found: RadarBox) -> RadarBox {
     let side = (found.max.x - found.min.x)
         .max(found.max.y - found.min.y)
@@ -169,16 +152,12 @@ fn grown(found: RadarBox) -> RadarBox {
     }
 }
 
-/// How the map lies on screen this frame: what turns game units into
-/// panel pixels.
 #[derive(Clone, Copy, Debug)]
 pub struct SpotView<'a> {
     pub view: &'a ViewTransform,
     pub projection: &'a MapProjection,
 }
 
-/// What to draw over this frame's dots for the moment: lines from the
-/// enemies in it to the player, the rule's ring and the nearest teammate.
 pub fn spot_marks(spot: &Spotlight, dots: &[DotMark], on: SpotView<'_>) -> SpotMarks {
     let SpotView { view, projection } = on;
     let involved = spot.involved();

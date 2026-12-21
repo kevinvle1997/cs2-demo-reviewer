@@ -17,18 +17,12 @@ use crate::style::{self, Ic};
 
 /// Wide enough for the longest strip label.
 const LABEL_WIDTH: f32 = 120.0;
-/// The spray is drawn in a square of this side.
 const SPRAY_SIDE: f32 = 190.0;
 
-/// The game runs this many ticks a second, on every server.
 const TICKS_A_SECOND: f64 = 64.0;
 
-/// One fight of the open match, tick by tick: the fight the flag picked
-/// in the review queue is about. It draws nothing while the moment on
-/// show is not a fight, and the window gives its room to the map.
 pub(crate) struct AimPanel {
     replay_panel: Entity<ReplayPanel>,
-    /// The current match, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
 }
 
@@ -129,8 +123,6 @@ impl AimPanel {
     }
 }
 
-/// Each strip's name and the range it shows, beside the strip, laid out by
-/// the same shares as the strips.
 fn strip_labels(view: &AimView, cx: &App) -> Div {
     let label = |name: &'static str, scale: String, share: f32| {
         style::column()
@@ -150,8 +142,6 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
         .child(label("Keys", "W A S D, fire".to_owned(), KEYS_SHARE))
 }
 
-/// How long the first bullet took, as far as the radar tells. Most
-/// fights have no first sight in the demo, and then nothing is said.
 fn reaction_text(view: &AimView) -> Option<String> {
     let seconds = f64::from(view.reaction_ticks()?) / TICKS_A_SECOND;
     Some(format!(
@@ -159,8 +149,6 @@ fn reaction_text(view: &AimView) -> Option<String> {
     ))
 }
 
-/// What the three strips say at the tick the replay is on, while it is
-/// inside the fight.
 fn readout(view: &AimView, tick: Tick) -> Option<String> {
     let moment = view.moments.iter().find(|moment| moment.tick == tick)?;
     let error = moment.error.map_or_else(

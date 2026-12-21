@@ -1,14 +1,9 @@
-//! A flag opened in the queue: one line on why it matters, its numbers as
-//! short tiles, and the rest of its evidence (who, where) as short lines.
-
 use csmango_engine::{
     Evidence, EvidenceKind, Finding, Measure, OpenMatch, Words, evidence_key, evidence_message,
 };
 
 use crate::queue::plain;
 
-/// One number of a flag's evidence, as a tile shows it: "777 u", "to
-/// nearest mate", "limit 750 u".
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EvidenceTile {
     pub value: String,
@@ -16,14 +11,10 @@ pub struct EvidenceTile {
     pub limit: Option<String>,
 }
 
-/// What an opened flag shows under its title.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlagDetail {
-    /// Why the flag matters, in one sentence.
     pub why: String,
-    /// Its numbers, in the order the rule gave them.
     pub tiles: Vec<EvidenceTile>,
-    /// What is not a number: who killed, where, what was in hand.
     pub lines: Vec<String>,
 }
 
@@ -50,7 +41,6 @@ fn flag_key(finding: &Finding) -> &'static str {
     csmango_engine::flag_key(finding.flag)
 }
 
-/// Names, places and lists of rounds read as words, not as tiles.
 fn is_number(evidence: &Evidence) -> bool {
     match evidence.value {
         Measure::Millis(_)
@@ -83,11 +73,9 @@ fn limit_message(limit: &str) -> csmango_engine::Message {
     message
 }
 
-/// The unit a tile writes after its number. Money goes before it.
 #[derive(Clone, Copy)]
 enum Unit {
     After(&'static str),
-    /// A sign written against the number: "12.5°".
     Against(&'static str),
     Dollars,
     None,

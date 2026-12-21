@@ -7,8 +7,6 @@ use csmango_engine::{LogEvent, UnixMillis, write_log_line};
 const LOG_FOLDER: &str = "logs";
 const LOG_FILE: &str = "csmango.log";
 
-/// Appends one line to the app's log. It blocks on the disk, so callers run
-/// it off the UI thread.
 pub(crate) fn append_log(data_folder: &Path, event: &LogEvent) {
     let folder = data_folder.join(LOG_FOLDER);
     // A log line that cannot be written has nowhere to be reported, and the

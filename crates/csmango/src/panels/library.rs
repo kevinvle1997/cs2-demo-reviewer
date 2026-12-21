@@ -22,9 +22,7 @@ use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
-/// The newest things the user was told stay visible. Older ones scroll away.
 const SENTENCES_SHOWN: usize = 3;
-/// The list reads as a table up to here; wider, a score drifts from its map.
 const PAGE_WIDTH: f32 = 1040.0;
 /// The table's columns after the map, which takes what is left. Room for
 /// "13 : 16" and for the longest numbers, so the columns line up.
@@ -33,55 +31,31 @@ const KD_COLUMN_WIDTH: f32 = 90.0;
 const ADR_COLUMN_WIDTH: f32 = 70.0;
 const FLAGS_COLUMN_WIDTH: f32 = 60.0;
 const REVIEWED_COLUMN_WIDTH: f32 = 130.0;
-/// The bar of how much of a match's flags are judged.
 const PROGRESS_BAR_WIDTH: f32 = 56.0;
-/// The win or loss letter's square.
 const END_CHIP_SIZE: f32 = 20.0;
-/// How many matches the tile of wins and losses draws, newest last.
 const ENDS_SHOWN: usize = 10;
-/// The map's radar image, small, at the start of its row.
 const THUMB_SIZE: f32 = 36.0;
-/// The same, on the card of the match to look at next.
 const UP_NEXT_THUMB_SIZE: f32 = 72.0;
-/// How long the note that a new match is ready stays, unless used.
 const ARRIVAL_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(20);
-/// How far the tile zooms into the radar image.
 const THUMB_ZOOM: f32 = 1.5;
 
-/// The Matches page: every match in the library, newest first, and the
-/// imports that are not done yet. It is where a match is picked.
 pub(crate) struct LibraryPanel {
     store: StoreHandle,
-    /// `None` until the store thread has listed the library once.
     matches: Option<Vec<MatchRow>>,
     imports: Vec<JobRow>,
     said: Vec<String>,
-    /// Stored matches being brought up to this build and the user's thresholds.
     catch_up: CatchUpShown,
-    /// The match the keyboard is on, by its place in the visible list.
     highlighted: Option<usize>,
-    /// Keeps the match the keyboard is on inside the visible part of the list.
     scroll: UniformListScrollHandle,
-    /// What the user narrowed the list to, and how it is sorted.
     query: MatchQuery,
-    /// The places in `matches` of the visible rows, in the query's order.
     shown: Vec<usize>,
-    /// The search box, made at the first draw: it needs the window.
     search: Option<Entity<InputState>>,
     _typed: Option<Subscription>,
-    /// Each map's radar image, by the map's name in the game.
     map_art: BTreeMap<String, Arc<RenderImage>>,
-    /// Whose results the table shows: the user, once they have said who
-    /// they are.
     me: Option<SteamId>,
-    /// The user's word on flags, for how much of each match is reviewed.
     judgments: Judgments,
-    /// How the app worked out who the user is, when it did.
     me_found: Option<MeFound>,
     me_name: Option<String>,
-    /// A match that came into the library while the app ran, for a short
-    /// note over every screen. Counts up so an old timer leaves a newer
-    /// note alone.
     arrived: Option<(MatchId, u32)>,
     arrivals: u32,
 }
@@ -111,7 +85,6 @@ impl LibraryPanel {
         }
     }
 
-    /// Who the user is, and how the app knows when it worked it out.
     pub(crate) fn show_me(&mut self, settings: &Settings, cx: &mut Context<Self>) {
         self.me = settings.my_steam_id;
         self.me_found = settings.me_found;
@@ -125,12 +98,10 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// Every match in the library, newest first, for the palette to offer.
     pub(crate) fn matches(&self) -> &[MatchRow] {
         self.matches.as_deref().unwrap_or_default()
     }
 
-    /// Moves the keyboard's place one match down or up the visible list.
     pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
         self.highlighted = place_after(self.highlighted, step, self.shown.len());
         if let Some(place) = self.highlighted {
@@ -139,20 +110,15 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// The match at a place in the visible list.
     fn shown_row(&self, place: usize) -> Option<&MatchRow> {
         self.matches().get(*self.shown.get(place)?)
     }
 
-    /// Works out the visible rows again, after the matches, the user or
-    /// the query changed. The keyboard's place starts over.
     fn refresh_shown(&mut self) {
         self.shown = matches_shown(self.matches(), &self.query, self.me);
         self.highlighted = None;
     }
 
-    /// Opens the match the keyboard is on. Before it has moved, that is
-    /// the first visible match.
     pub(crate) fn open_highlighted(&self) {
         let place = self.highlighted.unwrap_or_default();
         let row = self.shown_row(place);
@@ -166,7 +132,6 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// How many stored matches still wait for their flags to be made again.
     fn catch_up_note(&self, cx: &Context<Self>) -> Option<Div> {
         let CatchUpShown { left, stage } = self.catch_up;
         if left == 0 {
@@ -184,8 +149,6 @@ impl LibraryPanel {
         )
     }
 
-    /// Maps' radar images, for their rows. A file that is not a picture
-    /// leaves the rows without one.
     pub(crate) fn show_map_art(&mut self, art: Vec<(String, Vec<u8>)>, cx: &mut Context<Self>) {
         for (map, png) in art {
             let image = Image::from_bytes(ImageFormat::Png, png);
@@ -212,7 +175,6 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// Puts up the note that a match is ready, and takes it down later.
     fn say_arrived(&mut self, match_id: MatchId, cx: &mut Context<Self>) {
         self.arrivals += 1;
         let this_one = self.arrivals;
@@ -234,8 +196,6 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// A small note over every screen that a new match is ready, with the
-    /// way into it.
     pub(crate) fn arrival_note(&self, panel: Entity<Self>, cx: &App) -> Option<Div> {
         let (match_id, _) = self.arrived?;
         let row = self.matches().iter().find(|row| row.match_id == match_id)?;
@@ -272,8 +232,6 @@ impl LibraryPanel {
         )
     }
 
-    /// The match to look at next, as a card over the list, with the one
-    /// way in. Once every flag is judged, a line that says so.
     fn up_next_card(&self, cx: &Context<Self>) -> Option<Div> {
         let matches = self.matches.as_deref().filter(|rows| !rows.is_empty())?;
         let Some(next) = up_next(matches, self.me, &self.judgments) else {
@@ -315,8 +273,6 @@ impl LibraryPanel {
         )
     }
 
-    /// Who the app takes the user to be, when it worked that out itself,
-    /// and the way to say it is wrong.
     fn who_line(&self, cx: &Context<Self>) -> Option<Div> {
         let how = self.me_found?;
         let text = match (how, &self.me_name) {
@@ -354,7 +310,6 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// What an empty library shows where its list will be.
     fn drop_card(cx: &Context<Self>) -> Div {
         style::surface(cx)
             .w_full()
@@ -369,7 +324,6 @@ impl LibraryPanel {
             .child(style::note("Anywhere on this window.", cx))
     }
 
-    /// A map's radar image, once the store thread has sent it.
     pub(crate) fn map_art(&self, map: &str) -> Option<Arc<RenderImage>> {
         self.map_art.get(map).cloned()
     }
@@ -397,9 +351,6 @@ impl LibraryPanel {
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
     }
 
-    /// How the match went for the user: the result, their kills and
-    /// deaths, their damage a round, their flags and how many are judged.
-    /// Dashes while the user has not said who they are, or did not play.
     fn result_cells(&self, row: &MatchRow, cx: &Context<Self>) -> Vec<Div> {
         let Some(line) = row.line_of(self.me) else {
             let score = style::score(row.score.team_a, row.score.team_b, cx);
@@ -433,8 +384,6 @@ impl LibraryPanel {
         ]
     }
 
-    /// The names of the table's columns, over its rows. A click on one
-    /// sorts by it, and again the other way.
     fn table_head(&self, cx: &Context<Self>) -> Div {
         let head =
             |column: SortColumn, width: f32| div().w(px(width)).child(self.sort_head(column, cx));
@@ -457,8 +406,6 @@ impl LibraryPanel {
             .child(div().w_4().flex_none())
     }
 
-    /// Only the rows in sight are drawn, so a library of thousands of
-    /// matches scrolls as one of ten does.
     fn rows_in_sight(&self, cx: &Context<Self>) -> gpui_kit::UniformList {
         let line = style::line_color(cx);
         let draw = cx.processor(move |panel, range: std::ops::Range<usize>, _, cx| {
@@ -497,7 +444,6 @@ impl LibraryPanel {
             .child(body)
     }
 
-    /// The page's title with how many matches there are, and how to add one.
     fn head(&self, cx: &Context<Self>) -> Div {
         let count = self.matches.as_ref().map_or(0, Vec::len);
         style::row()
@@ -510,8 +456,6 @@ impl LibraryPanel {
             .child(style::key_hint("Ctrl O", "add a demo", cx))
     }
 
-    /// The user's matches added up, over the table. Until the user has
-    /// said who they are, a line on how to.
     fn record(&self, cx: &Context<Self>) -> Option<Div> {
         let matches = self
             .matches
@@ -552,8 +496,6 @@ impl LibraryPanel {
         )
     }
 
-    /// One line on the imports that are not done, which the Activity
-    /// screen lists one by one.
     fn imports_note(&self, cx: &mut Context<Self>) -> Option<Div> {
         let open: Vec<&JobRow> = self
             .imports
@@ -598,13 +540,10 @@ impl LibraryPanel {
     }
 }
 
-/// Asks the window for the Activity screen.
 pub(crate) struct ShowActivity;
 
 impl EventEmitter<ShowActivity> for LibraryPanel {}
 
-/// What the card of the match to look at next calls it, and what is left
-/// in it: the user's flags, or its rounds while the user is not known.
 fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
     match next.flags_left {
         Some(left) => ("UP NEXT", format!("{} to look at", flags_text(left))),
@@ -612,8 +551,6 @@ fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
     }
 }
 
-/// Where the card of the match to look at next goes once every flag of
-/// the user's is judged.
 fn caught_up_card(cx: &App) -> Div {
     style::surface(cx)
         .w_full()
@@ -630,7 +567,6 @@ fn caught_up_card(cx: &App) -> Div {
         ))
 }
 
-/// "1 flag", "4 flags".
 fn flags_text(count: u16) -> String {
     if count == 1 {
         return "1 flag".to_owned();
@@ -638,7 +574,6 @@ fn flags_text(count: u16) -> String {
     format!("{count} flags")
 }
 
-/// "Importing 3 demos, 1 of them failed."
 fn imports_text(open: usize, failed: usize) -> String {
     let importing = open - failed;
     let demos = |count: usize| {
@@ -689,7 +624,6 @@ impl Render for LibraryPanel {
     }
 }
 
-/// One number of the user's record, with what it counts under it.
 fn tile(value: Div, label: String, cx: &App) -> Div {
     style::surface(cx)
         .flex_1()
@@ -703,8 +637,6 @@ fn tile(value: Div, label: String, cx: &App) -> Div {
         .child(style::note(label, cx).text_xs())
 }
 
-/// Wins and losses, with a letter for each of the last few matches,
-/// newest last.
 fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     let mut value = style::row()
         .gap_1()
@@ -745,7 +677,6 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
         .child(style::note("Won – lost", cx).text_xs())
 }
 
-/// One column of the table, as wide as its head.
 fn cell(width: f32) -> Div {
     div().w(px(width)).flex_none()
 }
@@ -760,7 +691,6 @@ fn adr_text(adr: f32) -> String {
     format!("{:.0}", adr.round())
 }
 
-/// "27 – 1": kills first, in full colour, the deaths quieter.
 fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
     style::row()
         .gap_1()
@@ -770,7 +700,6 @@ fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
         .child(style::digits(deaths.to_string(), cx).text_color(style::quiet_color(cx)))
 }
 
-/// The letter of a match's end on its colour: W, L or T.
 fn end_chip(end: MatchEnd, cx: &App) -> Div {
     let (letter, colour) = match end {
         MatchEnd::Won => ("W", style::good_color(cx)),
@@ -791,7 +720,6 @@ fn end_chip(end: MatchEnd, cx: &App) -> Div {
         .child(letter)
 }
 
-/// The win or loss and the score, the user's side first.
 fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
     let (ours, theirs) = match line.team {
         csmango_engine::Team::A => (row.score.team_a, row.score.team_b),
@@ -810,8 +738,6 @@ struct Reviewed {
     flags: u16,
 }
 
-/// A short bar of the judged part of a match's flags, and the count, or
-/// Done once every flag is judged.
 fn reviewed(count: Reviewed, cx: &App) -> Div {
     let Reviewed { judged, flags } = count;
     if flags == 0 {
@@ -848,8 +774,6 @@ fn reviewed(count: Reviewed, cx: &App) -> Div {
     )
 }
 
-/// The map's radar image on the dark of the replay's stage, or the stage
-/// alone while there is no image: a match's tile in a list or a card.
 pub(crate) fn map_thumb(art: Option<Arc<RenderImage>>, size: f32, cx: &App) -> Div {
     let tile = style::stage(cx)
         .relative()
@@ -872,7 +796,6 @@ pub(crate) fn map_thumb(art: Option<Arc<RenderImage>>, size: f32, cx: &App) -> D
     )
 }
 
-/// A row of the list of matches: wider set than a row of a side list.
 fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
@@ -915,7 +838,6 @@ pub(super) fn import_state(state: &JobState) -> String {
     }
 }
 
-/// A job's demo by its file name alone.
 pub(super) fn job_file_name(job: &JobRow) -> String {
     let name = job.demo.file_name().unwrap_or(job.demo.as_os_str());
     name.to_string_lossy().into_owned()

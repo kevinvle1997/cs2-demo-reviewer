@@ -29,22 +29,18 @@ use crate::table::{Damage, RowGroup, StoredTable, TableSpec};
 use crate::tuning::Tuning;
 use crate::types::{Bytes, GameBuild, MatchId};
 
-/// The drivers that reach a stored match, opened once by the shell.
 #[derive(Clone, Copy)]
 pub struct StoreDrivers<'a> {
     pub library: &'a dyn LibraryDriver,
     pub tables: &'a dyn TableDriver,
 }
 
-/// Everything outside the engine that an import touches.
 pub struct ImportDrivers<'a> {
     pub demo: &'a dyn DemoDriver,
     pub store: StoreDrivers<'a>,
     /// The time since the shell started. The engine has no clock of its own.
     pub now: &'a dyn Fn() -> Duration,
-    /// Told each stage as it starts, so whoever runs the import can show it.
     pub stage: &'a dyn Fn(ImportStage),
-    /// The thresholds the rules run with.
     pub tuning: &'a Tuning,
 }
 
@@ -56,7 +52,6 @@ pub struct Imported {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImportOutcome {
-    /// The library already holds this match, decoded as today's build would.
     AlreadyCurrent,
     Stored(ImportReport),
 }
@@ -70,8 +65,6 @@ pub struct ImportReport {
     pub kills: u32,
     pub tick_rows: u64,
     pub findings: u32,
-    /// The rules that broke on this match. Their findings are missing and
-    /// everything else was stored.
     pub rules_failed: Vec<String>,
     pub demo: StoredDemo,
     pub bundle: Bytes,
@@ -87,16 +80,12 @@ pub struct StageTimes {
     pub check: Duration,
 }
 
-/// One import or catch-up under way: what every stage needs.
 struct ImportRun<'a> {
     match_id: MatchId,
     today: Today,
     drivers: &'a ImportDrivers<'a>,
 }
 
-/// Stores a demo and its fact tables in the library, unless the library
-/// already holds the match decoded as today's build would decode it. What
-/// was written is read back and compared before it is kept.
 pub fn import_demo(
     demo: &[u8],
     drivers: &ImportDrivers<'_>,
@@ -126,9 +115,6 @@ pub fn import_demo(
     })
 }
 
-/// Whether every file the manifest lists is on disk with the size and the
-/// digest the manifest gives it. A bundle with a file missing, cut short
-/// or changed counts as no bundle, so importing its demo rebuilds it.
 fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
     let folder = library.bundle_folder(manifest.match_id);
     manifest.tables.iter().all(|table| {
@@ -161,14 +147,12 @@ fn decode_and_store(
     Ok(import_report(&facts, &committed, before))
 }
 
-/// What storing and decoding the demo gave, before the rules ran.
 struct BeforeAnalysis {
     demo: StoredDemo,
     store: Duration,
     decode: Duration,
 }
 
-/// What running the rules over a match's facts and committing its bundle gave.
 struct Committed {
     findings: u32,
     rules_failed: Vec<String>,
@@ -178,8 +162,6 @@ struct Committed {
     check: Duration,
 }
 
-/// The rules run over the facts, then every table is written, read back
-/// and committed as the match's bundle.
 fn analyze_and_commit(
     run: &ImportRun<'_>,
     facts: &MatchFacts,
@@ -206,7 +188,6 @@ fn analyze_and_commit(
     })
 }
 
-/// `before` holds how long storing and decoding the demo took.
 fn import_report(
     facts: &MatchFacts,
     committed: &Committed,
@@ -238,7 +219,6 @@ fn import_report(
     }
 }
 
-/// A bundle written into staging and not yet committed.
 struct Staged<'a> {
     facts: &'a MatchFacts,
     found: &'a RuleRun,
@@ -246,7 +226,6 @@ struct Staged<'a> {
     manifest: Manifest,
 }
 
-/// Writes every table into staging and lists each file as the disk has it.
 fn write_bundle<'a>(
     run: &ImportRun<'_>,
     facts: &'a MatchFacts,
@@ -293,8 +272,6 @@ fn table_entry(table: &StoredTable, written: FileFacts) -> TableEntry {
     }
 }
 
-/// The staged tables are read back and must say what was decoded. Only then
-/// does the manifest commit them.
 fn check_and_commit(
     run: &ImportRun<'_>,
     staged: &Staged<'_>,
@@ -319,7 +296,6 @@ fn check_and_commit(
     Ok(())
 }
 
-/// The fact tables of a match the library holds.
 pub fn stored_match(
     match_id: MatchId,
     drivers: StoreDrivers<'_>,
@@ -332,8 +308,6 @@ pub fn stored_match(
     read().map_err(|error| problem_from(error, diagnostics))
 }
 
-/// A stored match as it is held while open: everything but its ticks, which
-/// are read a round at a time.
 #[derive(Clone, Debug, PartialEq)]
 pub struct OpenMatch {
     pub match_id: MatchId,
@@ -342,25 +316,18 @@ pub struct OpenMatch {
     pub rounds: Vec<RoundFact>,
     pub kills: Vec<KillFact>,
     pub events: EventFacts,
-    /// The weapon and place names the tick columns point into.
     pub names: Vec<String>,
-    /// What the rules flagged, ranked, in the order of their keys.
     pub findings: Vec<Finding>,
     /// What the rules measured, by kind, then player.
     pub metrics: Vec<Metric>,
 }
 
-/// A stored match to open, and the thresholds its findings should come from.
 #[derive(Clone, Copy, Debug)]
 pub struct MatchAsk<'a> {
     pub match_id: MatchId,
     pub tuning: &'a Tuning,
 }
 
-/// Opens a match the library holds. Its ticks are read only when its
-/// findings come from other rules or thresholds than today's: then the
-/// rules run again here, in memory, and the bundle is left as it is for
-/// the library's catch-up to rewrite.
 pub fn open_match(
     ask: MatchAsk<'_>,
     drivers: StoreDrivers<'_>,
@@ -379,7 +346,6 @@ pub fn open_match(
     read().map_err(|error| problem_from(error, diagnostics))
 }
 
-/// A match whose rules were just run, without its ticks.
 fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
     OpenMatch {
         match_id,
@@ -394,7 +360,6 @@ fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
     }
 }
 
-/// A match with the findings and metrics its bundle holds, without its ticks.
 fn open_as_kept(
     match_id: MatchId,
     manifest: &Manifest,
@@ -415,7 +380,6 @@ fn open_as_kept(
     })
 }
 
-/// The fact tables a bundle holds, ticks and all.
 fn kept_facts(
     match_id: MatchId,
     manifest: &Manifest,
@@ -425,7 +389,6 @@ fn kept_facts(
     read_facts(&folder, stored_header(manifest), drivers.tables)
 }
 
-/// The demo header a bundle's manifest keeps.
 fn stored_header(manifest: &Manifest) -> DemoHeader {
     DemoHeader {
         map: manifest.map.clone(),
@@ -433,8 +396,6 @@ fn stored_header(manifest: &Manifest) -> DemoHeader {
     }
 }
 
-/// Opens a match with the findings its bundle holds, whatever made them:
-/// for what does not depend on the rules.
 pub(crate) fn open_stored_match(
     match_id: MatchId,
     drivers: StoreDrivers<'_>,
@@ -447,9 +408,6 @@ pub(crate) fn open_stored_match(
     read().map_err(|error| problem_from(error, diagnostics))
 }
 
-/// The stored matches whose findings did not come from today's rules and
-/// thresholds, or whose tables an older version wrote, in the order stored.
-/// A match with no manifest is not listed: importing its demo rebuilds it.
 pub fn stale_matches(
     library: &dyn LibraryDriver,
     tuning: &Tuning,
@@ -472,14 +430,10 @@ pub fn stale_matches(
     Ok(stale)
 }
 
-/// What catching one stored match up did.
 #[derive(Clone, Debug, PartialEq)]
 pub enum CatchUpOutcome {
-    /// The bundle already holds what today's build would store.
     AlreadyCurrent,
-    /// The rules ran again over the stored tables and the bundle was rewritten.
     Analyzed(Analysis),
-    /// The stored demo was decoded again, as a new import would decode it.
     Decoded {
         demo_bytes: u64,
         report: ImportReport,
@@ -497,9 +451,6 @@ pub struct Analysis {
     pub check: Duration,
 }
 
-/// Brings one stored match up to today's build and thresholds. A bundle
-/// decoded as today's build would decode it only has its rules run again;
-/// any other is rebuilt from the demo the library keeps.
 pub fn catch_up_match(
     match_id: MatchId,
     drivers: &ImportDrivers<'_>,
@@ -568,11 +519,9 @@ fn decode_stored(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoundRequest {
     pub match_id: MatchId,
-    /// Counted from 1.
     pub round: u16,
 }
 
-/// One round's ticks, read without the rest of the match.
 pub fn stored_round(
     request: RoundRequest,
     drivers: StoreDrivers<'_>,
@@ -611,8 +560,6 @@ fn manifest_of(
     Ok(json.as_deref().and_then(manifest_from_json))
 }
 
-/// A match with no manifest, or one written by another schema, cannot be
-/// read: importing its demo again rebuilds it.
 fn readable_manifest(
     match_id: MatchId,
     library: &dyn LibraryDriver,
@@ -630,7 +577,6 @@ fn readable_manifest(
     Ok(manifest)
 }
 
-/// The tables of a match that hold a row per thing that happened.
 struct Events {
     players: Vec<PlayerFact>,
     rounds: Vec<RoundFact>,
@@ -746,7 +692,6 @@ fn damaged(file: &Path, damage: Damage) -> DriverError {
     }
 }
 
-/// Splits the time an import takes into its stages.
 struct Laps<'a> {
     now: &'a dyn Fn() -> Duration,
     last: Duration,

@@ -1,6 +1,3 @@
-//! Clips on the store thread: planning a match's clips, recording them
-//! on a thread of their own, and opening the game on one moment.
-
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -29,7 +26,6 @@ impl Store {
         }
     }
 
-    /// The clips with which of their files are there now.
     fn tell_clips(&self, clips: MatchClips) {
         let folder = self.data_folder.join(CLIPS_FOLDER);
         let file = |clip| clip_file(&folder, clips.match_id, clip);
@@ -44,8 +40,6 @@ impl Store {
         })));
     }
 
-    /// The demo is unpacked here, and the run itself waits on the game on
-    /// a thread of its own, which reports back when the game has closed.
     pub(super) fn record_clips(&mut self, clips: MatchClips) {
         if self.recording {
             return;
@@ -69,8 +63,6 @@ impl Store {
         thread::spawn(move || record_and_report(request, places, &work));
     }
 
-    /// The settings and the unpacked demo of a run. The recorder is asked
-    /// first whether it can start, so a refusal unpacks nothing.
     fn ready_to_record(&self, match_id: MatchId) -> Result<(Settings, PathBuf), Problem> {
         let settings = kept_settings(self.settings.as_ref())?;
         let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
@@ -126,7 +118,6 @@ fn record_and_report(request: RecordRequest, places: RecorderPlaces, work: &Send
         recorder: recorder.as_ref(),
     };
     let said = controller.record(&request).map(|reply| reply.sentences);
-    // The unpacked demo is as large as the match and of no use after the run.
     let _ = std::fs::remove_file(&request.demo);
     let recorded = Recorded {
         clips: request.clips,

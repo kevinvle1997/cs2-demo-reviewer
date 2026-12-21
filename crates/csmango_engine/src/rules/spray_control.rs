@@ -9,19 +9,13 @@ use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 
-/// C2 and C6: how often a player's first bullets and their later spray
-/// bullets land, and the sprays that began on an enemy and left them.
 pub(crate) struct SprayControl;
 
 static READS: [&TableSpec; 3] = [&SHOTS, &DAMAGES, &TICKS];
 
-/// The bullets of a spray that show whether it began on its target.
 const OPENING_BULLETS: usize = 3;
 
 static THRESHOLDS: [ThresholdSpec; 3] = [
-    // The first three bullets of a rifle go nearly where the crosshair is.
-    // A spray needs a couple more for the recoil to have been there to
-    // control.
     ThresholdSpec {
         key: "spray_bullets",
         default: 5.0,
@@ -106,8 +100,6 @@ struct Limits {
     drift: f32,
 }
 
-/// Every spray of the match: the bullets one player fired without a
-/// pause, in the order fired. Shots come by round, then by tick.
 fn sprays(shots: &[Shot]) -> Vec<Vec<&Shot>> {
     let mut sprays: Vec<Vec<&Shot>> = Vec::new();
     for shot in shots {
@@ -126,8 +118,6 @@ fn sprays(shots: &[Shot]) -> Vec<Vec<&Shot>> {
     sprays
 }
 
-/// A long spray whose opening was on an enemy and whose later bullets,
-/// none of which landed, passed wide of whom they were meant for.
 fn drifted(spray: &[&Shot], limits: &Limits) -> Option<Finding> {
     let first = spray.first()?;
     let (opening, later) = spray.split_at_checked(OPENING_BULLETS)?;

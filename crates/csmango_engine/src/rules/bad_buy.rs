@@ -7,10 +7,6 @@ use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::types::Tick;
 
-/// Two buys that leave a player worse off. Spending big while the
-/// rest of the team saves, so the guns fight alone; and a rifle or a
-/// sniper bought with no armor to go with it. Pistol rounds are left
-/// out: everyone starts with the same money.
 pub(crate) struct BadBuy;
 
 static READS: [&TableSpec; 3] = [&PURCHASES, &TICKS, &ROUNDS];
@@ -107,7 +103,6 @@ fn dollars(amount: i32) -> Measure {
     Measure::Count(u32::try_from(amount.max(0)).unwrap_or(0))
 }
 
-/// A buy finding is about the whole round, so it is keyed on no event.
 fn finding(flag: Flag, gear: &Gear, (tick, evidence): (Tick, Vec<Evidence>)) -> Finding {
     Finding {
         flag,

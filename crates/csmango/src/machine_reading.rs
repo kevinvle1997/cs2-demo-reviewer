@@ -31,7 +31,6 @@ pub(crate) fn start_machine_reading(cx: &mut App) -> Entity<MachineReading> {
 }
 
 fn read_this_machine() -> MachineReading {
-    // There is no job row to keep these diagnostics beside, so they stop here.
     let mut diagnostics = Vec::new();
     let read = open_machine_driver()
         .map_err(|_| Problem::Unexpected)

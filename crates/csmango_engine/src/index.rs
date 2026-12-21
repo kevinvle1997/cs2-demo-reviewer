@@ -12,8 +12,6 @@ use crate::review::{RULES, rule_stamps};
 use crate::tuning::Tuning;
 use crate::types::{GameBuild, MatchId};
 
-/// One match as the library list shows it. Every field is copied from the
-/// match's bundle, so the index can be thrown away and built again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchRow {
     pub match_id: MatchId,
@@ -23,38 +21,24 @@ pub struct MatchRow {
     pub score: Score,
     pub players: u8,
     pub kills: u32,
-    /// One line per roster slot, in slot order.
     pub lines: Vec<PlayerLine>,
-    /// BLAKE3 of the bundle's manifest when the row was written. Empty
-    /// for a row an older index kept, which is read again.
     pub manifest_digest: String,
-    /// What the match's flags were made with, as `analysis_stamp` says it.
-    /// Empty for a row an older index kept, which is read again.
     pub analysis: String,
     pub added: UnixMillis,
 }
 
-/// The drivers the index stage reaches through.
 #[derive(Clone, Copy)]
 pub struct IndexDrivers<'a> {
     pub store: StoreDrivers<'a>,
     pub index: &'a dyn IndexDriver,
 }
 
-/// What the index stage does, worked out before it does it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct IndexPlan {
-    /// Stored matches the index lacks or holds stale, in the order stored.
     pub add: Vec<MatchId>,
-    /// Rows whose match the library no longer holds.
     pub remove: Vec<MatchId>,
 }
 
-/// What to change in the index so it lists what the library holds: the
-/// stored matches it has no row for, or only a row an older index kept,
-/// and the rows whose match is gone. The app writes a match's row each
-/// time it writes the match's bundle, so no manifest is read for a row
-/// that is there.
 pub fn plan_index(stored: &[MatchId], indexed: &[MatchRow]) -> IndexPlan {
     let rows: HashMap<MatchId, &MatchRow> = indexed.iter().map(|row| (row.match_id, row)).collect();
     let is_current = |id: &MatchId| {
@@ -76,17 +60,12 @@ pub fn plan_index(stored: &[MatchId], indexed: &[MatchRow]) -> IndexPlan {
     }
 }
 
-/// The index after it was brought in line with the library.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct IndexRefresh {
-    /// Newest first.
     pub rows: Vec<MatchRow>,
-    /// Stored matches that could not be listed, each with why.
     pub left_out: Vec<(MatchId, Problem)>,
 }
 
-/// Brings the index in line with the bundles the library holds. One match
-/// that cannot be read does not stop the others.
 pub fn refresh_index(
     now: UnixMillis,
     drivers: IndexDrivers<'_>,
@@ -125,10 +104,6 @@ pub fn refresh_index(
     })
 }
 
-/// What a stored match's flags were made with, as one short text: the
-/// schema of its bundle and each rule's version and thresholds. The index
-/// keeps it on the match's row, so finding the matches to catch up reads
-/// no manifest.
 pub fn analysis_stamp(
     schema_version: u32,
     rules: &[RuleStamp],
@@ -139,7 +114,6 @@ pub fn analysis_stamp(
     library.digest(json.as_bytes())
 }
 
-/// The stamp a match imported today, with these thresholds, gets.
 pub fn todays_analysis(tuning: &Tuning, library: &dyn LibraryDriver) -> String {
     analysis_stamp(SCHEMA_VERSION, &rule_stamps(RULES, tuning), library)
 }
@@ -156,12 +130,9 @@ pub fn stale_in_index(rows: &[MatchRow], today: &str) -> Vec<MatchId> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IndexRequest {
     pub match_id: MatchId,
-    /// When a match new to the index is said to have been added.
     pub now: UnixMillis,
 }
 
-/// The index stage for one match: its row is built from its bundle and put
-/// in the index.
 pub fn index_match(
     request: IndexRequest,
     drivers: IndexDrivers<'_>,

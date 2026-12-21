@@ -27,60 +27,40 @@ use crate::panels::ReplayPanel;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
-/// What the rules flagged in the open match, the gravest first. Picking a
-/// flag plays the replay from a little before it and opens its evidence.
-/// The same queue can be walked one flag at a time, with the list put away.
 pub(crate) struct ReviewPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
-    /// The current match, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
-    /// `None` until a match is open.
     queue: Option<ReviewQueue>,
     settings: Settings,
-    /// What the user has said of flags so far, in every match.
     judgments: Judgments,
     words: Words,
-    /// The list holds the whole queue, not only its gravest few.
     lists_all: bool,
     one_at_a_time: bool,
-    /// Keeps a flag reached by key inside the visible part of the list.
     scroll: ScrollHandle,
-    /// The habit the user works on, shown over the queue.
     focus: Option<Focus>,
-    /// The last word the user gave, on one flag or on a kind of them, so
-    /// it can be taken back or given a reason.
     last_word: Option<LastWord>,
-    /// A flag to select once the judgments come back: one whose "not on
-    /// me" was taken back, which the queue shows again.
     select_when_judged: Option<usize>,
 }
 
-/// A verdict just given, on the flags it was given on.
 #[derive(Clone, Debug, PartialEq)]
 struct LastWord {
     findings: Vec<usize>,
     verdict: Verdict,
 }
 
-/// Asks the window for Settings, on its card of thresholds: the user said
-/// a rule keeps getting it wrong.
 pub(crate) struct OpenThresholds;
 
 impl EventEmitter<OpenThresholds> for ReviewPanel {}
 
-/// After how many "the flag is wrong" on one kind the app offers to
-/// loosen its rule.
 const WRONG_FLAGS_BEFORE_TUNING: usize = 3;
 
-/// One entry of a filter's menu.
 struct FilterChoice {
     label: SharedString,
     filter: FindingFilter,
     is_chosen: bool,
 }
 
-/// A flag with what its card or its row says of it.
 struct ShownFlag {
     index: usize,
     line: QueueLine,
@@ -89,11 +69,9 @@ struct ShownFlag {
     topic: FlagTopic,
 }
 
-/// Tiles of evidence stand three to a row.
 const TILES_A_ROW: usize = 3;
 /// The width of "R12" in the rows' round column.
 const ROUND_COLUMN: f32 = 32.0;
-/// The bar down the left edge of an opened flag.
 const FLAG_BAR: f32 = 3.0;
 
 impl ReviewPanel {
@@ -120,7 +98,6 @@ impl ReviewPanel {
         }
     }
 
-    /// The replay panel has a new match: its queue replaces the old one.
     pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
         let queue = self
             .replay
@@ -133,8 +110,6 @@ impl ReviewPanel {
         self.refresh_set_aside(cx);
     }
 
-    /// The open match's flags were made again with other thresholds. The
-    /// list keeps its filter; what was selected may be another flag now.
     pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
         {
             let replay = self.replay.borrow();
@@ -146,14 +121,11 @@ impl ReviewPanel {
         self.refresh_set_aside(cx);
     }
 
-    /// The settings as kept. They decide whose flags the next match opens
-    /// on; the current queue keeps the filter the user gave it.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
         self.settings = settings;
         cx.notify();
     }
 
-    /// The judgments as kept, after the start and after each new one.
     pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
         self.judgments = judgments;
         self.refresh_set_aside(cx);
@@ -162,14 +134,11 @@ impl ReviewPanel {
         }
     }
 
-    /// The current focus, if the user has one.
     pub(crate) fn show_focus(&mut self, focus: Option<Focus>, cx: &mut Context<Self>) {
         self.focus = focus;
         cx.notify();
     }
 
-    /// The queue leaves out the flags set aside as not a mistake. One just
-    /// set aside gives way to the next, which the replay goes to.
     fn refresh_set_aside(&mut self, cx: &mut Context<Self>) {
         let moved_to = {
             let replay = self.replay.borrow();
@@ -187,7 +156,6 @@ impl ReviewPanel {
         self.go_to(moved_to, cx);
     }
 
-    /// Shows the flags set aside among the rest, or leaves them out again.
     pub(crate) fn toggle_set_aside(&mut self, cx: &mut Context<Self>) {
         if let (Some(replay), Some(queue)) = (self.replay.borrow().as_ref(), &mut self.queue) {
             queue.toggle_set_aside(replay.open());
@@ -196,17 +164,12 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// How many flags the shown player has on a topic, or on all of them,
-    /// for the sidebar to say beside its entries.
     pub(crate) fn flag_count(&self, topic: Option<FlagTopic>) -> Option<usize> {
         let replay = self.replay.borrow();
         let open = replay.as_ref()?.open();
         Some(self.queue.as_ref()?.count_on(topic, open))
     }
 
-    /// How many of the shown player's flags the user has judged, and how
-    /// many there are, set aside ones included: the open match's progress
-    /// as its card in the sidebar draws it.
     pub(crate) fn judged_count(&self) -> Option<(usize, usize)> {
         let replay = self.replay.borrow();
         let open = replay.as_ref()?.open();
@@ -225,7 +188,6 @@ impl ReviewPanel {
         Some((judged, on_show.len()))
     }
 
-    /// The topic the list is on, `None` on all of them.
     pub(crate) fn topic(&self) -> Option<FlagTopic> {
         self.queue.as_ref()?.filter().topic
     }
@@ -244,14 +206,10 @@ impl ReviewPanel {
         self.set_filter(on_topic, cx);
     }
 
-    /// Says the selected flag was right or wrong. Saying it twice says
-    /// it once, so a key held down cannot undo itself.
     pub(crate) fn judge_selected(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
         self.judge(Some(verdict), cx);
     }
 
-    /// What a verdict button does: says its verdict, or takes it back if
-    /// it is the one already said.
     fn press_verdict(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
         let said = self.queue.as_ref().and_then(|queue| {
             let replay = self.replay.borrow();
@@ -272,7 +230,6 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// Sends the user's word on each of these flags to be kept.
     fn give_word(&self, findings: &[usize], verdict: Option<Verdict>) {
         let replay = self.replay.borrow();
         let Some(open) = replay.as_ref().map(Replay::open) else {
@@ -285,8 +242,6 @@ impl ReviewPanel {
         }
     }
 
-    /// Gives every flag of a kind the queue shows, not judged yet, the same
-    /// verdict: a mistake made again, judged once.
     fn judge_kind(&mut self, kind: Flag, verdict: Verdict, cx: &mut Context<Self>) {
         let findings: Vec<usize> = {
             let replay = self.replay.borrow();
@@ -308,8 +263,6 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// Takes back the last word given. A flag that comes back into the
-    /// queue is selected again.
     pub(crate) fn undo_last(&mut self, cx: &mut Context<Self>) {
         let Some(word) = self.last_word.take() else {
             return;
@@ -321,8 +274,6 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// Why the flag last set aside was not on the user. The same reason
-    /// again takes it back.
     fn give_reason(&mut self, reason: NotOnMe, cx: &mut Context<Self>) {
         let Some(LastWord {
             findings,
@@ -350,24 +301,19 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// Goes to the flag after or before the selected one.
     pub(crate) fn step(&mut self, step: Step, cx: &mut Context<Self>) {
         let to = self.queue.as_mut().and_then(|queue| queue.step(step));
-        // A flag reached by key may lie past the visible part of the list.
         if let Some(place) = self.queue.as_ref().and_then(ReviewQueue::place) {
             self.scroll.scroll_to_item(place);
         }
         self.go_to(to, cx);
     }
 
-    /// Plays the selected flag again from its start.
     pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
         let selected = self.queue.as_ref().and_then(ReviewQueue::selected);
         self.go_to(selected, cx);
     }
 
-    /// Every filter the two menus offer, named for the palette: whose
-    /// flags, then which kind.
     pub(crate) fn filter_choices(&self) -> Vec<(String, FindingFilter)> {
         let replay = self.replay.borrow();
         let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
@@ -385,8 +331,6 @@ impl ReviewPanel {
         players.chain(kinds).collect()
     }
 
-    /// The player whose flags are shown, if that is not the user: the
-    /// one "This is me" would name.
     fn shown_stranger(&self) -> Option<SteamId> {
         let replay = self.replay.borrow();
         let slot = self.queue.as_ref()?.filter().player?;
@@ -398,7 +342,6 @@ impl ReviewPanel {
         self.shown_stranger().is_some()
     }
 
-    /// Tells the app that the player whose flags are shown is the user.
     pub(crate) fn say_this_is_me(&self) {
         if let Some(steam_id) = self.shown_stranger() {
             self.store.ask(StoreRequest::SetMe(Some(steam_id)));
@@ -418,7 +361,6 @@ impl ReviewPanel {
             self.replay_panel
                 .update(cx, |panel, cx| panel.go_to_flag(finding, cx));
         }
-        // A step past the short list lengthens it, and its rounds with it.
         self.mark_flagged_rounds(cx);
         cx.notify();
     }
@@ -431,22 +373,18 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// Lists the whole queue in place of its gravest few.
     pub(crate) fn list_all(&mut self, cx: &mut Context<Self>) {
         self.lists_all = true;
         self.mark_flagged_rounds(cx);
         cx.notify();
     }
 
-    /// Walks the queue one flag at a time, or goes back to the list.
     pub(crate) fn toggle_one_at_a_time(&mut self, cx: &mut Context<Self>) {
         self.one_at_a_time = !self.one_at_a_time;
         self.mark_flagged_rounds(cx);
         cx.notify();
     }
 
-    /// The timeline marks the flags this queue shows. With no flag
-    /// selected any more, the map shows everyone again.
     fn mark_flags(&self, cx: &mut Context<Self>) {
         let Some(filter) = self.queue.as_ref().map(ReviewQueue::filter) else {
             return;
@@ -464,8 +402,6 @@ impl ReviewPanel {
         self.mark_flagged_rounds(cx);
     }
 
-    /// The strip of rounds marks the rounds of the flags the list holds,
-    /// which is every flag while they are walked one at a time.
     fn mark_flagged_rounds(&self, cx: &mut Context<Self>) {
         let rounds = {
             let replay = self.replay.borrow();
@@ -494,7 +430,6 @@ impl ReviewPanel {
         })
     }
 
-    /// A button that names what a filter shows and opens the other choices.
     fn filter_menu(
         &self,
         id: &'static str,
@@ -519,7 +454,6 @@ impl ReviewPanel {
             })
     }
 
-    /// Everyone, then each player of the match. The user's own entry says so.
     fn player_choices(&self, filter: FindingFilter, open: &OpenMatch) -> Vec<FilterChoice> {
         let everyone = FilterChoice {
             label: "Everyone".into(),
@@ -551,8 +485,6 @@ impl ReviewPanel {
         std::iter::once(everyone).chain(players).collect()
     }
 
-    /// Every kind of flag on the topic shown, then each kind in the order
-    /// of the rule list.
     fn flag_choices(&self, filter: FindingFilter) -> Vec<FilterChoice> {
         let all_kinds = FilterChoice {
             label: "All kinds".into(),
@@ -575,8 +507,6 @@ impl ReviewPanel {
         std::iter::once(all_kinds).chain(kinds).collect()
     }
 
-    /// The way to tell the app who the user is, offered while the list
-    /// shows a player who is not.
     fn this_is_me(&self, filter: FindingFilter, open: &OpenMatch) -> Option<Button> {
         let player = open.players.get(usize::from(filter.player?.0))?;
         if self.is_me(player) {
@@ -588,7 +518,6 @@ impl ReviewPanel {
         Some(button)
     }
 
-    /// One quiet line: whose flags, which kind, and the way to one at a time.
     fn filters(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
         let filter = queue.filter();
         let (icon, tip) = if self.one_at_a_time {
@@ -625,8 +554,6 @@ impl ReviewPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
     }
 
-    /// Was it the user's mistake: two labelled buttons, the one already
-    /// said held down.
     fn verdict_marks(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
         style::row()
             .gap_1()
@@ -635,13 +562,11 @@ impl ReviewPanel {
             .child(self.verdict_button(Verdict::Wrong, said, cx))
     }
 
-    /// The screen's one filled button: on to the next flag.
     fn next_button(id: &'static str, label: &'static str, cx: &Context<Self>) -> Button {
         style::main_button(id, label)
             .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Next, cx)))
     }
 
-    /// The selected flag, opened in place: what was seen, and what to do.
     fn open_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let actions = style::row()
             .w_full()
@@ -676,8 +601,6 @@ impl ReviewPanel {
             .child(body)
     }
 
-    /// What a closed row names: where it happened, and whose it is when
-    /// the list holds everyone's.
     fn row_text(&self, line: &QueueLine) -> String {
         let everyone = self
             .queue
@@ -735,7 +658,6 @@ impl ReviewPanel {
         Some(self.closed_row(&flag, cx).into_any_element())
     }
 
-    /// The gravest few flags, and the way to the rest of the queue.
     fn list(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Stateful<Div> {
         let list = style::column()
             .id("review-list")
@@ -770,8 +692,6 @@ impl ReviewPanel {
             .children(more.map(|more| style::row().px_1().pt_1().child(more)))
     }
 
-    /// Over a run of flags of one kind: the kind, in capitals, and how many
-    /// of it the queue holds.
     fn group_header(
         &self,
         kind: csmango_engine::Flag,
@@ -806,7 +726,6 @@ impl ReviewPanel {
             .into_any_element()
     }
 
-    /// One verdict for every flag of a kind not judged yet.
     fn mark_all_menu(&self, kind: Flag, cx: &Context<Self>) -> impl IntoElement + use<> {
         let panel = cx.entity();
         let id = SharedString::from(format!("mark-all-{}", csmango_engine::flag_key(kind)));
@@ -827,9 +746,6 @@ impl ReviewPanel {
             })
     }
 
-    /// The last word given, with the way to take it back and, after "not
-    /// on me", to say why. Three "the flag is wrong" on one kind bring the
-    /// offer to loosen its rule.
     fn last_word_line(&self, open: &OpenMatch, cx: &Context<Self>) -> Option<Div> {
         let word = self.last_word.as_ref()?;
         let first = open.findings.get(*word.findings.first()?)?;
@@ -888,7 +804,6 @@ impl ReviewPanel {
             )
     }
 
-    /// The current flag with nothing else: what was seen, Back and Next.
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let back = style::quiet_button("previous-flag", "Back")
             .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Previous, cx)));
@@ -910,7 +825,6 @@ impl ReviewPanel {
             .child(actions)
     }
 
-    /// One flag at a time: where the user is in the queue, and the flag.
     fn walk(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
         let column = style::column().w_full().flex_1().min_h_0().gap_4();
         let total = queue.order().len();
@@ -931,8 +845,6 @@ impl ReviewPanel {
 }
 
 impl ReviewPanel {
-    /// The habit the user works on, its cue, and how often this match
-    /// flags it for the player shown.
     fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
         let focus = self.focus.as_ref()?;
         let lines = focus_lines(focus, &self.words);
@@ -955,8 +867,6 @@ impl ReviewPanel {
         )
     }
 
-    /// How many flags were set aside as not a mistake, and the way to see
-    /// them again.
     fn set_aside_line(
         &self,
         queue: &ReviewQueue,
@@ -988,7 +898,6 @@ impl ReviewPanel {
 }
 
 impl ReviewPanel {
-    /// "Why?" and a chip for each reason, the one given held down.
     fn reasons_row(&self, open: &OpenMatch, finding: usize, cx: &Context<Self>) -> Div {
         let said = reason_of(&self.judgments, open, finding);
         let lead = style::row()
@@ -1006,8 +915,6 @@ impl ReviewPanel {
         })
     }
 
-    /// After a few "the flag is wrong" on one kind, the way to its rule's
-    /// thresholds.
     fn tune_offer(&self, kind: Flag, cx: &Context<Self>) -> Option<Div> {
         let wrong = self.judgments.wrong_flags(kind);
         if wrong < WRONG_FLAGS_BEFORE_TUNING {
@@ -1028,8 +935,6 @@ impl ReviewPanel {
     }
 }
 
-/// "Not on me: Untraded, teammate close, R8", or for a kind marked at
-/// once, "My mistake: 4 × Crosshair far off".
 fn word_text(word: &LastWord, first: &csmango_engine::Finding, words: &Words) -> String {
     let said = match word.verdict {
         Verdict::Right => "My mistake",
@@ -1042,7 +947,6 @@ fn word_text(word: &LastWord, first: &csmango_engine::Finding, words: &Words) ->
     }
 }
 
-/// A reason the user may give for "not on me", as its chip says it.
 fn reason_name(reason: NotOnMe) -> &'static str {
     match reason {
         NotOnMe::TeammatesJob => "Teammate's job",
@@ -1052,18 +956,14 @@ fn reason_name(reason: NotOnMe) -> &'static str {
     }
 }
 
-/// The surface a flag's evidence opens on.
 fn flag_card(cx: &App) -> Div {
     style::surface(cx).w_full().flex_none().flex().flex_col()
 }
 
-/// Who, which round, and when in it: "21airo · Round 1 · 0:34".
 fn byline(line: &QueueLine) -> String {
     format!("{} · Round {} · {}", line.who, line.round, line.clock)
 }
 
-/// Each topic of flags has its own mark: the colour of its swatch in the
-/// list and of the bar down an opened flag.
 fn topic_color(topic: FlagTopic, cx: &App) -> Hsla {
     match topic {
         FlagTopic::Positioning => style::flag_color(cx),
@@ -1073,7 +973,6 @@ fn topic_color(topic: FlagTopic, cx: &App) -> Hsla {
     }
 }
 
-/// Why the flag matters, its numbers as tiles, then who and where.
 fn detail(detail: &FlagDetail, cx: &App) -> Div {
     let rows =
         detail
@@ -1126,7 +1025,6 @@ fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
         }))
 }
 
-/// A closed row keeps the user's word on its flag as a small mark.
 fn said_mark(said: Option<Verdict>, cx: &App) -> Option<gpui_kit::component::Icon> {
     let mark = match said? {
         Verdict::Right => style::icon(Ic::ThumbsUp, style::good_color(cx)),
@@ -1142,7 +1040,6 @@ fn moments_to_review(total: usize) -> String {
     format!("{total} moments to review")
 }
 
-/// "3 of 34" beside a bar filled that far.
 fn progress(at: usize, total: usize, cx: &App) -> Div {
     let percent = at as f32 / total as f32 * 100.0;
     style::row()

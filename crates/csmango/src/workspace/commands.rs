@@ -1,6 +1,3 @@
-//! What the keys and the palette ask of the window. A key and a palette
-//! line that do the same thing end in the same arm of `run`.
-
 use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title};
 use csmango_feature_review::Step;
 use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
@@ -15,8 +12,6 @@ use crate::panels::{ClipsPanel, ReplayPanel, ReviewPanel};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
-/// The scopes in the order the palette lists them: the current screen's
-/// first, the ones that always apply last.
 const PALETTE_SCOPES: [Scope; 6] = [
     Scope::Review,
     Scope::Deaths,
@@ -28,7 +23,6 @@ const PALETTE_SCOPES: [Scope; 6] = [
 
 const LOOKS: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Cream, ThemeChoice::Night];
 
-/// What the app says when the system has no way to show a file dialog.
 const NO_FILE_DIALOG: &str = "Couldn't open the file picker. Drop the demo here instead.";
 
 fn queue_step(step: ListStep) -> Step {
@@ -38,7 +32,6 @@ fn queue_step(step: ListStep) -> Step {
     }
 }
 
-/// A palette line with no key of its own.
 fn entry(label: impl Into<SharedString>, run: AppCommand) -> PaletteEntry {
     PaletteEntry {
         label: label.into(),
@@ -47,8 +40,6 @@ fn entry(label: impl Into<SharedString>, run: AppCommand) -> PaletteEntry {
     }
 }
 
-/// The lines of the keys that work in a scope, each with its first key.
-/// The two that open and close the palette itself are left out.
 fn key_entries(scope: Scope) -> Vec<PaletteEntry> {
     SHORTCUTS
         .iter()
@@ -88,7 +79,6 @@ impl Workspace {
         }
     }
 
-    /// The scopes whose keys work on the current screen.
     fn live_scopes(&self) -> &'static [Scope] {
         if self.library().is_none() {
             return &[];
@@ -96,13 +86,9 @@ impl Workspace {
         scopes_on(self.screen)
     }
 
-    /// The tags the keys are matched against. While an overlay covers the
-    /// screen the screen's own keys rest, so a letter typed in the palette
-    /// is only a letter.
     pub(super) fn key_context(&self, typing: bool) -> KeyContext {
         let mut tags = KeyContext::default();
         if typing {
-            // A note being typed takes letters as the palette does.
             tags.add(context::PALETTE);
             return tags;
         }
@@ -118,7 +104,6 @@ impl Workspace {
         tags
     }
 
-    /// Every key of the table lands here.
     pub(super) fn run_shortcut(&mut self, run: &Run, window: &mut Window, cx: &mut Context<Self>) {
         if self.library().is_some() {
             self.run(run.0, window, cx);
@@ -162,8 +147,6 @@ impl Workspace {
         }
     }
 
-    /// A line of the palette was chosen: the palette goes, then the line
-    /// is done as its key would do it.
     pub(crate) fn run_from_palette(
         &mut self,
         what: AppCommand,
@@ -174,8 +157,6 @@ impl Workspace {
         self.run(what, window, cx);
     }
 
-    /// Puts away the palette or the sheet of keys and gives the keyboard
-    /// back to the screen.
     pub(crate) fn close_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.overlay = None;
         self.focus.focus(window, cx);
@@ -217,7 +198,6 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Asks the system for demo files and imports the ones picked.
     fn add_demos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.is_some() {
             self.close_overlay(window, cx);
@@ -232,15 +212,11 @@ impl Workspace {
             prompt: Some("Add".into()),
         });
         self.show_screen(Screen::Matches, cx);
-        cx.spawn(async move |workspace, cx| {
-            match picked.await {
-                // Nothing picked is the user's own answer.
-                Ok(Ok(None)) => {}
-                Ok(Ok(Some(demos))) => store.ask(StoreRequest::ImportDemos(demos)),
-                Ok(Err(_)) | Err(_) => {
-                    // A window that closed in the meantime has no one to tell.
-                    let _gone = workspace.update(cx, Self::say_no_file_dialog);
-                }
+        cx.spawn(async move |workspace, cx| match picked.await {
+            Ok(Ok(None)) => {}
+            Ok(Ok(Some(demos))) => store.ask(StoreRequest::ImportDemos(demos)),
+            Ok(Err(_)) | Err(_) => {
+                let _gone = workspace.update(cx, Self::say_no_file_dialog);
             }
         })
         .detach();
@@ -260,12 +236,10 @@ impl Workspace {
         }
     }
 
-    /// Steps through the list of the current screen.
     fn step_row(&self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
         };
-        // In full screen N and P go from clip to clip.
         if self.screen == Screen::Deaths && library.replay.read(cx).clips_are_full(cx) {
             library
                 .clips
@@ -286,8 +260,6 @@ impl Workspace {
         }
     }
 
-    /// Opens the match the keyboard is on, or plays the picked flag or
-    /// death again.
     fn open_row(&self, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -318,8 +290,6 @@ impl Workspace {
         }
     }
 
-    /// Does something to the flags, on the Review screen: asked from
-    /// elsewhere through the palette, Review is shown first.
     fn run_in_review(&mut self, what: ReviewCommand, cx: &mut Context<Self>) {
         let Some(review) = self.library().map(|library| library.review.clone()) else {
             return;
@@ -363,10 +333,6 @@ impl Workspace {
         }
     }
 
-    /// What the palette offers, made as it opens. First what the screen on
-    /// show is for: on Matches the matches themselves, elsewhere the keys
-    /// of the screen. Then the open match's other commands, then every
-    /// match, then Settings.
     fn palette_groups(&self, cx: &Context<Self>) -> Vec<PaletteGroup> {
         let Some(library) = self.library() else {
             return Vec::new();
@@ -410,7 +376,6 @@ impl Workspace {
         groups
     }
 
-    /// What a scope can do to the open match that no key does.
     fn unkeyed_entries(
         &self,
         scope: Scope,
@@ -445,8 +410,6 @@ impl Workspace {
     }
 }
 
-/// The topic T goes to from a topic: all flags, then each topic in the
-/// sidebar's order, then all flags again.
 fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {
     let Some(topic) = topic else {
         return TOPICS.first().map(|named| named.topic);
@@ -455,8 +418,6 @@ fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {
     TOPICS.get(place + 1).map(|named| named.topic)
 }
 
-/// The topics and the two filters of the flags, and "This is me" while the
-/// flags shown are someone else's.
 fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry> {
     let review = library.review.read(cx);
     let all = entry(
@@ -482,7 +443,6 @@ fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntr
         .collect()
 }
 
-/// Every match in the library, to open by its map and score.
 fn match_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry> {
     let rows = library.list.read(cx).matches().iter();
     rows.map(|row| {

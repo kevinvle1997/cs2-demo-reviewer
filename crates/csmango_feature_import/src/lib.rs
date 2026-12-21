@@ -1,7 +1,3 @@
-//! The import feature: demos the user hands over, or that appear in a
-//! watched folder, become jobs, and each job is one run of the worker
-//! program.
-
 mod import_demos;
 mod run_job;
 mod watch;

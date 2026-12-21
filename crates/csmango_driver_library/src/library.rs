@@ -35,8 +35,6 @@ pub fn open_library(root: &Path) -> Result<Box<dyn LibraryDriver>, DriverError> 
     }))
 }
 
-/// Best effort: staging that cannot be listed or removed is left for the
-/// next time, and costs disk space only.
 fn remove_stale_staging(staging: &Path) {
     let Ok(left_behind) = std::fs::read_dir(staging) else {
         return;
@@ -56,7 +54,6 @@ fn remove_stale_staging(staging: &Path) {
 
 struct FolderLibrary {
     root: PathBuf,
-    /// This process's own folder under staging, made when first used.
     staging: PathBuf,
 }
 

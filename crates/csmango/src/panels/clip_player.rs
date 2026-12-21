@@ -1,6 +1,3 @@
-//! Both clips of a death played side by side inside the app, over the
-//! replay: the user's own view and the killer's, on one clock.
-
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -28,34 +25,27 @@ const BITS_PER_PIXEL: u16 = 32;
 const VIEW_GAP: f32 = 12.0;
 const SPEEDS: [PlayerSpeed; 3] = [PlayerSpeed::Quarter, PlayerSpeed::Half, PlayerSpeed::Normal];
 
-/// One clip to play, and what to call it over its picture.
 pub(crate) struct ClipToPlay {
     pub(crate) label: &'static str,
     pub(crate) file: PathBuf,
 }
 
-/// The clips of one death, and where the FFmpeg that reads them is.
 pub(crate) struct ClipsToPlay {
     pub(crate) title: SharedString,
     pub(crate) clips: Vec<ClipToPlay>,
     pub(crate) tools: PathBuf,
 }
 
-/// Told to the replay panel: the player asks to be taken away, or went
-/// into full screen or out of it.
 pub(crate) enum ClipPlayerEvent {
     Closed,
     FullScreen,
 }
 
-/// One clip as read so far.
 struct View {
     label: &'static str,
     file: PathBuf,
-    /// Each frame as a picture GPUI can decode, made on the reading thread.
     frames: Vec<Image>,
     complete: bool,
-    /// The current frame as a texture, by its place.
     on_show: Option<(usize, Arc<RenderImage>)>,
 }
 
@@ -68,29 +58,19 @@ impl View {
 pub(crate) struct ClipPlayer {
     title: SharedString,
     views: Vec<View>,
-    /// Where the FFmpeg that reads the clips is.
     tools: PathBuf,
-    /// Counts the times the clips were read; frames of an older reading
-    /// are dropped.
     reading: u32,
-    /// The player covers the whole screen, one view at a time.
     full: bool,
-    /// The current view in full screen, by its place.
     shown: usize,
     clock: ClipClock,
     last_tick: Option<Instant>,
     tick_requested: bool,
-    /// Textures no longer shown, freed at the next frame.
     stale: Vec<Arc<RenderImage>>,
 }
 
 impl EventEmitter<ClipPlayerEvent> for ClipPlayer {}
 
 impl ClipPlayer {
-    /// Starts reading every clip, each on a thread of its own, and plays
-    /// them as soon as the first frames are in.
-    /// `full` carries full screen over from the clips played before, with
-    /// the view they showed.
     pub(crate) fn new(
         play: ClipsToPlay,
         full: Option<usize>,
@@ -127,8 +107,6 @@ impl ClipPlayer {
         player
     }
 
-    /// Reads every clip from the start, at the size the player has now.
-    /// The clock keeps its place.
     fn read_all(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.reading = self.reading.wrapping_add(1);
         let size = if self.full {
@@ -150,8 +128,6 @@ impl ClipPlayer {
         }
     }
 
-    /// Full screen and back. The window goes full screen with the player,
-    /// and the clips are read again at the size that suits it.
     pub(crate) fn toggle_full(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.full = !self.full;
         if window.is_fullscreen() != self.full {
@@ -167,7 +143,6 @@ impl ClipPlayer {
         self.full
     }
 
-    /// Full screen shows the other view: the user's own or the killer's.
     pub(crate) fn switch_view(&mut self, cx: &mut Context<Self>) {
         if self.views.len() > 1 {
             self.shown = (self.shown + 1) % self.views.len();
@@ -180,8 +155,6 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    /// The frames every view can show: the shortest clip read so far,
-    /// leaving out a clip that could not be read.
     fn held(&self) -> FramesHeld {
         let readable = self.views.iter().filter(|view| !view.failed());
         let held = readable.clone().map(|view| view.frames.len()).min();
@@ -221,7 +194,6 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    /// A frame on, or back when `frames` is negative, paused.
     pub(crate) fn step(&mut self, frames: i32, cx: &mut Context<Self>) {
         let held = self.held();
         for _ in 0..frames.unsigned_abs() {
@@ -240,9 +212,6 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    /// Frees the visible textures for the next clips to take this one's
-    /// place. In full screen the window stays so, and the current view is
-    /// returned for the next player to keep.
     pub(crate) fn hand_on(&mut self, window: &mut Window, _: &mut Context<Self>) -> Option<usize> {
         for view in &mut self.views {
             self.stale
@@ -252,8 +221,6 @@ impl ClipPlayer {
         self.full.then_some(self.shown)
     }
 
-    /// Frees the visible textures, leaves full screen, then asks to be
-    /// taken away.
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for view in &mut self.views {
             self.stale
@@ -268,7 +235,6 @@ impl ClipPlayer {
 
     fn free_stale(&mut self, window: &mut Window) {
         for image in self.stale.drain(..) {
-            // Freeing waits for frames that still paint the texture.
             window.drop_image(image).ok();
         }
     }
@@ -284,7 +250,6 @@ impl ClipPlayer {
         self.tick_requested = true;
         let player = cx.weak_entity();
         window.on_next_frame(move |_, cx: &mut App| {
-            // The player can be closed by the next frame.
             player.update(cx, |player, cx| player.tick(cx)).ok();
         });
     }
@@ -300,8 +265,6 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    /// Each view's texture for the frame the clock is on, made only when
-    /// the frame changed.
     fn bring_frames_up(&mut self, cx: &App) {
         let frame = self.clock.frame(self.held().held);
         for view in &mut self.views {
@@ -351,8 +314,6 @@ impl ClipPlayer {
             .child(close)
     }
 
-    /// In full screen, which view is shown: one button each, and Tab
-    /// to switch.
     fn view_choice(&self, cx: &Context<Self>) -> Div {
         let buttons = self.views.iter().enumerate().map(|(place, view)| {
             let id = ("clip-view", place);
@@ -415,7 +376,6 @@ impl ClipPlayer {
             .on_click(cx.listener(move |player, _, _, cx| player.set_speed(speed, cx)))
     }
 
-    /// "1.23 of 6.00 s", counted in the clip's own time.
     fn clock_words(&self) -> String {
         let held = self.held();
         let rate = f32::from(PLAYER_FRAMES_PER_SECOND);
@@ -434,7 +394,6 @@ impl ClipPlayer {
                 .into_any_element(),
             (None, false) => style::note("Loading clip…", cx).into_any_element(),
         };
-        // In full screen the label is the chosen button over the picture.
         let label = (!full).then(|| style::note(view.label, cx));
         style::column()
             .flex_1()
@@ -446,7 +405,6 @@ impl ClipPlayer {
     }
 }
 
-/// A frame as large as its place allows, kept to the clip's shape.
 fn picture(image: Arc<RenderImage>, cx: &App) -> impl IntoElement + use<> {
     let background = style::line_color(cx);
     canvas(
@@ -462,7 +420,6 @@ fn picture(image: Arc<RenderImage>, cx: &App) -> impl IntoElement + use<> {
     .size_full()
 }
 
-/// The largest box of the clip's shape inside `bounds`, centred.
 fn fit(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
     let shape = PLAYER_WIDTH as f32 / PLAYER_HEIGHT as f32;
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -479,7 +436,6 @@ fn fit(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-/// Which clip a reading is of, which reading it is, and the frame size.
 #[derive(Clone, Copy)]
 struct Reading {
     place: usize,
@@ -487,9 +443,6 @@ struct Reading {
     size: (u32, u32),
 }
 
-/// Reads one clip on a thread of its own and hands each frame to the
-/// player. Closing the player, or a newer reading, ends the thread at its
-/// next frame, and with it FFmpeg.
 fn read_clip(
     reading: Reading,
     file: PathBuf,
@@ -550,8 +503,6 @@ fn read_frames(
     }
 }
 
-/// A frame as a picture GPUI decodes when it is shown: a JPEG as it
-/// is, raw pixels as a 32-bit BMP stored top row first.
 fn picture_of(frame: VideoFrame) -> Image {
     match frame.pixels {
         FramePixels::Jpeg(jpeg) => Image::from_bytes(ImageFormat::Jpeg, jpeg),
@@ -572,7 +523,6 @@ fn bmp(width: u32, height: u32, bgra: &[u8]) -> Vec<u8> {
     bmp.extend_from_slice(&start.to_le_bytes());
     bmp.extend_from_slice(&INFO_HEADER_BYTES.to_le_bytes());
     bmp.extend_from_slice(&width.to_le_bytes());
-    // A negative height says the rows run from the top.
     bmp.extend_from_slice(&(-height).to_le_bytes());
     bmp.extend_from_slice(&1_u16.to_le_bytes());
     bmp.extend_from_slice(&BITS_PER_PIXEL.to_le_bytes());

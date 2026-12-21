@@ -7,9 +7,6 @@ use crate::model::LostDuel;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// C7: a lost fight that began with the player's crosshair far from the
-/// enemy. Walls are not known yet, so the angle is taken half a second
-/// before the first bullet whether or not the enemy could be seen then.
 pub(crate) struct CrosshairFar;
 
 static READS: [&TableSpec; 3] = [&SHOTS, &TICKS, &KILLS];

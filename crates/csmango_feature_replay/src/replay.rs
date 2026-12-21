@@ -14,43 +14,23 @@ use csmango_engine::{
 
 use crate::open_match::Opened;
 
-/// An open match being played back. This is plain state the window holds:
-/// nothing here reads the disk, so a frame may call any of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Replay {
     open: OpenMatch,
     playback: Playback,
-    /// The ticks of one round. They are the shown round's, except for the
-    /// moment after the replay moved to another round and before its ticks
-    /// arrived.
     ticks: RoundTicks,
     projection: Option<MapProjection>,
-    /// The timeline marks of the round the replay is in. They change only
-    /// when the round does, so no frame works them out.
     markers: Vec<RoundMarker>,
-    /// Counted once when the match is opened.
     scoreboard: Vec<ScoreLine>,
-    /// Which of the match's flags are marked on the timeline: the ones the
-    /// review queue shows.
     flag_filter: FindingFilter,
-    /// The guns of the match's game build, read once when it is opened.
     guns: WeaponTable,
-    /// The fight last gone to: its round and whose fight it was.
     asked: Option<(u16, AimAsk)>,
-    /// That fight, once its round's ticks are held.
     aim: Option<AimView>,
-    /// The moments of the match the user marked, by round.
     bookmarks: Vec<(u16, Tick)>,
-    /// The story of the round whose ticks are held, told once they arrive.
     story: StoryLines,
-    /// The flag gone to last, as the map shows it while the replay is in it.
     spot: Option<Spotlight>,
-    /// The part of the map its players move through, once its round's
-    /// ticks are held.
     spot_box: Option<RadarBox>,
-    /// The flag's moment plays again from its start when it ends.
     loops: bool,
-    /// The map zooms to the flag's moment while it plays.
     zooms: bool,
 }
 
@@ -58,19 +38,14 @@ pub struct Replay {
 /// in a site, not so far that the room around is lost.
 const MOST_ZOOM: f32 = 2.5;
 
-/// A moment of the open match to play from, with the fight to show
-/// beside it: a death that has clips, for one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ReplayMoment {
     pub round: u16,
-    /// Where playing starts.
     pub from: Tick,
     pub fight: AimAsk,
 }
 
 impl Replay {
-    /// `None` for a match without a first round, which the gate never lets
-    /// into the library.
     pub fn new(opened: Opened) -> Option<Self> {
         let playback = playback_at_round(1, &opened.open.rounds)?;
         let projection = map_projection(&opened.open.header.map)
@@ -104,7 +79,6 @@ impl Replay {
         Some(replay)
     }
 
-    /// The marks of the round the replay is in now.
     fn mark_round(&mut self) {
         let number = self.playback.round;
         let round = self.open.rounds.iter().find(|round| round.number == number);
@@ -116,33 +90,26 @@ impl Replay {
         });
     }
 
-    /// The match's findings and metrics as other thresholds made them.
     pub fn show_findings(&mut self, findings: Vec<Finding>, metrics: Vec<Metric>) {
         self.open.findings = findings;
         self.open.metrics = metrics;
         self.mark_round();
     }
 
-    /// Marks the moments the user marked in this match.
     pub fn show_bookmarks(&mut self, bookmarks: Vec<(u16, Tick)>) {
         self.bookmarks = bookmarks;
         self.mark_round();
     }
 
-    /// The round and the tick the replay stands at.
     pub fn here(&self) -> (u16, Tick) {
         (self.playback.round, self.tick())
     }
 
-    /// Marks the flags this filter shows, and no others.
     pub fn show_flags(&mut self, filter: FindingFilter) {
         self.flag_filter = filter;
         self.mark_round();
     }
 
-    /// Starts playing a little before one of the match's findings, named
-    /// by its place among them. A place the match does not have changes
-    /// nothing.
     pub fn go_to_flag(&mut self, index: usize) {
         let Some(finding) = self.open.findings.get(index) else {
             return;
@@ -160,8 +127,6 @@ impl Replay {
         self.view_fight();
     }
 
-    /// The part of the map the flag's players move through, once the
-    /// ticks of its round are held.
     fn frame_spot(&mut self) {
         self.spot_box = match (&self.spot, &self.projection) {
             (Some(spot), Some(projection)) => spot_box(spot, &self.ticks, projection),
@@ -169,20 +134,16 @@ impl Replay {
         };
     }
 
-    /// The flag on show while the replay is inside its moment.
     fn spot_on_show(&self) -> Option<&Spotlight> {
         let spot = self.spot.as_ref()?;
         let here = self.missing_round().is_none();
         (here && spot.holds(self.playback.round, self.playback.tick)).then_some(spot)
     }
 
-    /// The flag's moment is on the map now: the loop and zoom switches
-    /// mean something.
     pub fn shows_spot(&self) -> bool {
         self.spot_on_show().is_some()
     }
 
-    /// No flag is under review any more: the map shows everyone again.
     pub fn leave_spot(&mut self) {
         self.spot = None;
         self.spot_box = None;
@@ -214,7 +175,6 @@ impl Replay {
         }
     }
 
-    /// Starts playing at a moment and shows the fight it names.
     pub fn go_to_moment(&mut self, moment: &ReplayMoment) {
         self.leave_spot();
         self.command(PlaybackCommand::PlayFrom {
@@ -225,15 +185,10 @@ impl Replay {
         self.view_fight();
     }
 
-    /// The fight last gone to, seen from its player. `None` for a flag
-    /// that is about no fight, while the round's ticks are being read,
-    /// and once the replay has left the fight's round.
     pub fn aim_view(&self) -> Option<&AimView> {
         self.aim.as_ref()
     }
 
-    /// Builds the aim view of the fight gone to, if its round is the one
-    /// the replay holds the ticks of.
     fn view_fight(&mut self) {
         let held = self
             .asked
@@ -263,12 +218,10 @@ impl Replay {
         round_events(&self.open.kills, &self.open.events, self.playback.round)
     }
 
-    /// The moment shown as a whole tick: the one the replay has reached.
     fn tick(&self) -> Tick {
         Tick(self.playback.tick.floor() as i32)
     }
 
-    /// The side a player is on in the round the replay is in.
     pub fn side_of(&self, slot: PlayerSlot) -> Option<Side> {
         let number = self.playback.round;
         let round = self
@@ -280,24 +233,18 @@ impl Replay {
         Some(round.side_of(player.team))
     }
 
-    /// The marks of the shown round's timeline: the round's own from left
-    /// to right, then its flags.
     pub fn markers(&self) -> &[RoundMarker] {
         &self.markers
     }
 
-    /// One line per roster slot, in slot order.
     pub fn scoreboard(&self) -> &[ScoreLine] {
         &self.scoreboard
     }
 
-    /// The round's latest kills at this moment, oldest first.
     pub fn kill_feed(&self) -> &[KillFact] {
         kill_feed(self.round_events().kills, self.tick())
     }
 
-    /// Refills `out` with this moment's roster. While a round's ticks are
-    /// missing, it holds nobody.
     pub fn fill_roster(&self, out: &mut Vec<RosterLine>) {
         if self.missing_round().is_some() {
             out.clear();
@@ -328,14 +275,11 @@ impl Replay {
         self.playback = playback;
         if round_changed {
             self.mark_round();
-            // The fight gone to was in the round the replay has now left.
             self.asked = None;
             self.aim = None;
         }
     }
 
-    /// Moves a playing replay on by `elapsed` of real time. It waits while
-    /// the ticks of the round it has reached are still being read.
     pub fn advance(&mut self, elapsed: Duration) {
         if self.missing_round().is_some() {
             return;
@@ -356,7 +300,6 @@ impl Replay {
         }
     }
 
-    /// The round the replay is in but does not hold the ticks of yet.
     pub fn missing_round(&self) -> Option<RoundRequest> {
         let held = self.ticks.round == self.playback.round;
         (!held).then_some(RoundRequest {
@@ -383,7 +326,6 @@ impl Replay {
         self.tell_round();
     }
 
-    /// Tells the story of the round whose ticks are held.
     fn tell_round(&mut self) {
         let story = round_story(&self.open, &self.ticks, &self.guns);
         let words = words_in(Language::English);
@@ -392,14 +334,10 @@ impl Replay {
         });
     }
 
-    /// The tags and sentences of the round on show. Empty while its ticks
-    /// are still being read.
     pub fn story(&self) -> Option<&StoryLines> {
         self.missing_round().is_none().then_some(&self.story)
     }
 
-    /// Refills `out` with this moment's players, grenades and bomb. While
-    /// a round's ticks are missing, the list holds none of them.
     pub fn fill(&self, paint: &ReplayPaint<'_>, out: &mut DrawList) {
         let ready = self.missing_round().is_none();
         let (Some(projection), true) = (&self.projection, ready) else {
@@ -433,7 +371,6 @@ impl Replay {
     }
 }
 
-/// What a frame brings to a replay to be drawn.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ReplayPaint<'a> {
     pub view: &'a ViewTransform,

@@ -1,6 +1,3 @@
-//! Budget: a library of 5,000 matches lists from the index in
-//! under 50 ms, and the matches to catch up are found in under 100 ms.
-
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
@@ -39,7 +36,6 @@ fn generated_row(number: u32) -> MatchRow {
         kills: 200,
         lines: (0..10).map(line).collect(),
         manifest_digest: format!("digest {number}"),
-        // One match in ten was made with older rules.
         analysis: if number.is_multiple_of(10) {
             "old"
         } else {

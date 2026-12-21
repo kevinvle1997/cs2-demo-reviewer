@@ -11,8 +11,6 @@ use crate::problem::Problem;
 use crate::resources::{ResourcePlan, plan_resources};
 use crate::types::Bytes;
 
-/// A demo comes from someone else's server: it passes this before any byte
-/// of it is read or parsed.
 pub fn check_demo_size(size: Bytes) -> Result<(), Problem> {
     let too_large = size > DEMO_SIZE_CAP;
     if too_large {
@@ -24,10 +22,6 @@ pub fn check_demo_size(size: Bytes) -> Result<(), Problem> {
     Ok(())
 }
 
-/// A file's bytes as the demo they hold. A plain demo is handed back as it
-/// came; a packed one is unpacked by the library's driver, which stops a
-/// byte past the size cap, so a small file that unpacks into something
-/// huge is refused like a huge demo.
 pub fn unpacked_demo(
     file: Vec<u8>,
     library: &dyn LibraryDriver,
@@ -64,8 +58,6 @@ pub fn demo_outline(
         .map_err(|error| problem_from(error, diagnostics))
 }
 
-/// Decodes a demo into its fact tables. A demo that fails a check of the
-/// gate stores nothing, and the check that failed goes to `diagnostics`.
 pub fn demo_facts(
     demo: &[u8],
     driver: &dyn DemoDriver,
@@ -81,7 +73,6 @@ pub fn demo_facts(
     })
 }
 
-/// The PC as the app found it at start, and the limits worked out from it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Machine {
     pub data_folder: PathBuf,

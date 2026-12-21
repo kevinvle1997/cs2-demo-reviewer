@@ -8,14 +8,8 @@ use csmango_driver_os::open_machine_driver;
 use csmango_driver_parquet::open_table_driver;
 use csmango_worker::{Console, Openers, run};
 
-/// How the worker ends when the app that started it is gone. Nobody reads it.
 const APP_IS_GONE: i32 = 3;
 
-/// The app holds the other end of this program's input for as long as it
-/// lives and never writes to it. When that end closes the app is gone,
-/// however it went, and nobody is left to read the lines: the import
-/// stops where it is. A bundle is committed in one step, so stopping
-/// never leaves half of one.
 fn stop_when_the_app_is_gone() {
     thread::spawn(|| {
         // An input that cannot be read is treated as one that has closed.

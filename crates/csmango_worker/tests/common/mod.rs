@@ -1,4 +1,3 @@
-//! Runs the worker in this process, with its real drivers.
 #![allow(
     dead_code,
     reason = "each test file uses its own share of these helpers"

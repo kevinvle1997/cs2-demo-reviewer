@@ -110,8 +110,9 @@ pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver, diagnostics: &mut Vec<S
   say: why, an outside constraint (a file format, a library's quirk), a
   surprise, or the reason for a bound. One line.
 - A comment that restates its name, its signature or the line below it goes.
-  `missing_docs` stays off: it asks for a doc everywhere and gets the
-  restating kind.
+  So does a `///` that only says what a type, field or function is: no item
+  gets a doc comment just for being there. `missing_docs` stays off: it asks
+  for a doc everywhere and gets the restating kind.
 - What always stays: `// SAFETY:` on every `unsafe` block, a `reason = "..."`
   on every `#[expect]` or `#[allow]`, a tuning constant's why, and an early
   exit's why when its condition doesn't say it.

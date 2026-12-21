@@ -1,6 +1,3 @@
-//! The index driver: the list of matches and the job queue in one SQLite
-//! file. Only the app opens it, on the one thread that writes it.
-
 mod failure;
 mod jobs;
 mod matches;
@@ -13,8 +10,6 @@ use rusqlite::Connection;
 
 use crate::failure::failed;
 
-/// Opens the index file, making it if it is new. An index written by another
-/// schema version is emptied: its matches are listed again from the library.
 pub fn open_index(file: &Path) -> Result<Box<dyn IndexDriver>, DriverError> {
     let connection = Connection::open(file).map_err(|error| failed("opening the index", &error))?;
     schema::prepare(&connection).map_err(|error| failed("preparing the index", &error))?;

@@ -8,23 +8,17 @@ use crate::model::LostDuel;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// C9: a fight in which the player shot at their killer, landed nothing
-/// and died. It is what a clip is recorded for.
 pub(crate) struct WhiffedDuel;
 
 static READS: [&TableSpec; 4] = [&SHOTS, &DAMAGES, &KILLS, &TICKS];
 
-static THRESHOLDS: [ThresholdSpec; 1] = [
-    // One or two bullets that miss are a peek that went wrong. From the
-    // third on the player had the time to land one.
-    ThresholdSpec {
-        key: "whiff_shots",
-        default: 3.0,
-        min: 1.0,
-        max: 10.0,
-        unit: Unit::Count,
-    },
-];
+static THRESHOLDS: [ThresholdSpec; 1] = [ThresholdSpec {
+    key: "whiff_shots",
+    default: 3.0,
+    min: 1.0,
+    max: 10.0,
+    unit: Unit::Count,
+}];
 
 static SPEC: RuleSpec = RuleSpec {
     key: "whiffed_duel",

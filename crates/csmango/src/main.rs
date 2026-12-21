@@ -1,5 +1,3 @@
-//! The app shell: the window, and the one crate that knows GPUI. It reads the
-//! clock and the PC, asks the engine what to do, and draws the answer.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod frame_loop;
@@ -25,19 +23,12 @@ use gpui_kit::{
 
 use crate::workspace::Workspace;
 
-/// Runs the frame-time check as soon as the window opens, saves the report
-/// and quits.
 const SPIKE_A_FLAG: &str = "--spike-a";
 
-/// What the command line asks of the window.
 #[derive(Clone)]
 pub(crate) struct Launch {
     pub(crate) check_and_quit: bool,
-    /// Demo files named on the command line, as when demos are dropped on
-    /// the program's icon. They are imported as the window opens.
     pub(crate) demos: Vec<PathBuf>,
-    /// Whether the window is drawn at the screen's own pixels, which is what
-    /// keeps lines and letters sharp on a display set above 100%.
     pub(crate) screen_pixels: bool,
 }
 

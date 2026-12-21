@@ -6,11 +6,8 @@ use csmango_engine::{
     catch_up_job, import_arguments, problem_from, supervise, supervised,
 };
 
-/// How long one wait for the worker lasts. A quiet worker is looked at this
-/// often, which is fine against a limit counted in minutes.
 const WORKER_WAIT: Duration = Duration::from_secs(1);
 
-/// What a job runs with.
 pub struct JobRun<'a> {
     pub worker: &'a dyn WorkerDriver,
     pub places: WorkerPlaces<'a>,
@@ -18,9 +15,6 @@ pub struct JobRun<'a> {
     pub now: &'a dyn Fn() -> Duration,
 }
 
-/// Runs one import job to its end in a worker process and returns the job
-/// in its final state. `progressed` is told each time the job names a new
-/// stage. This blocks for as long as the import takes.
 pub fn run_import_job(
     job: JobRow,
     run: &JobRun<'_>,
@@ -37,8 +31,6 @@ pub fn run_import_job(
     )
 }
 
-/// Catches one stored match up in a worker process, followed as an import
-/// job is. The job returned is done when the match is current now.
 pub fn run_catch_up(
     match_id: MatchId,
     run: &JobRun<'_>,
@@ -56,7 +48,6 @@ pub fn run_catch_up(
     )
 }
 
-/// A job and what its worker is started with.
 struct WorkerJob<'a> {
     job: JobRow,
     arguments: &'a [OsString],

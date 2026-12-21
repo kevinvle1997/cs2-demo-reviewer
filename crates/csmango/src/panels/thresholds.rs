@@ -24,18 +24,11 @@ const SLIDER_WIDTH: f32 = 200.0;
 /// Room for "750 units" and, under it, "default 750 units".
 const VALUE_WIDTH: f32 = 130.0;
 
-/// The Thresholds card of Settings: a slider for every number a rule
-/// compares against. Each move is kept and the open match's flags are made
-/// again with it, so the count beside each rule follows the slider.
 pub(crate) struct ThresholdsPanel {
     store: StoreHandle,
     replay: Rc<RefCell<Option<Replay>>>,
     tuning: Tuning,
-    /// One per threshold, in the order of `threshold_rows`.
     sliders: Vec<ThresholdSlider>,
-    /// The sliders are to be put where the kept thresholds are on the next
-    /// draw: after the settings were first read, and after a reset. Not
-    /// after a move, which came from a slider that is already there.
     sliders_are_stale: bool,
     words: Words,
     _moved: Vec<Subscription>,
@@ -185,8 +178,6 @@ impl ThresholdsPanel {
             .child(control)
     }
 
-    /// Always there, so the page does not shift under a slider being
-    /// dragged when the first threshold moves.
     fn reset_button(&self, cx: &mut Context<Self>) -> Div {
         let button = style::small(style::ghost_button("reset-thresholds", "Reset all"))
             .disabled(self.tuning.is_untuned())
