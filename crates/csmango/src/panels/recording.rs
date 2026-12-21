@@ -62,7 +62,7 @@ impl RecordingPanel {
     /// Set up, being set up, or ready.
     fn tools(&self, cx: &Context<Self>) -> AnyElement {
         if self.recorder.setting_up {
-            return style::fact_value("Downloading HLAE and FFmpeg", cx).into_any_element();
+            return style::fact_value("Downloading tools", cx).into_any_element();
         }
         if self.recorder.set_up {
             return style::fact_value("Ready", cx).into_any_element();
@@ -100,7 +100,7 @@ impl RecordingPanel {
         let idle = self.clips.idle_minutes;
         let minutes = if idle == 1 { "minute" } else { "minutes" };
         let does = format!(
-            "Records a newly imported match's clips once CS2 is closed and the PC has been left alone for {idle} {minutes}."
+            "Records new matches once CS2 is closed and the PC is idle for {idle} {minutes}."
         );
         let switch = self.on_off(
             ["record-by-itself-on", "record-by-itself-off"],
@@ -114,7 +114,7 @@ impl RecordingPanel {
         let switch = self.on_off(["fill-wide-on", "fill-wide-off"], ClipSwitch::FillWide, cx);
         style::setting_row(
             "Fill 16:9",
-            "After each recording, black bars are cut away and a 4:3 picture is stretched to 16:9, as a stretched game looks on your screen. Takes effect from the next recording.".to_owned(),
+            "Cuts black bars and stretches 4:3 to 16:9. Applies to new clips.".to_owned(),
             switch,
             cx,
         )
@@ -133,7 +133,7 @@ impl Render for RecordingPanel {
             .gap_4()
             .child(style::setting_row(
                 "Recording tools",
-                "HLAE and FFmpeg, downloaded once into CsMango's own folder. CS2 records the clips through them.".to_owned(),
+                "HLAE and FFmpeg, used by CS2 to record clips.".to_owned(),
                 self.tools(cx),
                 cx,
             ))
@@ -142,8 +142,8 @@ impl Render for RecordingPanel {
             .children(waiting)
             .child(self.stretch_row(cx))
             .child(style::setting_row(
-                "Where your clips are",
-                "Open a match and go to Deaths & clips (key 3). Record clips is over the list of your deaths; pick a death and press Play here to watch both views.".to_owned(),
+                "Find your clips",
+                "Open a match, then Deaths & clips (key 3).".to_owned(),
                 div(),
                 cx,
             ))

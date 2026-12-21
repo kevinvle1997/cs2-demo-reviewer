@@ -57,7 +57,7 @@ const RECORDING_FOLDER: &str = "recording";
 /// HLAE and FFmpeg, as setting up recording downloads them.
 const TOOLS_FOLDER: &str = "tools/hlae";
 /// Said once the game was started on a moment: it takes a while to show.
-const WATCH_STARTED: &str = "CS2 is opening on that moment. Close it when you have seen it.";
+const WATCH_STARTED: &str = "Opening CS2 at that moment.";
 /// The worker sits beside the app, in the same folder.
 const WORKER_PROGRAM: &str = if cfg!(windows) {
     "csmango_worker.exe"

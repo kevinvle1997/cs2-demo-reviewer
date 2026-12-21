@@ -69,7 +69,7 @@ pub fn clip_state(kept_bytes: Option<u64>) -> String {
     const MEGABYTE: f64 = 1024.0 * 1024.0;
     match kept_bytes {
         Some(bytes) => format!("recorded, {:.1} MB", bytes as f64 / MEGABYTE),
-        None => "not recorded yet".to_owned(),
+        None => "not recorded".to_owned(),
     }
 }
 
@@ -80,7 +80,7 @@ pub fn line_state(line: &ClipLine, kept: &[Option<u64>]) -> String {
     let (own, killer) = (of(line.own), line.killer.map(of));
     let none_yet = own.is_none() && killer.flatten().is_none();
     match killer {
-        _ if none_yet => format!("{}, not recorded yet", line.length),
+        _ if none_yet => format!("{}, not recorded", line.length),
         Some(killer) => format!(
             "{}. Mine: {}. Killer's: {}",
             line.length,
@@ -97,7 +97,7 @@ pub fn clips_summary(clips: &MatchClips, kept: &[Option<u64>]) -> String {
     let planned = clips.plan.clips.len();
     let recorded = kept.iter().flatten().count();
     let seconds: f64 = clips.plan.clips.iter().map(ClipRequest::seconds).sum();
-    format!("{recorded} of {planned} clips recorded, {seconds:.0} s of clips in all")
+    format!("{recorded} of {planned} clips, {seconds:.0} s")
 }
 
 /// How a run came out, for a sentence: recorded, missing, skipped.

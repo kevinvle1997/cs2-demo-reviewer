@@ -68,12 +68,10 @@ impl FocusPanel {
         if let Some(inputs) = &self.inputs {
             return (inputs.habit.clone(), inputs.cue.clone());
         }
-        let habit = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("What to work on, such as: stop before I shoot")
-        });
-        let cue = cx.new(|cx| {
-            InputState::new(window, cx).placeholder("What reminds you, such as: when I hear steps")
-        });
+        let habit =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Goal, e.g. stop before I shoot"));
+        let cue =
+            cx.new(|cx| InputState::new(window, cx).placeholder("Cue, e.g. when I hear steps"));
         self.inputs = Some(FocusInputs {
             habit: habit.clone(),
             cue: cue.clone(),
@@ -138,12 +136,9 @@ impl FocusPanel {
     fn current(&self, cx: &Context<Self>) -> Div {
         let card = card(cx).child(style::fact_name("Your focus", cx));
         let Some(focus) = self.habits.current() else {
-            return card.child(style::note(
-                "No focus yet. Pick one thing to work on for your next few matches.",
-                cx,
-            ));
+            return card.child(style::note("No focus yet. Pick one thing to work on.", cx));
         };
-        let end = style::small(style::quiet_button("end-focus", "End this focus"))
+        let end = style::small(style::quiet_button("end-focus", "End focus"))
             .on_click(cx.listener(|panel, _, _, _| panel.store.ask(Ask::Habit(HabitChange::End))));
         card.child(lines_of(focus_lines(focus, &self.words), cx))
             .child(style::row().pt_2().child(end))
@@ -151,13 +146,13 @@ impl FocusPanel {
 
     fn form(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let (habit, cue) = self.inputs(window, cx);
-        let start = style::main_button("start-focus", "Start this focus")
+        let start = style::main_button("start-focus", "Start focus")
             .on_click(cx.listener(|panel, _, window, cx| panel.start(window, cx)));
         let replaces = self
             .habits
             .current()
             .is_some()
-            .then(|| style::note("Starting a new focus ends the one you have now.", cx));
+            .then(|| style::note("This replaces your current focus.", cx));
         card(cx)
             .child(style::fact_name("A new focus", cx))
             .child(Input::new(&habit))
@@ -166,7 +161,7 @@ impl FocusPanel {
                 style::row()
                     .gap_2()
                     .items_center()
-                    .child(style::note("The flag that shows it slipping:", cx))
+                    .child(style::note("Track with flag:", cx))
                     .child(self.flag_menu(cx)),
             )
             .children(replaces)

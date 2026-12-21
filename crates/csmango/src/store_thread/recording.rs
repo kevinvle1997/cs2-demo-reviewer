@@ -19,7 +19,7 @@ use super::{Store, TOOLS_FOLDER, Told, Work, kept_settings, recorder_places, sen
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(30);
-const SET_UP_DONE: &str = "Recording is set up. Clips can be recorded now.";
+const SET_UP_DONE: &str = "Recording is ready.";
 
 /// What the Clips screen shows about the recorder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

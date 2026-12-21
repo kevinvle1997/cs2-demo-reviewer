@@ -26,7 +26,7 @@ impl FramesPanel {
         match self.frame_loop.read(cx).check() {
             Check::NotRun => body
                 .child(style::note(
-                    "Measures about 30 seconds of what the window is drawing and writes a report to paste back.",
+                    "Measures 30 s of drawing and writes a report.",
                     cx,
                 ))
                 .child(self.run_button(cx)),
@@ -54,7 +54,7 @@ impl FramesPanel {
         let button = if reported {
             style::quiet_button("run-frame-check", "Run again")
         } else {
-            style::quiet_button("run-frame-check", "Run frame-time check")
+            style::quiet_button("run-frame-check", "Run check")
         };
         button.on_click(move |_, _, cx| {
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(false, cx));
@@ -66,7 +66,7 @@ impl Render for FramesPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let readings = match self.frame_loop.read(cx).shown() {
             Some(shown) => reading_facts(style::column().gap_2(), shown, cx),
-            None => style::column().child(style::note("Waiting for the first frames", cx)),
+            None => style::column().child(style::note("Waiting for frames", cx)),
         };
         self.check_section(style::plain_body(cx).child(readings), cx)
     }
@@ -106,7 +106,7 @@ fn reading_facts(column: Div, shown: &Shown, cx: &Context<FramesPanel>) -> Div {
 fn check_summary(body: Div, result: Option<&CheckResult>, cx: &Context<FramesPanel>) -> Div {
     let Some(result) = result else {
         return body.child(style::note(
-            "No frames were measured. Keep the window visible while the check runs.",
+            "No frames measured. Keep the window visible.",
             cx,
         ));
     };
@@ -163,19 +163,17 @@ fn budget_status(redraw: Redraw, cx: &Context<FramesPanel>) -> Div {
 
 fn progress(elapsed: Duration) -> &'static str {
     match check_step(elapsed) {
-        CheckStep::Settle => "Settling before measuring",
-        CheckStep::Measure(Redraw::EveryRefresh) => "Measuring a redraw on every refresh",
-        CheckStep::Measure(Redraw::EverySecondRefresh) => {
-            "Measuring a redraw on every second refresh"
-        }
-        CheckStep::Done => "Writing the report",
+        CheckStep::Settle => "Settling",
+        CheckStep::Measure(Redraw::EveryRefresh) => "Measuring every refresh",
+        CheckStep::Measure(Redraw::EverySecondRefresh) => "Measuring every second refresh",
+        CheckStep::Done => "Writing report",
     }
 }
 
 fn saved_note(saved_to: Option<&Path>) -> String {
     match saved_to {
         Some(path) => format!("Saved to {}", path.display()),
-        None => "The report could not be saved to a file. Copy it from here.".to_owned(),
+        None => "Couldn't save the report. Copy it here.".to_owned(),
     }
 }
 

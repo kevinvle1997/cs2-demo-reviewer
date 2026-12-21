@@ -29,8 +29,7 @@ const PALETTE_SCOPES: [Scope; 6] = [
 const LOOKS: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Cream, ThemeChoice::Night];
 
 /// What the app says when the system has no way to show a file dialog.
-const NO_FILE_DIALOG: &str =
-    "The window for picking files could not be opened. Drop the demo file on this window instead.";
+const NO_FILE_DIALOG: &str = "Couldn't open the file picker. Drop the demo here instead.";
 
 fn queue_step(step: ListStep) -> Step {
     match step {
@@ -404,10 +403,7 @@ impl Workspace {
             Scope::Review => review_entries(library, cx),
             Scope::Deaths => vec![
                 entry("Record this match's clips", Do::Clips(ClipsDo::Record)),
-                entry(
-                    "Watch the picked death in CS2",
-                    Do::Clips(ClipsDo::WatchInGame),
-                ),
+                entry("Watch death in CS2", Do::Clips(ClipsDo::WatchInGame)),
             ],
             Scope::Match if self.screen.plays_the_match() => SPEEDS
                 .iter()

@@ -938,11 +938,8 @@ fn nothing_open(cx: &App) -> Div {
         .items_center()
         .justify_center()
         .gap_2()
-        .child(style::subtitle("Nothing open yet", cx))
-        .child(style::note(
-            "Pick a match in Matches, or drop a demo file anywhere on this window.",
-            cx,
-        ))
+        .child(style::subtitle("No match open", cx))
+        .child(style::note("Pick a match, or drop a demo here.", cx))
 }
 
 /// The library's panels, with the demos named on the command line asked

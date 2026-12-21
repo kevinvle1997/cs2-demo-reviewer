@@ -111,7 +111,7 @@ fn the_list_says_what_is_recorded_and_how_much_there_is() {
     let kept = [Some(3 * 1024 * 1024), None];
     let summary = clips_summary(&clips, &kept);
     assert!(
-        summary.starts_with("1 of 2 clips recorded, "),
+        summary.starts_with("1 of 2 clips, "),
         "one file of the two is there: {summary}"
     );
     assert_eq!(
@@ -119,17 +119,17 @@ fn the_list_says_what_is_recorded_and_how_much_there_is() {
         "recorded, 3.0 MB",
         "a file's size in megabytes"
     );
-    assert_eq!(clip_state(kept[1]), "not recorded yet", "no file yet");
+    assert_eq!(clip_state(kept[1]), "not recorded", "no file yet");
     let line = &clip_lines(&clips)[0];
     let length = &line.length;
     assert_eq!(
         line_state(line, &[None, None]),
-        format!("{length}, not recorded yet"),
+        format!("{length}, not recorded"),
         "a moment with no file says so once"
     );
     assert_eq!(
         line_state(line, &kept),
-        format!("{length}. Mine: recorded, 3.0 MB. Killer's: not recorded yet"),
+        format!("{length}. Mine: recorded, 3.0 MB. Killer's: not recorded"),
         "once one is there, each view says where it stands"
     );
 }
@@ -215,7 +215,7 @@ fn a_run_hands_the_recorder_the_demo_and_the_clips_folder_and_says_how_it_went()
     );
     assert_eq!(
         reply.sentences,
-        ["Recorded 1 of 2 clips. The game left no file for 1."],
+        ["Recorded 1 of 2 clips. 1 missing."],
         "the user is told what came of the run"
     );
     assert_eq!(
@@ -300,7 +300,7 @@ fn a_skipped_clip_is_said_with_its_reason() {
     let takes = [Take::Recorded { bytes: 1 }, Take::Skipped];
     assert_eq!(
         recorded_sentence(&takes),
-        "Recorded 1 of 2 clips. 1 were skipped: the player's name cannot be given to the game.",
+        "Recorded 1 of 2 clips. 1 skipped: player name not supported.",
         "a name the game cannot be given is not a silent gap"
     );
 }

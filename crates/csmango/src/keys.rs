@@ -190,16 +190,11 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
-        "Search commands and matches",
+        "Search",
         Do::Palette,
     ),
-    on(
-        Scope::Anywhere,
-        &["ctrl-b"],
-        "Fold or unfold the sidebar",
-        Do::Sidebar,
-    ),
-    on(Scope::Anywhere, &["ctrl-o"], "Add demo files", Do::AddDemos),
+    on(Scope::Anywhere, &["ctrl-b"], "Toggle sidebar", Do::Sidebar),
+    on(Scope::Anywhere, &["ctrl-o"], "Add demos", Do::AddDemos),
     on(
         Scope::Window,
         &["1"],
@@ -238,13 +233,8 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
         "Go to Activity",
         Do::Go(Screen::Activity),
     ),
-    on(Scope::Window, &["?"], "Show every key", Do::KeySheet),
-    on(
-        Scope::Window,
-        &["escape"],
-        "Close what lies over the screen",
-        Do::Close,
-    ),
+    on(Scope::Window, &["?"], "All keys", Do::KeySheet),
+    on(Scope::Window, &["escape"], "Close", Do::Close),
     on(
         Scope::List,
         &["j", "down"],
@@ -257,12 +247,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
         "Previous row",
         Do::Row(ListStep::Previous),
     ),
-    on(
-        Scope::List,
-        &["enter"],
-        "Open the match, or play the moment again",
-        Do::OpenRow,
-    ),
+    on(Scope::List, &["enter"], "Open or replay", Do::OpenRow),
     playback(&["space"], "Play or pause", PlaybackCommand::TogglePlaying),
     playback(
         &["left"],
@@ -271,11 +256,11 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     ),
     playback(
         &["right"],
-        "On 5 seconds",
+        "Forward 5 seconds",
         PlaybackCommand::Skip(SKIP_SECONDS),
     ),
     playback(&[","], "Back one tick", PlaybackCommand::Step(-1)),
-    playback(&["."], "On one tick", PlaybackCommand::Step(1)),
+    playback(&["."], "Forward one tick", PlaybackCommand::Step(1)),
     playback(
         &["[", "shift-left"],
         "Previous round",
@@ -286,16 +271,11 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
         "Next round",
         PlaybackCommand::NextRound,
     ),
-    playback(&["home"], "Start of the round", PlaybackCommand::Scrub(0.0)),
+    playback(&["home"], "Round start", PlaybackCommand::Scrub(0.0)),
     playback(&["-"], "Slower", PlaybackCommand::Slower),
     playback(&["="], "Faster", PlaybackCommand::Faster),
-    on(
-        Scope::Match,
-        &["tab"],
-        "Show or hide the players",
-        Do::Players,
-    ),
-    on(Scope::Match, &["b"], "Bookmark this moment", Do::Bookmark),
+    on(Scope::Match, &["tab"], "Toggle players", Do::Players),
+    on(Scope::Match, &["b"], "Bookmark", Do::Bookmark),
     on(Scope::Review, &["n"], "Next flag", Do::Row(ListStep::Next)),
     on(
         Scope::Review,
@@ -306,25 +286,25 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     on(
         Scope::Review,
         &["r"],
-        "A fair flag",
+        "Fair flag",
         Do::Review(ReviewDo::Judge(Verdict::Right)),
     ),
     on(
         Scope::Review,
         &["w"],
-        "Not a mistake: set the flag aside",
+        "Not a mistake",
         Do::Review(ReviewDo::Judge(Verdict::Wrong)),
     ),
     on(
         Scope::Review,
         &["a"],
-        "Show every flag",
+        "All flags",
         Do::Review(ReviewDo::ShowAll),
     ),
     on(
         Scope::Review,
         &["f"],
-        "One flag at a time, or the list",
+        "One at a time or list",
         Do::Review(ReviewDo::OneAtATime),
     ),
     on(
@@ -337,7 +317,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     on(
         Scope::Deaths,
         &["f"],
-        "Clips full screen, or back",
+        "Toggle full screen",
         Do::Clips(ClipsDo::FullScreen),
     ),
     on(
@@ -346,12 +326,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
         "Previous death",
         Do::Row(ListStep::Previous),
     ),
-    on(
-        Scope::Sheet,
-        &["escape", "?"],
-        "Close the sheet of keys",
-        Do::Close,
-    ),
+    on(Scope::Sheet, &["escape", "?"], "Close keys", Do::Close),
 ];
 
 /// The speeds the palette offers by name. The keys only step through them.

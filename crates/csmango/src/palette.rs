@@ -62,7 +62,7 @@ impl Palette {
                 .items(group.entries.iter().map(line))
         });
         let palette = Command::new(&self.state)
-            .placeholder("Search commands and matches")
+            .placeholder("Search")
             .max_h(px(PALETTE_LIST_HEIGHT))
             .on_confirm(move |at, window, cx| {
                 let entry = chosen_from

@@ -41,17 +41,13 @@ fn machine_facts(body: Div, machine: &Machine, cx: &Context<MachinePanel>) -> Di
     ))
     .child(style::fact("Memory", memory, cx))
     .child(style::fact("Free disk", gigabytes(facts.disk_free), cx))
-    .child(style::heading("What CsMango will use", cx))
+    .child(style::heading("CsMango uses", cx))
     .child(style::fact(
         "While you use it",
         workers(&machine.plan.in_use),
         cx,
     ))
-    .child(style::fact(
-        "While the PC is idle",
-        workers(&machine.plan.idle),
-        cx,
-    ))
+    .child(style::fact("When idle", workers(&machine.plan.idle), cx))
     .child(style::fact(
         "Open-match cache",
         gigabytes(machine.plan.cache),

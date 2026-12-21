@@ -25,7 +25,7 @@ impl UpdatesPanel {
 
     fn update(&mut self, cx: &mut Context<Self>) {
         self.said = Some(match start_updater() {
-            Ok(()) => "The updater is open in its own window. If there is a newer build it downloads it, closes CsMango and opens the new one.".to_owned(),
+            Ok(()) => "Updater opened in a new window.".to_owned(),
             Err(error) => sentence(&problem_from(error, &mut Vec::new())),
         });
         cx.notify();
@@ -56,9 +56,9 @@ impl Render for UpdatesPanel {
             .flex_1()
             .min_w_0()
             .gap_1()
-            .child(style::fact_name("Newest build from GitHub", cx))
+            .child(style::fact_name("Get the newest build", cx))
             .child(style::note(
-                "Downloads the newest build of main, closes CsMango, puts the new files in this folder and opens it again. Your matches, settings and clips stay where they are. The first time, it asks for a GitHub token and says how to make one. Update CsMango.cmd in this folder does the same while CsMango is closed.",
+                "Downloads it, then restarts CsMango. Your data stays. Asks for a GitHub token the first time.",
                 cx,
             ));
         style::plain_body(cx)
