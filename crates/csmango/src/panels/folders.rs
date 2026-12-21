@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{WatchChange, WatchSettings};
+use csmango_engine::{SettingsChange, WatchChange, WatchSettings};
 use gpui_kit::{
     Context, Div, IntoElement, ParentElement as _, PathPromptOptions, Render, Styled as _, Window,
     px,
@@ -42,7 +42,8 @@ impl FoldersPanel {
 
     fn change(&mut self, change: WatchChange, cx: &mut Context<Self>) {
         self.watch = csmango_engine::watch_changed(self.watch.clone(), change.clone());
-        self.store.ask(StoreRequest::Watch(change));
+        self.store
+            .ask(StoreRequest::ChangeSettings(SettingsChange::Watch(change)));
         cx.notify();
     }
 

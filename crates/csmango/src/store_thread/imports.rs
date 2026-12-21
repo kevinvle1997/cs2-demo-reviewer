@@ -52,7 +52,7 @@ impl Store {
     }
 
     pub(super) fn job_finished(&mut self, job: &JobRow) {
-        self.job_running = false;
+        self.job.running = false;
         self.log_job_ended(job);
         let job = &self.after_its_failure(job.clone());
         self.keep_job(job);
@@ -80,7 +80,7 @@ impl Store {
             | JobState::Done { .. }
             | JobState::Waiting { .. } => None,
         };
-        let ran_ms = u32::try_from(self.job_started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        let ran_ms = u32::try_from(self.job.started.elapsed().as_millis()).unwrap_or(u32::MAX);
         append_log(
             &self.data_folder,
             &LogEvent::ImportJobEnded { ran_ms, problem },
@@ -88,7 +88,7 @@ impl Store {
     }
 
     pub(super) fn start_a_job_if_none_runs(&mut self) {
-        if self.job_running {
+        if self.job.running {
             return;
         }
         let started = match start_next_job(self.index.as_ref(), &self.run_conditions()) {
@@ -98,9 +98,9 @@ impl Store {
             Err(problem) => return self.say(&problem),
         };
         let job = started.job;
-        self.running_tries = started.tries;
-        self.job_running = true;
-        self.job_started = Instant::now();
+        self.job.tries = started.tries;
+        self.job.running = true;
+        self.job.started = Instant::now();
         self.tell_imports();
         let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
         thread::spawn(move || run_job_and_report(job, &places, started, &work));

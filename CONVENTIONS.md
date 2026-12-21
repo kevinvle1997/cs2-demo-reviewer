@@ -222,6 +222,11 @@ More:
   it the job and never do part of it themselves.
 - It imports no UI framework. Its fields are the workers and the store.
 - Every controller returns the same shape, `Result<Reply<T>, Problem>`.
+- An action that only reads one of the user's files, changes it and writes it
+  back is not a controller. The change is a method on the kept type (or one
+  `SettingsChange` arm), and the store thread applies it with `change_kept`
+  or `change_settings`. Why: seven controllers that each read, changed and
+  saved one file were the same code seven times.
 - A UI command or handler is as thin as it can be: read the input, call the
   controller, hand back what it returns. No shaping in the handler.
 - **Nothing on the frame path goes through a controller**, and neither does
@@ -268,14 +273,14 @@ More:
 | A stored table | Its `TableSpec` in the engine, its two functions under it, one entry where the bundle's tables are listed and one where they are read | The import's read-back: a table that does not read back as it was built is never committed |
 | A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION` if an older reader could not follow | The same read-back, and the driver refuses a table that does not hold its declared columns |
 | A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
-| A user action | An `<Action>Controller` in its feature crate with its job beside it, one `StoreRequest` and the `StoreEvent` it answers with in the app's store thread, and a handler that only sends the request | The feature's tests against stores kept in memory |
+| A user action | One that only changes a kept file: see "A setting". Any other: an `<Action>Controller` in its feature crate with its job beside it, one `StoreRequest` and the `StoreEvent` it answers with in the app's store thread, and a handler that only sends the request | The feature's tests against stores kept in memory |
 | A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
 | A rule | A `rules/<key>.rs` in the engine (and a line in `rules/mod.rs`) with its `RuleSpec` (key, version, tables it reads, flags, thresholds each with its why, metrics) and its `run`, one line in `RULES`, its flags in `Flag` with a weight each, its words, and its scenarios in the engine's `tests/rules.rs`. Bump the `version` in its spec when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words |
 | A metric | One `MetricKind` variant with its key and its name in the words, named in its rule's `metrics()` and counted in its `measure()` as a part of a whole | Tests: every kind belongs to one rule, every rule measures only what it declares, every kind has its words |
 | A gun, or a patch that changes one | One line of `data/weapons.toml` in the engine, in the newest block, or a new block with the build it holds `since` | The weapon table's test |
 | A clip trigger | One line in `TRIGGERS` in the engine's `clips.rs`, with its key and what it follows, and its name in the words | Tests: every trigger has its own key and its words, and a rule in the list raises the flag it follows |
 | A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
-| A setting | One field of `Settings` with a serde default, so an older file still reads | The settings driver's test, and the feature's tests against settings kept in memory |
+| A setting | One field of `Settings` with a serde default, so an older file still reads. If the user changes it in the app, one `SettingsChange` arm and its line in `Settings::change`, sent as `StoreRequest::ChangeSettings` | The settings driver's test, and the engine's `user_data` tests against a file kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
 | A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `AppCommand` and its arm in `run` | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys |
 

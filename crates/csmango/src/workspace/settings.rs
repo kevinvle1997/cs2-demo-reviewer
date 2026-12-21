@@ -1,4 +1,4 @@
-use csmango_engine::MeFound;
+use csmango_engine::{MeFound, SettingsChange};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -270,8 +270,9 @@ impl Workspace {
             None => "Picked with This is me.",
         };
         let store = library.store.clone();
-        let not_me = style::small(style::quiet_button("settings-not-me", "Not you?"))
-            .on_click(move |_, _, _| store.ask(StoreRequest::NotMe));
+        let not_me = style::small(style::quiet_button("settings-not-me", "Not you?")).on_click(
+            move |_, _, _| store.ask(StoreRequest::ChangeSettings(SettingsChange::NotMe)),
+        );
         group.child(
             style::group_row(cx)
                 .child(account_badge(cx))

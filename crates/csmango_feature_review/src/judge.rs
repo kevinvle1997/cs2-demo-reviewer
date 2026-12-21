@@ -1,7 +1,4 @@
-use csmango_engine::{
-    Finding, Judged, Judgments, MatchId, NotOnMe, OpenMatch, Problem, Reply, SettingsDriver,
-    SteamId, Verdict, read_judgments, save_judgments,
-};
+use csmango_engine::{Finding, Judged, Judgments, MatchId, NotOnMe, OpenMatch, SteamId, Verdict};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct JudgeRequest {
@@ -22,25 +19,9 @@ impl JudgeRequest {
     }
 }
 
-pub struct JudgeController<'a> {
-    pub judgments: &'a dyn SettingsDriver,
-}
-
-impl JudgeController<'_> {
-    pub fn judge(&self, request: &JudgeRequest) -> Result<Reply<Judgments>, Problem> {
-        // Judgments have no job row to keep diagnostics beside, so the
-        // system's text stops here.
-        let mut diagnostics = Vec::new();
-        let mut judgments = read_judgments(self.judgments, &mut diagnostics)?;
-        judgments.judge(&request.judged(), request.verdict);
-        judgments.give_reason(&request.judged(), request.reason);
-        save_judgments(&judgments, self.judgments, &mut diagnostics)?;
-        Ok(Reply::of(judgments))
-    }
-}
-
-pub fn kept_judgments(judgments: &dyn SettingsDriver) -> Result<Judgments, Problem> {
-    read_judgments(judgments, &mut Vec::new())
+pub fn judge(judgments: &mut Judgments, request: &JudgeRequest) {
+    judgments.judge(&request.judged(), request.verdict);
+    judgments.give_reason(&request.judged(), request.reason);
 }
 
 pub fn judge_request(

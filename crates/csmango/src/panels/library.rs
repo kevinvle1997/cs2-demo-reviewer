@@ -5,8 +5,8 @@ mod filters;
 
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, Settings, SteamId, UpNext, judged_in,
-    map_title, matches_shown, my_record, place_after, short_day, up_next,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, Settings, SettingsChange, SteamId, UpNext,
+    judged_in, map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::InputState;
@@ -330,8 +330,10 @@ impl LibraryPanel {
             }
         };
         let store = self.store.clone();
-        let not_me = style::small(style::ghost_button("not-me", "Not you?"))
-            .on_click(move |_, _, _| store.ask(StoreRequest::NotMe));
+        let not_me =
+            style::small(style::ghost_button("not-me", "Not you?")).on_click(move |_, _, _| {
+                store.ask(StoreRequest::ChangeSettings(SettingsChange::NotMe))
+            });
         Some(
             style::row()
                 .gap_2()

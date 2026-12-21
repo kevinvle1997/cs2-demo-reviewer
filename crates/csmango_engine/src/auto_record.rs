@@ -2,9 +2,6 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::driver::SettingsDriver;
-use crate::kept::{read_kept, save_kept};
-use crate::problem::Problem;
 use crate::types::MatchId;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -26,21 +23,6 @@ impl ClipQueue {
     pub fn next(&self) -> Option<MatchId> {
         self.matches.first().copied()
     }
-}
-
-pub fn read_clip_queue(
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<ClipQueue, Problem> {
-    read_kept(driver, diagnostics)
-}
-
-pub fn save_clip_queue(
-    queue: &ClipQueue,
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    save_kept(queue, driver, diagnostics)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

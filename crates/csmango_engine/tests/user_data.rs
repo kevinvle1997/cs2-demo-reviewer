@@ -2,10 +2,11 @@ mod common;
 
 use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    BackupPlan, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Judged, Judgment, Judgments,
-    MatchAsk, MatchId, Moment, NoteChange, Notes, OpenMatch, SteamId, Tick, UNTUNED, UnixMillis,
-    Verdict, backup_plan, day_name, open_match, read_habits, read_judgments, read_notes,
-    save_habits, save_judgments, save_notes, short_day,
+    BackupPlan, ClipSwitch, DriverError, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits,
+    Judged, Judgment, Judgments, MatchAsk, MatchId, Moment, NoteChange, Notes, OpenMatch, Problem,
+    Reason, Settings, SettingsChange, SettingsDriver, SteamId, Tick, UNTUNED, UnixMillis, Verdict,
+    backup_plan, change_kept, change_settings, day_name, open_match, read_kept, read_settings,
+    save_kept, short_day,
 };
 
 fn imported() -> (MemoryStore, OpenMatch) {
@@ -47,11 +48,11 @@ fn a_flag_set_aside_stays_set_aside_after_the_library_is_rebuilt() {
         "right is not set aside"
     );
     judgments.judge(&judged(&open, 0), Some(Verdict::Wrong));
-    save_judgments(&judgments, &kept, &mut Vec::new()).expect("kept");
+    save_kept(&judgments, &kept).expect("kept");
     // Every bundle and the index go; the demo is imported into an empty
     // library and its rules run again.
     let (_, rebuilt) = imported();
-    let judgments = read_judgments(&kept, &mut Vec::new()).expect("read");
+    let judgments = read_kept::<Judgments>(&kept).expect("read");
     assert_eq!(dismissed_count(&judgments, &rebuilt), 1);
     assert!(judgments.dismissed(&judged(&rebuilt, 0)));
 }
@@ -95,9 +96,9 @@ fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
     });
     assert_eq!(notes.of_match(id).len(), 1);
     let kept = MemoryFile::default();
-    save_notes(&notes, &kept, &mut Vec::new()).expect("kept");
+    save_kept(&notes, &kept).expect("kept");
     let _rebuilt = imported();
-    assert_eq!(read_notes(&kept, &mut Vec::new()), Ok(notes));
+    assert_eq!(read_kept::<Notes>(&kept), Ok(notes));
 }
 
 fn plan(habit: &str) -> FocusPlan {
@@ -134,8 +135,8 @@ fn one_focus_at_a_time_and_the_ended_ones_make_the_history() {
         .collect();
     assert_eq!(history, ["check corners", "stop first"], "latest first");
     let kept = MemoryFile::default();
-    save_habits(&habits, &kept, &mut Vec::new()).expect("kept");
-    assert_eq!(read_habits(&kept, &mut Vec::new()), Ok(habits));
+    save_kept(&habits, &kept).expect("kept");
+    assert_eq!(read_kept::<Habits>(&kept), Ok(habits));
 }
 
 #[test]
@@ -209,23 +210,102 @@ fn a_judgment_or_focus_on_a_kind_of_flag_no_longer_raised_is_left_out() {
         judged: vec![judgment(Flag::DiedFlashed), judgment(Flag::WhiffedDuel)],
     };
     let kept = MemoryFile::default();
-    save_judgments(&judgments, &kept, &mut Vec::new()).expect("kept");
+    save_kept(&judgments, &kept).expect("kept");
     let written = kept_text(&kept);
     let older = written.replace("died_flashed", "lost_on_time");
-    let read = read_judgments(&file_holding(&older), &mut Vec::new()).expect("read");
+    let read = read_kept::<Judgments>(&file_holding(&older)).expect("read");
     let flags: Vec<Flag> = read.judged.iter().map(|judgment| judgment.flag).collect();
     assert_eq!(flags, [Flag::WhiffedDuel], "the retired kind is dropped");
     let unknown = written.replace("died_flashed", "no_such_flag");
     assert!(
-        read_judgments(&file_holding(&unknown), &mut Vec::new()).is_err(),
+        read_kept::<Judgments>(&file_holding(&unknown)).is_err(),
         "a kind never known is still an error, so the file is not written over"
     );
 
     let mut habits = Habits::default();
     habits.change(at(HabitChange::Start(plan("buy with the team")), 10));
     let kept = MemoryFile::default();
-    save_habits(&habits, &kept, &mut Vec::new()).expect("kept");
+    save_kept(&habits, &kept).expect("kept");
     let older = kept_text(&kept).replace("shot_while_moving", "forced_alone");
-    let read = read_habits(&file_holding(&older), &mut Vec::new()).expect("read");
+    let read = read_kept::<Habits>(&file_holding(&older)).expect("read");
     assert_eq!(read.current().map(|focus| focus.plan.flag), Some(None));
+}
+
+fn i_am(steam_id: u64) -> Settings {
+    Settings {
+        my_steam_id: Some(SteamId(steam_id)),
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn saying_who_i_am_is_kept_for_the_next_run_and_can_be_taken_back() {
+    let kept = MemoryFile::default();
+    let changed = change_settings(&kept, SettingsChange::Me(Some(SteamId(3)))).expect("kept");
+    assert_eq!(changed, i_am(3), "the change hands back the new settings");
+    assert_eq!(read_settings(&kept), Ok(i_am(3)), "the next run reads them");
+    change_settings(&kept, SettingsChange::Me(None)).expect("kept");
+    assert_eq!(
+        read_settings(&kept),
+        Ok(Settings::default()),
+        "being nobody is kept too"
+    );
+    let not_me = change_settings(&kept, SettingsChange::NotMe).expect("kept");
+    assert!(not_me.me_guess_off, "and the app stops guessing");
+}
+
+#[test]
+fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_alone() {
+    let kept = MemoryFile::default();
+    let first = read_settings(&kept).expect("no file reads as the defaults");
+    assert!(first.clips.record_by_itself, "on until the user says no");
+    assert!(
+        first.clips.fill_wide,
+        "clips fill 16:9 until the user says no"
+    );
+    let off = SettingsChange::Clips(ClipSwitch::RecordByItself, false);
+    change_settings(&kept, off).expect("kept");
+    let next = read_settings(&kept).expect("the file reads back");
+    assert!(!next.clips.record_by_itself, "the next run reads it");
+    assert!(next.clips.fill_wide, "the other switch is left alone");
+    assert_eq!(
+        next.clips.idle_minutes, first.clips.idle_minutes,
+        "nothing else changes"
+    );
+    let off = SettingsChange::Clips(ClipSwitch::FillWide, false);
+    let both = change_settings(&kept, off).expect("kept");
+    assert!(!both.clips.fill_wide, "the second switch turns off too");
+}
+
+struct ReadOnlyFile;
+
+impl SettingsDriver for ReadOnlyFile {
+    fn read(&self) -> Result<Option<String>, DriverError> {
+        Ok(None)
+    }
+
+    fn write(&self, _text: &str) -> Result<(), DriverError> {
+        Err(DriverError {
+            reason: Reason::SettingsFailed("the disk is read-only".to_owned()),
+        })
+    }
+}
+
+#[test]
+fn a_change_that_cannot_be_written_is_a_problem_the_user_is_told() {
+    assert_eq!(
+        change_settings(&ReadOnlyFile, SettingsChange::Me(Some(SteamId(3)))),
+        Err(Problem::SettingsNotKept),
+        "a setting"
+    );
+    assert_eq!(
+        change_kept(&ReadOnlyFile, |notes: &mut Notes| notes.change(
+            NoteChange::Remove {
+                match_id: MatchId([1; 32]),
+                tick: Tick(1),
+            }
+        )),
+        Err(Problem::SettingsNotKept),
+        "or anything else the user keeps"
+    );
 }

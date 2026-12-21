@@ -3,8 +3,7 @@ use std::path::PathBuf;
 
 use csmango_driver_os::{back_up_user_data, open_notes_driver, open_settings_driver};
 use csmango_engine::{
-    MatchId, Moment, NoteChange, Notes, Settings, SteamId, Tick, read_settings, save_notes,
-    save_settings,
+    MatchId, Moment, NoteChange, Notes, Settings, SteamId, Tick, read_settings, save_kept,
 };
 
 #[test]
@@ -13,7 +12,7 @@ fn settings_are_none_before_they_are_kept_and_read_back_once_they_are() {
     let _ = fs::remove_dir_all(&folder);
     let driver = open_settings_driver(&folder);
     assert_eq!(
-        read_settings(driver.as_ref(), &mut Vec::new()),
+        read_settings(driver.as_ref()),
         Ok(Settings::default()),
         "a first run has the settings of a first run"
     );
@@ -22,12 +21,12 @@ fn settings_are_none_before_they_are_kept_and_read_back_once_they_are() {
         ..Settings::default()
     };
     assert_eq!(
-        save_settings(&mine, driver.as_ref(), &mut Vec::new()),
+        save_kept(&mine, driver.as_ref()),
         Ok(()),
         "the data folder is made for the first setting kept"
     );
     assert_eq!(
-        read_settings(driver.as_ref(), &mut Vec::new()),
+        read_settings(driver.as_ref()),
         Ok(mine),
         "what was kept is read back"
     );
@@ -44,7 +43,7 @@ fn the_user_files_are_copied_once_a_day_and_a_week_of_copies_is_kept() {
         tick: Tick(4000),
         note: "too wide".to_owned(),
     }));
-    save_notes(&notes, open_notes_driver(&folder).as_ref(), &mut Vec::new()).expect("kept");
+    save_kept(&notes, open_notes_driver(&folder).as_ref()).expect("kept");
     for day in 1..=8 {
         let today = format!("2026-12-{day:02}");
         let plan = back_up_user_data(&folder, &today).expect("backed up");

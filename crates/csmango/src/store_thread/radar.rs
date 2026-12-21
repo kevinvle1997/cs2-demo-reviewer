@@ -19,11 +19,11 @@ impl Store {
     pub(super) fn new_map_art(&mut self, matches: &[MatchRow]) -> Vec<(String, Vec<u8>)> {
         let mut art = Vec::new();
         for row in matches {
-            if self.maps_told.contains(&row.map) {
+            if self.radar.maps_told.contains(&row.map) {
                 continue;
             }
             if let Some(png) = self.radar_png(&row.map) {
-                self.maps_told.insert(row.map.clone());
+                self.radar.maps_told.insert(row.map.clone());
                 art.push((row.map.clone(), png));
             }
         }
@@ -35,10 +35,10 @@ impl Store {
     }
 
     pub(super) fn fetch_radar_images_once(&mut self) {
-        if self.radar_images_asked {
+        if self.radar.asked {
             return;
         }
-        self.radar_images_asked = true;
+        self.radar.asked = true;
         let work = self.work.clone();
         thread::spawn(move || {
             let started = Instant::now();
@@ -85,7 +85,7 @@ impl Store {
                 let _ = std::fs::write(file, &image.png);
             }
         }
-        let Some(map) = &self.open_map else {
+        let Some(map) = &self.radar.open_map else {
             return;
         };
         if let Some(png) = self.radar_png(map) {

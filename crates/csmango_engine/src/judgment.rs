@@ -1,11 +1,8 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::driver::SettingsDriver;
 use crate::finding::{Evidence, Finding, Flag, is_retired};
 use crate::flag_marks::FlagMark;
-use crate::kept::{read_kept, save_kept};
-use crate::problem::Problem;
 use crate::types::{MatchId, SteamId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -162,19 +159,4 @@ impl Judgments {
             .count();
         (right, of_flag().count() - right)
     }
-}
-
-pub fn read_judgments(
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Judgments, Problem> {
-    read_kept(driver, diagnostics)
-}
-
-pub fn save_judgments(
-    judgments: &Judgments,
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    save_kept(judgments, driver, diagnostics)
 }

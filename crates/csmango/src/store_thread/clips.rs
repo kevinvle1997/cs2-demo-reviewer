@@ -3,12 +3,11 @@ use std::sync::mpsc::Sender;
 use std::thread;
 
 use csmango_driver_os::{RecorderPlaces, open_recorder_driver};
-use csmango_engine::{MatchId, Problem, Settings, clip_file, recorder_ready};
+use csmango_engine::{MatchId, Problem, Settings, clip_file, read_settings, recorder_ready};
 use csmango_feature_clips::{
     MatchClips, PlanClipsController, PlanRequest, RecordClipsController, RecordRequest,
     WatchClipController, WatchInGame, unpacked_demo,
 };
-use csmango_feature_review::kept_settings;
 
 use super::{
     CLIPS_FOLDER, ClipsShown, RECORDING_FOLDER, Recorded, Store, StoreEvent, StoreMessage,
@@ -35,13 +34,13 @@ impl Store {
             kept: files.iter().map(size).collect(),
             files,
             clips,
-            recording: self.recording,
+            recording: self.recorder.recording,
             tools: self.data_folder.join(TOOLS_FOLDER),
         })));
     }
 
     pub(super) fn record_clips(&mut self, clips: MatchClips) {
-        if self.recording {
+        if self.recorder.recording {
             return;
         }
         let (settings, demo) = match self.ready_to_record(clips.match_id) {
@@ -54,7 +53,7 @@ impl Store {
             clips_folder: self.data_folder.join(CLIPS_FOLDER),
             settings: settings.clips.clone(),
         };
-        self.recording = true;
+        self.recorder.recording = true;
         self.tell_clips(clips);
         let (work, places) = (
             self.work.clone(),
@@ -64,7 +63,7 @@ impl Store {
     }
 
     fn ready_to_record(&self, match_id: MatchId) -> Result<(Settings, PathBuf), Problem> {
-        let settings = kept_settings(self.settings.as_ref())?;
+        let settings = read_settings(self.files.settings.as_ref())?;
         let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
         recorder_ready(recorder.as_ref(), &mut Vec::new())?;
         let work_folder = self.data_folder.join(RECORDING_FOLDER);
@@ -73,7 +72,7 @@ impl Store {
     }
 
     pub(super) fn clips_recorded(&mut self, recorded: Recorded) {
-        self.recording = false;
+        self.recorder.recording = false;
         self.clips_done_for(recorded.clips.match_id);
         self.tell_clips(recorded.clips);
         match recorded.said {
@@ -89,10 +88,10 @@ impl Store {
     }
 
     pub(super) fn watch_in_game(&self, moment: &WatchMoment) {
-        if self.recording {
+        if self.recorder.recording {
             return self.say_of_clips(&Problem::GameIsOpen);
         }
-        let watched = kept_settings(self.settings.as_ref()).and_then(|settings| {
+        let watched = read_settings(self.files.settings.as_ref()).and_then(|settings| {
             let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
             let controller = WatchClipController {
                 recorder: recorder.as_ref(),

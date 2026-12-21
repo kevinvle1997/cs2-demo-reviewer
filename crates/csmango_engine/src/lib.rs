@@ -87,10 +87,7 @@ mod steam_account;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
-pub use auto_record::{
-    AutoRecord, AutoRecordFacts, ClipQueue, auto_record, auto_record_line, read_clip_queue,
-    save_clip_queue,
-};
+pub use auto_record::{AutoRecord, AutoRecordFacts, ClipQueue, auto_record, auto_record_line};
 pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name, short_day};
 pub use bundle::{
     CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
@@ -101,8 +98,8 @@ pub use check::{
     PowerUse, RefreshSource, WindowPixels, WindowPlace, check_step, write_check_report,
 };
 pub use clips::{
-    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, RecordingPlan,
-    TRIGGERS, TriggerSource, clip_stem, plan_clips,
+    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipSwitch, ClipTrigger, ClipView,
+    RecordingPlan, TRIGGERS, TriggerSource, clip_stem, plan_clips,
 };
 pub use decoded::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
@@ -140,9 +137,7 @@ pub use habit_patterns::{
     FocusProgress, FocusRate, FocusSuggestion, HABIT_MATCHES, Habit, MyFlags, focus_plan_for,
     focus_progress, recurring_habits, side_name, spot_title, suggest_focus,
 };
-pub use habits::{
-    Focus, FocusPlan, FocusSpot, HabitChange, HabitChangeAt, Habits, read_habits, save_habits,
-};
+pub use habits::{Focus, FocusPlan, FocusSpot, HabitChange, HabitChangeAt, Habits};
 pub use import::{
     Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
     OpenMatch, RoundRequest, StageTimes, StoreDrivers, catch_up_match, import_demo, open_match,
@@ -159,9 +154,8 @@ pub use jobs::{
     may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again, tries_of,
     worker_line_from, worker_line_text,
 };
-pub use judgment::{
-    Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict, read_judgments, save_judgments,
-};
+pub use judgment::{Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict};
+pub use kept::{change_kept, read_kept, save_kept};
 pub use list_place::{ListStep, place_after};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
@@ -174,7 +168,7 @@ pub use match_query::{MatchColumn, MatchQuery, SortOrder, maps_in, matches_shown
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
 pub use my_record::{MatchEnd, MyRecord, UpNext, judged_in, my_record, up_next};
-pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
+pub use notes::{Moment, NoteChange, Notes};
 pub use packed::{DemoPacking, packing_of};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
@@ -207,7 +201,9 @@ pub use scene::{
     fill_replay_draw_list, screen_pos, stack_labels, view_fitting, view_focusing,
 };
 pub use scoreboard::{PlayerRound, ScoreFacts, ScoreLine, player_rounds, scoreboard};
-pub use settings::{MeFound, Settings, read_settings, save_settings, settings_from_json};
+pub use settings::{
+    MeFound, Settings, SettingsChange, change_settings, read_settings, settings_from_json,
+};
 pub use shots::{AimRound, Hit, Shot, round_shots};
 pub use spotlight::{SpotView, Spotlight, spot_box, spot_marks, spotlight};
 pub use steam_account::{

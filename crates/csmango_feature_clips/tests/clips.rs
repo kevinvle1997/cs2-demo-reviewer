@@ -10,13 +10,13 @@ use std::time::Duration;
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
     AimAsk, ArchiveFile, ClipOutcome, ClipView, DriverError, MatchAsk, PlayerSlot, Problem,
-    RecorderDriver, RecorderFacts, RecordingJob, Settings, SettingsDriver, SteamId, Tick, UNTUNED,
-    WatchRequest, open_match, read_settings,
+    RecorderDriver, RecorderFacts, RecordingJob, Settings, SteamId, Tick, UNTUNED, WatchRequest,
+    open_match,
 };
 use csmango_feature_clips::{
-    ClipSwitch, ClipSwitchController, MatchClips, PlanClipsController, RecordClipsController,
-    RecordRequest, WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary,
-    line_state, plan_request, recorded_sentence, unpacked_demo,
+    MatchClips, PlanClipsController, RecordClipsController, RecordRequest, WatchClipController,
+    WatchInGame, clip_lines, clip_state, clips_summary, line_state, plan_request,
+    recorded_sentence, unpacked_demo,
 };
 
 fn clips_of(steam_id: u64) -> MatchClips {
@@ -311,68 +311,5 @@ fn the_demo_is_unpacked_under_a_short_name_in_the_recording_folder() {
         demo,
         Path::new("recording").join(format!("{}.dem", &hex[..16])),
         "sixteen digits of the match and the ending the game expects"
-    );
-}
-
-#[derive(Default)]
-struct KeptSettings {
-    text: Mutex<Option<String>>,
-}
-
-impl SettingsDriver for KeptSettings {
-    fn read(&self) -> Result<Option<String>, DriverError> {
-        Ok(self.text.lock().expect("one test at a time").clone())
-    }
-
-    fn write(&self, settings: &str) -> Result<(), DriverError> {
-        *self.text.lock().expect("one test at a time") = Some(settings.to_owned());
-        Ok(())
-    }
-}
-
-#[test]
-fn recording_by_itself_is_on_at_first_and_turning_it_off_is_kept_for_the_next_run() {
-    let kept = KeptSettings::default();
-    let first = read_settings(&kept, &mut Vec::new()).expect("no file reads as the defaults");
-    assert!(first.clips.record_by_itself, "on until the user says no");
-    let controller = ClipSwitchController { settings: &kept };
-    let reply = controller
-        .set(ClipSwitch::RecordByItself, false)
-        .expect("the settings are kept");
-    assert!(
-        !reply.value.clips.record_by_itself,
-        "the reply holds the choice"
-    );
-    let next = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
-    assert!(!next.clips.record_by_itself, "the next run reads it");
-    assert_eq!(
-        next.clips.idle_minutes, first.clips.idle_minutes,
-        "nothing else changes"
-    );
-    controller
-        .set(ClipSwitch::RecordByItself, true)
-        .expect("the settings are kept");
-    let again = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
-    assert!(again.clips.record_by_itself, "and it can be turned back on");
-}
-
-#[test]
-fn filling_clips_to_wide_is_on_at_first_and_can_be_turned_off() {
-    let kept = KeptSettings::default();
-    let first = read_settings(&kept, &mut Vec::new()).expect("no file reads as the defaults");
-    assert!(
-        first.clips.fill_wide,
-        "clips fill 16:9 until the user says no"
-    );
-    let controller = ClipSwitchController { settings: &kept };
-    let reply = controller
-        .set(ClipSwitch::FillWide, false)
-        .expect("the settings are kept");
-    assert!(!reply.value.clips.fill_wide, "the reply holds the choice");
-    let next = read_settings(&kept, &mut Vec::new()).expect("the file reads back");
-    assert!(!next.clips.fill_wide, "the next run reads it");
-    assert!(
-        next.clips.record_by_itself,
-        "the other switch is left alone"
     );
 }

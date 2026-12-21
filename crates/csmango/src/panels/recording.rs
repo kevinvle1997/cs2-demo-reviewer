@@ -1,5 +1,4 @@
-use csmango_engine::ClipSettings;
-use csmango_feature_clips::ClipSwitch;
+use csmango_engine::{ClipSettings, ClipSwitch, SettingsChange};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, Context, Div, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
@@ -59,11 +58,11 @@ impl RecordingPanel {
     }
 
     fn switch(&mut self, switch: ClipSwitch, on: bool, cx: &mut Context<Self>) {
-        match switch {
-            ClipSwitch::RecordByItself => self.clips.record_by_itself = on,
-            ClipSwitch::FillWide => self.clips.fill_wide = on,
-        }
-        self.store.ask(StoreRequest::ClipSwitch(switch, on));
+        self.clips.switch(switch, on);
+        self.store
+            .ask(StoreRequest::ChangeSettings(SettingsChange::Clips(
+                switch, on,
+            )));
         cx.notify();
     }
 

@@ -1,14 +1,12 @@
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 
-use std::cell::RefCell;
-
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    DriverError, FocusPlan, HabitChange, HabitChangeAt, Language, MatchAsk, OpenMatch,
-    SettingsDriver, UNTUNED, UnixMillis, open_match, words_in,
+    FocusPlan, HabitChange, HabitChangeAt, Habits, Language, MatchAsk, OpenMatch, UNTUNED,
+    UnixMillis, change_kept, open_match, read_kept, words_in,
 };
-use csmango_feature_habits::{HabitsController, focus_lines, kept_habits, slips_in};
+use csmango_feature_habits::{focus_lines, slips_in};
 
 fn opened() -> OpenMatch {
     let store = MemoryStore::default();
@@ -20,26 +18,11 @@ fn opened() -> OpenMatch {
     open_match(ask, drivers_of(&store), &mut Vec::new()).expect("the match is stored")
 }
 
-#[derive(Default)]
-struct MemoryFile(RefCell<Option<String>>);
-
-impl SettingsDriver for MemoryFile {
-    fn read(&self) -> Result<Option<String>, DriverError> {
-        Ok(self.0.borrow().clone())
-    }
-
-    fn write(&self, text: &str) -> Result<(), DriverError> {
-        *self.0.borrow_mut() = Some(text.to_owned());
-        Ok(())
-    }
-}
-
 #[test]
 fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
     let open = opened();
     let flag = open.findings[0].flag;
     let kept = MemoryFile::default();
-    let controller = HabitsController { habits: &kept };
     let start = HabitChangeAt {
         change: HabitChange::Start(FocusPlan {
             habit: "Wait for a teammate".to_owned(),
@@ -49,9 +32,9 @@ fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
         }),
         at: UnixMillis(1_797_638_400_000),
     };
-    let reply = controller.change(start).expect("kept");
-    assert_eq!(kept_habits(&kept), Ok(reply.value.clone()));
-    let focus = reply.value.current().expect("a focus is open");
+    let habits = change_kept(&kept, |habits: &mut Habits| habits.change(start)).expect("kept");
+    assert_eq!(read_kept::<Habits>(&kept), Ok(habits.clone()));
+    let focus = habits.current().expect("a focus is open");
     let words = words_in(Language::English);
     let lines = focus_lines(focus, &words);
     assert_eq!(lines.dates, "Since 2026-12-19");

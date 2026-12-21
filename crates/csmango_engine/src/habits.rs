@@ -1,11 +1,8 @@
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
-use crate::driver::SettingsDriver;
 use crate::finding::{Flag, flag_named, is_retired};
-use crate::kept::{read_kept, save_kept};
 use crate::log::UnixMillis;
-use crate::problem::Problem;
 use crate::types::Side;
 
 /// Where a focus is about, when it is about one habit at one spot rather
@@ -99,19 +96,4 @@ impl Habits {
             HabitChange::End => {}
         }
     }
-}
-
-pub fn read_habits(
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Habits, Problem> {
-    read_kept(driver, diagnostics)
-}
-
-pub fn save_habits(
-    habits: &Habits,
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    save_kept(habits, driver, diagnostics)
 }

@@ -1,27 +1,4 @@
-use csmango_engine::{
-    MatchId, Moment, NoteChange, Notes, OpenMatch, Problem, Reply, SettingsDriver, Tick,
-    read_notes, save_notes,
-};
-
-pub struct NotesController<'a> {
-    pub notes: &'a dyn SettingsDriver,
-}
-
-impl NotesController<'_> {
-    pub fn change(&self, change: NoteChange) -> Result<Reply<Notes>, Problem> {
-        // Notes have no job row to keep diagnostics beside, so the
-        // system's text stops here.
-        let mut diagnostics = Vec::new();
-        let mut notes = read_notes(self.notes, &mut diagnostics)?;
-        notes.change(change);
-        save_notes(&notes, self.notes, &mut diagnostics)?;
-        Ok(Reply::of(notes))
-    }
-}
-
-pub fn kept_notes(notes: &dyn SettingsDriver) -> Result<Notes, Problem> {
-    read_notes(notes, &mut Vec::new())
-}
+use csmango_engine::{MatchId, Moment, NoteChange, Notes, OpenMatch, Tick};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplayPosition {

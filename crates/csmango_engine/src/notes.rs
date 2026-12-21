@@ -1,8 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use crate::driver::SettingsDriver;
-use crate::kept::{read_kept, save_kept};
-use crate::problem::Problem;
 use crate::types::{MatchId, Tick};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,19 +60,4 @@ impl Notes {
             None => self.moments.push(moment),
         }
     }
-}
-
-pub fn read_notes(
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Notes, Problem> {
-    read_kept(driver, diagnostics)
-}
-
-pub fn save_notes(
-    notes: &Notes,
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    save_kept(notes, driver, diagnostics)
 }
