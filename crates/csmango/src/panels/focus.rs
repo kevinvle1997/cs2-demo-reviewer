@@ -126,6 +126,10 @@ impl FocusPanel {
             })
     }
 
+    pub(crate) fn current_focus(&self) -> Option<&Focus> {
+        self.habits.current()
+    }
+
     fn current(&self, cx: &Context<Self>) -> Div {
         let card = card(cx).child(style::fact_name("Your focus", cx));
         let Some(focus) = self.habits.current() else {

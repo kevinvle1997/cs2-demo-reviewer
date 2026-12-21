@@ -4,8 +4,9 @@ use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
     Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchAsk,
     MatchEnd, MatchId, MatchRow, OpenMatch, PlayerLine, Problem, Score, ScoreFacts, ScoreLine,
-    SteamId, Team, UNTUNED, UnixMillis, Verdict, index_match, my_record, open_match, plan_index,
-    refresh_index, scoreboard, stale_in_index, todays_analysis,
+    SteamId, Team, UNTUNED, UnixMillis, Verdict, flag_rates, index_match, mistakes_by_kind,
+    my_record, open_match, plan_index, refresh_index, scoreboard, stale_in_index, todays_analysis,
+    usual_rate,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
@@ -269,5 +270,95 @@ fn the_users_record_counts_only_the_matches_they_played_in() {
         my_record(&rows, Some(SteamId(8)), &judgments),
         None,
         "nor for someone in none of the matches"
+    );
+}
+
+fn a_trend() -> Vec<MatchRow> {
+    let mut rows: Vec<MatchRow> = (0u8..4)
+        .map(|step| MatchRow {
+            added: UnixMillis(u64::from(step) * 10),
+            ..played(step + 1, (13, 9), my_line(Team::A, u16::from(step) * 3))
+        })
+        .collect();
+    rows.push(MatchRow {
+        added: UnixMillis(15),
+        ..row(9, "someone else's demo")
+    });
+    rows.reverse();
+    rows
+}
+
+#[test]
+fn the_trend_counts_the_users_flags_per_ten_rounds_oldest_first() {
+    let rows = a_trend();
+    let rates = flag_rates(&rows, Some(SteamId(7)), 20);
+    let shown: Vec<f32> = rates.iter().map(|rate| rate.per_ten_rounds).collect();
+    assert_eq!(
+        shown,
+        vec![0.0, 2.0, 4.0, 6.0],
+        "3 flags in 15 rounds is 2 per 10"
+    );
+    let last_two = flag_rates(&rows, Some(SteamId(7)), 2);
+    assert_eq!(
+        last_two
+            .iter()
+            .map(|rate| rate.match_id)
+            .collect::<Vec<_>>(),
+        vec![MatchId([3; 32]), MatchId([4; 32])],
+        "only the newest matches"
+    );
+    assert!(
+        flag_rates(&rows, None, 20).is_empty(),
+        "no trend without the user"
+    );
+}
+
+#[test]
+fn the_usual_rate_is_the_mean_of_the_matches_before_the_newest() {
+    let rates = flag_rates(&a_trend(), Some(SteamId(7)), 20);
+    let usual = usual_rate(&rates).expect("three matches before the newest");
+    assert!((usual - 2.0).abs() < 0.001, "the mean of 0, 2 and 4, not 6");
+    assert_eq!(
+        usual_rate(&rates[..1]),
+        None,
+        "one match has nothing before it"
+    );
+}
+
+#[test]
+fn mistakes_count_only_the_users_my_mistake_verdicts_in_the_matches_asked() {
+    let judged = |match_id: u8, flag: Flag, verdict: Verdict, player: u64| Judgment {
+        match_id: MatchId([match_id; 32]),
+        flag,
+        player: SteamId(player),
+        round: 1,
+        event: u16::from(match_id),
+        verdict,
+        evidence: Vec::new(),
+        reason: None,
+    };
+    let judgments = Judgments {
+        judged: vec![
+            judged(1, Flag::TeamFlash, Verdict::Right, 7),
+            judged(1, Flag::ShotWhileMoving, Verdict::Right, 7),
+            judged(2, Flag::ShotWhileMoving, Verdict::Right, 7),
+            judged(2, Flag::DiedFlashed, Verdict::Wrong, 7),
+            judged(2, Flag::DiedFlashed, Verdict::Right, 8),
+            judged(3, Flag::DiedFlashed, Verdict::Right, 7),
+        ],
+    };
+    let counts = mistakes_by_kind(
+        &judgments,
+        SteamId(7),
+        &[MatchId([1; 32]), MatchId([2; 32])],
+    );
+    let shown: Vec<(Flag, u32)> = counts
+        .iter()
+        .map(|count| (count.flag, count.count))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![(Flag::ShotWhileMoving, 2), (Flag::TeamFlash, 1)],
+        "not on me, someone else's and match 3 are left out"
     );
 }

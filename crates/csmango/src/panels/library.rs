@@ -98,6 +98,22 @@ impl LibraryPanel {
         cx.notify();
     }
 
+    pub(crate) fn me(&self) -> Option<SteamId> {
+        self.me
+    }
+
+    pub(crate) fn me_name(&self) -> Option<&str> {
+        self.me_name.as_deref()
+    }
+
+    pub(crate) fn me_found(&self) -> Option<MeFound> {
+        self.me_found
+    }
+
+    pub(crate) fn judgments(&self) -> &Judgments {
+        &self.judgments
+    }
+
     pub(crate) fn matches(&self) -> &[MatchRow] {
         self.matches.as_deref().unwrap_or_default()
     }
@@ -117,6 +133,16 @@ impl LibraryPanel {
     fn refresh_shown(&mut self) {
         self.shown = matches_shown(self.matches(), &self.query, self.me);
         self.highlighted = None;
+    }
+
+    pub(crate) fn open_up_next(&self) {
+        let Some(rows) = self.matches.as_deref() else {
+            return;
+        };
+        let next = up_next(rows, self.me, &self.judgments).and_then(|next| rows.get(next.row));
+        if let Some(row) = next {
+            self.store.ask(StoreRequest::OpenMatch(row.match_id));
+        }
     }
 
     pub(crate) fn open_highlighted(&self) {
@@ -720,7 +746,7 @@ fn end_chip(end: MatchEnd, cx: &App) -> Div {
         .child(letter)
 }
 
-fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
+pub(crate) fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
     let (ours, theirs) = match line.team {
         csmango_engine::Team::A => (row.score.team_a, row.score.team_b),
         csmango_engine::Team::B => (row.score.team_b, row.score.team_a),
@@ -733,12 +759,12 @@ fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
 }
 
 #[derive(Clone, Copy)]
-struct Reviewed {
-    judged: u16,
-    flags: u16,
+pub(crate) struct Reviewed {
+    pub(crate) judged: u16,
+    pub(crate) flags: u16,
 }
 
-fn reviewed(count: Reviewed, cx: &App) -> Div {
+pub(crate) fn reviewed(count: Reviewed, cx: &App) -> Div {
     let Reviewed { judged, flags } = count;
     if flags == 0 {
         return dash(cx);

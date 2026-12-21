@@ -113,7 +113,7 @@ pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
 
 pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
     match screen {
-        Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],
+        Screen::Home | Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],
         Screen::Review => &[
             Scope::Anywhere,
             Scope::Window,
@@ -164,7 +164,7 @@ const fn playback(
     on(Scope::Match, keys, does, AppCommand::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 42] = [
+pub(crate) const SHORTCUTS: [Shortcut; 43] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -182,6 +182,12 @@ pub(crate) const SHORTCUTS: [Shortcut; 42] = [
         &["ctrl-o"],
         "Add demos",
         AppCommand::AddDemos,
+    ),
+    on(
+        Scope::Window,
+        &["0"],
+        "Go to Home",
+        AppCommand::Go(Screen::Home),
     ),
     on(
         Scope::Window,
@@ -418,7 +424,8 @@ mod tests {
     use super::{SHEET_SCOPES, SHORTCUTS, Scope, scopes_on};
     use crate::workspace::Screen;
 
-    const SCREENS: [Screen; 6] = [
+    const SCREENS: [Screen; 7] = [
+        Screen::Home,
         Screen::Matches,
         Screen::Activity,
         Screen::Review,

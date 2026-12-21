@@ -1,5 +1,6 @@
 use csmango_engine::ClipSettings;
 use csmango_feature_clips::ClipSwitch;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, Context, Div, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
@@ -39,6 +40,18 @@ impl RecordingPanel {
         cx.notify();
     }
 
+    pub(crate) fn tools_ready(&self) -> bool {
+        self.recorder.set_up
+    }
+
+    pub(crate) fn waiting(&self) -> Option<&str> {
+        self.recorder.waiting.as_deref()
+    }
+
+    pub(crate) fn records_by_itself(&self) -> bool {
+        self.clips.record_by_itself
+    }
+
     fn set_up(&mut self, cx: &mut Context<Self>) {
         self.said = None;
         self.store.ask(StoreRequest::SetUpRecorder);
@@ -56,10 +69,10 @@ impl RecordingPanel {
 
     fn tools(&self, cx: &Context<Self>) -> AnyElement {
         if self.recorder.setting_up {
-            return style::fact_value("Downloading tools", cx).into_any_element();
+            return style::pill("Downloading tools", style::warn_color(cx)).into_any_element();
         }
         if self.recorder.set_up {
-            return style::fact_value("Ready", cx).into_any_element();
+            return style::pill("Ready", style::good_color(cx)).into_any_element();
         }
         style::small(style::main_button(
             "settings-set-up-recording",
@@ -70,21 +83,16 @@ impl RecordingPanel {
         .into_any_element()
     }
 
-    fn on_off(&self, ids: [&'static str; 2], switch: ClipSwitch, cx: &Context<Self>) -> Div {
+    fn on_off(&self, id: &'static str, switch: ClipSwitch, cx: &Context<Self>) -> Switch {
         let on = match switch {
             ClipSwitch::RecordByItself => self.clips.record_by_itself,
             ClipSwitch::FillWide => self.clips.fill_wide,
         };
-        style::row()
-            .gap_1()
-            .child(
-                style::choice_button(ids[0], "On", on)
-                    .on_click(cx.listener(move |panel, _, _, cx| panel.switch(switch, true, cx))),
-            )
-            .child(
-                style::choice_button(ids[1], "Off", !on)
-                    .on_click(cx.listener(move |panel, _, _, cx| panel.switch(switch, false, cx))),
-            )
+        let panel = cx.entity();
+        style::switch(id, on).on_click(move |on, _, cx| {
+            let on = *on;
+            panel.update(cx, |panel, cx| panel.switch(switch, on, cx));
+        })
     }
 }
 
@@ -95,16 +103,31 @@ impl RecordingPanel {
         let does = format!(
             "Records new matches once CS2 is closed and the PC is idle for {idle} {minutes}."
         );
-        let switch = self.on_off(
-            ["record-by-itself-on", "record-by-itself-off"],
-            ClipSwitch::RecordByItself,
-            cx,
-        );
-        style::setting_row("Record by itself", does, switch, cx)
+        let switch = self.on_off("record-by-itself", ClipSwitch::RecordByItself, cx);
+        // Once the tools are here, what waits is short news; before, it is
+        // a sentence about setting them up, said under the switch.
+        let waiting = self.recorder.waiting.clone();
+        let (pill, line) = match waiting {
+            Some(waiting) if self.recorder.set_up => {
+                (Some(style::pill(waiting, style::this_color(cx))), None)
+            }
+            Some(waiting) => (None, Some(waiting)),
+            None => (None, None),
+        };
+        let does = match line {
+            Some(line) => format!("{does} {line}"),
+            None => does,
+        };
+        let control = style::row()
+            .gap_3()
+            .items_center()
+            .children(pill)
+            .child(switch);
+        style::setting_row("Record by itself", does, control, cx)
     }
 
     fn stretch_row(&self, cx: &Context<Self>) -> Div {
-        let switch = self.on_off(["fill-wide-on", "fill-wide-off"], ClipSwitch::FillWide, cx);
+        let switch = self.on_off("fill-wide", ClipSwitch::FillWide, cx);
         style::setting_row(
             "Fill 16:9",
             "Cuts black bars and stretches 4:3 to 16:9. Applies to new clips.".to_owned(),
@@ -116,14 +139,11 @@ impl RecordingPanel {
 
 impl Render for RecordingPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let said = self.said.clone().map(|said| style::note(said, cx));
-        let waiting = self
-            .recorder
-            .waiting
+        let said = self
+            .said
             .clone()
-            .map(|waiting| style::note(waiting, cx));
-        style::plain_body(cx)
-            .gap_4()
+            .map(|said| style::group_row(cx).child(style::note(said, cx)));
+        style::settings_group(cx)
             .child(style::setting_row(
                 "Recording tools",
                 "HLAE and FFmpeg, used by CS2 to record clips.".to_owned(),
@@ -132,7 +152,6 @@ impl Render for RecordingPanel {
             ))
             .children(said)
             .child(self.by_itself_row(cx))
-            .children(waiting)
             .child(self.stretch_row(cx))
             .child(style::setting_row(
                 "Find your clips",
