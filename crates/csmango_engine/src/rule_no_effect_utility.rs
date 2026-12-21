@@ -1,8 +1,11 @@
 use crate::decoded::GrenadeKind;
 use crate::event_facts::{BLINDS, DAMAGES, GRENADES};
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, seconds_measure};
+use crate::finding::{
+    Evidence, EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
+    seconds_measure,
+};
 use crate::model::GrenadeEffect;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
 /// A5: a flash that blinded no enemy for long enough to matter, or an HE
@@ -33,25 +36,18 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "no_effect_utility",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::FlashNoEffect, Flag::HeNoEffect],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for NoEffectUtility {
-    fn key(&self) -> &'static str {
-        "no_effect_utility"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::FlashNoEffect, Flag::HeNoEffect]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -92,16 +88,12 @@ fn flash_without_effect(flash: &GrenadeEffect, long: f32) -> Option<(Flag, Vec<E
         return None;
     }
     let evidence = vec![
-        Evidence {
-            what: EvidenceKind::EnemiesBlinded,
-            value: Measure::Count(u32::try_from(enemies.count()).unwrap_or(u32::MAX)),
-            limit: None,
-        },
-        Evidence {
-            what: EvidenceKind::LongestEnemyBlind,
-            value: seconds_measure(longest),
-            limit: Some(seconds_measure(long)),
-        },
+        evidence(EvidenceKind::EnemiesBlinded, count_measure(enemies.count())),
+        evidence_against(
+            EvidenceKind::LongestEnemyBlind,
+            seconds_measure(longest),
+            seconds_measure(long),
+        ),
     ];
     Some((Flag::FlashNoEffect, evidence))
 }
@@ -111,10 +103,10 @@ fn he_without_effect(grenade: &GrenadeEffect, hurt: f32) -> Option<(Flag, Vec<Ev
     if had_an_effect {
         return None;
     }
-    let evidence = vec![Evidence {
-        what: EvidenceKind::EnemyDamage,
-        value: Measure::Health(u32::from(grenade.enemy_damage)),
-        limit: Some(Measure::Health(hurt.round() as u32)),
-    }];
+    let evidence = vec![evidence_against(
+        EvidenceKind::EnemyDamage,
+        Measure::Health(u32::from(grenade.enemy_damage)),
+        Measure::Health(hurt.round() as u32),
+    )];
     Some((Flag::HeNoEffect, evidence))
 }

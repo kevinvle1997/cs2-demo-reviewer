@@ -249,7 +249,7 @@ fn the_filters_step_through_every_player_and_every_flag_and_back_to_all() {
         }
         flags_seen += 1;
     }
-    let flags: usize = RULES.iter().map(|rule| rule.flags().len()).sum();
+    let flags: usize = RULES.iter().map(|rule| rule.spec().flags.len()).sum();
     assert_eq!(flags_seen, flags, "each flag once, then every flag");
 }
 

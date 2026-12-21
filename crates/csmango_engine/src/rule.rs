@@ -3,9 +3,9 @@
 //! reaches nothing else, so the same match always gives the same results.
 
 use crate::facts::MatchFacts;
-use crate::finding::{Finding, Flag};
+use crate::finding::{Evidence, Finding, Flag};
 use crate::metric::{Metric, MetricKind};
-use crate::model::MatchModel;
+use crate::model::{Death, MatchModel};
 use crate::table::TableSpec;
 
 /// What a threshold is measured in.
@@ -41,27 +41,45 @@ pub struct RuleInput<'a> {
     pub model: &'a MatchModel,
 }
 
-pub trait Rule: Sync {
+/// What a rule is, declared once beside it: what it is called, what it
+/// reads, what it can raise and measure, and what it compares against.
+#[derive(Debug)]
+pub struct RuleSpec {
     /// Never renamed: findings and notes are keyed on it.
-    fn key(&self) -> &'static str;
+    pub key: &'static str,
     /// Bumped when the rule would flag a match differently, so that stored
     /// findings are known to be stale.
-    fn version(&self) -> u16;
+    pub version: u16,
     /// The stored tables the rule reads, itself or through the model.
-    fn reads(&self) -> &'static [&'static TableSpec];
+    pub reads: &'static [&'static TableSpec],
     /// Every flag the rule can raise.
-    fn flags(&self) -> &'static [Flag];
-    fn thresholds(&self) -> &'static [ThresholdSpec];
+    pub flags: &'static [Flag],
+    pub thresholds: &'static [ThresholdSpec],
+    /// Every metric the rule can measure. Most rules measure none.
+    pub metrics: &'static [MetricKind],
+}
+
+pub trait Rule: Sync {
+    fn spec(&self) -> &'static RuleSpec;
     /// `limits` holds one value per declared threshold, in declared order.
     /// The severity of what comes back is the ranker's to set.
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding>;
-    /// Every metric the rule can measure. Most rules measure none.
-    fn metrics(&self) -> &'static [MetricKind] {
-        &[]
-    }
-    /// One metric of each kind for each player it has something to count
-    /// for, with the same limits as `run`.
+    /// One metric of each kind in `metrics` for each player it has
+    /// something to count for, with the same limits as `run`.
     fn measure(&self, _input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Metric> {
         Vec::new()
+    }
+}
+
+/// A finding about the player who died, hung on their death.
+pub(crate) fn death_finding(flag: Flag, death: &Death, evidence: Vec<Evidence>) -> Finding {
+    Finding {
+        flag,
+        player: death.victim,
+        round: death.round,
+        event: death.order,
+        tick: death.tick,
+        severity: 0.0,
+        evidence,
     }
 }

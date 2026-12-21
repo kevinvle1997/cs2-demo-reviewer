@@ -222,7 +222,12 @@ fn measured(rule: &str, shots: Vec<Shot>) -> Vec<Metric> {
         model: &model,
     };
     let rule = rule_named(rule);
-    let limits: Vec<f32> = rule.thresholds().iter().map(|spec| spec.default).collect();
+    let limits: Vec<f32> = rule
+        .spec()
+        .thresholds
+        .iter()
+        .map(|spec| spec.default)
+        .collect();
     rule.measure(&input, &limits)
 }
 
@@ -271,17 +276,17 @@ fn every_rule_measures_only_the_metrics_it_declares_and_each_kind_has_one_rule()
     for kind in <MetricKind as strum::IntoEnumIterator>::iter() {
         let declaring = super::RULES
             .iter()
-            .filter(|rule| rule.metrics().contains(&kind));
+            .filter(|rule| rule.spec().metrics.contains(&kind));
         assert_eq!(declaring.count(), 1, "{kind:?} belongs to one rule");
     }
     for rule in super::RULES {
-        let metrics = measured(rule.key(), shots.clone());
+        let metrics = measured(rule.spec().key, shots.clone());
         assert!(
             metrics
                 .iter()
-                .all(|metric| rule.metrics().contains(&metric.kind)),
+                .all(|metric| rule.spec().metrics.contains(&metric.kind)),
             "{} measures what it declares",
-            rule.key()
+            rule.spec().key
         );
     }
 }
