@@ -1,11 +1,13 @@
 //! Clips read back through FFmpeg: the one HLAE recorded with when the
 //! app set it up, or any on the path.
 
-use std::io::Read;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
-use csmango_engine::{DriverError, FrameStream, Reason, VideoAsk, VideoDriver, VideoFrame};
+use csmango_engine::{
+    DriverError, FrameFormat, FramePixels, FrameStream, Reason, VideoAsk, VideoDriver, VideoFrame,
+};
 
 use crate::worker::without_a_console_window;
 
@@ -59,7 +61,7 @@ impl VideoDriver for Ffmpeg {
             .args(["-v", "error", "-nostdin", "-i"])
             .arg(ask.file)
             .args(["-vf", &filter(ask)])
-            .args(["-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"])
+            .args(output_options(ask.format))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
@@ -73,30 +75,78 @@ impl VideoDriver for Ffmpeg {
             .ok_or_else(|| failed("reading FFmpeg", &"no output"))?;
         Ok(Box::new(Frames {
             child,
-            output,
+            output: BufReader::new(output),
             width: ask.width,
             height: ask.height,
+            format: ask.format,
         }))
+    }
+}
+
+/// What FFmpeg writes to the pipe: raw pixels, or one JPEG after another.
+fn output_options(format: FrameFormat) -> Vec<String> {
+    match format {
+        FrameFormat::Bgra => ["-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]
+            .map(str::to_owned)
+            .to_vec(),
+        FrameFormat::Jpeg { quality } => vec![
+            "-f".to_owned(),
+            "image2pipe".to_owned(),
+            "-c:v".to_owned(),
+            "mjpeg".to_owned(),
+            "-q:v".to_owned(),
+            quality.to_string(),
+            "pipe:1".to_owned(),
+        ],
     }
 }
 
 struct Frames {
     child: Child,
-    output: ChildStdout,
+    output: BufReader<ChildStdout>,
     width: u32,
     height: u32,
+    format: FrameFormat,
 }
 
 impl FrameStream for Frames {
     fn next_frame(&mut self) -> Option<VideoFrame> {
-        let bytes = usize::try_from(self.width * self.height * 4).ok()?;
-        let mut bgra = vec![0; bytes];
-        self.output.read_exact(&mut bgra).ok()?;
+        let pixels = match self.format {
+            FrameFormat::Bgra => {
+                let bytes = usize::try_from(self.width * self.height * 4).ok()?;
+                let mut bgra = vec![0; bytes];
+                self.output.read_exact(&mut bgra).ok()?;
+                FramePixels::Bgra(bgra)
+            }
+            FrameFormat::Jpeg { .. } => FramePixels::Jpeg(next_jpeg(&mut self.output)?),
+        };
         Some(VideoFrame {
             width: self.width,
             height: self.height,
-            bgra,
+            pixels,
         })
+    }
+}
+
+/// One JPEG from a stream of them: up to and with its end marker. Inside
+/// a JPEG's data a 0xFF byte is always followed by 0x00 or a restart
+/// marker, so 0xFF 0xD9 is only ever the end.
+pub fn next_jpeg(input: &mut impl BufRead) -> Option<Vec<u8>> {
+    let mut jpeg = Vec::new();
+    loop {
+        let read = input.read_until(0xFF, &mut jpeg).ok()?;
+        if read == 0 {
+            return None;
+        }
+        // 0xFF bytes in a row are fill before a marker.
+        let mut marker = [0xFF];
+        while marker[0] == 0xFF {
+            input.read_exact(&mut marker).ok()?;
+            jpeg.push(marker[0]);
+        }
+        if marker[0] == 0xD9 && jpeg.len() > 4 {
+            return Some(jpeg);
+        }
     }
 }
 

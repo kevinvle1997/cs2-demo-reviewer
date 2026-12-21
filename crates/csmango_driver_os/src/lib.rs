@@ -32,5 +32,5 @@ pub use settings::{
     open_notes_driver, open_settings_driver, settings_file,
 };
 pub use updater::start_updater;
-pub use video::open_video_driver;
+pub use video::{next_jpeg, open_video_driver};
 pub use worker::open_worker_driver;
