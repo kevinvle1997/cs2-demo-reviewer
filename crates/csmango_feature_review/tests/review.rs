@@ -108,7 +108,7 @@ fn a_queue_line_and_its_evidence_are_sentences_with_nothing_left_to_fill() {
     let line = queue_line(finding, &open, &words);
     assert_eq!(
         (line.title.as_str(), line.who.as_str(), line.when.as_str()),
-        ("Died untraded, teammate close", "player 3", "Round 1, 0:00"),
+        ("Untraded, teammate close", "player 3", "Round 1, 0:00"),
         "what, who and when"
     );
     let sentences = evidence_sentences(finding, &open, &words);
@@ -119,10 +119,7 @@ fn a_queue_line_and_its_evidence_are_sentences_with_nothing_left_to_fill() {
     );
     assert!(
         sentences.contains(&"Killed by player 2.".to_owned())
-            && sentences.contains(
-                &"The nearest teammate was 1 units away. Past 750 units counts as isolated."
-                    .to_owned()
-            ),
+            && sentences.contains(&"Nearest teammate: 1 units. Over 750 is alone.".to_owned()),
         "names and numbers are filled in: {sentences:?}"
     );
     assert!(
@@ -144,14 +141,14 @@ fn an_opened_flag_shows_its_numbers_as_tiles_and_its_names_as_lines() {
     );
     let detail = flag_detail(finding, &open, &words);
     assert!(
-        detail.why.starts_with("A teammate was near enough"),
+        detail.why.starts_with("A teammate was close"),
         "why it matters: {}",
         detail.why
     );
     assert!(
         detail.tiles.contains(&EvidenceTile {
             value: "1 u".to_owned(),
-            label: "to the nearest teammate".to_owned(),
+            label: "nearest teammate".to_owned(),
             limit: Some("limit 750 u".to_owned()),
         }),
         "a distance is a number with its unit and its limit: {:?}",
@@ -269,7 +266,7 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     assert_eq!(next_run, reply.value, "the next run reads the same");
     assert_eq!(
         judged_line(&next_run),
-        "Judged so far: 1 right, 0 not a mistake",
+        "1 fair, 0 not a mistake",
         "the count for under the queue"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
@@ -304,7 +301,7 @@ fn what_the_rules_measured_for_a_player_reads_as_a_share_of_a_count() {
     let words = words_in(Language::English);
     let shooter = metric_lines(&open, PlayerSlot(1), &words);
     let standing_still = MetricLine {
-        name: "Bullets fired standing still".to_owned(),
+        name: "Shots standing still".to_owned(),
         value: "100% of 1".to_owned(),
     };
     assert!(

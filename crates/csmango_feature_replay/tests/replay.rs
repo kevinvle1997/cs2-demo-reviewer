@@ -326,17 +326,17 @@ fn a_round_is_told_in_tags_and_sentences_once_its_ticks_are_held() {
     let story = replay.story().expect("round 1's ticks come with the match");
     assert_eq!(
         story.tags,
-        ["Pistol round", "Opening kill to T", "Planted", "Clutch 1v2"],
+        ["Pistol round", "Opening kill: T", "Planted", "Clutch 1v2"],
         "the buy, the first kill, the plant and the last CT standing"
     );
     assert_eq!(
         story.sentences,
         [
             "A pistol round.",
-            "player 2 opened the round on player 3 with the AK-47, 0:00 in.",
-            "The bomb went down at 0:00.",
-            "player 4 was left alone against 2 and won it.",
-            "The counter-terrorists won by killing every terrorist.",
+            "player 2 opened on player 3 with the AK-47 at 0:00.",
+            "Bomb planted at 0:00.",
+            "player 4 won a 1v2 clutch.",
+            "CT won: all Ts dead.",
         ],
         "and a sentence for each"
     );

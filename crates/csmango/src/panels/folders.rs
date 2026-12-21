@@ -69,11 +69,8 @@ impl FoldersPanel {
     fn game_row(&self, cx: &Context<Self>) -> Div {
         let on = self.watch.game_replays;
         let does = match &self.game_replays {
-            Some(folder) => format!(
-                "Matches CS2 downloads, from Your Matches in the game, are imported by themselves. {}",
-                folder.display()
-            ),
-            None => "Matches CS2 downloads are imported by themselves. CS2 is not found on this PC yet, so nothing is watched for it.".to_owned(),
+            Some(folder) => format!("Imports matches you download in CS2. {}", folder.display()),
+            None => "Imports matches you download in CS2. CS2 not found yet.".to_owned(),
         };
         let choice = |id: &'static str, label: &'static str, chosen: bool| {
             if chosen {
@@ -122,7 +119,7 @@ impl Render for FoldersPanel {
             .iter()
             .enumerate()
             .map(|(place, folder)| self.folder_row(place, folder, cx));
-        let add = style::small(style::quiet_button("add-watched-folder", "Add a folder"))
+        let add = style::small(style::quiet_button("add-watched-folder", "Add folder"))
             .icon(Ic::FolderPlus)
             .on_click(cx.listener(|panel, _, _, cx| panel.add_folder(cx)));
         style::plain_body(cx)
@@ -130,7 +127,7 @@ impl Render for FoldersPanel {
             .child(self.game_row(cx))
             .child(setting(
                 "Your own folders",
-                "A demo that lands in one, as .dem or packed as .dem.zst, .dem.gz or .dem.bz2, is imported once it has finished copying. A file is taken once, even after its match is removed.".to_owned(),
+                "New .dem, .dem.zst, .dem.gz or .dem.bz2 files are imported once.".to_owned(),
                 add,
                 cx,
             ))

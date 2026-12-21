@@ -190,7 +190,7 @@ impl ClipPlayer {
             return;
         };
         view.frames.push(frame);
-        // The first frame replaces "Reading the clip"; later ones are
+        // The first frame replaces "Loading clip…"; later ones are
         // shown by the clock, which redraws on its own.
         if view.frames.len() == 1 {
             cx.notify();
@@ -306,9 +306,9 @@ impl ClipPlayer {
         let close = style::icon_button("close-clips", Ic::X, "Close (Esc)")
             .on_click(cx.listener(|player, _, window, cx| player.close(window, cx)));
         let (icon, tip) = if self.full {
-            (Ic::Minimize, "Leave full screen (F or Esc)")
+            (Ic::Minimize, "Exit full screen (F)")
         } else {
-            (Ic::Maximize, "Full screen, one view at a time (F)")
+            (Ic::Maximize, "Full screen (F)")
         };
         let full = style::icon_button("clips-full-screen", icon, tip)
             .on_click(cx.listener(|player, _, window, cx| player.toggle_full(window, cx)));
@@ -360,7 +360,7 @@ impl ClipPlayer {
             .icon(icon)
             .tooltip(tip)
             .on_click(cx.listener(|player, _, _, cx| player.toggle_playing(cx)));
-        let restart = style::icon_button("clip-restart", Ic::RotateCcw, "From the start")
+        let restart = style::icon_button("clip-restart", Ic::RotateCcw, "Restart")
             .on_click(cx.listener(|player, _, _, cx| player.restart(cx)));
         let back = style::icon_button("clip-back", Ic::StepBack, "A frame back (,)")
             .on_click(cx.listener(|player, _, _, cx| player.step(-1, cx)));
@@ -405,12 +405,9 @@ impl ClipPlayer {
     fn view(view: &View, full: bool, cx: &Context<Self>) -> Div {
         let picture = match (&view.on_show, view.failed()) {
             (Some((_, image)), _) => picture(image.clone(), cx).into_any_element(),
-            (None, true) => style::note(
-                "This clip could not be read. Open it from the list to play it outside the app.",
-                cx,
-            )
-            .into_any_element(),
-            (None, false) => style::note("Reading the clip", cx).into_any_element(),
+            (None, true) => style::note("Can't play this clip here. Open it from the list.", cx)
+                .into_any_element(),
+            (None, false) => style::note("Loading clip…", cx).into_any_element(),
         };
         // In full screen the label is the chosen button over the picture.
         let label = (!full).then(|| style::note(view.label, cx));

@@ -151,8 +151,7 @@ impl NotesPanel {
         if let Some(input) = &self.input {
             return input.clone();
         }
-        let input = cx
-            .new(|cx| InputState::new(window, cx).placeholder("A note on this moment, then Enter"));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder("Add a note, then Enter"));
         let entered = cx.subscribe_in(
             &input,
             window,
@@ -191,10 +190,7 @@ impl NotesPanel {
                 .unwrap_or_default()
         };
         if lines.is_empty() {
-            return style::column().child(style::note(
-                "Nothing marked in this match yet. Press B to bookmark the moment on show.",
-                cx,
-            ));
+            return style::column().child(style::note("No notes yet. Press B to bookmark.", cx));
         }
         lines
             .into_iter()
@@ -210,7 +206,7 @@ impl Render for NotesPanel {
         if self.replay.borrow().is_none() {
             return style::column()
                 .id("notes")
-                .child(style::note("Open a match to keep notes on it.", cx));
+                .child(style::note("Open a match to take notes.", cx));
         }
         let input = self.input(window, cx);
         let bookmark = style::small(style::quiet_button("bookmark-here", "Bookmark (B)"))

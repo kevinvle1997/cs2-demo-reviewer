@@ -20,8 +20,7 @@ use crate::machine_reading::MachineReading;
 const SHOWN_EVERY: Duration = Duration::from_millis(250);
 
 const REPORT_FILE: &str = "spike-a-report.txt";
-const NO_FRAMES_REPORT: &str =
-    "The check measured no frames. Keep the window visible while it runs.";
+const NO_FRAMES_REPORT: &str = "No frames measured. Keep the window visible.";
 
 /// What the frame-time panel shows.
 pub(crate) struct Shown {

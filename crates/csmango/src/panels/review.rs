@@ -479,12 +479,8 @@ impl ReviewPanel {
         cx: &Context<Self>,
     ) -> Button {
         let (id, label, tip) = match verdict {
-            Verdict::Right => ("judge-right", "Fair", "A fair flag (R)"),
-            Verdict::Wrong => (
-                "judge-wrong",
-                "Not a mistake",
-                "Not a mistake: set it aside (W)",
-            ),
+            Verdict::Right => ("judge-right", "Fair", "Fair (R)"),
+            Verdict::Wrong => ("judge-wrong", "Not a mistake", "Not a mistake (W)"),
         };
         style::small(style::quiet_button(id, label))
             .selected(said == Some(verdict))
@@ -670,10 +666,7 @@ impl ReviewPanel {
             .p_5()
             .gap_2()
             .child(style::subtitle(moments_to_review(total), cx))
-            .child(style::note(
-                "The ones that cost the most come first. Stop whenever you like.",
-                cx,
-            ))
+            .child(style::note("Biggest mistakes first.", cx))
             .child(facts)
             .child(style::note(judged_line(&self.judgments), cx).pt_2())
             .child(
@@ -732,7 +725,7 @@ impl ReviewPanel {
         let focus = self.focus.as_ref()?;
         let lines = focus_lines(focus, &self.words);
         let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
-        let slips = slips.map(|(count, flag)| format!("{flag}: {count} in this match"));
+        let slips = slips.map(|(count, flag)| format!("{flag}: {count}"));
         let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));
         Some(
             style::surface(cx)
@@ -776,10 +769,7 @@ impl ReviewPanel {
                 .px_1()
                 .gap_2()
                 .items_center()
-                .child(style::note(
-                    format!("{count} set aside as not a mistake"),
-                    cx,
-                ))
+                .child(style::note(format!("{count} marked not a mistake"), cx))
                 .child(toggle),
         )
     }
@@ -870,9 +860,9 @@ fn said_mark(said: Option<Verdict>, cx: &App) -> Option<gpui_kit::component::Ico
 
 fn moments_to_review(total: usize) -> String {
     if total == 1 {
-        return "1 moment worth a second look".to_owned();
+        return "1 moment to review".to_owned();
     }
-    format!("{total} moments worth a second look")
+    format!("{total} moments to review")
 }
 
 /// "3 of 34" beside a bar filled that far.
@@ -896,10 +886,7 @@ impl Render for ReviewPanel {
         let replay = replay.borrow();
         let body = style::column().size_full().gap_3();
         let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
-            return body.child(style::note(
-                "Open a match to see what is worth a second look in it.",
-                cx,
-            ));
+            return body.child(style::note("Open a match to review it.", cx));
         };
         let open = replay.open();
         let body = body

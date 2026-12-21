@@ -37,8 +37,7 @@ fn a_missing_file_is_reported_in_a_sentence_and_logged_without_its_path() {
         "a demo that failed fails the run"
     );
     assert!(
-        ran.err
-            .contains("secret-name.dem: CsMango could not open that file."),
+        ran.err.contains("secret-name.dem: Can't open that file."),
         "the failure names the file and says what happened, got: {}",
         ran.err
     );
@@ -62,12 +61,12 @@ fn a_file_that_is_not_a_demo_does_not_stop_the_demos_after_it() {
     let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
     let ran = run_worker(&["parse", not_a_demo, "also-missing.dem"]);
     assert!(
-        ran.err.contains("Cargo.toml: That file is not a CS2 demo."),
+        ran.err.contains("Cargo.toml: That's not a CS2 demo."),
         "the first file is refused in a sentence, got: {}",
         ran.err
     );
     assert!(
-        ran.err.contains("also-missing.dem: CsMango could not open"),
+        ran.err.contains("also-missing.dem: Can't open"),
         "the second file is still tried, got: {}",
         ran.err
     );

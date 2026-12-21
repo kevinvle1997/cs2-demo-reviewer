@@ -86,5 +86,5 @@ pub fn judged_line(judgments: &Judgments) -> String {
         .filter(|judgment| judgment.verdict == Verdict::Right)
         .count();
     let wrong = judgments.judged.len() - right;
-    format!("Judged so far: {right} right, {wrong} not a mistake")
+    format!("{right} fair, {wrong} not a mistake")
 }

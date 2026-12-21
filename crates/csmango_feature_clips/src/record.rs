@@ -67,10 +67,10 @@ pub fn recorded_sentence(takes: &[Take]) -> String {
     let (recorded, missing, skipped) = tally(takes);
     let mut said = format!("Recorded {recorded} of {} clips.", takes.len());
     if missing > 0 {
-        said += &format!(" The game left no file for {missing}.");
+        said += &format!(" {missing} missing.");
     }
     if skipped > 0 {
-        said += &format!(" {skipped} were skipped: the player's name cannot be given to the game.");
+        said += &format!(" {skipped} skipped: player name not supported.");
     }
     said
 }
