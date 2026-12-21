@@ -55,7 +55,6 @@ const OVERLAY_TOP: Pixels = px(96.);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
-    /// Where the app opens: the match to review next and how the user is doing.
     Home,
     Matches,
     Activity,
@@ -139,7 +138,6 @@ const RAIL_SETTINGS: RailEntry = RailEntry {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPart {
-    /// Who the app takes the user to be.
     Account,
     Library,
     Clips,
@@ -155,7 +153,6 @@ struct PartName {
     id: &'static str,
     icon: Ic,
     label: &'static str,
-    /// More words the find box knows the part by, in lower case.
     words: &'static str,
 }
 

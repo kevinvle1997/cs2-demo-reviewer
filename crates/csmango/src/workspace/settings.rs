@@ -1,8 +1,3 @@
-//! Settings: every setting on one page that scrolls, a section for each
-//! part, with the list of parts beside it to jump to and a box that finds
-//! a setting by name. The page opens on a row of tiles that say how each
-//! part stands.
-
 use csmango_engine::MeFound;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
@@ -18,26 +13,19 @@ use crate::panels::this_build;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
-/// The list of parts beside the page.
 const NAV_WIDTH: Pixels = px(220.);
 const NAV_ITEM_HEIGHT: Pixels = px(34.);
-/// A section reads as a form up to here; wider, a name drifts from its control.
 const SECTION_WIDTH: Pixels = px(920.);
-/// The list of parts, the gap, and the sections.
 const BODY_WIDTH: Pixels = px(220. + 32. + 920.);
-/// The small picture on a theme's card.
 const SWATCH_HEIGHT: Pixels = px(84.);
 const SWATCH_SIDE: Pixels = px(20.);
 /// The sample of a font choice: big enough to see the letters' shapes.
 const FONT_SAMPLE_SIZE: Pixels = px(28.);
 const FONT_DIGITS_SIZE: Pixels = px(18.);
 
-/// Where Settings is: the part asked for last, the page's scroll, and the
-/// box that finds a setting.
 pub(crate) struct SettingsPage {
     pub(super) part: SettingsPart,
     scroll: ScrollHandle,
-    /// The part to bring to the top of the page at the next draw.
     scroll_to: Option<SettingsPart>,
     search: Option<Entity<InputState>>,
     query: String,
@@ -56,20 +44,17 @@ impl SettingsPage {
         }
     }
 
-    /// Brings a part to the top of the page.
     pub(super) fn go_to(&mut self, part: SettingsPart) {
         self.part = part;
         self.scroll_to = Some(part);
     }
 
-    /// Whether the find box holds the keyboard, so single keys must rest.
     pub(super) fn is_typing(&self, window: &Window, cx: &App) -> bool {
         self.search
             .as_ref()
             .is_some_and(|search| search.read(cx).focus_handle(cx).is_focused(window))
     }
 
-    /// The parts the find box leaves on show, in the page's order.
     fn shown_parts(&self) -> Vec<SettingsPart> {
         let query = self.query.trim().to_lowercase();
         SETTINGS_PARTS
@@ -83,10 +68,8 @@ impl SettingsPage {
             .collect()
     }
 
-    /// The part at the top of the page as it is scrolled now.
     fn part_on_show(&self, shown: &[SettingsPart]) -> Option<SettingsPart> {
         let top = self.scroll.top_item();
-        // The first child of the page is the row of tiles, when it shows.
         let first_part = usize::from(self.query.trim().is_empty());
         top.checked_sub(first_part)
             .and_then(|place| shown.get(place).copied())
@@ -94,8 +77,6 @@ impl SettingsPage {
 }
 
 impl Workspace {
-    /// Before a draw of Settings: makes the find box, which needs the
-    /// window, and brings the part asked for to the top.
     pub(super) fn prepare_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(part) = self.settings.scroll_to.take() {
             let shown = self.settings.shown_parts();
@@ -152,8 +133,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The page that scrolls: the tiles, unless the find box holds words,
-    /// then a section for each part on show.
     fn settings_sections(&self, shown: &[SettingsPart], cx: &Context<Self>) -> Stateful<Div> {
         let tiles = self
             .settings
@@ -179,8 +158,6 @@ impl Workspace {
             .children(nothing)
     }
 
-    /// The find box over a list of the parts. A click brings the part to
-    /// the top of the page.
     fn settings_nav(&self, shown: &[SettingsPart], cx: &Context<Self>) -> Div {
         let on_show = self
             .settings
@@ -211,7 +188,6 @@ impl Workspace {
             .children(items)
     }
 
-    /// How each part stands, at a glance.
     fn overview_tiles(&self, cx: &Context<Self>) -> Div {
         let WindowContent::Library(library) = &self.shows else {
             return div();
@@ -233,7 +209,6 @@ impl Workspace {
             .children(tiles)
     }
 
-    /// One part: its name with its icon, over what it holds.
     fn section(&self, part: SettingsPart, cx: &Context<Self>) -> Div {
         let Some(named) = SETTINGS_PARTS.iter().find(|named| named.part == part) else {
             return div();
@@ -275,7 +250,6 @@ impl Workspace {
             .child(body)
     }
 
-    /// Who the app takes the user to be, and the way to say it is wrong.
     fn account_group(&self, library: &super::Library, cx: &Context<Self>) -> Div {
         let list = library.list.read(cx);
         let group = style::settings_group(cx);
@@ -318,8 +292,6 @@ impl Workspace {
         )
     }
 
-    /// The themes as cards with a small picture of each, and the font
-    /// choices as cards that show their own letters.
     fn appearance(&self, cx: &Context<Self>) -> Div {
         let theme_cards = [ThemeChoice::Cream, ThemeChoice::Night, ThemeChoice::System]
             .into_iter()
@@ -342,10 +314,8 @@ impl Workspace {
     }
 }
 
-/// A tile's id, name, value, words under it, and the part it opens.
 type OverviewFact = (&'static str, &'static str, String, String, SettingsPart);
 
-/// What the tiles over the page say.
 fn overview_facts(library: &super::Library, cx: &App) -> [OverviewFact; 4] {
     let list = library.list.read(cx);
     let (who, how) = match (list.me(), list.me_name()) {
@@ -388,7 +358,6 @@ fn overview_facts(library: &super::Library, cx: &App) -> [OverviewFact; 4] {
     ]
 }
 
-/// Whether clips can be recorded, and when they are.
 fn clips_state(recording: &crate::panels::RecordingPanel) -> (String, String) {
     if !recording.tools_ready() {
         return ("Not set up".to_owned(), "Set up recording below".to_owned());
@@ -401,7 +370,6 @@ fn clips_state(recording: &crate::panels::RecordingPanel) -> (String, String) {
     ("Ready".to_owned(), when)
 }
 
-/// The round mark beside the account's name.
 fn account_badge(cx: &App) -> Div {
     div()
         .size(px(40.))
@@ -422,7 +390,6 @@ fn plural(count: usize, one: &str, many: &str) -> String {
     }
 }
 
-/// A part in the list beside the page, marked while it is at the top.
 fn nav_item(
     id: &'static str,
     icon: Ic,
@@ -478,12 +445,10 @@ fn overview_tile(
         .child(style::note(said, cx).text_xs().truncate())
 }
 
-/// The plain card the facts of This PC and Performance sit on.
 fn facts_card(cx: &App) -> Div {
     style::surface(cx).w_full().p_5().flex().flex_col()
 }
 
-/// A theme as a card: a small picture of a window in it, and its name.
 fn theme_card(theme: ThemeChoice, chosen: bool, cx: &App) -> Stateful<Div> {
     let picture = match theme {
         ThemeChoice::Cream => swatch(false),
@@ -508,7 +473,6 @@ fn theme_card(theme: ThemeChoice, chosen: bool, cx: &App) -> Stateful<Div> {
         .child(card_foot(style::theme_choice_name(theme), chosen, cx))
 }
 
-/// A window drawn small in one theme's colours.
 fn swatch(dark: bool) -> Div {
     let colors = style::theme_swatch(dark);
     style::row()
@@ -523,8 +487,6 @@ fn swatch(dark: bool) -> Div {
         .child(swatch_page(&colors))
 }
 
-/// The page of the small window: a stage and a card over a card and a
-/// button.
 fn swatch_page(colors: &style::ThemeSwatch) -> Div {
     let block = |color| div().h_full().rounded(px(3.)).bg(color);
     let raised = || {
@@ -563,7 +525,6 @@ fn swatch_page(colors: &style::ThemeSwatch) -> Div {
         )
 }
 
-/// A font choice as a card: its letters and digits in its own typefaces.
 fn font_card(fonts: style::FontChoice, chosen: bool, cx: &App) -> Stateful<Div> {
     let sample = style::row()
         .gap_2()
@@ -583,7 +544,6 @@ fn font_card(fonts: style::FontChoice, chosen: bool, cx: &App) -> Stateful<Div> 
         .child(card_foot(style::font_choice_name(fonts), chosen, cx))
 }
 
-/// A card that picks one of a few choices, ringed while chosen.
 fn choice_card(id: (&'static str, usize), chosen: bool, cx: &App) -> Stateful<Div> {
     let ring = if chosen {
         style::this_color(cx)

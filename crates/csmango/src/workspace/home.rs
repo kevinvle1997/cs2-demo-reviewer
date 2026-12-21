@@ -1,8 +1,3 @@
-//! Home: where the app opens. The match to review next fills the biggest
-//! tile; around it, how the user's flags go match by match, their focus,
-//! their record, the kinds of mistake they agreed were theirs, and the
-//! newest matches.
-
 use std::sync::Arc;
 
 use csmango_engine::{
@@ -22,38 +17,28 @@ use crate::panels::library::{Reviewed, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
-/// Home reads as one board up to here; wider, the tiles drift apart.
 const PAGE_WIDTH: f32 = 1240.0;
-/// The matches the trend, the record and the mistakes are counted over.
 const RECENT_MATCHES: usize = 20;
-/// The newest matches listed in their own tile.
 const LISTED_MATCHES: usize = 5;
-/// The kinds of mistake drawn as bars; the rest are fewer.
 const KINDS_SHOWN: usize = 6;
-/// The dark ground the next match's map sits on.
 const STAGE_HEIGHT: f32 = 300.0;
 const MAP_SIZE: f32 = 280.0;
-/// The trend's bars, one a match.
 const TREND_HEIGHT: f32 = 120.0;
 const BAR_GAP: f32 = 3.0;
 /// A bar is never wider than this, so a few matches do not read as blocks.
 const BAR_MAX_WIDTH: f32 = 40.0;
 /// Room over the tallest bar, so the usual's line never sits on the edge.
 const TREND_HEADROOM: f32 = 1.25;
-/// A step of the trend smaller than this reads as no change.
 const STEADY_WITHIN: f32 = 0.05;
 const KIND_NAME_WIDTH: f32 = 170.0;
 const KIND_BAR_HEIGHT: f32 = 10.0;
 const LINE_HEIGHT: f32 = 2.0;
-/// The rows of the newest matches tile.
 const RECENT_ROW_HEIGHT: f32 = 44.0;
 const MAP_NAME_WIDTH: f32 = 90.0;
 
-/// What every tile reads, worked out once a draw.
 struct Board<'a> {
     rows: &'a [MatchRow],
     me: Option<SteamId>,
-    /// The newest matches the user played, oldest first, with their rate.
     rates: Vec<FlagRate>,
     mistakes: Vec<MistakeCount>,
 }
@@ -118,8 +103,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The biggest tile: the match to look at next on its map, and the
-    /// one button that starts its review.
     fn up_next_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
         let tile = tile(cx).w_1_2().flex_none().overflow_hidden();
         if board.rows.is_empty() {
@@ -155,7 +138,6 @@ impl Workspace {
         tile.child(map_stage(art, row, cx)).child(about)
     }
 
-    /// Start the next match's review, or go look at all of them.
     fn up_next_actions(&self, library: &Library, match_id: MatchId, cx: &Context<Self>) -> Div {
         let store = library.store.clone();
         let start = style::main_button("home-start-review", "Start review")
@@ -173,8 +155,6 @@ impl Workspace {
             .child(style::key_hint("Enter", "start", cx))
     }
 
-    /// The habit the user works on, and how often its flag was their
-    /// mistake lately.
     fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
         let to_focus = cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Focus, cx));
         let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
@@ -206,7 +186,6 @@ impl Workspace {
         .children(watched)
     }
 
-    /// The newest matches, each a click from opening.
     fn recent_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
         let judgments = library.list.read(cx).judgments();
         let rows = board
@@ -242,7 +221,6 @@ impl Workspace {
     }
 }
 
-/// How often the flag the focus watches was the user's mistake lately.
 fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
     let count = board
         .mistakes
@@ -261,12 +239,10 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
     .text_xs()
 }
 
-/// A row of tiles, their tops lined up.
 fn tile_row() -> Div {
     style::row().w_full().gap_4().items_start()
 }
 
-/// The page's title, and who the app takes the user to be.
 fn head(library: &Library, cx: &App) -> Div {
     let list = library.list.read(cx);
     let who = match (list.me(), list.me_name()) {
@@ -281,7 +257,6 @@ fn head(library: &Library, cx: &App) -> Div {
         .child(style::note(who, cx))
 }
 
-/// A row of the newest matches, up to its map's name.
 fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div> {
     let under_pointer = style::tint_color(cx);
     style::row()
@@ -302,7 +277,6 @@ fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div>
         )
 }
 
-/// A match's result for the user, its day, and how much of it they judged.
 fn how_it_went(
     row: &MatchRow,
     me: Option<SteamId>,
@@ -331,14 +305,11 @@ fn how_it_went(
         .child(progress)
 }
 
-/// A tile of the board.
 fn tile(cx: &App) -> Div {
     style::surface(cx).flex().flex_col()
 }
 
-/// The next match's radar on the dark stage, with its score in the corner.
 fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
-    // Without the radar image, the map's name stands in its place.
     let map = match art {
         Some(art) => img(art)
             .size(px(MAP_SIZE))
@@ -361,7 +332,6 @@ fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
         .child(stage_corner(row, cx))
 }
 
-/// "Up next" and the day over the map, the score across from them.
 fn stage_corner(row: &MatchRow, cx: &App) -> Div {
     let chip = div()
         .px_2()
@@ -395,7 +365,6 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
         )
 }
 
-/// What the next match holds for the user.
 fn up_next_words(next: UpNext, row: &MatchRow) -> String {
     let day = short_day(row.added);
     match next.flags_left {
@@ -430,8 +399,6 @@ fn caught_up(cx: &App) -> Div {
         ))
 }
 
-/// The user's flags per ten rounds, a bar a match, with their usual as a
-/// line across: under the line is better.
 fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
     let tile = tile(cx).w_full().p_5().gap_3();
     let label = style::group_label("Your flags per 10 rounds", cx);
@@ -470,7 +437,6 @@ fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
     .child(trend_ends(board.rates.len(), cx))
 }
 
-/// What the trend's two ends stand for.
 fn trend_ends(matches: usize, cx: &App) -> Div {
     style::row()
         .w_full()
@@ -479,7 +445,6 @@ fn trend_ends(matches: usize, cx: &App) -> Div {
         .child(style::note("newest", cx).text_xs())
 }
 
-/// "↓ 0.4 under your usual", in the colour of better or worse.
 fn trend_words(now: f32, usual: f32, cx: &App) -> (String, Hsla) {
     let step = now - usual;
     if step.abs() < STEADY_WITHIN {
@@ -554,7 +519,6 @@ fn big_number(text: String, cx: &App) -> Div {
         .line_height(px(38.))
 }
 
-/// The user's results over the same matches as the trend.
 fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
     let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
     let played: Vec<MatchRow> = board
@@ -584,9 +548,6 @@ fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
     ))
 }
 
-/// The kinds of flag the user agreed were their mistake, the most often
-/// first. The kind their focus watches, or else the most often, is in
-/// the colour of the thing under review.
 fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
     let tile = tile(cx).w_1_2().flex_none().p_5().gap_3();
     let label = style::row()
@@ -622,8 +583,6 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
     tile.child(label).children(lines)
 }
 
-/// One kind of mistake: its name, a bar as long as its share of the most
-/// often, and its count.
 fn kind_line(counted: &MistakeCount, words: &Words, share: f32, marked: bool, cx: &App) -> Div {
     let color = if marked {
         style::this_color(cx)

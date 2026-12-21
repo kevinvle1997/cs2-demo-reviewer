@@ -273,8 +273,6 @@ fn the_users_record_counts_only_the_matches_they_played_in() {
     );
 }
 
-/// The user's matches added one after another, with 0, 3, 6 and 9 flags
-/// in 15 rounds each, and a match of someone else's in between.
 fn a_trend() -> Vec<MatchRow> {
     let mut rows: Vec<MatchRow> = (0u8..4)
         .map(|step| MatchRow {
