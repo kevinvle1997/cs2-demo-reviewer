@@ -7,11 +7,12 @@ use std::cell::RefCell;
 
 use common::duel::{DEATH, FIRST_SHOT, SEEN_FROM, duel_demo};
 use common::facts_of;
+use common::store::MemoryFile;
 use csmango_engine::{
-    AimAnswer, AimAsk, AimRound, AimView, DriverError, Evidence, EvidenceKind, FightEnd, Finding,
-    Flag, Judged, Judgments, Keys, MatchFacts, MatchId, Measure, Playback, PlaybackCommand,
-    PlayerSlot, Problem, SettingsDriver, Speed, SteamId, Team, Tick, Verdict, aim_view, apply,
-    read_judgments, save_judgments, weapon_table,
+    AimAnswer, AimAsk, AimRound, AimView, Evidence, EvidenceKind, FightEnd, Finding, Flag, Judged,
+    Judgments, Keys, MatchFacts, MatchId, Measure, Playback, PlaybackCommand, PlayerSlot, Problem,
+    Speed, SteamId, Team, Tick, Verdict, aim_view, apply, read_judgments, save_judgments,
+    weapon_table,
 };
 
 fn facts() -> MatchFacts {
@@ -223,21 +224,6 @@ fn faster_and_slower_move_one_speed_and_stop_at_the_ends() {
     );
 }
 
-/// A settings-style file kept in memory.
-#[derive(Default)]
-struct Kept(RefCell<Option<String>>);
-
-impl SettingsDriver for Kept {
-    fn read(&self) -> Result<Option<String>, DriverError> {
-        Ok(self.0.borrow().clone())
-    }
-
-    fn write(&self, text: &str) -> Result<(), DriverError> {
-        *self.0.borrow_mut() = Some(text.to_owned());
-        Ok(())
-    }
-}
-
 fn finding(flag: Flag, event: u16) -> Finding {
     Finding {
         flag,
@@ -297,7 +283,7 @@ fn judgments_read_back_as_saved_with_the_evidence_they_were_made_on() {
     let whiff = finding(Flag::WhiffedDuel, 0);
     let mut judgments = Judgments::default();
     judgments.judge(&judged(&whiff), Some(Verdict::Right));
-    let kept = Kept::default();
+    let kept = MemoryFile::default();
     assert_eq!(
         read_judgments(&kept, &mut Vec::new()),
         Ok(Judgments::default()),
@@ -311,7 +297,7 @@ fn judgments_read_back_as_saved_with_the_evidence_they_were_made_on() {
 
 #[test]
 fn a_judgments_file_that_cannot_be_read_is_never_taken_for_an_empty_one() {
-    let kept = Kept(RefCell::new(Some("not judgments".to_owned())));
+    let kept = MemoryFile(RefCell::new(Some("not judgments".to_owned())));
     let mut diagnostics = Vec::new();
     assert_eq!(
         read_judgments(&kept, &mut diagnostics),

@@ -11,7 +11,7 @@ use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::types::{PlayerSlot, Tick};
 
-/// A10: the bomb and the round clock. A defuse begun with no kit when
+/// The bomb and the round clock. A defuse begun with no kit when
 /// too little was left on the bomb for one, and a round the terrorists
 /// lost on time with players alive and no bomb down.
 pub(crate) struct BombClock;

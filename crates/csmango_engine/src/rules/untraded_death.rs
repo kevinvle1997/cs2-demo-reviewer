@@ -8,7 +8,7 @@ use crate::model::Death;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// A1: a death to an enemy that no teammate answered in time, although
+/// A death to an enemy that no teammate answered in time, although
 /// teammates were alive. It is split by whether one of them was near
 /// enough to have answered.
 pub(crate) struct UntradedDeath;

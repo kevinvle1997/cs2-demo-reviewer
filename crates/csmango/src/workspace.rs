@@ -278,7 +278,7 @@ pub(crate) struct Workspace {
 }
 
 enum Shows {
-    /// The window only runs the frame-time check, over the test scene of slice 0.
+    /// The window only runs the frame-time check, over the test scene.
     Check(Entity<ScenePanel>),
     Library(Box<Library>),
 }

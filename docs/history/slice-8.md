@@ -73,7 +73,7 @@ the order the run meets them.
 | Two seconds of demo after the last clip are enough for the encoder before `quit` | the last stop file | The last clip is cut short or missing |
 | `tasklist` and `taskkill` are on the path and see `cs2.exe` | `recorder.rs` | The app waits for the limit, or cannot stop a hung game |
 
-`docs/spikes/spike-c.md` does the same steps by hand in the game's
+`docs/history/spike-c.md` does the same steps by hand in the game's
 console. It is the way to find which line failed when a run does.
 
 ## How it is built

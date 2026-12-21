@@ -5,7 +5,7 @@ use crate::rule::{Rule, RuleInput, RuleSpec, death_finding};
 use crate::table::TableSpec;
 use crate::types::Tick;
 
-/// A11: a death with a grenade in hand instead of a gun. Reloading would
+/// A death with a grenade in hand instead of a gun. Reloading would
 /// belong here too, but a demo does not say when a player reloads.
 pub(crate) struct OffGuard;
 

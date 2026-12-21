@@ -318,7 +318,7 @@ twenty verdicts (they are the first tuning data), and the frame time
 with the Aim view open.
 
 Slice 8, clips, comes next and waits on the recording spike:
-`docs/spikes/spike-c.md`.
+`docs/history/spike-c.md`.
 
 Kevin asked on December 15, 2026 for two clips on each of his deaths,
 one from his view and one from the killer's, tied to the replay (feature

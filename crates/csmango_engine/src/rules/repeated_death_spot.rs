@@ -6,7 +6,7 @@ use crate::model::Death;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// A12: a player dying in the same spot to the same angle again and again
+/// A player dying in the same spot to the same angle again and again
 /// on one side. Deaths are grouped by where the player stood together
 /// with where the killer stood, so that holding one spot against two
 /// different angles is not one habit.

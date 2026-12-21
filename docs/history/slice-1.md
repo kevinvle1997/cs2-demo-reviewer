@@ -1,6 +1,6 @@
 # Slice 1: one demo, end to end
 
-The design note for slice 1 of the [architecture spec](https://claude.ai/artifact/8wC7B5vPo3LuxzrayZEYFv).
+The design note for slice 1 of the architecture spec.
 The slice was built in two parts, and both are in this pull request. Part 2
 has its own section below, after the tests of part 1.
 

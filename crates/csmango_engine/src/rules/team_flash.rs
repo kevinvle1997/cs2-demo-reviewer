@@ -10,7 +10,7 @@ use crate::model::{Blinded, Death, GrenadeEffect};
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
-/// A3: a flash that blinded a teammate for long enough to matter. It is
+/// A flash that blinded a teammate for long enough to matter. It is
 /// raised to the graver flag when a blinded teammate died before the
 /// blind wore off.
 pub(crate) struct TeamFlash;

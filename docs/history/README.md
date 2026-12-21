@@ -1,0 +1,21 @@
+# Design notes
+
+Notes written before each part of the app was built, kept as a record of
+why things are the way they are. They describe the plan at the time; where
+a note and the code disagree, the code is right.
+
+| Note | Part |
+| --- | --- |
+| [slice-0.md](slice-0.md) | Workspace, toolchain, the frame-time check |
+| [slice-1.md](slice-1.md) | Importing demos into the library, the first window |
+| [slice-2.md](slice-2.md) | Full replay and the scoreboard |
+| [slice-3.md](slice-3.md) | The first review queue |
+| [slice-4.md](slice-4.md) | Tuning rule thresholds and re-analysing stored matches |
+| [slice-5.md](slice-5.md) | Watched folders, retries, the Activity screen |
+| [slice-6.md](slice-6.md) | Mechanics rules and the aim view |
+| [slice-8.md](slice-8.md) | Recording clips through HLAE |
+| [declutter.md](declutter.md), [crafted-look.md](crafted-look.md), [sidebar.md](sidebar.md) | UI passes |
+| [logo-and-fonts.md](logo-and-fonts.md) | The pixel mango mark and font choices |
+| [keyboard.md](keyboard.md) | Keyboard navigation and the command palette |
+| [spike-a.md](spike-a.md) | Measuring frame times on a real PC |
+| [spike-c.md](spike-c.md) | Recording with HLAE by hand |

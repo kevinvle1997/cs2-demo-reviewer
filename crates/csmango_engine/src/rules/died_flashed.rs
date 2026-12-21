@@ -9,7 +9,7 @@ use crate::round_view::of_round;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// A2: a death to an enemy while still blind from a flash. Whose flash
+/// A death to an enemy while still blind from a flash. Whose flash
 /// it was is shown, so a team flash reads differently from an enemy's.
 pub(crate) struct DiedFlashed;
 

@@ -10,8 +10,7 @@ use csmango_engine::{DriverError, FileSeen, FolderDriver, Reason};
 use crate::recorder::found_game;
 
 /// `cs2.exe` is in `game\bin\win64`, and the game downloads matches into
-/// `game\csgo\replays`. Assumed from how CS2 lays out its install;
-/// docs/slices/slice-5.md says so.
+/// `game\csgo\replays`, going by how CS2 lays out its install.
 const REPLAYS_FROM_GAME: &str = "csgo/replays";
 
 /// `game` is the folder of `cs2.exe` or the program itself, when the user
