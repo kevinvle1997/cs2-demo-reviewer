@@ -53,7 +53,7 @@ fn team_band(side: Side, won: u16, cx: &App) -> Div {
                 .px_4()
                 .py_2p5()
                 .gap_3()
-                .items_baseline()
+                .items_center()
                 .child(style::group_label(started, cx).text_color(color))
                 .child(
                     style::digits(won.to_string(), cx)
