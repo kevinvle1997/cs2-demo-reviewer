@@ -1,10 +1,9 @@
 use csmango_engine::{
-    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDemo, DecodedGrenadeEvent, DecodedPurchase,
-    Flag, Gear, GrenadeKind, GrenadeMoment, PlayerSlot, RoundEventKind, Side, SteamId, Tick,
-    WeaponClass,
+    DecodedBlind, DecodedDemo, DecodedGrenadeEvent, DecodedPurchase, Flag, GrenadeKind,
+    GrenadeMoment, SteamId, Tick,
 };
 
-use super::common::{event, samples, two_round_demo};
+use super::common::two_round_demo;
 use super::{Scenario, death, scenario};
 
 fn blinded_for(seconds: f32, at: i32) -> DecodedDemo {
@@ -106,142 +105,6 @@ fn unused_utility_scenarios() -> Vec<Scenario> {
     ]
 }
 
-fn gear(slot: u8, best: Option<WeaponClass>, spent: i32) -> Gear {
-    Gear {
-        round: 2,
-        slot: PlayerSlot(slot),
-        side: Side::T,
-        best,
-        spent,
-        armor: Some(100),
-        rifle_bought: None,
-    }
-}
-
-fn team(mine: Gear, theirs: Option<WeaponClass>) -> Vec<Gear> {
-    let mut all = vec![mine];
-    all.extend((1..=4).map(|slot| gear(slot, theirs, 0)));
-    all
-}
-
-fn forced_alone_scenarios() -> Vec<Scenario> {
-    let buys = |what, gear| scenario("bad_buy", what).gear(gear);
-    let pistols = |spent| team(gear(0, Some(WeaponClass::Rifle), spent), None);
-    let on_round = |round| Gear {
-        round,
-        ..gear(0, Some(WeaponClass::Rifle), 3000)
-    };
-    vec![
-        buys("a rifle and armor while the team saves", pistols(2500))
-            .flagged(Flag::ForcedAlone)
-            .over("forced_spend"),
-        buys("a dollar less", pistols(2499)).under("forced_spend"),
-        buys(
-            "the team forces too",
-            team(
-                gear(0, Some(WeaponClass::Rifle), 3000),
-                Some(WeaponClass::Smg),
-            ),
-        ),
-        buys("the pistol round", vec![on_round(1)]),
-    ]
-}
-
-fn rifle_without_armor_scenarios() -> Vec<Scenario> {
-    let buys = |what, gear| scenario("bad_buy", what).gear(gear);
-    let rifle = |armor| Gear {
-        armor,
-        rifle_bought: Some("AK-47".to_owned()),
-        ..gear(0, Some(WeaponClass::Rifle), 2700)
-    };
-    let full_buy = |mine| team(mine, Some(WeaponClass::Rifle));
-    vec![
-        buys("an AK and no armor", full_buy(rifle(Some(0)))).flagged(Flag::RifleWithoutArmor),
-        buys("an AK and armor", full_buy(rifle(Some(100)))),
-        buys("dead before buying ended", full_buy(rifle(None))),
-    ]
-}
-
-fn long_round(reason: &str) -> DecodedDemo {
-    let mut demo = two_round_demo();
-    demo.round_events = vec![
-        event(100, 0, RoundEventKind::Start),
-        event(110, 0, RoundEventKind::FreezeEnd),
-        event(
-            2700,
-            1,
-            RoundEventKind::End {
-                winner: Some(Side::Ct),
-                reason: reason.to_owned(),
-            },
-        ),
-        event(2710, 1, RoundEventKind::OfficiallyEnded),
-    ];
-    demo.kills.clear();
-    demo.samples = samples(1..=2720);
-    demo
-}
-
-fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {
-    DecodedBombEvent {
-        tick: Tick(tick),
-        moment,
-        player: Some(SteamId(player)),
-    }
-}
-
-fn defused_after(seconds: i32, kit: bool) -> DecodedDemo {
-    let mut demo = long_round("bomb_exploded");
-    let started = 120 + seconds * 64;
-    demo.events.bomb = vec![
-        bomb(120, BombMoment::Planted, 1),
-        bomb(started, BombMoment::DefuseStarted, 3),
-    ];
-    let rows = demo.samples.steam_id.iter().enumerate();
-    let defuser: Vec<usize> = rows
-        .filter(|(_, steam_id)| **steam_id == SteamId(3))
-        .map(|(row, _)| row)
-        .collect();
-    for row in defuser {
-        if let Some(has) = demo.samples.defuser.get_mut(row) {
-            *has = kit;
-        }
-    }
-    demo
-}
-
-fn defuse_scenarios() -> Vec<Scenario> {
-    let clock = |what, demo| scenario("bomb_clock", what).demo(demo);
-    vec![
-        clock(
-            "a defuse with no kit and 9 seconds left",
-            defused_after(31, false),
-        )
-        .flagged(Flag::DefuseTooLate),
-        clock("with 11 seconds left", defused_after(29, false)),
-        clock("with a kit and 9 seconds left", defused_after(31, true)),
-    ]
-}
-
-fn lost_on_time_scenarios() -> Vec<Scenario> {
-    let clock = |what, demo| scenario("bomb_clock", what).demo(demo);
-    let mut planted = long_round("time_ran_out");
-    planted.events.bomb = vec![bomb(120, BombMoment::Planted, 1)];
-    vec![
-        clock(
-            "both terrorists alive when time ran out",
-            long_round("time_ran_out"),
-        )
-        .flagged_each(vec![Flag::LostOnTime, Flag::LostOnTime])
-        .over("alive_on_time"),
-        clock("one of them alive", long_round("time_ran_out"))
-            .deaths(vec![death()])
-            .under("alive_on_time"),
-        clock("the round ended on kills", long_round("t_killed")),
-        clock("the bomb was down", planted),
-    ]
-}
-
 fn holding(weapon: &str) -> DecodedDemo {
     let mut demo = two_round_demo();
     let index = demo.samples.name_index(weapon);
@@ -269,10 +132,6 @@ fn off_guard_scenarios() -> Vec<Scenario> {
 pub(crate) fn scenarios() -> Vec<Scenario> {
     let mut all = died_flashed_scenarios();
     all.extend(unused_utility_scenarios());
-    all.extend(forced_alone_scenarios());
-    all.extend(rifle_without_armor_scenarios());
-    all.extend(defuse_scenarios());
-    all.extend(lost_on_time_scenarios());
     all.extend(off_guard_scenarios());
     all
 }

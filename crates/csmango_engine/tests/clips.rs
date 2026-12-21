@@ -78,7 +78,6 @@ fn model(deaths: Vec<Death>, engagements: Vec<Engagement>) -> MatchModel {
         grenades: Vec::new(),
         shots: Vec::new(),
         engagements,
-        gear: Vec::new(),
     }
 }
 

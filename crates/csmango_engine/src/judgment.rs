@@ -1,7 +1,8 @@
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::driver::SettingsDriver;
-use crate::finding::{Evidence, Finding, Flag};
+use crate::finding::{Evidence, Finding, Flag, is_retired};
 use crate::kept::{read_kept, save_kept};
 use crate::problem::Problem;
 use crate::types::{MatchId, SteamId};
@@ -49,8 +50,24 @@ pub struct Judgment {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Judgments {
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_judgments")]
     pub judged: Vec<Judgment>,
+}
+
+/// The judgments, less those of a kind of flag that is no longer raised.
+/// Any other judgment this version cannot read is still an error.
+fn known_judgments<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<Judgment>, D::Error> {
+    let names_retired = |judgment: &serde_json::Value| {
+        judgment
+            .get("flag")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(is_retired)
+    };
+    Vec::<serde_json::Value>::deserialize(kept)?
+        .into_iter()
+        .filter(|judgment| !names_retired(judgment))
+        .map(|judgment| serde_json::from_value(judgment).map_err(D::Error::custom))
+        .collect()
 }
 
 #[derive(Clone, Copy, Debug)]

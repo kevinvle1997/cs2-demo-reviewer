@@ -91,10 +91,7 @@ fn with_unit(number: &str, unit: Unit) -> String {
 }
 
 fn unit_of(evidence: &Evidence) -> Unit {
-    if matches!(
-        evidence.what,
-        EvidenceKind::UnusedValue | EvidenceKind::Spent | EvidenceKind::TeamSpent
-    ) {
+    if evidence.what == EvidenceKind::UnusedValue {
         return Unit::Dollars;
     }
     match evidence.value {

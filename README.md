@@ -13,7 +13,7 @@ It runs locally, targets Windows first, and is written in Rust on
   folder. Each demo is parsed once and stored compressed, with every tick, so
   a match opens without parsing it again.
 - **Review**: a fixed list of rules flags untraded deaths, team flashes,
-  wasted utility, bad buys, whiffed duels, spray drift and more. Each flag
+  wasted utility, whiffed duels, spray drift and more. Each flag
   shows what was measured, and you mark it right or wrong.
 - **Replay**: a 2D radar replay with grenades, the bomb, a kill feed and an
   aim view for duels.

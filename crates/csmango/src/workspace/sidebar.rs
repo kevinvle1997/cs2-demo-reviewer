@@ -76,7 +76,7 @@ pub(super) struct TopicName {
     pub(super) label: &'static str,
 }
 
-pub(super) const TOPICS: [TopicName; 4] = [
+pub(super) const TOPICS: [TopicName; 3] = [
     TopicName {
         topic: FlagTopic::Positioning,
         label: "Positioning",
@@ -88,10 +88,6 @@ pub(super) const TOPICS: [TopicName; 4] = [
     TopicName {
         topic: FlagTopic::Aim,
         label: "Aim",
-    },
-    TopicName {
-        topic: FlagTopic::Decisions,
-        label: "Decisions",
     },
 ];
 

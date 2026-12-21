@@ -11,8 +11,8 @@ use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{Rule, RuleInput};
 use crate::rules::{
-    BadBuy, BombClock, CounterStrafe, CrosshairFar, DiedFlashed, NoEffectUtility, OffGuard,
-    RepeatedDeathSpot, SprayControl, TeamFlash, UntradedDeath, UnusedUtility, WhiffedDuel,
+    CounterStrafe, CrosshairFar, DiedFlashed, NoEffectUtility, OffGuard, RepeatedDeathSpot,
+    SprayControl, TeamFlash, UntradedDeath, UnusedUtility, WhiffedDuel,
 };
 use crate::scoreboard::PlayerRound;
 use crate::tuning::{Tuning, rule_limits};
@@ -29,8 +29,6 @@ pub static RULES: &[&dyn Rule] = &[
     &WhiffedDuel,
     &DiedFlashed,
     &UnusedUtility,
-    &BadBuy,
-    &BombClock,
     &OffGuard,
 ];
 
@@ -152,20 +150,12 @@ pub fn finding_place(finding: &Finding) -> Option<&str> {
 pub fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
-        Flag::UntradedDeathIsolated
-        | Flag::RepeatedDeathSpot
-        | Flag::WhiffedDuel
-        | Flag::LostOnTime => 4.0,
-        Flag::UntradedDeathTeammateClose
-        | Flag::ShotWhileMoving
-        | Flag::DiedFlashed
-        | Flag::ForcedAlone
-        | Flag::DefuseTooLate => 3.0,
+        Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,
+        Flag::UntradedDeathTeammateClose | Flag::ShotWhileMoving | Flag::DiedFlashed => 3.0,
         Flag::TeamFlash
         | Flag::CrosshairFar
         | Flag::SprayDrift
         | Flag::DiedWithUtility
-        | Flag::RifleWithoutArmor
         | Flag::DiedGrenadeOut => 2.0,
         Flag::FlashNoEffect | Flag::HeNoEffect => 1.0,
     }

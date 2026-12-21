@@ -8,7 +8,6 @@ use crate::decoded::GrenadeKind;
 use crate::engagements::{Engagement, Fighter, round_engagements};
 use crate::event_facts::{BlindFact, DamageFact, GrenadeFact};
 use crate::facts::{KillFact, MatchFacts, RoundFact, RoundTicks};
-use crate::gear::{Gear, match_gear};
 use crate::round_view::of_round;
 use crate::scoreboard::{PlayerRound, ScoreFacts, player_rounds, round_kills, team_of};
 use crate::shots::{AimRound, Shot, round_shots};
@@ -60,7 +59,6 @@ pub struct MatchModel {
     pub grenades: Vec<GrenadeEffect>,
     pub shots: Vec<Shot>,
     pub engagements: Vec<Engagement>,
-    pub gear: Vec<Gear>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -114,7 +112,6 @@ pub fn match_model(facts: &MatchFacts) -> MatchModel {
     let guns = weapon_table(facts.header.game_build);
     let (shots, engagements) = aim_model(facts, &teams, &guns);
     MatchModel {
-        gear: match_gear(facts, &guns),
         player_rounds: player_rounds(score_facts),
         deaths: deaths(facts, &teams),
         grenades: grenade_effects(facts, &teams),

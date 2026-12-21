@@ -1,7 +1,8 @@
-use serde::{Deserialize, Serialize};
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::driver::SettingsDriver;
-use crate::finding::Flag;
+use crate::finding::{Flag, flag_named, is_retired};
 use crate::kept::{read_kept, save_kept};
 use crate::log::UnixMillis;
 use crate::problem::Problem;
@@ -11,8 +12,21 @@ pub struct FocusPlan {
     pub habit: String,
     #[serde(default)]
     pub cue: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "known_flag")]
     pub flag: Option<Flag>,
+}
+
+/// A focus that watched a kind of flag no longer raised watches none.
+fn known_flag<'de, D: Deserializer<'de>>(kept: D) -> Result<Option<Flag>, D::Error> {
+    let Some(key) = Option::<String>::deserialize(kept)? else {
+        return Ok(None);
+    };
+    if is_retired(&key) {
+        return Ok(None);
+    }
+    flag_named(&key)
+        .map(Some)
+        .ok_or_else(|| D::Error::custom(format!("a flag this version does not know: {key}")))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

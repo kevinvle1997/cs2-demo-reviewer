@@ -205,13 +205,9 @@ fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
             count(Flag::WhiffedDuel),
             count(Flag::DiedFlashed),
             count(Flag::DiedWithUtility),
-            count(Flag::ForcedAlone),
-            count(Flag::RifleWithoutArmor),
-            count(Flag::DefuseTooLate),
-            count(Flag::LostOnTime),
             count(Flag::DiedGrenadeOut),
         ],
-        [14, 34, 3, 0, 5, 11, 5, 4, 2, 19, 2, 4, 9, 10, 7, 0, 0, 3],
+        [14, 34, 3, 0, 5, 11, 5, 4, 2, 19, 2, 4, 9, 3],
         "the flags of the match, by kind"
     );
     assert_eq!(

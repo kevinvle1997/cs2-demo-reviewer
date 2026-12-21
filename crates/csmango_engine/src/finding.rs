@@ -29,10 +29,6 @@ pub enum Flag {
     WhiffedDuel,
     DiedFlashed,
     DiedWithUtility,
-    ForcedAlone,
-    RifleWithoutArmor,
-    DefuseTooLate,
-    LostOnTime,
     DiedGrenadeOut,
 }
 
@@ -51,10 +47,6 @@ pub fn flag_key(flag: Flag) -> &'static str {
         Flag::WhiffedDuel => "whiffed_duel",
         Flag::DiedFlashed => "died_flashed",
         Flag::DiedWithUtility => "died_with_utility",
-        Flag::ForcedAlone => "forced_alone",
-        Flag::RifleWithoutArmor => "rifle_without_armor",
-        Flag::DefuseTooLate => "defuse_too_late",
-        Flag::LostOnTime => "lost_on_time",
         Flag::DiedGrenadeOut => "died_grenade_out",
     }
 }
@@ -64,7 +56,6 @@ pub enum FlagTopic {
     Positioning,
     Utility,
     Aim,
-    Decisions,
 }
 
 pub fn flag_topic(flag: Flag) -> FlagTopic {
@@ -79,17 +70,28 @@ pub fn flag_topic(flag: Flag) -> FlagTopic {
         | Flag::FlashNoEffect
         | Flag::HeNoEffect
         | Flag::DiedWithUtility => FlagTopic::Utility,
-        Flag::ForcedAlone | Flag::RifleWithoutArmor | Flag::DefuseTooLate | Flag::LostOnTime => {
-            FlagTopic::Decisions
-        }
         Flag::ShotWhileMoving | Flag::SprayDrift | Flag::CrosshairFar | Flag::WhiffedDuel => {
             FlagTopic::Aim
         }
     }
 }
 
-fn flag_named(key: &str) -> Option<Flag> {
+pub(crate) fn flag_named(key: &str) -> Option<Flag> {
     Flag::iter().find(|flag| flag_key(*flag) == key)
+}
+
+/// Kinds of flag an earlier version raised and this one does not. Stored
+/// matches and the user's own files may still name them: they are left
+/// out when read, never taken as damage.
+const RETIRED_FLAGS: [&str; 4] = [
+    "forced_alone",
+    "rifle_without_armor",
+    "defuse_too_late",
+    "lost_on_time",
+];
+
+pub(crate) fn is_retired(key: &str) -> bool {
+    RETIRED_FLAGS.contains(&key)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, EnumIter)]
@@ -122,10 +124,6 @@ pub enum EvidenceKind {
     FlashedBy,
     UnusedGrenades,
     UnusedValue,
-    Spent,
-    TeamSpent,
-    BombTimeLeft,
-    PlayersAlive,
     Holding,
 }
 
@@ -158,10 +156,6 @@ pub fn evidence_key(kind: EvidenceKind) -> &'static str {
         EvidenceKind::FlashedBy => "flashed_by",
         EvidenceKind::UnusedGrenades => "unused_grenades",
         EvidenceKind::UnusedValue => "unused_value",
-        EvidenceKind::Spent => "spent",
-        EvidenceKind::TeamSpent => "team_spent",
-        EvidenceKind::BombTimeLeft => "bomb_time_left",
-        EvidenceKind::PlayersAlive => "players_alive",
         EvidenceKind::Holding => "holding",
     }
 }
@@ -326,6 +320,7 @@ pub(crate) fn findings_from(group: RowGroup) -> Result<Vec<Finding>, Damage> {
     let (severities, evidence) = (reading.floats()?, reading.texts()?);
     let small = |number: i32| u16::try_from(number).map_err(|_| Damage("a finding's number"));
     (0..flags.len())
+        .filter(|row| !is_retired(&flags[*row]))
         .map(|row| {
             Ok(Finding {
                 flag: flag_named(&flags[row]).ok_or(Damage("a flag this version does not know"))?,
