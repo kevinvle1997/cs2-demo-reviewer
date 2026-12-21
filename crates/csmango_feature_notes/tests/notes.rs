@@ -9,7 +9,7 @@ use csmango_engine::{
     DriverError, MatchAsk, NoteChange, OpenMatch, SettingsDriver, Tick, UNTUNED, open_match,
 };
 use csmango_feature_notes::{
-    Here, NotesController, kept_notes, mark_here, marked_ticks, moment_lines,
+    NotesController, ReplayPosition, kept_notes, mark_here, marked_ticks, moment_lines,
 };
 
 fn opened() -> OpenMatch {
@@ -23,9 +23,9 @@ fn opened() -> OpenMatch {
 }
 
 #[derive(Default)]
-struct Kept(RefCell<Option<String>>);
+struct MemoryFile(RefCell<Option<String>>);
 
-impl SettingsDriver for Kept {
+impl SettingsDriver for MemoryFile {
     fn read(&self) -> Result<Option<String>, DriverError> {
         Ok(self.0.borrow().clone())
     }
@@ -40,12 +40,12 @@ impl SettingsDriver for Kept {
 fn a_bookmark_and_a_note_are_kept_and_listed_with_their_time_in_the_round() {
     let open = opened();
     let round = &open.rounds[0];
-    let here = |seconds: i32| Here {
+    let here = |seconds: i32| ReplayPosition {
         match_id: open.match_id,
         round: round.number,
         tick: Tick(round.start.0 + seconds * 64),
     };
-    let kept = Kept::default();
+    let kept = MemoryFile::default();
     let controller = NotesController { notes: &kept };
     controller.change(mark_here(here(75), "")).expect("kept");
     let reply = controller

@@ -24,7 +24,7 @@ use gpui_kit::{
 };
 
 use crate::panels::ReplayPanel;
-use crate::store_thread::{Ask, StoreHandle};
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
 /// What the rules flagged in the open match, the gravest first. Picking a
@@ -280,7 +280,7 @@ impl ReviewPanel {
         };
         for finding in findings {
             if let Some(request) = judge_request(open, *finding, verdict) {
-                self.store.ask(Ask::Judge(Box::new(request)));
+                self.store.ask(StoreRequest::Judge(Box::new(request)));
             }
         }
     }
@@ -345,7 +345,7 @@ impl ReviewPanel {
             })
         };
         if let Some(request) = request {
-            self.store.ask(Ask::Judge(Box::new(request)));
+            self.store.ask(StoreRequest::Judge(Box::new(request)));
         }
         cx.notify();
     }
@@ -401,7 +401,7 @@ impl ReviewPanel {
     /// Tells the app that the player whose flags are on show is the user.
     pub(crate) fn say_this_is_me(&self) {
         if let Some(steam_id) = self.shown_stranger() {
-            self.store.ask(Ask::SetMe(Some(steam_id)));
+            self.store.ask(StoreRequest::SetMe(Some(steam_id)));
         }
     }
 
@@ -584,7 +584,7 @@ impl ReviewPanel {
         }
         let (store, steam_id) = (self.store.clone(), player.steam_id);
         let button = style::small(style::quiet_button("this-is-me", "This is me"))
-            .on_click(move |_, _, _| store.ask(Ask::SetMe(Some(steam_id))));
+            .on_click(move |_, _, _| store.ask(StoreRequest::SetMe(Some(steam_id))));
         Some(button)
     }
 

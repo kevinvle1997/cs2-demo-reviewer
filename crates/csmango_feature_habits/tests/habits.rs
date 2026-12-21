@@ -22,9 +22,9 @@ fn opened() -> OpenMatch {
 }
 
 #[derive(Default)]
-struct Kept(RefCell<Option<String>>);
+struct MemoryFile(RefCell<Option<String>>);
 
-impl SettingsDriver for Kept {
+impl SettingsDriver for MemoryFile {
     fn read(&self) -> Result<Option<String>, DriverError> {
         Ok(self.0.borrow().clone())
     }
@@ -39,7 +39,7 @@ impl SettingsDriver for Kept {
 fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
     let open = opened();
     let flag = open.findings[0].flag;
-    let kept = Kept::default();
+    let kept = MemoryFile::default();
     let controller = HabitsController { habits: &kept };
     let start = HabitChangeAt {
         change: HabitChange::Start(FocusPlan {

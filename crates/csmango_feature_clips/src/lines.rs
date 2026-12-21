@@ -1,4 +1,4 @@
-use csmango_engine::{AimAsk, ClipRequest, ClipView, Take, Tick};
+use csmango_engine::{AimAsk, ClipOutcome, ClipRequest, ClipView, Tick};
 
 use crate::plan::MatchClips;
 
@@ -101,11 +101,11 @@ pub fn clips_summary(clips: &MatchClips, kept: &[Option<u64>]) -> String {
 }
 
 /// How a run came out, for a sentence: recorded, missing, skipped.
-pub(crate) fn tally(takes: &[Take]) -> (usize, usize, usize) {
-    let count = |wanted: fn(&Take) -> bool| takes.iter().filter(|take| wanted(take)).count();
+pub(crate) fn tally(takes: &[ClipOutcome]) -> (usize, usize, usize) {
+    let count = |wanted: fn(&ClipOutcome) -> bool| takes.iter().filter(|take| wanted(take)).count();
     (
-        count(|take| matches!(take, Take::Recorded { .. })),
-        count(|take| matches!(take, Take::Missing)),
-        count(|take| matches!(take, Take::Skipped)),
+        count(|take| matches!(take, ClipOutcome::Recorded { .. })),
+        count(|take| matches!(take, ClipOutcome::Missing)),
+        count(|take| matches!(take, ClipOutcome::Skipped)),
     )
 }

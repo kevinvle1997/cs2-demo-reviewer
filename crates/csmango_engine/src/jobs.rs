@@ -68,14 +68,14 @@ pub enum JobState {
         problem: Problem,
         /// How many times it has failed so far.
         tries: u32,
-        until: Until,
+        until: RetryWhen,
     },
 }
 
 /// What a job that failed waits for before it is tried again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "until", rename_all = "snake_case")]
-pub enum Until {
+pub enum RetryWhen {
     /// A time, in milliseconds since 1970.
     Time { at_ms: u64 },
     /// An app other than the one it failed in: a demo the parser could
@@ -188,14 +188,14 @@ pub fn tries_of(state: &JobState) -> u32 {
 /// a new Problem is handled the moment it is classed.
 pub fn after_failure(failure: Failure<'_>) -> JobState {
     let tries = failure.tries_before + 1;
-    let at = |after: Duration| Until::Time {
+    let at = |after: Duration| RetryWhen::Time {
         at_ms: failure.now_ms + u64::try_from(after.as_millis()).unwrap_or(u64::MAX),
     };
     let until = match failure_class(&failure.problem) {
         FailureClass::Transient => RETRY_AFTER.get(tries as usize - 1).copied().map(at),
         FailureClass::NotReady => (tries <= NOT_READY_TRIES).then(|| at(NOT_READY_RETRY_AFTER)),
         FailureClass::Bug => (tries == 1).then(|| at(BUG_RETRY_AFTER)),
-        FailureClass::Unsupported => (tries == 1).then(|| Until::NewerApp {
+        FailureClass::Unsupported => (tries == 1).then(|| RetryWhen::NewerApp {
             version: failure.app_version.to_owned(),
         }),
         FailureClass::NeedsUser | FailureClass::Corrupt | FailureClass::Expired => None,
@@ -244,17 +244,17 @@ pub fn job_wait(job: &JobRow, when: &RunConditions<'_>) -> JobWait {
         (_, true, true) => JobWait::ForTheGame,
         (_, true, false) => JobWait::InLine,
         (JobState::Waiting { until, .. }, false, _) => match until {
-            Until::Time { at_ms } => JobWait::ForTime { at_ms: *at_ms },
-            Until::NewerApp { .. } => JobWait::ForUpdate,
+            RetryWhen::Time { at_ms } => JobWait::ForTime { at_ms: *at_ms },
+            RetryWhen::NewerApp { .. } => JobWait::ForUpdate,
         },
         (_, false, _) => JobWait::InLine,
     }
 }
 
-fn may_run_by_time(until: &Until, when: &RunConditions<'_>) -> bool {
+fn may_run_by_time(until: &RetryWhen, when: &RunConditions<'_>) -> bool {
     match until {
-        Until::Time { at_ms } => *at_ms <= when.now_ms,
-        Until::NewerApp { version } => version != when.app_version,
+        RetryWhen::Time { at_ms } => *at_ms <= when.now_ms,
+        RetryWhen::NewerApp { version } => version != when.app_version,
     }
 }
 

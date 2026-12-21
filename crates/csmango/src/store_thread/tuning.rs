@@ -16,7 +16,7 @@ use csmango_feature_library::list_match;
 use csmango_feature_review::{Tune, TuneController, retuned};
 
 use super::imports::{PlacesForWorker, worker_program};
-use super::{CatchUpShown, Retuned, Store, Told, Work, now};
+use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
 use crate::log_file::append_log;
 
 /// The catch-up of stored matches. One match at a time, in the worker
@@ -81,7 +81,7 @@ impl Store {
     /// import with their thresholds from here on.
     pub(super) fn settings_changed(&mut self, settings: Settings) {
         self.tuning.clone_from(&settings.thresholds);
-        self.tell(Told::Settings(settings));
+        self.tell(StoreEvent::Settings(settings));
     }
 
     pub(super) fn tune(&mut self, tune: Tune) {
@@ -112,7 +112,7 @@ impl Store {
             return;
         };
         let run = retuned(facts, &self.tuning);
-        self.tell(Told::Retuned(Box::new(Retuned {
+        self.tell(StoreEvent::RetunedFindings(Box::new(RetunedFindings {
             match_id,
             findings: run.findings,
             metrics: run.metrics,
@@ -146,10 +146,10 @@ impl Store {
             .collect();
         let Some(&match_id) = waiting.first() else {
             self.catch_up.nothing_left();
-            return self.tell(Told::CatchUp(self.catch_up.shown));
+            return self.tell(StoreEvent::CatchUp(self.catch_up.shown));
         };
         self.catch_up.started(match_id, waiting.len());
-        self.tell(Told::CatchUp(self.catch_up.shown));
+        self.tell(StoreEvent::CatchUp(self.catch_up.shown));
         self.job_running = true;
         self.job_started = Instant::now();
         let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
@@ -158,7 +158,7 @@ impl Store {
 
     pub(super) fn catch_up_progressed(&mut self, job: &JobRow) {
         self.catch_up.progressed(job);
-        self.tell(Told::CatchUp(self.catch_up.shown));
+        self.tell(StoreEvent::CatchUp(self.catch_up.shown));
     }
 
     pub(super) fn catch_up_finished(&mut self, job: &JobRow) {
@@ -210,7 +210,7 @@ fn catch_up_and_report(
     match_id: MatchId,
     places: &PlacesForWorker,
     started: Instant,
-    work: &Sender<Work>,
+    work: &Sender<StoreMessage>,
 ) {
     let worker = open_worker_driver(&worker_program());
     let run = JobRun {
@@ -219,7 +219,7 @@ fn catch_up_and_report(
         now: &|| started.elapsed(),
     };
     let finished = run_catch_up(match_id, &run, &mut |job| {
-        let _ = work.send(Work::CatchUpProgressed(job.clone()));
+        let _ = work.send(StoreMessage::CatchUpProgressed(job.clone()));
     });
-    let _ = work.send(Work::CatchUpFinished(finished));
+    let _ = work.send(StoreMessage::CatchUpFinished(finished));
 }

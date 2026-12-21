@@ -31,7 +31,7 @@ pub struct RecordingJob<'a> {
 
 /// How one clip of a run came out.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Take {
+pub enum ClipOutcome {
     Recorded {
         bytes: u64,
     },
@@ -56,7 +56,11 @@ pub trait RecorderDriver: Send {
     fn facts(&self) -> Result<RecorderFacts, DriverError>;
     /// Records every clip of the job in one launch of the game and stops
     /// the game if it runs past `limit`. One take per clip, in order.
-    fn record(&self, job: &RecordingJob<'_>, limit: Duration) -> Result<Vec<Take>, DriverError>;
+    fn record(
+        &self,
+        job: &RecordingJob<'_>,
+        limit: Duration,
+    ) -> Result<Vec<ClipOutcome>, DriverError>;
     /// Plays a demo in the game from a tick, through one player's eyes,
     /// without recording.
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError>;
@@ -81,7 +85,7 @@ pub fn clip_file(clips: &Path, match_id: MatchId, clip: &ClipRequest) -> PathBuf
 
 /// What the recorder does once a take has stopped.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Then {
+pub enum RecorderStep {
     /// The next take is near: let the demo play up to it.
     PlayOn,
     /// Skip ahead to this tick.
@@ -100,7 +104,7 @@ pub struct TakeSteps {
     pub look: Tick,
     pub start: Tick,
     pub stop: Tick,
-    pub then: Then,
+    pub then: RecorderStep,
 }
 
 /// One run through the demo, forwards only.
@@ -123,7 +127,7 @@ pub fn recording_passes(plan: &RecordingPlan) -> Vec<Pass> {
             look,
             start: request.first,
             stop: request.last,
-            then: Then::Quit,
+            then: RecorderStep::Quit,
         };
         let enter = Tick(look.0 - JUMP_MARGIN_TICKS);
         let has_room = |pass: &&mut Pass| pass.takes.last().is_none_or(|last| last.stop < enter);
@@ -148,11 +152,11 @@ fn link_takes(passes: &mut [Pass]) {
         for (place, take) in pass.takes.iter_mut().enumerate() {
             take.then = match looks.get(place + 1) {
                 Some(next) if next.0 - take.stop.0 > WORTH_A_JUMP_TICKS => {
-                    Then::JumpTo(Tick(next.0 - JUMP_MARGIN_TICKS))
+                    RecorderStep::JumpTo(Tick(next.0 - JUMP_MARGIN_TICKS))
                 }
-                Some(_) => Then::PlayOn,
-                None if number < last_pass => Then::NextPass,
-                None => Then::Quit,
+                Some(_) => RecorderStep::PlayOn,
+                None if number < last_pass => RecorderStep::NextPass,
+                None => RecorderStep::Quit,
             };
         }
     }
@@ -173,7 +177,7 @@ pub fn record_clips(
     job: &RecordingJob<'_>,
     recorder: &dyn RecorderDriver,
     diagnostics: &mut Vec<String>,
-) -> Result<Vec<Take>, Problem> {
+) -> Result<Vec<ClipOutcome>, Problem> {
     recorder_ready(recorder, diagnostics)?;
     recorder
         .record(job, recording_time_limit(job.plan))

@@ -23,7 +23,7 @@ const REPORT_FILE: &str = "spike-a-report.txt";
 const NO_FRAMES_REPORT: &str = "No frames measured. Keep the window visible.";
 
 /// What the frame-time panel shows.
-pub(crate) struct Shown {
+pub(crate) struct FrameStats {
     pub(crate) reading: FrameReading,
     pub(crate) refresh: Duration,
     /// Whether the system reported the refresh interval. Otherwise it is the
@@ -97,7 +97,7 @@ pub(crate) struct FrameLoop {
     playing: bool,
     played: Duration,
     last_tick: Option<Instant>,
-    shown: Option<Shown>,
+    shown: Option<FrameStats>,
     shown_at: Option<Instant>,
     surroundings: Surroundings,
     /// Whether the window is drawn at the screen's own pixels.
@@ -142,7 +142,7 @@ impl FrameLoop {
         self.played
     }
 
-    pub(crate) fn shown(&self) -> Option<&Shown> {
+    pub(crate) fn shown(&self) -> Option<&FrameStats> {
         self.shown.as_ref()
     }
 
@@ -291,7 +291,7 @@ impl FrameLoop {
         };
         let refresh = refresh_interval(self.reported_refresh, &reading, self.redraw(now));
         let plan = plan_frames(refresh, reading.cost_p99);
-        self.shown = Some(Shown {
+        self.shown = Some(FrameStats {
             reading,
             refresh,
             refresh_reported: self.reported_refresh.is_some(),

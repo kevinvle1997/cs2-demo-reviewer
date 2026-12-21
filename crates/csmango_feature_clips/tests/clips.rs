@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ArchiveFile, ClipView, DriverError, MatchAsk, PlayerSlot, Problem, RecorderDriver,
-    RecorderFacts, RecordingJob, Settings, SettingsDriver, SteamId, Take, Tick, UNTUNED,
+    AimAsk, ArchiveFile, ClipOutcome, ClipView, DriverError, MatchAsk, PlayerSlot, Problem,
+    RecorderDriver, RecorderFacts, RecordingJob, Settings, SettingsDriver, SteamId, Tick, UNTUNED,
     WatchRequest, open_match, read_settings,
 };
 use csmango_feature_clips::{
@@ -172,12 +172,12 @@ impl RecorderDriver for Recorder {
         Ok(self.facts)
     }
 
-    fn record(&self, job: &RecordingJob<'_>, _: Duration) -> Result<Vec<Take>, DriverError> {
+    fn record(&self, job: &RecordingJob<'_>, _: Duration) -> Result<Vec<ClipOutcome>, DriverError> {
         let note = format!("record {} into {}", job.demo.display(), job.clips.display());
         self.note(note);
         let take = |place: usize| match place % 2 {
-            0 => Take::Recorded { bytes: 10 },
-            _ => Take::Missing,
+            0 => ClipOutcome::Recorded { bytes: 10 },
+            _ => ClipOutcome::Missing,
         };
         Ok((0..job.plan.clips.len()).map(take).collect())
     }
@@ -210,7 +210,7 @@ fn a_run_hands_the_recorder_the_demo_and_the_clips_folder_and_says_how_it_went()
     let reply = controller.record(&request).expect("the recorder is ready");
     assert_eq!(
         reply.value,
-        [Take::Recorded { bytes: 10 }, Take::Missing],
+        [ClipOutcome::Recorded { bytes: 10 }, ClipOutcome::Missing],
         "one take per planned clip"
     );
     assert_eq!(
@@ -297,7 +297,7 @@ fn watching_a_moment_names_the_player_and_the_tick_to_the_recorder() {
 
 #[test]
 fn a_skipped_clip_is_said_with_its_reason() {
-    let takes = [Take::Recorded { bytes: 1 }, Take::Skipped];
+    let takes = [ClipOutcome::Recorded { bytes: 1 }, ClipOutcome::Skipped];
     assert_eq!(
         recorded_sentence(&takes),
         "Recorded 1 of 2 clips. 1 skipped: player name not supported.",

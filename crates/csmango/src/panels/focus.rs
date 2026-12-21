@@ -11,7 +11,7 @@ use gpui_kit::{
     px,
 };
 
-use crate::store_thread::{Ask, StoreHandle};
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
 
 /// Wide enough for a habit in a sentence, narrow enough to read at a glance.
@@ -94,7 +94,8 @@ impl FocusPanel {
             cue,
             flag: self.flag,
         };
-        self.store.ask(Ask::Habit(HabitChange::Start(plan)));
+        self.store
+            .ask(StoreRequest::Habit(HabitChange::Start(plan)));
         for input in [&inputs.habit, &inputs.cue] {
             input.update(cx, |input, cx| input.set_value("", window, cx));
         }
@@ -138,8 +139,9 @@ impl FocusPanel {
         let Some(focus) = self.habits.current() else {
             return card.child(style::note("No focus yet. Pick one thing to work on.", cx));
         };
-        let end = style::small(style::quiet_button("end-focus", "End focus"))
-            .on_click(cx.listener(|panel, _, _, _| panel.store.ask(Ask::Habit(HabitChange::End))));
+        let end = style::small(style::quiet_button("end-focus", "End focus")).on_click(
+            cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::Habit(HabitChange::End))),
+        );
         card.child(lines_of(focus_lines(focus, &self.words), cx))
             .child(style::row().pt_2().child(end))
     }

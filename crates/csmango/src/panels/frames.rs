@@ -7,7 +7,7 @@ use gpui_kit::{
     Window,
 };
 
-use crate::frame_loop::{Check, FrameLoop, Shown};
+use crate::frame_loop::{Check, FrameLoop, FrameStats};
 use crate::style;
 
 /// What a frame costs on this PC, next to the budget it has to fit in.
@@ -72,7 +72,7 @@ impl Render for FramesPanel {
     }
 }
 
-fn reading_facts(column: Div, shown: &Shown, cx: &Context<FramesPanel>) -> Div {
+fn reading_facts(column: Div, shown: &FrameStats, cx: &Context<FramesPanel>) -> Div {
     let redraw = match shown.plan.redraw {
         Redraw::EveryRefresh => "Every refresh",
         Redraw::EverySecondRefresh => "Every second refresh",

@@ -18,7 +18,7 @@ use gpui_kit::{
     Subscription, UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
-use crate::store_thread::{Ask, CatchUpShown, StoreHandle, sentence};
+use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
@@ -88,7 +88,7 @@ pub(crate) struct LibraryPanel {
 
 impl LibraryPanel {
     pub(crate) fn new(store: StoreHandle) -> Self {
-        store.ask(Ask::ListMatches);
+        store.ask(StoreRequest::ListMatches);
         Self {
             store,
             matches: None,
@@ -157,7 +157,7 @@ impl LibraryPanel {
         let place = self.highlighted.unwrap_or_default();
         let row = self.shown_row(place);
         if let Some(row) = row {
-            self.store.ask(Ask::OpenMatch(row.match_id));
+            self.store.ask(StoreRequest::OpenMatch(row.match_id));
         }
     }
 
@@ -249,7 +249,7 @@ impl LibraryPanel {
         };
         let review = style::small(style::main_button("arrival-review", "Review")).on_click(
             move |_, _, cx| {
-                store.ask(Ask::OpenMatch(match_id));
+                store.ask(StoreRequest::OpenMatch(match_id));
                 panel.update(cx, |panel, cx| panel.dismiss_arrival(cx));
             },
         );
@@ -287,7 +287,7 @@ impl LibraryPanel {
             None => style::score(row.score.team_a, row.score.team_b, cx),
         };
         let start = style::main_button("up-next-open", "Start review")
-            .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)));
+            .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
         let thumb = map_thumb(self.map_art(&row.map), UP_NEXT_THUMB_SIZE, cx).rounded(px(6.0));
         let about = style::column()
             .flex_1()
@@ -332,7 +332,7 @@ impl LibraryPanel {
         };
         let store = self.store.clone();
         let not_me = style::small(style::ghost_button("not-me", "Not you?"))
-            .on_click(move |_, _, _| store.ask(Ask::NotMe));
+            .on_click(move |_, _, _| store.ask(StoreRequest::NotMe));
         Some(
             style::row()
                 .gap_2()
@@ -394,7 +394,7 @@ impl LibraryPanel {
             .child(name)
             .children(self.result_cells(row, cx))
             .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)).small())
-            .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
+            .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
     }
 
     /// How the match went for the user: the result, their kills and

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::{NoteChange, Notes, PlaybackCommand, Tick};
-use csmango_feature_notes::{Here, MomentLine, mark_here, marked_ticks, moment_lines};
+use csmango_feature_notes::{MomentLine, ReplayPosition, mark_here, marked_ticks, moment_lines};
 use csmango_feature_replay::Replay;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::panels::ReplayPanel;
-use crate::store_thread::{Ask, StoreHandle};
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
 /// A note is gone to from a little before it, so what led up to it shows.
@@ -84,11 +84,11 @@ impl NotesPanel {
     }
 
     /// Where the replay stands, if a match is open.
-    fn here(&self) -> Option<Here> {
+    fn here(&self) -> Option<ReplayPosition> {
         let replay = self.replay.borrow();
         let replay = replay.as_ref()?;
         let (round, tick) = replay.here();
-        Some(Here {
+        Some(ReplayPosition {
             match_id: replay.open().match_id,
             round,
             tick,
@@ -98,7 +98,7 @@ impl NotesPanel {
     /// Marks where the replay stands, with no words.
     pub(crate) fn bookmark_here(&self) {
         if let Some(here) = self.here() {
-            self.store.ask(Ask::Note(mark_here(here, "")));
+            self.store.ask(StoreRequest::Note(mark_here(here, "")));
         }
     }
 
@@ -112,7 +112,7 @@ impl NotesPanel {
         if text.trim().is_empty() {
             return;
         }
-        self.store.ask(Ask::Note(mark_here(here, &text)));
+        self.store.ask(StoreRequest::Note(mark_here(here, &text)));
         input.update(cx, |input, cx| input.set_value("", window, cx));
         // The keys of the screen work again once the note is kept.
         window.blur(cx);
@@ -126,7 +126,7 @@ impl NotesPanel {
             .map(|replay| replay.open().match_id);
         if let Some(match_id) = match_id {
             self.store
-                .ask(Ask::Note(NoteChange::Remove { match_id, tick }));
+                .ask(StoreRequest::Note(NoteChange::Remove { match_id, tick }));
         }
     }
 

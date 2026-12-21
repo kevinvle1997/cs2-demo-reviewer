@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ClipSettings, LibraryDriver, MatchId, Problem, RecorderDriver, RecordingJob, Reply, Take, Tick,
-    WatchRequest, problem_from, record_clips, recorder_ready,
+    ClipOutcome, ClipSettings, LibraryDriver, MatchId, Problem, RecorderDriver, RecordingJob,
+    Reply, Tick, WatchRequest, problem_from, record_clips, recorder_ready,
 };
 
 use crate::lines::tally;
@@ -43,7 +43,7 @@ pub struct RecordClipsController<'a> {
 
 impl RecordClipsController<'_> {
     /// One take per planned clip, and a sentence on how the run went.
-    pub fn record(&self, request: &RecordRequest) -> Result<Reply<Vec<Take>>, Problem> {
+    pub fn record(&self, request: &RecordRequest) -> Result<Reply<Vec<ClipOutcome>>, Problem> {
         let job = RecordingJob {
             match_id: request.clips.match_id,
             demo: &request.demo,
@@ -63,7 +63,7 @@ impl RecordClipsController<'_> {
 }
 
 /// How a run went, as the user is told.
-pub fn recorded_sentence(takes: &[Take]) -> String {
+pub fn recorded_sentence(takes: &[ClipOutcome]) -> String {
     let (recorded, missing, skipped) = tally(takes);
     let mut said = format!("Recorded {recorded} of {} clips.", takes.len());
     if missing > 0 {

@@ -17,7 +17,7 @@ use crate::types::{MatchId, PlayerSlot, Tick};
 
 /// What a trigger follows: every death of the player, or one flag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Follows {
+pub enum TriggerSource {
     Death,
     Flag(Flag),
 }
@@ -27,7 +27,7 @@ pub enum Follows {
 pub struct ClipTrigger {
     /// Stable: settings and clip files name a trigger by it.
     pub key: &'static str,
-    pub follows: Follows,
+    pub follows: TriggerSource,
 }
 
 /// Every automatic trigger, one line each. A new one is a line here and
@@ -35,11 +35,11 @@ pub struct ClipTrigger {
 pub static TRIGGERS: &[ClipTrigger] = &[
     ClipTrigger {
         key: "death",
-        follows: Follows::Death,
+        follows: TriggerSource::Death,
     },
     ClipTrigger {
         key: "whiffed_duel",
-        follows: Follows::Flag(Flag::WhiffedDuel),
+        follows: TriggerSource::Flag(Flag::WhiffedDuel),
     },
 ];
 
@@ -201,7 +201,7 @@ pub fn plan_clips(input: &ClipInput<'_>) -> RecordingPlan {
 
 fn moments(trigger: &ClipTrigger, input: &ClipInput<'_>) -> Vec<Moment> {
     match trigger.follows {
-        Follows::Death => {
+        TriggerSource::Death => {
             let theirs = |death: &&Death| death.victim == input.subject;
             let moment = |death: &Death| death_moment(death, trigger.key, input.model);
             input
@@ -212,7 +212,7 @@ fn moments(trigger: &ClipTrigger, input: &ClipInput<'_>) -> Vec<Moment> {
                 .map(moment)
                 .collect()
         }
-        Follows::Flag(flag) => {
+        TriggerSource::Flag(flag) => {
             let theirs =
                 |finding: &&Finding| finding.flag == flag && finding.player == input.subject;
             let moment = |finding: &Finding| flag_moment(finding, trigger.key, input.model);

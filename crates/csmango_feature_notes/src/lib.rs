@@ -32,7 +32,7 @@ pub fn kept_notes(notes: &dyn SettingsDriver) -> Result<Notes, Problem> {
 
 /// Where the replay stands, to mark.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Here {
+pub struct ReplayPosition {
     pub match_id: MatchId,
     pub round: u16,
     pub tick: Tick,
@@ -40,7 +40,7 @@ pub struct Here {
 
 /// Marks where the replay stands, with these words. Empty words make a
 /// bookmark, or keep the words a marked moment has.
-pub fn mark_here(here: Here, note: &str) -> NoteChange {
+pub fn mark_here(here: ReplayPosition, note: &str) -> NoteChange {
     NoteChange::Mark(Moment {
         match_id: here.match_id,
         round: here.round,

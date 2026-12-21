@@ -18,7 +18,7 @@ pub struct WatchController<'a> {
 /// What a look found: every file listed, to compare the next look with,
 /// and the jobs it queued.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Looked {
+pub struct WatchScan {
     pub listed: Vec<FileSeen>,
     pub queued: Vec<JobRow>,
 }
@@ -26,7 +26,11 @@ pub struct Looked {
 impl WatchController<'_> {
     /// `before` is what the last look listed. A folder that cannot be
     /// listed, gone or unplugged, is passed over until it is back.
-    pub fn look(&self, watched: &[PathBuf], before: &[FileSeen]) -> Result<Reply<Looked>, Problem> {
+    pub fn look(
+        &self,
+        watched: &[PathBuf],
+        before: &[FileSeen],
+    ) -> Result<Reply<WatchScan>, Problem> {
         let mut diagnostics = Vec::new();
         let listed: Vec<FileSeen> = watched
             .iter()
@@ -43,7 +47,7 @@ impl WatchController<'_> {
             self.index.put_job(job).map_err(&mut failed)?;
             self.index.put_taken_file(file).map_err(&mut failed)?;
         }
-        Ok(Reply::of(Looked { listed, queued }))
+        Ok(Reply::of(WatchScan { listed, queued }))
     }
 }
 

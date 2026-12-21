@@ -10,7 +10,7 @@ use gpui_kit::{
     div, px,
 };
 
-use crate::keys::{Do, key_label};
+use crate::keys::{AppCommand, key_label};
 use crate::style;
 use crate::workspace::Workspace;
 
@@ -23,7 +23,7 @@ const PALETTE_LIST_HEIGHT: f32 = 480.0;
 pub(crate) struct PaletteEntry {
     pub(crate) label: SharedString,
     pub(crate) keys: Option<&'static str>,
-    pub(crate) run: Do,
+    pub(crate) run: AppCommand,
 }
 
 pub(crate) struct PaletteGroup {

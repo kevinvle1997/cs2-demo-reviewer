@@ -12,7 +12,7 @@ use gpui_kit::{
 };
 
 use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
-use crate::store_thread::{Ask, ClipsShown, RecorderShown, StoreHandle, WatchMoment};
+use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
 
 /// The user's deaths in the open match, each with its two clips: one
@@ -63,7 +63,7 @@ impl ClipsPanel {
 
     fn set_up_recording(&mut self, cx: &mut Context<Self>) {
         self.said = None;
-        self.store.ask(Ask::SetUpRecorder);
+        self.store.ask(StoreRequest::SetUpRecorder);
         cx.notify();
     }
 
@@ -102,7 +102,7 @@ impl ClipsPanel {
             .as_ref()
             .and_then(|replay| plan_request(replay.open(), &self.settings));
         if let Some(request) = request {
-            self.store.ask(Ask::PlanClips(Box::new(request)));
+            self.store.ask(StoreRequest::PlanClips(Box::new(request)));
         }
     }
 
@@ -222,7 +222,7 @@ impl ClipsPanel {
         self.said = None;
         if let Some(shown) = &self.shown {
             self.store
-                .ask(Ask::RecordClips(Box::new(shown.clips.clone())));
+                .ask(StoreRequest::RecordClips(Box::new(shown.clips.clone())));
         }
         cx.notify();
     }
@@ -231,11 +231,12 @@ impl ClipsPanel {
     fn watch(&self, line: &ClipLine, shown: &ClipsShown) {
         let me = shown.clips.players.get(usize::from(line.fight.player.0));
         if let Some(me) = me {
-            self.store.ask(Ask::WatchInGame(Box::new(WatchMoment {
-                match_id: shown.clips.match_id,
-                tick: line.from,
-                viewer: me.name.clone(),
-            })));
+            self.store
+                .ask(StoreRequest::WatchInGame(Box::new(WatchMoment {
+                    match_id: shown.clips.match_id,
+                    tick: line.from,
+                    viewer: me.name.clone(),
+                })));
         }
     }
 
@@ -310,7 +311,7 @@ impl ClipsPanel {
         let file = shown.files.get(clip).cloned()?;
         let store = self.store.clone();
         let button = style::small(style::quiet_button(id, label))
-            .on_click(move |_, _, _| store.ask(Ask::ShowClip(file.clone())));
+            .on_click(move |_, _, _| store.ask(StoreRequest::ShowClip(file.clone())));
         Some(button)
     }
 

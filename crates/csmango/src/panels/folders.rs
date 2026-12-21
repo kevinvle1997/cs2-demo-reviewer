@@ -5,7 +5,7 @@ use gpui_kit::{
     Context, Div, IntoElement, ParentElement as _, PathPromptOptions, Render, Styled as _, Window,
 };
 
-use crate::store_thread::{Ask, StoreHandle};
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
 /// The Library card of Settings: which folders are watched for new demos.
@@ -40,7 +40,7 @@ impl FoldersPanel {
     /// Shown at once, kept by the store thread.
     fn change(&mut self, change: WatchChange, cx: &mut Context<Self>) {
         self.watch = csmango_engine::watch_changed(self.watch.clone(), change.clone());
-        self.store.ask(Ask::Watch(change));
+        self.store.ask(StoreRequest::Watch(change));
         cx.notify();
     }
 

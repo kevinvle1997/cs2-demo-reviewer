@@ -4,7 +4,7 @@ use gpui_kit::{
     AnyElement, Context, Div, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
 
-use crate::store_thread::{Ask, RecorderShown, StoreHandle};
+use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
 /// The Clips card of Settings: whether the tools that record clips are
@@ -46,7 +46,7 @@ impl RecordingPanel {
 
     fn set_up(&mut self, cx: &mut Context<Self>) {
         self.said = None;
-        self.store.ask(Ask::SetUpRecorder);
+        self.store.ask(StoreRequest::SetUpRecorder);
         cx.notify();
     }
 
@@ -55,7 +55,7 @@ impl RecordingPanel {
             ClipSwitch::RecordByItself => self.clips.record_by_itself = on,
             ClipSwitch::FillWide => self.clips.fill_wide = on,
         }
-        self.store.ask(Ask::ClipSwitch(switch, on));
+        self.store.ask(StoreRequest::ClipSwitch(switch, on));
         cx.notify();
     }
 

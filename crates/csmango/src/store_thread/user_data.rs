@@ -6,18 +6,18 @@ use csmango_engine::{HabitChange, HabitChangeAt, NoteChange, day_name, problem_f
 use csmango_feature_habits::{HabitsController, kept_habits};
 use csmango_feature_notes::{NotesController, kept_notes};
 
-use super::{Store, Told, UserData, now};
+use super::{Store, StoreEvent, UserData, now};
 
 impl Store {
     /// The notes and habits as kept, told once at the start, and today's
     /// copy of the user files made if it is not there yet.
     pub(super) fn tell_user_data(&self) {
         match kept_notes(self.notes.as_ref()) {
-            Ok(notes) => self.tell(Told::UserData(UserData::Notes(notes))),
+            Ok(notes) => self.tell(StoreEvent::UserData(UserData::Notes(notes))),
             Err(problem) => self.say(&problem),
         }
         match kept_habits(self.habits.as_ref()) {
-            Ok(habits) => self.tell(Told::UserData(UserData::Habits(habits))),
+            Ok(habits) => self.tell(StoreEvent::UserData(UserData::Habits(habits))),
             Err(problem) => self.say(&problem),
         }
         self.back_up();
@@ -28,7 +28,7 @@ impl Store {
             notes: self.notes.as_ref(),
         };
         match controller.change(change) {
-            Ok(reply) => self.tell(Told::UserData(UserData::Notes(reply.value))),
+            Ok(reply) => self.tell(StoreEvent::UserData(UserData::Notes(reply.value))),
             Err(problem) => self.say(&problem),
         }
         self.back_up();
@@ -39,7 +39,7 @@ impl Store {
             habits: self.habits.as_ref(),
         };
         match controller.change(HabitChangeAt { change, at: now() }) {
-            Ok(reply) => self.tell(Told::UserData(UserData::Habits(reply.value))),
+            Ok(reply) => self.tell(StoreEvent::UserData(UserData::Habits(reply.value))),
             Err(problem) => self.say(&problem),
         }
         self.back_up();

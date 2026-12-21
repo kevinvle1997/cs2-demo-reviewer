@@ -18,7 +18,7 @@ use gpui_kit::{
 use crate::Launch;
 use crate::frame_loop::FrameLoop;
 use crate::key_sheet::key_sheet;
-use crate::keys::Do;
+use crate::keys::AppCommand;
 use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
 use crate::panels::library::{ShowActivity, map_thumb};
@@ -29,8 +29,8 @@ use crate::panels::{
     ThresholdsPanel, UpdatesPanel,
 };
 use crate::store_thread::{
-    ActivityShown, Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told,
-    UserData, start_store_thread,
+    ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreEvent,
+    StoreHandle, StoreRequest, UserData, start_store_thread,
 };
 use crate::style::{self, FONT_CHOICES, FontChoice, Ic, ThemeChoice};
 
@@ -266,7 +266,7 @@ pub(crate) struct Workspace {
     machine: Entity<MachinePanel>,
     frames: Entity<FramesPanel>,
     updates: Entity<UpdatesPanel>,
-    shows: Shows,
+    shows: WindowContent,
     screen: Screen,
     /// The one card Settings shows.
     settings_part: SettingsPart,
@@ -278,7 +278,7 @@ pub(crate) struct Workspace {
     overlay: Option<Overlay>,
 }
 
-enum Shows {
+enum WindowContent {
     /// The window only runs the frame-time check, over the test scene.
     Check(Entity<ScenePanel>),
     Library(Box<Library>),
@@ -414,7 +414,7 @@ impl Library {
 
     /// The open match's flags were made again: every panel that shows
     /// them follows.
-    fn show_retuned(&self, retuned: Retuned, cx: &mut Context<Workspace>) {
+    fn show_retuned(&self, retuned: RetunedFindings, cx: &mut Context<Workspace>) {
         self.replay
             .update(cx, |replay, cx| replay.show_retuned(retuned, cx));
         self.review.update(cx, ReviewPanel::findings_changed);
@@ -475,9 +475,9 @@ impl Workspace {
             // Started from a console, the window can open behind it.
             window.activate_window();
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
-            Shows::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
+            WindowContent::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
         } else {
-            Shows::Library(open_library(launch, &frame_loop, window, cx))
+            WindowContent::Library(open_library(launch, &frame_loop, window, cx))
         };
         Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
@@ -496,38 +496,38 @@ impl Workspace {
     }
 
     /// Passes on what the store thread said to the panel that shows it.
-    fn told(&mut self, told: Told, cx: &mut Context<Self>) {
-        let Shows::Library(library) = &self.shows else {
+    fn told(&mut self, told: StoreEvent, cx: &mut Context<Self>) {
+        let WindowContent::Library(library) = &self.shows else {
             return;
         };
         match told {
-            Told::Matches { matches, art } => library.show_matches(matches, art, cx),
-            Told::Imports(imports) => library.show_imports(imports, cx),
-            Told::Activity(shown) => library.show_activity(*shown, cx),
-            Told::Said(said) => library
+            StoreEvent::Matches { matches, art } => library.show_matches(matches, art, cx),
+            StoreEvent::Imports(imports) => library.show_imports(imports, cx),
+            StoreEvent::Activity(shown) => library.show_activity(*shown, cx),
+            StoreEvent::Said(said) => library
                 .list
                 .update(cx, |list, cx| list.show_sentence(said, cx)),
-            Told::Opened(opened) => {
+            StoreEvent::Opened(opened) => {
                 library.show_match(*opened, cx);
                 self.show_screen(Screen::Review, cx);
             }
-            Told::Settings(settings) => library.show_settings(&settings, cx),
-            Told::Retuned(retuned) => library.show_retuned(*retuned, cx),
-            Told::CatchUp(shown) => library.show_catch_up(shown, cx),
-            Told::UserData(data) => library.show_user_data(data, cx),
-            Told::Clips(shown) => library
+            StoreEvent::Settings(settings) => library.show_settings(&settings, cx),
+            StoreEvent::RetunedFindings(retuned) => library.show_retuned(*retuned, cx),
+            StoreEvent::CatchUp(shown) => library.show_catch_up(shown, cx),
+            StoreEvent::UserData(data) => library.show_user_data(data, cx),
+            StoreEvent::Clips(shown) => library
                 .clips
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
-            Told::ClipsSaid(said) => library.show_clips_said(said, cx),
-            Told::Recorder(shown) => library.show_recorder(shown, cx),
-            Told::Judgments(judgments) => library.show_judgments(judgments, cx),
-            Told::Round { request, ticks } => library
+            StoreEvent::ClipsSaid(said) => library.show_clips_said(said, cx),
+            StoreEvent::Recorder(shown) => library.show_recorder(shown, cx),
+            StoreEvent::Judgments(judgments) => library.show_judgments(judgments, cx),
+            StoreEvent::Round { request, ticks } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),
-            Told::RoundNotRead(request) => library
+            StoreEvent::RoundNotRead(request) => library
                 .replay
                 .update(cx, |replay, cx| replay.round_not_read(request, cx)),
-            Told::Radar { map, png } => library
+            StoreEvent::Radar { map, png } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),
         }
@@ -535,9 +535,9 @@ impl Workspace {
 
     fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
         let leaves_settings = self.screen == Screen::Settings && screen != Screen::Settings;
-        if let (true, Shows::Library(library)) = (leaves_settings, &self.shows) {
+        if let (true, WindowContent::Library(library)) = (leaves_settings, &self.shows) {
             // Thresholds moved there are final now: stored matches catch up.
-            library.store.ask(Ask::CatchUpNow);
+            library.store.ask(StoreRequest::CatchUpNow);
         }
         self.screen = screen;
         cx.notify();
@@ -545,7 +545,7 @@ impl Workspace {
 
     /// Shows the review list on one topic of flags, or on all of them.
     fn show_topic(&mut self, topic: Option<FlagTopic>, cx: &mut Context<Self>) {
-        if let Shows::Library(library) = &self.shows {
+        if let WindowContent::Library(library) = &self.shows {
             library
                 .review
                 .update(cx, |review, cx| review.show_topic(topic, cx));
@@ -658,7 +658,7 @@ impl Workspace {
                 let (store, match_id) = (library.store.clone(), row.match_id);
                 let (won, lost, day) = (row.score.team_a, row.score.team_b, short_day(row.added));
                 SidebarMenuItem::new(map_title(&row.map))
-                    .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
+                    .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .suffix(move |_, cx| {
                         style::row()
                             .gap_2()
@@ -727,9 +727,10 @@ impl Workspace {
     fn rail(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let busy = library.activity.read(cx).open_count() > 0;
         let [matches, focus, activity] = &RAIL_TOP;
-        let search = rail_item(&RAIL_SEARCH, false, cx).on_click(
-            cx.listener(|workspace, _, window, cx| workspace.run(Do::Palette, window, cx)),
-        );
+        let search =
+            rail_item(&RAIL_SEARCH, false, cx).on_click(cx.listener(|workspace, _, window, cx| {
+                workspace.run(AppCommand::Palette, window, cx)
+            }));
         let toggle = SidebarToggleButton::new()
             .collapsed(self.sidebar_collapsed)
             .on_click(cx.listener(|workspace, _, _, cx| workspace.toggle_sidebar(cx)));
@@ -862,21 +863,21 @@ impl Workspace {
     }
 
     fn recording(&self) -> Option<Entity<RecordingPanel>> {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return None;
         };
         Some(library.recording.clone())
     }
 
     fn folders(&self) -> Option<Entity<FoldersPanel>> {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return None;
         };
         Some(library.folders.clone())
     }
 
     fn thresholds(&self) -> Option<Entity<ThresholdsPanel>> {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return None;
         };
         Some(library.thresholds.clone())
@@ -1123,7 +1124,9 @@ fn open_library(
 ) -> Box<Library> {
     let library = open_library_panels(frame_loop, window, cx);
     if !launch.demos.is_empty() {
-        library.store.ask(Ask::ImportDemos(launch.demos.clone()));
+        library
+            .store
+            .ask(StoreRequest::ImportDemos(launch.demos.clone()));
     }
     // The sidebar and the aim drawer follow what the replay has open.
     cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
@@ -1295,7 +1298,7 @@ fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
 }
 
 fn listen_to_the_store(
-    mut told: UnboundedReceiver<Told>,
+    mut told: UnboundedReceiver<StoreEvent>,
     window: &Window,
     cx: &mut Context<Workspace>,
 ) {
@@ -1315,8 +1318,8 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let scale = window.scale_factor();
         let typing = match &self.shows {
-            Shows::Library(library) => library.is_typing(window, cx),
-            Shows::Check(_) => false,
+            WindowContent::Library(library) => library.is_typing(window, cx),
+            WindowContent::Check(_) => false,
         };
         let window = style::column()
             .id("workspace")
@@ -1328,12 +1331,12 @@ impl Render for Workspace {
             .key_context(self.key_context(typing))
             .on_action(cx.listener(Self::run_shortcut));
         let window = match &self.shows {
-            Shows::Check(scene) => window.child(self.check_screen(scene, cx)),
-            Shows::Library(library) => {
+            WindowContent::Check(scene) => window.child(self.check_screen(scene, cx)),
+            WindowContent::Library(library) => {
                 let store = library.store.clone();
                 window
                     .on_drop(move |dropped: &ExternalPaths, _, _| {
-                        store.ask(Ask::ImportDemos(dropped.paths().to_vec()));
+                        store.ask(StoreRequest::ImportDemos(dropped.paths().to_vec()));
                     })
                     .child(self.library_screens(library, scale, cx))
             }

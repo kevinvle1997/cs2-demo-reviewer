@@ -13,7 +13,7 @@ use csmango_engine::{
 use csmango_feature_import::{TryAgainController, WatchController, WatchSettingsController};
 use csmango_feature_review::kept_settings;
 
-use super::{Store, Told, now, recorder_places};
+use super::{Store, StoreEvent, now, recorder_places};
 
 /// The version a failed job remembers, to be tried again after an update.
 pub(crate) const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -89,7 +89,7 @@ impl Store {
     }
 
     pub(super) fn tell_activity(&self) {
-        self.tell(Told::Activity(Box::new(ActivityShown {
+        self.tell(StoreEvent::Activity(Box::new(ActivityShown {
             game_running: self.game_running,
             watched: self.watched.clone(),
             game_replays: self.game_replays.clone(),
@@ -113,7 +113,7 @@ impl Store {
             index: self.index.as_ref(),
         };
         match controller.try_again(id) {
-            Ok(reply) => self.tell(Told::Imports(reply.value)),
+            Ok(reply) => self.tell(StoreEvent::Imports(reply.value)),
             Err(problem) => self.say(&problem),
         }
         self.start_a_job_if_none_runs();

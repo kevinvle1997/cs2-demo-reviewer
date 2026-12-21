@@ -15,7 +15,7 @@ const SKIP_SECONDS: i32 = 5;
 
 /// One thing the app does when asked by a key, by the palette or by both.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum Do {
+pub(crate) enum AppCommand {
     Go(Screen),
     Settings(SettingsPart),
     Sidebar,
@@ -41,14 +41,14 @@ pub(crate) enum Do {
     Zoom,
     /// Marks the moment the replay stands at.
     Bookmark,
-    Review(ReviewDo),
-    Clips(ClipsDo),
+    Review(ReviewCommand),
+    Clips(ClipsCommand),
 }
 
 /// What is done to the flags of the open match. Asked from another
 /// screen, it shows Review first.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum ReviewDo {
+pub(crate) enum ReviewCommand {
     Judge(Verdict),
     ShowAll,
     OneAtATime,
@@ -63,7 +63,7 @@ pub(crate) enum ReviewDo {
 /// What is done to the deaths of the open match. Asked from another
 /// screen, it shows Deaths first.
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) enum ClipsDo {
+pub(crate) enum ClipsCommand {
     Record,
     /// Opens the game on the death picked.
     WatchInGame,
@@ -75,7 +75,7 @@ pub(crate) enum ClipsDo {
 /// so one handler in the window serves them all.
 #[derive(Clone, PartialEq, Action)]
 #[action(namespace = csmango, no_json)]
-pub(crate) struct Run(pub(crate) Do);
+pub(crate) struct Run(pub(crate) AppCommand);
 
 /// Where a key works.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -173,10 +173,15 @@ pub(crate) struct Shortcut {
     pub(crate) keys: &'static [&'static str],
     pub(crate) does: &'static str,
     pub(crate) scope: Scope,
-    pub(crate) run: Do,
+    pub(crate) run: AppCommand,
 }
 
-const fn on(scope: Scope, keys: &'static [&'static str], does: &'static str, run: Do) -> Shortcut {
+const fn on(
+    scope: Scope,
+    keys: &'static [&'static str],
+    does: &'static str,
+    run: AppCommand,
+) -> Shortcut {
     Shortcut {
         keys,
         does,
@@ -190,7 +195,7 @@ const fn playback(
     does: &'static str,
     command: PlaybackCommand,
 ) -> Shortcut {
-    on(Scope::Match, keys, does, Do::Playback(command))
+    on(Scope::Match, keys, does, AppCommand::Playback(command))
 }
 
 pub(crate) const SHORTCUTS: [Shortcut; 42] = [
@@ -198,63 +203,88 @@ pub(crate) const SHORTCUTS: [Shortcut; 42] = [
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
         "Search",
-        Do::Palette,
+        AppCommand::Palette,
     ),
-    on(Scope::Anywhere, &["ctrl-b"], "Toggle panel", Do::Sidebar),
-    on(Scope::Anywhere, &["ctrl-o"], "Add demos", Do::AddDemos),
+    on(
+        Scope::Anywhere,
+        &["ctrl-b"],
+        "Toggle panel",
+        AppCommand::Sidebar,
+    ),
+    on(
+        Scope::Anywhere,
+        &["ctrl-o"],
+        "Add demos",
+        AppCommand::AddDemos,
+    ),
     on(
         Scope::Window,
         &["1"],
         "Go to Matches",
-        Do::Go(Screen::Matches),
+        AppCommand::Go(Screen::Matches),
     ),
     on(
         Scope::Window,
         &["2"],
         "Go to Review",
-        Do::Go(Screen::Review),
+        AppCommand::Go(Screen::Review),
     ),
     on(
         Scope::Window,
         &["3"],
         "Go to Deaths & clips",
-        Do::Go(Screen::Deaths),
+        AppCommand::Go(Screen::Deaths),
     ),
     on(
         Scope::Window,
         &["4"],
         "Go to Scoreboard",
-        Do::Go(Screen::Scoreboard),
+        AppCommand::Go(Screen::Scoreboard),
     ),
     on(
         Scope::Window,
         &["5", "ctrl-,"],
         "Go to Settings",
-        Do::Go(Screen::Settings),
+        AppCommand::Go(Screen::Settings),
     ),
-    on(Scope::Window, &["6"], "Go to Notes", Do::Go(Screen::Notes)),
-    on(Scope::Window, &["7"], "Go to Focus", Do::Go(Screen::Focus)),
+    on(
+        Scope::Window,
+        &["6"],
+        "Go to Notes",
+        AppCommand::Go(Screen::Notes),
+    ),
+    on(
+        Scope::Window,
+        &["7"],
+        "Go to Focus",
+        AppCommand::Go(Screen::Focus),
+    ),
     on(
         Scope::Window,
         &["8"],
         "Go to Activity",
-        Do::Go(Screen::Activity),
+        AppCommand::Go(Screen::Activity),
     ),
-    on(Scope::Window, &["?"], "All keys", Do::KeySheet),
-    on(Scope::Window, &["escape"], "Close", Do::Close),
+    on(Scope::Window, &["?"], "All keys", AppCommand::KeySheet),
+    on(Scope::Window, &["escape"], "Close", AppCommand::Close),
     on(
         Scope::List,
         &["j", "down"],
         "Next row",
-        Do::Row(ListStep::Next),
+        AppCommand::Row(ListStep::Next),
     ),
     on(
         Scope::List,
         &["k", "up"],
         "Previous row",
-        Do::Row(ListStep::Previous),
+        AppCommand::Row(ListStep::Previous),
     ),
-    on(Scope::List, &["enter"], "Open or replay", Do::OpenRow),
+    on(
+        Scope::List,
+        &["enter"],
+        "Open or replay",
+        AppCommand::OpenRow,
+    ),
     playback(&["space"], "Play or pause", PlaybackCommand::TogglePlaying),
     playback(
         &["left"],
@@ -281,67 +311,92 @@ pub(crate) const SHORTCUTS: [Shortcut; 42] = [
     playback(&["home"], "Round start", PlaybackCommand::Scrub(0.0)),
     playback(&["-"], "Slower", PlaybackCommand::Slower),
     playback(&["="], "Faster", PlaybackCommand::Faster),
-    on(Scope::Match, &["tab"], "Toggle players", Do::Players),
-    on(Scope::Match, &["b"], "Bookmark", Do::Bookmark),
-    on(Scope::Match, &["l"], "Loop the flag's moment", Do::Loop),
-    on(Scope::Match, &["z"], "Zoom to the flag", Do::Zoom),
-    on(Scope::Review, &["n"], "Next flag", Do::Row(ListStep::Next)),
+    on(
+        Scope::Match,
+        &["tab"],
+        "Toggle players",
+        AppCommand::Players,
+    ),
+    on(Scope::Match, &["b"], "Bookmark", AppCommand::Bookmark),
+    on(
+        Scope::Match,
+        &["l"],
+        "Loop the flag's moment",
+        AppCommand::Loop,
+    ),
+    on(Scope::Match, &["z"], "Zoom to the flag", AppCommand::Zoom),
+    on(
+        Scope::Review,
+        &["n"],
+        "Next flag",
+        AppCommand::Row(ListStep::Next),
+    ),
     on(
         Scope::Review,
         &["p"],
         "Previous flag",
-        Do::Row(ListStep::Previous),
+        AppCommand::Row(ListStep::Previous),
     ),
     on(
         Scope::Review,
         &["r"],
         "My mistake",
-        Do::Review(ReviewDo::Judge(Verdict::Right)),
+        AppCommand::Review(ReviewCommand::Judge(Verdict::Right)),
     ),
     on(
         Scope::Review,
         &["w"],
         "Not on me",
-        Do::Review(ReviewDo::Judge(Verdict::Wrong)),
+        AppCommand::Review(ReviewCommand::Judge(Verdict::Wrong)),
     ),
     on(
         Scope::Review,
         &["ctrl-z"],
         "Undo the last verdict",
-        Do::Review(ReviewDo::Undo),
+        AppCommand::Review(ReviewCommand::Undo),
     ),
     on(
         Scope::Review,
         &["a"],
         "All flags",
-        Do::Review(ReviewDo::ShowAll),
+        AppCommand::Review(ReviewCommand::ShowAll),
     ),
     on(
         Scope::Review,
         &["f"],
         "One at a time or list",
-        Do::Review(ReviewDo::OneAtATime),
+        AppCommand::Review(ReviewCommand::OneAtATime),
     ),
     on(
         Scope::Review,
         &["t"],
         "Next topic",
-        Do::Review(ReviewDo::NextTopic),
+        AppCommand::Review(ReviewCommand::NextTopic),
     ),
-    on(Scope::Deaths, &["n"], "Next death", Do::Row(ListStep::Next)),
+    on(
+        Scope::Deaths,
+        &["n"],
+        "Next death",
+        AppCommand::Row(ListStep::Next),
+    ),
     on(
         Scope::Deaths,
         &["f"],
         "Toggle full screen",
-        Do::Clips(ClipsDo::FullScreen),
+        AppCommand::Clips(ClipsCommand::FullScreen),
     ),
     on(
         Scope::Deaths,
         &["p"],
         "Previous death",
-        Do::Row(ListStep::Previous),
+        AppCommand::Row(ListStep::Previous),
     ),
-    on(Scope::Sheet, &["escape", "?"], "Close keys", Do::Close),
+    on(
+        Scope::Sheet,
+        &["escape", "?"],
+        "Close keys",
+        AppCommand::Close,
+    ),
 ];
 
 /// The speeds the palette offers by name. The keys only step through them.

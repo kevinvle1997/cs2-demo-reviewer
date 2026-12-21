@@ -11,7 +11,7 @@ use csmango_feature_replay::FetchRadarImagesController;
 
 use crate::log_file::append_log;
 
-use super::{MAPS_FOLDER, RadarFetch, Store, Told, Work};
+use super::{MAPS_FOLDER, RadarFetch, Store, StoreEvent, StoreMessage};
 
 impl Store {
     fn radar_file(&self, map: &str) -> Option<PathBuf> {
@@ -56,7 +56,7 @@ impl Store {
                 fetched: controller.fetch().map(|reply| reply.value),
                 took: started.elapsed(),
             };
-            let _ = work.send(Work::RadarImagesFetched(fetch));
+            let _ = work.send(StoreMessage::RadarImagesFetched(fetch));
         });
     }
 
@@ -98,7 +98,7 @@ impl Store {
             return;
         };
         if let Some(png) = self.radar_png(map) {
-            self.tell(Told::Radar {
+            self.tell(StoreEvent::Radar {
                 map: map.clone(),
                 png,
             });

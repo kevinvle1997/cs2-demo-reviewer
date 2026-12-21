@@ -107,16 +107,16 @@ pub(crate) const ROUNDS_PLAYED_FIELD: &str = "total_rounds_played";
 const ROUNDS_PLAYED_PROP: &str = "CCSGameRulesProxy.CCSGameRules.m_totalRoundsPlayed";
 
 pub(crate) fn header_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_> {
-    request(huffman, Wanted::default())
+    request(huffman, RequestedFields::default())
 }
 
 pub(crate) fn outline_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_> {
     request(
         huffman,
-        Wanted {
+        RequestedFields {
             events: vec![ROUND_END_EVENT.to_owned()],
             game_rules_props: vec![(ROUNDS_PLAYED_PROP, ROUNDS_PLAYED_FIELD)],
-            ..Wanted::default()
+            ..RequestedFields::default()
         },
     )
 }
@@ -141,10 +141,10 @@ pub(crate) fn decode_events_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_>
     events.extend(BOMB_EVENTS);
     request(
         huffman,
-        Wanted {
+        RequestedFields {
             events: events.into_iter().map(str::to_owned).collect(),
             game_rules_props: vec![(ROUNDS_PLAYED_PROP, ROUNDS_PLAYED_FIELD)],
-            ..Wanted::default()
+            ..RequestedFields::default()
         },
     )
 }
@@ -154,9 +154,9 @@ pub(crate) fn decode_events_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_>
 pub(crate) fn decode_projectiles_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_> {
     request(
         huffman,
-        Wanted {
+        RequestedFields {
             projectiles: true,
-            ..Wanted::default()
+            ..RequestedFields::default()
         },
     )
 }
@@ -166,15 +166,15 @@ pub(crate) fn decode_ticks_request(
 ) -> Result<ParserInputs<'_>, DriverError> {
     let friendly = TICK_COLUMNS.map(str::to_owned).to_vec();
     let parser_names = contained(|| rm_user_friendly_names(&friendly))?;
-    let wanted = Wanted {
+    let wanted = RequestedFields {
         player_props: parser_names.into_iter().zip(friendly).collect(),
-        ..Wanted::default()
+        ..RequestedFields::default()
     };
     Ok(request(huffman, wanted))
 }
 
 #[derive(Default)]
-struct Wanted {
+struct RequestedFields {
     events: Vec<String>,
     /// The parser's name for a prop, and the field name it comes back under.
     game_rules_props: Vec<(&'static str, &'static str)>,
@@ -186,7 +186,7 @@ struct Wanted {
 
 // `only_header: true` is what demoparser2's own bindings pass for an events
 // parse: it skips per-tick player data, not the events.
-fn request(huffman: &Vec<(u8, u8)>, wanted: Wanted) -> ParserInputs<'_> {
+fn request(huffman: &Vec<(u8, u8)>, wanted: RequestedFields) -> ParserInputs<'_> {
     let wants_entities = wanted.projectiles
         || !wanted.game_rules_props.is_empty()
         || !wanted.player_props.is_empty();
@@ -212,7 +212,7 @@ fn request(huffman: &Vec<(u8, u8)>, wanted: Wanted) -> ParserInputs<'_> {
     }
 }
 
-fn parser_names(wanted: &Wanted) -> Vec<String> {
+fn parser_names(wanted: &RequestedFields) -> Vec<String> {
     wanted
         .game_rules_props
         .iter()
@@ -220,7 +220,7 @@ fn parser_names(wanted: &Wanted) -> Vec<String> {
         .collect()
 }
 
-fn player_parser_names(wanted: &Wanted) -> Vec<String> {
+fn player_parser_names(wanted: &RequestedFields) -> Vec<String> {
     wanted
         .player_props
         .iter()
@@ -228,7 +228,7 @@ fn player_parser_names(wanted: &Wanted) -> Vec<String> {
         .collect()
 }
 
-fn field_names(wanted: &Wanted) -> AHashMap<String, String> {
+fn field_names(wanted: &RequestedFields) -> AHashMap<String, String> {
     let game_rules = wanted
         .game_rules_props
         .iter()

@@ -6,9 +6,9 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use csmango_engine::{
-    ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE,
-    HLAE_RELEASE_URL, Problem, Reason, RecorderDriver, RecorderFacts, RecordingJob, SetupDrivers,
-    Take, WatchRequest, ffmpeg_file, hlae_archive_url, hlae_files, set_up_recorder,
+    ArchiveFile, ArchiveRequest, ClipOutcome, DownloadDriver, DriverError, FFMPEG_ARCHIVE_URL,
+    FFMPEG_IN_HLAE, HLAE_RELEASE_URL, Problem, Reason, RecorderDriver, RecorderFacts, RecordingJob,
+    SetupDrivers, WatchRequest, ffmpeg_file, hlae_archive_url, hlae_files, set_up_recorder,
 };
 
 const HLAE_ZIP: &str = "https://example.org/hlae_2_190_0.zip";
@@ -149,7 +149,7 @@ impl RecorderDriver for Recorder {
         })
     }
 
-    fn record(&self, _: &RecordingJob<'_>, _: Duration) -> Result<Vec<Take>, DriverError> {
+    fn record(&self, _: &RecordingJob<'_>, _: Duration) -> Result<Vec<ClipOutcome>, DriverError> {
         Ok(Vec::new())
     }
 

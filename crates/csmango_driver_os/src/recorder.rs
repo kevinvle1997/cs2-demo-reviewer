@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    ArchiveFile, DriverError, Reason, RecorderDriver, RecorderFacts, RecordingJob, Take,
+    ArchiveFile, ClipOutcome, DriverError, Reason, RecorderDriver, RecorderFacts, RecordingJob,
     WatchRequest, clip_file,
 };
 
@@ -230,9 +230,9 @@ fn start(places: &HlaePlaces, entry: &str) -> Result<(), DriverError> {
 
 /// Makes every recorded clip fill 16:9. A clip that cannot be filled is
 /// kept as the game recorded it.
-fn fill_each(ffmpeg: &Path, job: &RecordingJob<'_>, takes: &mut [Take]) {
+fn fill_each(ffmpeg: &Path, job: &RecordingJob<'_>, takes: &mut [ClipOutcome]) {
     for (take, clip) in takes.iter_mut().zip(&job.plan.clips) {
-        if let Take::Recorded { bytes } = take {
+        if let ClipOutcome::Recorded { bytes } = take {
             let file = clip_file(job.clips, job.match_id, clip);
             if let Ok(filled) = fill_clip(ffmpeg, &file) {
                 *bytes = filled;
@@ -292,7 +292,7 @@ fn recorded_in(folder: &Path, depth: u8) -> Option<PathBuf> {
 
 /// Moves a take's recording to the clip's own file and removes the
 /// take's folder.
-fn gather(take: &Path, kept: &Path) -> Take {
+fn gather(take: &Path, kept: &Path) -> ClipOutcome {
     let moved = recorded_in(take, TAKE_DEPTH).and_then(|recorded| {
         let bytes = fs::metadata(&recorded).ok()?.len();
         // A clip recorded again replaces the one kept before.
@@ -303,8 +303,8 @@ fn gather(take: &Path, kept: &Path) -> Take {
     // What the game left beside the clip is not kept.
     let _ = fs::remove_dir_all(take);
     match moved {
-        Some(bytes) if bytes > 0 => Take::Recorded { bytes },
-        Some(_) | None => Take::Missing,
+        Some(bytes) if bytes > 0 => ClipOutcome::Recorded { bytes },
+        Some(_) | None => ClipOutcome::Missing,
     }
 }
 
@@ -320,7 +320,11 @@ impl RecorderDriver for HlaeRecorder {
         })
     }
 
-    fn record(&self, job: &RecordingJob<'_>, limit: Duration) -> Result<Vec<Take>, DriverError> {
+    fn record(
+        &self,
+        job: &RecordingJob<'_>,
+        limit: Duration,
+    ) -> Result<Vec<ClipOutcome>, DriverError> {
         let places = self.places()?;
         let script = hlae_script(job);
         let cfg = cfg_folder(&places);
@@ -330,10 +334,10 @@ impl RecorderDriver for HlaeRecorder {
         let ended = wait_for_the_game(limit);
         let take = |(folder, clip)| match folder {
             Some(folder) => gather(folder, &clip_file(job.clips, job.match_id, clip)),
-            None => Take::Skipped,
+            None => ClipOutcome::Skipped,
         };
         let folders = script.takes.iter().map(Option::as_deref);
-        let mut takes: Vec<Take> = folders.zip(&job.plan.clips).map(take).collect();
+        let mut takes: Vec<ClipOutcome> = folders.zip(&job.plan.clips).map(take).collect();
         if job.settings.fill_wide {
             let ffmpeg = ffmpeg_in(places.hlae.parent().unwrap_or(Path::new("")));
             fill_each(&ffmpeg, job, &mut takes);
@@ -342,7 +346,7 @@ impl RecorderDriver for HlaeRecorder {
         let _ = fs::remove_dir_all(cfg.join(SCRIPT_FOLDER));
         let any_recorded = takes
             .iter()
-            .any(|take| matches!(take, Take::Recorded { .. }));
+            .any(|take| matches!(take, ClipOutcome::Recorded { .. }));
         match ended {
             Ended::Closed => Ok(takes),
             Ended::Stopped if any_recorded => Ok(takes),

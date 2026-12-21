@@ -16,7 +16,7 @@ use csmango_feature_library::list_match;
 
 use crate::log_file::append_log;
 
-use super::{Store, Told, WORKER_PROGRAM, Work, now};
+use super::{Store, StoreEvent, StoreMessage, WORKER_PROGRAM, now};
 
 impl Store {
     pub(super) fn import_demos(&mut self, demos: Vec<PathBuf>) {
@@ -35,7 +35,7 @@ impl Store {
             index: self.index.as_ref(),
         };
         match controller.clear() {
-            Ok(reply) => self.tell(Told::Imports(reply.value)),
+            Ok(reply) => self.tell(StoreEvent::Imports(reply.value)),
             Err(problem) => self.say(&problem),
         }
     }
@@ -43,7 +43,7 @@ impl Store {
     /// The window shows every import the index holds: a done one has left it.
     pub(super) fn tell_imports(&self) {
         match self.index.jobs() {
-            Ok(jobs) => self.tell(Told::Imports(jobs)),
+            Ok(jobs) => self.tell(StoreEvent::Imports(jobs)),
             Err(error) => self.say(&problem_from(error, &mut Vec::new())),
         }
     }
@@ -139,7 +139,7 @@ fn run_job_and_report(
     job: JobRow,
     places: &PlacesForWorker,
     started: Instant,
-    work: &Sender<Work>,
+    work: &Sender<StoreMessage>,
 ) {
     let worker = open_worker_driver(&worker_program());
     let run = JobRun {
@@ -148,9 +148,9 @@ fn run_job_and_report(
         now: &|| started.elapsed(),
     };
     let finished = run_import_job(job, &run, &mut |job| {
-        let _ = work.send(Work::JobProgressed(job.clone()));
+        let _ = work.send(StoreMessage::JobProgressed(job.clone()));
     });
-    let _ = work.send(Work::JobFinished(finished));
+    let _ = work.send(StoreMessage::JobFinished(finished));
 }
 
 pub(super) fn worker_program() -> PathBuf {

@@ -14,7 +14,9 @@ use csmango_engine::{
 };
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
-use super::{Store, TOOLS_FOLDER, Told, Work, kept_settings, recorder_places, sentence};
+use super::{
+    Store, StoreEvent, StoreMessage, TOOLS_FOLDER, kept_settings, recorder_places, sentence,
+};
 
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
@@ -32,9 +34,9 @@ pub(crate) struct RecorderShown {
 
 /// Tells the store thread to look at the queue now and then, for as long
 /// as it runs.
-pub(super) fn start_the_clock(work: std::sync::mpsc::Sender<Work>) {
+pub(super) fn start_the_clock(work: std::sync::mpsc::Sender<StoreMessage>) {
     thread::spawn(move || {
-        while work.send(Work::RecordingTick).is_ok() {
+        while work.send(StoreMessage::RecordingTick).is_ok() {
             thread::sleep(LOOK_EVERY);
         }
     });
@@ -95,14 +97,14 @@ impl Store {
                 recorder: recorder.as_ref(),
             };
             let done = set_up_recorder(drivers, &mut Vec::new());
-            let _ = work.send(Work::RecorderSetUp(done));
+            let _ = work.send(StoreMessage::RecorderSetUp(done));
         });
     }
 
     pub(super) fn recorder_set_up(&mut self, done: Result<(), Problem>) {
         self.setting_up = false;
         match done {
-            Ok(()) => self.tell(Told::ClipsSaid(SET_UP_DONE.to_owned())),
+            Ok(()) => self.tell(StoreEvent::ClipsSaid(SET_UP_DONE.to_owned())),
             Err(problem) => self.say_of_clips(&problem),
         }
         self.tell_recorder();
@@ -150,7 +152,7 @@ impl Store {
         };
         let (state, idle_needed) = self.auto_record_now(&settings);
         let waiting = self.clip_queue.matches.len();
-        self.tell(Told::Recorder(RecorderShown {
+        self.tell(StoreEvent::Recorder(RecorderShown {
             set_up: self.recorder_facts(&settings).recorder_found,
             setting_up: self.setting_up,
             waiting: auto_record_line(state, waiting, idle_needed),
@@ -192,7 +194,7 @@ impl Store {
             Ok(_) => self.clips_done_for(match_id),
             Err(problem) => {
                 self.clips_done_for(match_id);
-                self.tell(Told::ClipsSaid(sentence(&problem)));
+                self.tell(StoreEvent::ClipsSaid(sentence(&problem)));
             }
         }
     }

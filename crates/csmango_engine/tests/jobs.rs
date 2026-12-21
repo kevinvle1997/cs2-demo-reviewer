@@ -2,11 +2,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use csmango_engine::{
-    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem,
-    RunConditions, Supervised, Supervision, Until, WorkerEvent, WorkerLine, WorkerPlaces,
-    after_failure, found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait,
-    may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again, tries_of,
-    worker_line_from, worker_line_text,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem, RetryWhen,
+    RunConditions, Supervised, Supervision, WorkerEvent, WorkerLine, WorkerPlaces, after_failure,
+    found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait, may_run, new_jobs,
+    next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
+    worker_line_text,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -249,7 +249,7 @@ fn waiting_until(problem: Problem, tries: u32, at_ms: u64) -> JobState {
     JobState::Waiting {
         problem,
         tries,
-        until: Until::Time { at_ms },
+        until: RetryWhen::Time { at_ms },
     }
 }
 
@@ -323,7 +323,7 @@ fn a_demo_the_app_cannot_read_yet_waits_for_another_version_of_the_app() {
     let expected = JobState::Waiting {
         problem: Problem::DemoFailedChecks,
         tries: 1,
-        until: Until::NewerApp {
+        until: RetryWhen::NewerApp {
             version: "0.1.0".to_owned(),
         },
     };

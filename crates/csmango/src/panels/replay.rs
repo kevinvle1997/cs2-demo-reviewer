@@ -26,7 +26,7 @@ use crate::panels::replay_side::{
 };
 use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
-use crate::store_thread::{Ask, OpenedMatch, Retuned, StoreHandle};
+use crate::store_thread::{OpenedMatch, RetunedFindings, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
 /// The scrub bar moves in steps this fine: a thousandth of a round.
@@ -128,7 +128,7 @@ impl ReplayPanel {
 
     /// The open match's flags as other thresholds made them. Flags made for
     /// a match that is no longer on show are dropped.
-    pub(crate) fn show_retuned(&mut self, retuned: Retuned, cx: &mut Context<Self>) {
+    pub(crate) fn show_retuned(&mut self, retuned: RetunedFindings, cx: &mut Context<Self>) {
         let mut replay = self.replay.borrow_mut();
         let Some(replay) = replay.as_mut() else {
             return;
@@ -432,7 +432,7 @@ impl ReplayPanel {
         };
         if self.asked_round != Some(request.round) {
             self.asked_round = Some(request.round);
-            self.store.ask(Ask::LoadRound(request));
+            self.store.ask(StoreRequest::LoadRound(request));
         }
     }
 

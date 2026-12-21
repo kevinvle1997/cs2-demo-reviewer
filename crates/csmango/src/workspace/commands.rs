@@ -5,14 +5,14 @@ use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title};
 use csmango_feature_review::Step;
 use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 
-use super::{Library, Overlay, SETTINGS_PARTS, Screen, Shows, TOPICS, Workspace};
+use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
 use crate::keys::{
-    ClipsDo, Do, ReviewDo, Run, SHORTCUTS, SPEEDS, Scope, context, scope_context, scope_name,
-    scopes_on,
+    AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, SPEEDS, Scope, context, scope_context,
+    scope_name, scopes_on,
 };
 use crate::palette::{Palette, PaletteEntry, PaletteGroup};
 use crate::panels::{ClipsPanel, ReplayPanel, ReviewPanel};
-use crate::store_thread::Ask;
+use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
 /// The scopes in the order the palette lists them: what is about the screen
@@ -39,7 +39,7 @@ fn queue_step(step: ListStep) -> Step {
 }
 
 /// A palette line with no key of its own.
-fn entry(label: impl Into<SharedString>, run: Do) -> PaletteEntry {
+fn entry(label: impl Into<SharedString>, run: AppCommand) -> PaletteEntry {
     PaletteEntry {
         label: label.into(),
         keys: None,
@@ -53,7 +53,7 @@ fn key_entries(scope: Scope) -> Vec<PaletteEntry> {
     SHORTCUTS
         .iter()
         .filter(|shortcut| shortcut.scope == scope)
-        .filter(|shortcut| !matches!(shortcut.run, Do::Palette | Do::Close))
+        .filter(|shortcut| !matches!(shortcut.run, AppCommand::Palette | AppCommand::Close))
         .map(|shortcut| PaletteEntry {
             label: shortcut.does.into(),
             keys: shortcut.keys.first().copied(),
@@ -66,16 +66,16 @@ fn settings_entries() -> Vec<PaletteEntry> {
     let parts = SETTINGS_PARTS.iter().map(|named| {
         entry(
             format!("Settings: {}", named.label),
-            Do::Settings(named.part),
+            AppCommand::Settings(named.part),
         )
     });
     let looks = LOOKS.iter().map(|look| {
         let name = style::theme_choice_name(*look);
-        entry(format!("Theme: {name}"), Do::Look(*look))
+        entry(format!("Theme: {name}"), AppCommand::Look(*look))
     });
     let fonts = FONT_CHOICES.iter().map(|fonts| {
         let name = style::font_choice_name(*fonts);
-        entry(format!("Font: {name}"), Do::Fonts(*fonts))
+        entry(format!("Font: {name}"), AppCommand::Fonts(*fonts))
     });
     parts.chain(looks).chain(fonts).collect()
 }
@@ -83,8 +83,8 @@ fn settings_entries() -> Vec<PaletteEntry> {
 impl Workspace {
     pub(super) fn library(&self) -> Option<&Library> {
         match &self.shows {
-            Shows::Library(library) => Some(library),
-            Shows::Check(_) => None,
+            WindowContent::Library(library) => Some(library),
+            WindowContent::Check(_) => None,
         }
     }
 
@@ -125,40 +125,40 @@ impl Workspace {
         }
     }
 
-    pub(super) fn run(&mut self, what: Do, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn run(&mut self, what: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
         match what {
-            Do::Go(Screen::Settings) => self.show_settings(None, cx),
-            Do::Go(screen) => self.show_screen(screen, cx),
-            Do::Settings(part) => self.show_settings(Some(part), cx),
-            Do::Sidebar => self.toggle_sidebar(cx),
-            Do::Palette => self.toggle_palette(window, cx),
-            Do::KeySheet => self.toggle_key_sheet(window, cx),
-            Do::Close => self.close_what_is_open(window, cx),
-            Do::AddDemos => self.add_demos(window, cx),
-            Do::Look(theme) => self.choose_theme(theme, window, cx),
-            Do::Fonts(fonts) => self.choose_fonts(fonts, cx),
-            Do::OpenMatch(match_id) => self.open_match(match_id),
-            Do::Row(step) => self.step_row(step, window, cx),
-            Do::OpenRow => self.open_row(cx),
-            Do::Playback(command) => self.play(command, cx),
-            Do::Players => self.toggle_players(cx),
-            Do::Loop => {
+            AppCommand::Go(Screen::Settings) => self.show_settings(None, cx),
+            AppCommand::Go(screen) => self.show_screen(screen, cx),
+            AppCommand::Settings(part) => self.show_settings(Some(part), cx),
+            AppCommand::Sidebar => self.toggle_sidebar(cx),
+            AppCommand::Palette => self.toggle_palette(window, cx),
+            AppCommand::KeySheet => self.toggle_key_sheet(window, cx),
+            AppCommand::Close => self.close_what_is_open(window, cx),
+            AppCommand::AddDemos => self.add_demos(window, cx),
+            AppCommand::Look(theme) => self.choose_theme(theme, window, cx),
+            AppCommand::Fonts(fonts) => self.choose_fonts(fonts, cx),
+            AppCommand::OpenMatch(match_id) => self.open_match(match_id),
+            AppCommand::Row(step) => self.step_row(step, window, cx),
+            AppCommand::OpenRow => self.open_row(cx),
+            AppCommand::Playback(command) => self.play(command, cx),
+            AppCommand::Players => self.toggle_players(cx),
+            AppCommand::Loop => {
                 if let Some(library) = self.library() {
                     library.replay.update(cx, ReplayPanel::toggle_loop);
                 }
             }
-            Do::Zoom => {
+            AppCommand::Zoom => {
                 if let Some(library) = self.library() {
                     library.replay.update(cx, ReplayPanel::toggle_zoom);
                 }
             }
-            Do::Bookmark => {
+            AppCommand::Bookmark => {
                 if let Some(library) = self.library() {
                     library.notes.read(cx).bookmark_here();
                 }
             }
-            Do::Review(what) => self.run_in_review(what, cx),
-            Do::Clips(what) => self.run_in_clips(what, window, cx),
+            AppCommand::Review(what) => self.run_in_review(what, cx),
+            AppCommand::Clips(what) => self.run_in_clips(what, window, cx),
         }
     }
 
@@ -166,7 +166,7 @@ impl Workspace {
     /// is done as its key would do it.
     pub(crate) fn run_from_palette(
         &mut self,
-        what: Do,
+        what: AppCommand,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -236,7 +236,7 @@ impl Workspace {
             match picked.await {
                 // Nothing picked is the user's own answer.
                 Ok(Ok(None)) => {}
-                Ok(Ok(Some(demos))) => store.ask(Ask::ImportDemos(demos)),
+                Ok(Ok(Some(demos))) => store.ask(StoreRequest::ImportDemos(demos)),
                 Ok(Err(_)) | Err(_) => {
                     // A window that closed in the meantime has no one to tell.
                     let _gone = workspace.update(cx, Self::say_no_file_dialog);
@@ -256,7 +256,7 @@ impl Workspace {
 
     fn open_match(&self, match_id: MatchId) {
         if let Some(library) = self.library() {
-            library.store.ask(Ask::OpenMatch(match_id));
+            library.store.ask(StoreRequest::OpenMatch(match_id));
         }
     }
 
@@ -320,44 +320,46 @@ impl Workspace {
 
     /// Does something to the flags, on the Review screen: asked from
     /// elsewhere through the palette, Review is shown first.
-    fn run_in_review(&mut self, what: ReviewDo, cx: &mut Context<Self>) {
+    fn run_in_review(&mut self, what: ReviewCommand, cx: &mut Context<Self>) {
         let Some(review) = self.library().map(|library| library.review.clone()) else {
             return;
         };
         self.show_screen(Screen::Review, cx);
         match what {
-            ReviewDo::Judge(verdict) => {
+            ReviewCommand::Judge(verdict) => {
                 review.update(cx, |review, cx| review.judge_selected(verdict, cx));
             }
-            ReviewDo::ShowAll => review.update(cx, ReviewPanel::list_all),
-            ReviewDo::OneAtATime => review.update(cx, ReviewPanel::toggle_one_at_a_time),
-            ReviewDo::NextTopic => {
+            ReviewCommand::ShowAll => review.update(cx, ReviewPanel::list_all),
+            ReviewCommand::OneAtATime => review.update(cx, ReviewPanel::toggle_one_at_a_time),
+            ReviewCommand::NextTopic => {
                 let next = topic_after(review.read(cx).topic());
                 review.update(cx, |review, cx| review.show_topic(next, cx));
             }
-            ReviewDo::Topic(topic) => review.update(cx, |review, cx| review.show_topic(topic, cx)),
-            ReviewDo::Filter(filter) => {
+            ReviewCommand::Topic(topic) => {
+                review.update(cx, |review, cx| review.show_topic(topic, cx))
+            }
+            ReviewCommand::Filter(filter) => {
                 review.update(cx, |review, cx| review.set_filter(filter, cx));
             }
-            ReviewDo::ThisIsMe => review.read(cx).say_this_is_me(),
-            ReviewDo::Undo => review.update(cx, ReviewPanel::undo_last),
+            ReviewCommand::ThisIsMe => review.read(cx).say_this_is_me(),
+            ReviewCommand::Undo => review.update(cx, ReviewPanel::undo_last),
         }
     }
 
-    fn run_in_clips(&mut self, what: ClipsDo, window: &mut Window, cx: &mut Context<Self>) {
+    fn run_in_clips(&mut self, what: ClipsCommand, window: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
         };
         let (clips, replay) = (library.clips.clone(), library.replay.clone());
-        if what == ClipsDo::FullScreen {
+        if what == ClipsCommand::FullScreen {
             replay.update(cx, |replay, cx| replay.toggle_full_clips(window, cx));
             return;
         }
         self.show_screen(Screen::Deaths, cx);
         match what {
-            ClipsDo::Record => clips.update(cx, ClipsPanel::record),
-            ClipsDo::WatchInGame => clips.read(cx).watch_selected(),
-            ClipsDo::FullScreen => {}
+            ClipsCommand::Record => clips.update(cx, ClipsPanel::record),
+            ClipsCommand::WatchInGame => clips.read(cx).watch_selected(),
+            ClipsCommand::FullScreen => {}
         }
     }
 
@@ -418,12 +420,23 @@ impl Workspace {
         match scope {
             Scope::Review => review_entries(library, cx),
             Scope::Deaths => vec![
-                entry("Record this match's clips", Do::Clips(ClipsDo::Record)),
-                entry("Watch death in CS2", Do::Clips(ClipsDo::WatchInGame)),
+                entry(
+                    "Record this match's clips",
+                    AppCommand::Clips(ClipsCommand::Record),
+                ),
+                entry(
+                    "Watch death in CS2",
+                    AppCommand::Clips(ClipsCommand::WatchInGame),
+                ),
             ],
             Scope::Match if self.screen.plays_the_match() => SPEEDS
                 .iter()
-                .map(|(speed, name)| entry(*name, Do::Playback(PlaybackCommand::SetSpeed(*speed))))
+                .map(|(speed, name)| {
+                    entry(
+                        *name,
+                        AppCommand::Playback(PlaybackCommand::SetSpeed(*speed)),
+                    )
+                })
                 .collect(),
             Scope::Match | Scope::Anywhere | Scope::Window | Scope::List | Scope::Sheet => {
                 Vec::new()
@@ -446,18 +459,21 @@ fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {
 /// flags on show are someone else's.
 fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry> {
     let review = library.review.read(cx);
-    let all = entry("Topic: All flags", Do::Review(ReviewDo::Topic(None)));
+    let all = entry(
+        "Topic: All flags",
+        AppCommand::Review(ReviewCommand::Topic(None)),
+    );
     let topics = TOPICS.iter().map(|named| {
-        let to = ReviewDo::Topic(Some(named.topic));
-        entry(format!("Topic: {}", named.label), Do::Review(to))
+        let to = ReviewCommand::Topic(Some(named.topic));
+        entry(format!("Topic: {}", named.label), AppCommand::Review(to))
     });
     let filters = review
         .filter_choices()
         .into_iter()
-        .map(|(label, filter)| entry(label, Do::Review(ReviewDo::Filter(filter))));
+        .map(|(label, filter)| entry(label, AppCommand::Review(ReviewCommand::Filter(filter))));
     let me = review
         .can_say_this_is_me()
-        .then(|| entry("This is me", Do::Review(ReviewDo::ThisIsMe)));
+        .then(|| entry("This is me", AppCommand::Review(ReviewCommand::ThisIsMe)));
     [all]
         .into_iter()
         .chain(topics)
@@ -472,7 +488,7 @@ fn match_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry
     rows.map(|row| {
         let (map, score) = (map_title(&row.map), row.score);
         let label = format!("Open {map} {} : {}", score.team_a, score.team_b);
-        entry(label, Do::OpenMatch(row.match_id))
+        entry(label, AppCommand::OpenMatch(row.match_id))
     })
     .collect()
 }

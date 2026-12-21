@@ -10,7 +10,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ClipRequest, Pass, PlayerFact, RecordingJob, RecordingPlan, TakeSteps, Then, Tick,
+    ClipRequest, Pass, PlayerFact, RecorderStep, RecordingJob, RecordingPlan, TakeSteps, Tick,
     WatchRequest, clip_stem, recording_passes,
 };
 
@@ -153,10 +153,10 @@ fn look_file(clip: usize, job: &RecordingJob<'_>, folder: Option<&Path>) -> Scri
 
 fn stop_file(clip: usize, take: &TakeSteps, pass: usize) -> ScriptFile {
     let then = match take.then {
-        Then::PlayOn => None,
-        Then::JumpTo(tick) => Some(format!("demo_gototick {}", tick.0)),
-        Then::NextPass => Some(format!("exec {SCRIPT_FOLDER}/pass_{}", pass + 1)),
-        Then::Quit => Some(format!(
+        RecorderStep::PlayOn => None,
+        RecorderStep::JumpTo(tick) => Some(format!("demo_gototick {}", tick.0)),
+        RecorderStep::NextPass => Some(format!("exec {SCRIPT_FOLDER}/pass_{}", pass + 1)),
+        RecorderStep::Quit => Some(format!(
             "mirv_cmd addAtTick {} quit",
             take.stop.0 + QUIT_AFTER_TICKS
         )),
