@@ -19,6 +19,7 @@ mod review;
 mod scene;
 mod scoreboard;
 mod thresholds;
+mod updates;
 
 pub(crate) use activity::ActivityPanel;
 pub(crate) use aim::AimPanel;
@@ -35,3 +36,4 @@ pub(crate) use replay::ReplayPanel;
 pub(crate) use review::ReviewPanel;
 pub(crate) use scene::ScenePanel;
 pub(crate) use thresholds::ThresholdsPanel;
+pub(crate) use updates::UpdatesPanel;

@@ -230,6 +230,8 @@ pub enum Reason {
     RecorderTimedOut,
     /// A packed demo that does not unpack, with the system's text.
     PackedDemoBroken(String),
+    /// The update script could not be started, with the system's text.
+    UpdaterNotStarted(String),
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -258,6 +260,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
         Reason::RecorderTimedOut => Problem::RecordingTimedOut,
         Reason::PackedDemoBroken(text) => noted(text, Problem::PackedDemoBroken, diagnostics),
+        Reason::UpdaterNotStarted(text) => noted(text, Problem::UpdaterNotStarted, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

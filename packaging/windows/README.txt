@@ -111,6 +111,19 @@ Run Spike A.cmd
     window visible while it runs and close CS2 first, so the numbers are
     the app's own.
 
+Update CsMango.cmd
+    Fetches the newest build of main that GitHub made and puts it in
+    this folder: it says which build you have, what changed since, closes
+    CsMango, swaps the files and opens CsMango again. Settings, Updates
+    in the app has a button that does the same, and shows which build
+    this copy is. Nothing under %LOCALAPPDATA%\CsMango is touched.
+    The repository is private, so the first run needs to sign in to
+    GitHub: it uses the GitHub CLI (gh) if it is signed in, and
+    otherwise asks once for a fine-grained token (Actions and Contents
+    read-only on this repository), opens the page that makes one, and
+    keeps it encrypted for your Windows account in
+    %LOCALAPPDATA%\CsMango\github-token.txt.
+
 Parse a demo.cmd
     Drag one or more .dem files onto it. The worker prints each demo's map,
     game build, rounds, players and how long reading it took.

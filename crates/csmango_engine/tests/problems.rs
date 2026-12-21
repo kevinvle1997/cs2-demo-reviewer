@@ -32,6 +32,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "recorder_setup_failed",
     "steam_not_running",
     "packed_demo_broken",
+    "updater_not_started",
 ];
 
 #[test]

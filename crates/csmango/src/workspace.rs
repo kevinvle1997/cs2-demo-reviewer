@@ -21,7 +21,7 @@ use crate::panels::library::ShowActivity;
 use crate::panels::{
     ActivityPanel, AimPanel, ClipsPanel, FocusPanel, FoldersPanel, FramesPanel, LibraryPanel,
     MachinePanel, NotesPanel, RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel,
-    ThresholdsPanel,
+    ThresholdsPanel, UpdatesPanel,
 };
 use crate::store_thread::{
     ActivityShown, Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told,
@@ -87,6 +87,7 @@ pub(crate) enum SettingsPart {
     Appearance,
     ThisPc,
     Performance,
+    Updates,
 }
 
 /// A part of Settings as the sidebar and its card name it.
@@ -95,7 +96,7 @@ struct PartName {
     label: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 6] = [
+const SETTINGS_PARTS: [PartName; 7] = [
     PartName {
         part: SettingsPart::Library,
         label: "Library",
@@ -119,6 +120,10 @@ const SETTINGS_PARTS: [PartName; 6] = [
     PartName {
         part: SettingsPart::Performance,
         label: "Performance",
+    },
+    PartName {
+        part: SettingsPart::Updates,
+        label: "Updates",
     },
 ];
 
@@ -194,6 +199,7 @@ pub(crate) struct Workspace {
     frame_loop: Entity<FrameLoop>,
     machine: Entity<MachinePanel>,
     frames: Entity<FramesPanel>,
+    updates: Entity<UpdatesPanel>,
     shows: Shows,
     screen: Screen,
     /// The one card Settings shows, `None` for all of them.
@@ -398,26 +404,12 @@ impl Workspace {
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
             Shows::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
         } else {
-            let library = open_library_panels(&frame_loop, window, cx);
-            if !launch.demos.is_empty() {
-                library.store.ask(Ask::ImportDemos(launch.demos.clone()));
-            }
-            // The sidebar and the aim drawer follow what the replay has open.
-            cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
-            // The sidebar counts what the two lists hold.
-            cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
-            cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
-            cx.observe(&library.activity, |_, _, cx| cx.notify())
-                .detach();
-            let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
-                workspace.show_screen(Screen::Activity, cx);
-            });
-            to_activity.detach();
-            Shows::Library(Box::new(library))
+            Shows::Library(open_library(launch, &frame_loop, window, cx))
         };
         Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
             frames: cx.new(|cx| FramesPanel::new(frame_loop.clone(), cx)),
+            updates: cx.new(|_| UpdatesPanel::new()),
             frame_loop,
             shows,
             screen: Screen::Matches,
@@ -776,6 +768,7 @@ impl Workspace {
                     SettingsPart::Appearance => card.child(self.theme_row(cx)),
                     SettingsPart::ThisPc => card.child(self.machine.clone()),
                     SettingsPart::Performance => card.child(self.frames.clone()),
+                    SettingsPart::Updates => card.child(self.updates.clone()),
                 }
             });
         let cards = style::column()
@@ -955,6 +948,32 @@ fn nothing_open(cx: &App) -> Div {
             "Pick a match in Matches, or drop a demo file anywhere on this window.",
             cx,
         ))
+}
+
+/// The library's panels, with the demos named on the command line asked
+/// for and the workspace following what they show.
+fn open_library(
+    launch: &Launch,
+    frame_loop: &Entity<FrameLoop>,
+    window: &Window,
+    cx: &mut Context<Workspace>,
+) -> Box<Library> {
+    let library = open_library_panels(frame_loop, window, cx);
+    if !launch.demos.is_empty() {
+        library.store.ask(Ask::ImportDemos(launch.demos.clone()));
+    }
+    // The sidebar and the aim drawer follow what the replay has open.
+    cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
+    // The sidebar counts what the two lists hold.
+    cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
+    cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
+    cx.observe(&library.activity, |_, _, cx| cx.notify())
+        .detach();
+    let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
+        workspace.show_screen(Screen::Activity, cx);
+    });
+    to_activity.detach();
+    Box::new(library)
 }
 
 fn open_library_panels(
