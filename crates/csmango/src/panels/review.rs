@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use csmango_engine::{
     FindingFilter, FlagTopic, Focus, Judgments, Language, OpenMatch, PlayerFact, Settings, SteamId,
-    Verdict, Words, flag_topic, words_in,
+    Verdict, Words, flag_topic, shows, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
@@ -173,6 +173,27 @@ impl ReviewPanel {
         let replay = self.replay.borrow();
         let open = replay.as_ref()?.open();
         Some(self.queue.as_ref()?.count_on(topic, open))
+    }
+
+    /// How many of the shown player's flags the user has judged, and how
+    /// many there are, set aside ones included: the open match's progress
+    /// as its card in the sidebar draws it.
+    pub(crate) fn judged_count(&self) -> Option<(usize, usize)> {
+        let replay = self.replay.borrow();
+        let open = replay.as_ref()?.open();
+        let everything = FindingFilter {
+            topic: None,
+            flag: None,
+            ..self.queue.as_ref()?.filter()
+        };
+        let on_show: Vec<usize> = (0..open.findings.len())
+            .filter(|finding| shows(&everything, &open.findings[*finding]))
+            .collect();
+        let judged = on_show
+            .iter()
+            .filter(|finding| verdict_of(&self.judgments, open, **finding).is_some())
+            .count();
+        Some((judged, on_show.len()))
     }
 
     /// The topic the list is on, `None` on all of them.

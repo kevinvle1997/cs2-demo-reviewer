@@ -209,29 +209,9 @@ impl LibraryPanel {
             .child(style::note("Anywhere on this window.", cx))
     }
 
-    /// A stored match. The newest one carries the page's one filled button.
-    /// The map's radar image on the dark of the replay's stage, or the
-    /// stage alone while there is no image.
-    fn thumb(&self, map: &str, cx: &Context<Self>) -> Div {
-        let tile = style::stage(cx)
-            .relative()
-            .size(px(THUMB_SIZE))
-            .flex_none()
-            .overflow_hidden();
-        let Some(art) = self.map_art.get(map) else {
-            return tile;
-        };
-        // A radar image has a wide empty margin: the tile shows its middle.
-        let side = THUMB_SIZE * THUMB_ZOOM;
-        let inset = (side - THUMB_SIZE) / 2.0;
-        tile.child(
-            img(art.clone())
-                .absolute()
-                .left(px(-inset))
-                .top(px(-inset))
-                .size(px(side))
-                .object_fit(ObjectFit::Contain),
-        )
+    /// A map's radar image, once the store thread has sent it.
+    pub(crate) fn map_art(&self, map: &str) -> Option<Arc<RenderImage>> {
+        self.map_art.get(map).cloned()
     }
 
     fn match_row(&self, place: usize, row: &MatchRow, cx: &Context<Self>) -> Stateful<Div> {
@@ -250,7 +230,7 @@ impl LibraryPanel {
             .child(style::note(format!("{} · {}", short_day(row.added), row.map), cx).text_xs());
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
-            .child(self.thumb(&row.map, cx))
+            .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
             .child(name)
             .children(self.result_cells(row, cx))
             .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)).small())
@@ -663,6 +643,30 @@ fn reviewed(count: Reviewed, cx: &App) -> Div {
         style::digits(text, cx)
             .text_xs()
             .text_color(style::quiet_color(cx)),
+    )
+}
+
+/// The map's radar image on the dark of the replay's stage, or the stage
+/// alone while there is no image: a match's tile in a list or a card.
+pub(crate) fn map_thumb(art: Option<Arc<RenderImage>>, size: f32, cx: &App) -> Div {
+    let tile = style::stage(cx)
+        .relative()
+        .size(px(size))
+        .flex_none()
+        .overflow_hidden();
+    let Some(art) = art else {
+        return tile;
+    };
+    // A radar image has a wide empty margin: the tile shows its middle.
+    let side = size * THUMB_ZOOM;
+    let inset = (side - size) / 2.0;
+    tile.child(
+        img(art)
+            .absolute()
+            .left(px(-inset))
+            .top(px(-inset))
+            .size(px(side))
+            .object_fit(ObjectFit::Contain),
     )
 }
 

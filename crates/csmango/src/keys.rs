@@ -193,7 +193,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
         "Search",
         Do::Palette,
     ),
-    on(Scope::Anywhere, &["ctrl-b"], "Toggle sidebar", Do::Sidebar),
+    on(Scope::Anywhere, &["ctrl-b"], "Toggle panel", Do::Sidebar),
     on(Scope::Anywhere, &["ctrl-o"], "Add demos", Do::AddDemos),
     on(
         Scope::Window,
