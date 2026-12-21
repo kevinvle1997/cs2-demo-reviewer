@@ -70,3 +70,10 @@ cargo test -p csmango_driver_demoparser -p csmango_worker -- --ignored
 Everything goes under one data folder (`%LOCALAPPDATA%\CsMango` on Windows):
 `logs\csmango.log`, which holds numbers and never a name or a path, and
 `spike-a-report.txt`, the last frame-time report. Nothing leaves the PC.
+
+## Licence
+
+CsMango's own code is under the [MIT licence](LICENSE). The vendored
+demoparser2 in `third_party/demoparser` and the Phosphor icons in
+`crates/csmango/icons` keep their own MIT licences, in the `LICENSE` file
+next to each. CsMango is not made by or affiliated with Valve.
