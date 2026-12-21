@@ -208,6 +208,7 @@ impl Render for ActivityPanel {
             .id("activity-screen")
             .size_full()
             .overflow_y_scroll()
+            .items_center()
             .px_10()
             .py_8()
             .child(page)
@@ -218,7 +219,7 @@ impl Render for ActivityPanel {
 fn section(name: &'static str, count: usize, rows: Vec<Stateful<Div>>, cx: &App) -> Div {
     let head = style::row()
         .gap_2()
-        .items_baseline()
+        .items_center()
         .child(style::heading(name, cx))
         .child(style::count(count, cx));
     let line = style::line_color(cx);

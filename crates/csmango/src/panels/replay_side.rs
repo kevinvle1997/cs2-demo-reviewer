@@ -88,7 +88,7 @@ pub(crate) struct HudLine {
 pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
     let round = style::row()
         .gap_2()
-        .items_baseline()
+        .items_center()
         .child(
             div()
                 .text_xs()

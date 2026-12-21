@@ -58,7 +58,7 @@ pub(crate) fn key_sheet(cx: &App) -> Div {
         .child(
             style::row()
                 .w_full()
-                .items_baseline()
+                .items_center()
                 .gap_3()
                 .child(style::subtitle("Keys", cx))
                 .child(style::note("More in the palette: Ctrl K", cx)),
