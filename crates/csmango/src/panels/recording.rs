@@ -40,12 +40,10 @@ impl RecordingPanel {
         cx.notify();
     }
 
-    /// Whether the tools that record clips are here.
     pub(crate) fn tools_ready(&self) -> bool {
         self.recorder.set_up
     }
 
-    /// What waits to be recorded, as the recorder says it.
     pub(crate) fn waiting(&self) -> Option<&str> {
         self.recorder.waiting.as_deref()
     }

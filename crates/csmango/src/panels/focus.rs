@@ -126,7 +126,6 @@ impl FocusPanel {
             })
     }
 
-    /// The focus the user is working on now, if any.
     pub(crate) fn current_focus(&self) -> Option<&Focus> {
         self.habits.current()
     }

@@ -1,28 +1,17 @@
-//! How the user is doing over their recent matches, as the Home screen
-//! draws it: their flags per ten rounds, match by match, and the kinds
-//! of flag they agreed were their mistake.
-
 use crate::finding::Flag;
 use crate::index::MatchRow;
 use crate::judgment::{Judgments, Verdict};
 use crate::types::{MatchId, SteamId};
 
-/// Rounds the rate of flags is counted per: a number a player can hold
-/// in their head ("two flags every ten rounds").
 const ROUNDS_PER_RATE: f32 = 10.0;
-/// The matches before the newest one that make up the user's usual rate.
 const USUAL_OVER: usize = 10;
 
-/// One match the user played, as a step of their trend.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FlagRate {
     pub match_id: MatchId,
-    /// The user's flags in it for every ten rounds they played.
     pub per_ten_rounds: f32,
 }
 
-/// The user's flag rate in the newest `last` matches they played, the
-/// oldest first. A match they were in for no rounds is left out.
 pub fn flag_rates(rows: &[MatchRow], me: Option<SteamId>, last: usize) -> Vec<FlagRate> {
     let mut mine: Vec<(&MatchRow, f32)> = rows
         .iter()
@@ -62,16 +51,12 @@ pub fn usual_rate(rates: &[FlagRate]) -> Option<f32> {
     Some(sum / count)
 }
 
-/// One kind of flag the user said was their mistake, and how often.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MistakeCount {
     pub flag: Flag,
     pub count: u32,
 }
 
-/// The kinds of flag the user judged "my mistake" in the given matches,
-/// the most frequent first; kinds as often as each other keep the order
-/// the rules list them in.
 pub fn mistakes_by_kind(
     judgments: &Judgments,
     me: SteamId,
