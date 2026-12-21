@@ -3,7 +3,7 @@ mod aim;
 mod aim_canvas;
 mod clip_player;
 mod clips;
-mod focus;
+pub(crate) mod focus;
 mod folders;
 mod frames;
 pub(crate) mod library;

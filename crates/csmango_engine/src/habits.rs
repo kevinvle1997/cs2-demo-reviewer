@@ -6,6 +6,17 @@ use crate::finding::{Flag, flag_named, is_retired};
 use crate::kept::{read_kept, save_kept};
 use crate::log::UnixMillis;
 use crate::problem::Problem;
+use crate::types::Side;
+
+/// Where a focus is about, when it is about one habit at one spot rather
+/// than a kind of flag anywhere.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct FocusSpot {
+    pub map: String,
+    pub side: Side,
+    /// The map's callout, as the game names it.
+    pub place: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FocusPlan {
@@ -14,6 +25,8 @@ pub struct FocusPlan {
     pub cue: String,
     #[serde(default, deserialize_with = "known_flag")]
     pub flag: Option<Flag>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spot: Option<FocusSpot>,
 }
 
 /// A focus that watched a kind of flag no longer raised watches none.

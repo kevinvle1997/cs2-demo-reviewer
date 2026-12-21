@@ -2,8 +2,8 @@ use rusqlite::Connection;
 
 /// Raised with every change to the tables below. An index file of another
 /// version is emptied and filled again from the library, but for versions
-/// 1 and 2, which are brought up to this one.
-const INDEX_VERSION: i64 = 3;
+/// 1 to 3, which are brought up to this one.
+const INDEX_VERSION: i64 = 4;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -56,9 +56,26 @@ const PLAYERS_TABLE: &str = "
     ) STRICT;
 ";
 
+/// Where each flag of a match happened, new in version 4. Every match
+/// kept by an older version is read again from its bundle to fill it.
+const MARKS_TABLE: &str = "
+    CREATE TABLE flag_marks (
+        match_id TEXT NOT NULL,
+        steam_id INTEGER NOT NULL,
+        flag TEXT NOT NULL,
+        round INTEGER NOT NULL,
+        event INTEGER NOT NULL,
+        side INTEGER NOT NULL,
+        place TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX flag_marks_by_match ON flag_marks (match_id);
+    CREATE INDEX flag_marks_by_player ON flag_marks (steam_id);
+";
+
 const DROP_TABLES: &str = "
     DROP TABLE IF EXISTS matches;
     DROP TABLE IF EXISTS match_players;
+    DROP TABLE IF EXISTS flag_marks;
     DROP TABLE IF EXISTS jobs;
     DROP TABLE IF EXISTS taken_files;
 ";
@@ -75,12 +92,17 @@ pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     }
     if version == 1 || version == 2 {
         connection.execute_batch(WATCH_TABLES)?;
+    }
+    if (1..=3).contains(&version) {
+        connection.execute_batch(MARKS_TABLE)?;
+        connection.execute("UPDATE matches SET manifest_digest = ''", [])?;
         return connection.pragma_update(None, "user_version", INDEX_VERSION);
     }
     connection.execute_batch(DROP_TABLES)?;
     connection.execute_batch(TABLES)?;
     connection.execute_batch(PLAYERS_TABLE)?;
     connection.execute_batch(WATCH_TABLES)?;
+    connection.execute_batch(MARKS_TABLE)?;
     connection.pragma_update(None, "user_version", INDEX_VERSION)
 }
 

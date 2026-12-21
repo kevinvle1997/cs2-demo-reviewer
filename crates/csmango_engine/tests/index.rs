@@ -362,3 +362,40 @@ fn mistakes_count_only_the_users_my_mistake_verdicts_in_the_matches_asked() {
         "not on me, someone else's and match 3 are left out"
     );
 }
+
+#[test]
+fn a_listed_match_keeps_where_each_flag_happened_for_each_player() {
+    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
+    import(&store, "1").expect("the demo is sound");
+    let request = IndexRequest {
+        match_id: match_id(&store),
+        now: UnixMillis(1000),
+    };
+    index_match(request, drivers(&store, &index), &mut Vec::new()).expect("the match is stored");
+    let (open, _) = opened_with_board(&store, request.match_id);
+    for player in &open.players {
+        let marks = index.marks_of(player.steam_id).expect("read");
+        let flags: Vec<(Flag, u16, u16)> = open
+            .findings
+            .iter()
+            .filter(|found| found.player == player.slot)
+            .map(|found| (found.flag, found.round, found.event))
+            .collect();
+        let marked: Vec<(Flag, u16, u16)> = marks
+            .iter()
+            .map(|mark| (mark.flag, mark.round, mark.event))
+            .collect();
+        assert_eq!(marked, flags, "a mark per flag of {}", player.name);
+    }
+    index.remove_match(request.match_id).expect("removed");
+    let left: usize = open
+        .players
+        .iter()
+        .map(|player| {
+            index
+                .marks_of(player.steam_id)
+                .map_or(0, |marks| marks.len())
+        })
+        .sum();
+    assert_eq!(left, 0, "removing the match removes its marks");
+}

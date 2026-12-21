@@ -4,9 +4,9 @@ use std::sync::Arc;
 mod filters;
 
 use csmango_engine::{
-    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery, MatchRow,
-    MeFound, MyRecord, PlayerLine, Settings, SteamId, UpNext, judged_in, map_title, matches_shown,
-    my_record, place_after, short_day, up_next,
+    FlagMark, ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, Settings, SteamId, UpNext, judged_in,
+    map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::InputState;
@@ -54,6 +54,7 @@ pub(crate) struct LibraryPanel {
     map_art: BTreeMap<String, Arc<RenderImage>>,
     me: Option<SteamId>,
     judgments: Judgments,
+    marks: Vec<FlagMark>,
     me_found: Option<MeFound>,
     me_name: Option<String>,
     arrived: Option<(MatchId, u32)>,
@@ -78,6 +79,7 @@ impl LibraryPanel {
             map_art: BTreeMap::new(),
             me: None,
             judgments: Judgments::default(),
+            marks: Vec::new(),
             me_found: None,
             me_name: None,
             arrived: None,
@@ -96,6 +98,21 @@ impl LibraryPanel {
     pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
         self.judgments = judgments;
         cx.notify();
+    }
+
+    pub(crate) fn show_marks(&mut self, marks: Vec<FlagMark>, cx: &mut Context<Self>) {
+        self.marks = marks;
+        cx.notify();
+    }
+
+    /// The user's flags across the library; `None` until the user is known.
+    pub(crate) fn my_flags(&self) -> Option<MyFlags<'_>> {
+        Some(MyFlags {
+            rows: self.matches(),
+            marks: &self.marks,
+            judgments: &self.judgments,
+            me: self.me?,
+        })
     }
 
     pub(crate) fn me(&self) -> Option<SteamId> {

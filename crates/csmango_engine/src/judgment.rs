@@ -3,6 +3,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::driver::SettingsDriver;
 use crate::finding::{Evidence, Finding, Flag, is_retired};
+use crate::flag_marks::FlagMark;
 use crate::kept::{read_kept, save_kept};
 use crate::problem::Problem;
 use crate::types::{MatchId, SteamId};
@@ -94,6 +95,18 @@ impl Judgments {
     /// under names the event and not a tick.
     pub fn dismissed(&self, of: &Judged<'_>) -> bool {
         self.verdict(of) == Some(Verdict::Wrong)
+    }
+
+    /// Whether the flag behind a mark from the index was set aside.
+    pub fn dismissed_mark(&self, mark: &FlagMark) -> bool {
+        self.judged.iter().any(|judgment| {
+            judgment.verdict == Verdict::Wrong
+                && judgment.match_id == mark.match_id
+                && judgment.flag == mark.flag
+                && judgment.player == mark.steam_id
+                && judgment.round == mark.round
+                && judgment.event == mark.event
+        })
     }
 
     pub fn verdict(&self, of: &Judged<'_>) -> Option<Verdict> {

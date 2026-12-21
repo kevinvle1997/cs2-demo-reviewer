@@ -1,11 +1,14 @@
 mod failure;
 mod jobs;
+mod marks;
 mod matches;
 mod schema;
 
 use std::path::Path;
 
-use csmango_engine::{DriverError, FileSeen, IndexDriver, JobId, JobRow, MatchId, MatchRow};
+use csmango_engine::{
+    DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, SteamId,
+};
 use rusqlite::Connection;
 
 use crate::failure::failed;
@@ -31,6 +34,16 @@ impl IndexDriver for SqliteIndex {
 
     fn matches(&self) -> Result<Vec<MatchRow>, DriverError> {
         matches::all(&self.connection).map_err(|error| failed("listing matches", &error))
+    }
+
+    fn put_marks(&self, id: MatchId, marks: &[FlagMark]) -> Result<(), DriverError> {
+        marks::put(&self.connection, id, marks)
+            .map_err(|error| failed("writing flag marks", &error))
+    }
+
+    fn marks_of(&self, player: SteamId) -> Result<Vec<FlagMark>, DriverError> {
+        marks::of_player(&self.connection, player)
+            .map_err(|error| failed("reading flag marks", &error))
     }
 
     fn put_job(&self, job: &JobRow) -> Result<(), DriverError> {

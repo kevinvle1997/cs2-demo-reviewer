@@ -42,6 +42,8 @@ mod weapons;
 mod auto_record;
 mod backup;
 mod finding;
+mod flag_marks;
+mod habit_patterns;
 mod habits;
 mod judgment;
 mod kept;
@@ -126,14 +128,21 @@ pub use event_facts::{
 pub use facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, score};
 pub use finding::{
     Evidence, EvidenceKind, Finding, Flag, FlagTopic, Measure, degrees_measure, evidence_key,
-    evidence_message, flag_key, flag_topic, seconds_measure, units_measure,
+    evidence_message, flag_key, flag_named, flag_topic, seconds_measure, units_measure,
 };
+pub use flag_marks::FlagMark;
 pub use frames::{
     Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
 };
 pub use gate::{GateCheck, check_facts};
 pub use gear::{Buy, Gear, is_pistol_round, team_buy};
-pub use habits::{Focus, FocusPlan, HabitChange, HabitChangeAt, Habits, read_habits, save_habits};
+pub use habit_patterns::{
+    FocusProgress, FocusRate, FocusSuggestion, HABIT_MATCHES, Habit, MyFlags, focus_plan_for,
+    focus_progress, recurring_habits, side_name, spot_title, suggest_focus,
+};
+pub use habits::{
+    Focus, FocusPlan, FocusSpot, HabitChange, HabitChangeAt, Habits, read_habits, save_habits,
+};
 pub use import::{
     Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
     OpenMatch, RoundRequest, StageTimes, StoreDrivers, catch_up_match, import_demo, open_match,
