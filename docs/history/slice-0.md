@@ -1,6 +1,6 @@
 # Slice 0: skeleton and toolchain
 
-The design note for slice 0 of the [architecture spec](https://claude.ai/artifact/8wC7B5vPo3LuxzrayZEYFv).
+The design note for slice 0 of the architecture spec.
 It says what this slice adds and which calls it makes that the spec left open.
 
 ## At the end you can

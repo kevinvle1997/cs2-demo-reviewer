@@ -1,5 +1,5 @@
-CsMango, slices 0 to 3
-=======================
+CsMango
+=======
 
 Nothing is installed. Unzip the folder anywhere and run from it.
 Windows may ask before running an unsigned program: choose "More info",
@@ -61,7 +61,7 @@ csmango.exe
     eyes and one from the killer's. Both need CS2 closed, FACEIT's
     anti-cheat closed, and HLAE installed
     (github.com/advancedfx/advancedfx/releases). Recording has not been
-    tried on a real PC yet: docs/slices/slice-8.md in the repository
+    tried on a real PC yet: docs/history/slice-8.md in the repository
     says what to try and in which order. Clips are kept in the clips
     folder below.
 
@@ -112,9 +112,8 @@ csmango.exe
 Run Spike A.cmd
     The frame-time check. The window opens with the test scene, measures
     for about 30 seconds, closes itself, and the report is shown and
-    copied to the clipboard. Paste it into the project chat. Leave the
-    window visible while it runs and close CS2 first, so the numbers are
-    the app's own.
+    copied to the clipboard. Leave the window visible while it runs and
+    close CS2 first, so the numbers are the app's own.
 
 Update CsMango.cmd
     Fetches the newest build of main that GitHub made and puts it in
@@ -122,9 +121,9 @@ Update CsMango.cmd
     CsMango, swaps the files and opens CsMango again. Settings, Updates
     in the app has a button that does the same, and shows which build
     this copy is. Nothing under %LOCALAPPDATA%\CsMango is touched.
-    The repository is private, so the first run needs to sign in to
-    GitHub: it uses the GitHub CLI (gh) if it is signed in, and
-    otherwise asks once for a fine-grained token (Actions and Contents
+    GitHub only hands out builds to a signed-in account, so the first
+    run needs to sign in: it uses the GitHub CLI (gh) if it is signed
+    in, and otherwise asks once for a fine-grained token (Actions and Contents
     read-only on this repository), opens the page that makes one, and
     keeps it encrypted for your Windows account in
     %LOCALAPPDATA%\CsMango\github-token.txt.

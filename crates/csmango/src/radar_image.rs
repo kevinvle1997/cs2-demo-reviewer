@@ -13,10 +13,9 @@ const WALL: [u8; 3] = [0x21, 0x26, 0x2a];
 const FLOOR: [u8; 3] = [0x3c, 0x44, 0x4a];
 const LINE: [u8; 3] = [0x2d, 0x33, 0x38];
 
-/// A stand-in for a map's radar image until slice 1 loads real ones. It is a
-/// real texture of the real size, so the frame-time panel measures what a
-/// replay frame will cost. `None` if GPUI cannot decode it; the scene then
-/// draws a flat square.
+/// A stand-in radar image for the test scene. It is a real texture of the
+/// real size, so the frame-time check measures what a replay frame costs.
+/// `None` if GPUI cannot decode it; the scene then draws a flat square.
 pub(crate) fn placeholder_radar(cx: &App) -> Option<Arc<RenderImage>> {
     let image = Image::from_bytes(ImageFormat::Bmp, placeholder_bmp());
     image.to_image_data(cx.svg_renderer()).ok()

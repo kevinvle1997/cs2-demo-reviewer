@@ -1,4 +1,4 @@
-//! The slice 5 budget: a library of 5,000 matches lists from the index in
+//! Budget: a library of 5,000 matches lists from the index in
 //! under 50 ms, and the matches to catch up are found in under 100 ms.
 
 use std::path::PathBuf;

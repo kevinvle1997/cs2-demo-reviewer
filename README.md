@@ -1,79 +1,82 @@
 # CsMango
 
-A desktop app for reviewing your own Counter-Strike 2 demos: it reads a demo,
-finds the moments worth a second look, and plays them back. Local-first,
-Windows first, written in Rust on [GPUI](https://gpui.rs) and GPUI Kit.
+A desktop app for reviewing your own Counter-Strike 2 demos. It imports a
+demo, flags the moments worth a second look, and replays them on the map.
+It runs locally, targets Windows first, and is written in Rust on
+[GPUI](https://gpui.rs) and GPUI Kit.
 
-This repository is at **slice 0, the skeleton**: the workspace, the rules it
-is built by, a window that draws a test scene and measures what a frame
-costs, and a worker that reads a demo's map, game build, rounds and players.
-The plan is in the [architecture spec](https://claude.ai/artifact/8wC7B5vPo3LuxzrayZEYFv),
-and each slice starts from a short note in [`docs/slices`](docs/slices).
+![Reviewing a match on Mirage](docs/img/review.png)
 
-## Layout
+## What it does
 
-| Crate | Layer | What it is |
-| --- | --- | --- |
-| [`csmango_engine`](crates/csmango_engine) | Engine | Pure logic: types, Problems, words, the log door, planners, the driver seams. No window, no file, no clock. |
-| [`csmango_driver_os`](crates/csmango_driver_os) | Driver | The one crate that asks the operating system anything. |
-| [`csmango_driver_demoparser`](crates/csmango_driver_demoparser) | Driver | The one crate that links demoparser2. |
-| [`csmango`](crates/csmango) | Shell | The app window, and the one crate that knows GPUI. |
-| [`csmango_worker`](crates/csmango_worker) | Shell | The command-line worker that parses demos. |
-| [`xtask`](crates/xtask) | Tooling | The layer test and the fixture download. |
+- **Import**: drop `.dem` files on the window, or let it watch CS2's replays
+  folder. Each demo is parsed once and stored compressed, with every tick, so
+  a match opens without parsing it again.
+- **Review**: a fixed list of rules flags untraded deaths, team flashes,
+  wasted utility, bad buys, whiffed duels, spray drift and more. Each flag
+  shows what was measured, and you mark it right or wrong.
+- **Replay**: a 2D radar replay with grenades, the bomb, a kill feed and an
+  aim view for duels.
+- **Clips**: records your deaths in CS2 through HLAE, from your view and the
+  killer's, when the game is closed and the PC is idle.
 
-`third_party/demoparser` is demoparser2, vendored at a pinned commit so a
-build needs no network and no protobuf compiler. Its README says what changed.
+Nothing leaves the PC. Logs hold numbers, never names or paths.
 
-How the code is written, and why, is in [CONVENTIONS.md](CONVENTIONS.md).
+## Building
 
-## Build and run
+Install [rustup](https://rustup.rs). `rust-toolchain.toml` pins the toolchain.
 
-You need [rustup](https://rustup.rs); the toolchain is pinned in
-`rust-toolchain.toml` and installs itself.
-
-- **Windows**: Visual Studio Build Tools with "Desktop development with C++",
-  which brings the MSVC linker and the Windows SDK. GPUI compiles its shaders
-  with the SDK's `fxc.exe`; set `GPUI_FXC_PATH` if it is not found.
+- **Windows**: Visual Studio Build Tools with "Desktop development with C++".
+  GPUI compiles its shaders with the Windows SDK's `fxc.exe`; set
+  `GPUI_FXC_PATH` if it isn't found.
 - **Linux**: `libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev
   libfontconfig-dev libasound2-dev` and a Vulkan driver.
 - **macOS**: Xcode command line tools.
 
 ```
-cargo run -p csmango                          # the window
-cargo run -p csmango -- --spike-a             # the frame-time check, then quit
-cargo run --release -p csmango_worker -- parse path\to\match.dem
+cargo run -p csmango                                  # the app
+cargo run --release -p csmango_worker -- parse match.dem
 ```
 
-A first debug build of the window takes a few minutes: GPUI is about 550
+The first debug build takes a few minutes, since GPUI pulls in about 550
 crates.
 
-## Done
+## Checks
 
-A change is done when this passes, locally and in CI, as the same command:
+CI runs the same command:
 
 ```
 cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace
 ```
 
-Two tests read a real demo and are skipped until it is downloaded:
+Tests that read a real demo are ignored until the fixtures are downloaded:
 
 ```
 cargo xtask fixtures
-cargo test -p csmango_driver_demoparser -p csmango_worker -- --ignored
+cargo test --workspace -- --include-ignored
 ```
 
-`cargo nextest run --workspace` works too if you have nextest.
 `cargo bench -p csmango_engine` runs the frame-path benchmarks.
 
-## What the app writes
+## Layout
 
-Everything goes under one data folder (`%LOCALAPPDATA%\CsMango` on Windows):
-`logs\csmango.log`, which holds numbers and never a name or a path, and
-`spike-a-report.txt`, the last frame-time report. Nothing leaves the PC.
+| Crates | Role |
+| --- | --- |
+| `csmango_engine` | Domain logic: the match model, rules, planners and driver traits. No I/O. |
+| `csmango_driver_*` | One crate per outside dependency: OS, demoparser2, SQLite, Parquet, library files, downloads. |
+| `csmango_feature_*` | One crate per feature: import, library, replay, review, clips, habits, notes. |
+| `csmango` | The GPUI app. |
+| `csmango_worker` | The command-line worker that parses demos in a separate process. |
+| `xtask` | Fixture downloads and the test that enforces the layering. |
+
+[CONVENTIONS.md](CONVENTIONS.md) explains the layering and the rules the code
+follows. `third_party/demoparser` is demoparser2 vendored at a pinned commit,
+so a build needs no network or protobuf compiler.
+[docs/history](docs/history) holds the design notes written before each part
+was built.
 
 ## Licence
 
-CsMango's own code is under the [MIT licence](LICENSE). The vendored
-demoparser2 in `third_party/demoparser` and the Phosphor icons in
-`crates/csmango/icons` keep their own MIT licences, in the `LICENSE` file
-next to each. CsMango is not made by or affiliated with Valve.
+[MIT](LICENSE). The vendored demoparser2 and the Phosphor icons in
+`crates/csmango/icons` keep their own MIT licences. CsMango isn't made by or
+affiliated with Valve.
