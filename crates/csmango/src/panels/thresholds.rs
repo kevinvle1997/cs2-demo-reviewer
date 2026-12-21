@@ -130,13 +130,13 @@ impl ThresholdsPanel {
         let count = rule.flags_in_match.map(|flags| {
             style::row()
                 .gap_1()
-                .items_baseline()
+                .items_center()
                 .child(style::count(flags, cx).text_sm())
                 .child(style::note("this match", cx).text_xs())
         });
         let head = style::row()
             .w_full()
-            .items_baseline()
+            .items_center()
             .gap_3()
             .child(style::fact_name(rule.title.clone(), cx).flex_1())
             .children(count);

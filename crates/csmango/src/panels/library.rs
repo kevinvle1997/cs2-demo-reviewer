@@ -342,7 +342,7 @@ impl LibraryPanel {
         let count = self.matches.as_ref().map_or(0, Vec::len);
         style::row()
             .w_full()
-            .items_baseline()
+            .items_center()
             .gap_3()
             .child(style::title("Matches", cx))
             .children((count > 0).then(|| style::count(count, cx).text_sm()))
@@ -483,7 +483,12 @@ impl Render for LibraryPanel {
             .children(self.imports_note(cx))
             .children(filters)
             .child(self.body(cx));
-        style::column().size_full().px_10().py_8().child(page)
+        style::column()
+            .size_full()
+            .items_center()
+            .px_10()
+            .py_8()
+            .child(page)
     }
 }
 
@@ -506,7 +511,7 @@ fn tile(value: Div, label: String, cx: &App) -> Div {
 fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     let mut value = style::row()
         .gap_1()
-        .items_baseline()
+        .items_center()
         .child(style::digits(record.won.to_string(), cx).text_2xl())
         .child(
             style::digits("–".to_owned(), cx)

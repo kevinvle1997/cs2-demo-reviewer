@@ -31,7 +31,7 @@ use crate::store_thread::{
     ActivityShown, Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told,
     UserData, start_store_thread,
 };
-use crate::style::{self, Ic, ThemeChoice};
+use crate::style::{self, FONT_CHOICES, FontChoice, Ic, ThemeChoice};
 
 /// The rail of the app's places: wide enough for "Settings" under its icon.
 const RAIL_WIDTH: Pixels = px(64.);
@@ -271,6 +271,7 @@ pub(crate) struct Workspace {
     settings_part: SettingsPart,
     sidebar_collapsed: bool,
     theme: ThemeChoice,
+    fonts: FontChoice,
     /// Where the keys go when no button or menu holds the focus.
     focus: FocusHandle,
     overlay: Option<Overlay>,
@@ -488,6 +489,7 @@ impl Workspace {
             settings_part: SettingsPart::Library,
             sidebar_collapsed: false,
             theme: ThemeChoice::System,
+            fonts: FontChoice::default(),
             focus: keep_the_focus(window, cx),
             overlay: None,
         }
@@ -562,6 +564,12 @@ impl Workspace {
     fn choose_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
         self.theme = theme;
         style::show_theme(theme, window, cx);
+        cx.notify();
+    }
+
+    fn choose_fonts(&mut self, fonts: FontChoice, cx: &mut Context<Self>) {
+        self.fonts = fonts;
+        style::show_fonts(fonts, cx);
         cx.notify();
     }
 
@@ -716,7 +724,7 @@ impl Workspace {
     /// The app's places, always on show: Matches (and the open match's
     /// screens under it), Focus and Activity at the top, the palette and
     /// Settings at the bottom.
-    fn rail(&self, library: &Library, cx: &Context<Self>) -> Div {
+    fn rail(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let busy = library.activity.read(cx).open_count() > 0;
         let [matches, focus, activity] = &RAIL_TOP;
         let search = rail_item(&RAIL_SEARCH, false, cx).on_click(
@@ -735,7 +743,7 @@ impl Workspace {
             .bg(cx.theme().sidebar)
             .border_r_1()
             .border_color(cx.theme().sidebar_border)
-            .child(div().pb_3().child(style::app_mark(cx)))
+            .child(div().pb_3().child(style::app_mark(scale)))
             .child(self.rail_entry(matches, cx))
             .child(self.rail_entry(focus, cx))
             .child(
@@ -798,6 +806,7 @@ impl Workspace {
             .min_h_0()
             .w_full()
             .overflow_y_scroll()
+            .items_center()
             .p_6()
             .child(
                 style::surface(cx)
@@ -837,6 +846,21 @@ impl Workspace {
             .child(themes)
     }
 
+    /// The typefaces to choose from, the ones in use marked.
+    fn font_row(&self, cx: &Context<Self>) -> Div {
+        let choices = FONT_CHOICES.iter().map(|fonts| {
+            let fonts = *fonts;
+            style::font_choice_button(fonts, self.fonts == fonts)
+                .on_click(cx.listener(move |workspace, _, _, cx| workspace.choose_fonts(fonts, cx)))
+        });
+        style::row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .child(style::fact_value("Font", cx))
+            .child(style::row().gap_1().children(choices))
+    }
+
     fn recording(&self) -> Option<Entity<RecordingPanel>> {
         let Shows::Library(library) = &self.shows else {
             return None;
@@ -868,7 +892,7 @@ impl Workspace {
             SettingsPart::Library => card.children(self.folders()),
             SettingsPart::Clips => card.children(self.recording()),
             SettingsPart::Thresholds => card.children(self.thresholds()),
-            SettingsPart::Appearance => card.child(self.theme_row(cx)),
+            SettingsPart::Appearance => card.child(self.theme_row(cx)).child(self.font_row(cx)),
             SettingsPart::ThisPc => card.child(self.machine.clone()),
             SettingsPart::Performance => card.child(self.frames.clone()),
             SettingsPart::Updates => card.child(self.updates.clone()),
@@ -877,6 +901,7 @@ impl Workspace {
             .w_full()
             .max_w(SETTINGS_WIDTH)
             .gap_5()
+            .child(style::title("Settings", cx))
             .child(self.settings_tabs(cx))
             .child(card);
         style::column()
@@ -885,8 +910,7 @@ impl Workspace {
             .overflow_y_scroll()
             .px_10()
             .py_8()
-            .gap_4()
-            .child(style::title("Settings", cx))
+            .items_center()
             .child(page)
             .into_any_element()
     }
@@ -998,7 +1022,7 @@ impl Workspace {
         )
     }
 
-    fn library_screens(&self, library: &Library, cx: &Context<Self>) -> Div {
+    fn library_screens(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let screen = match self.screen {
             Screen::Matches => library.list.clone().into_any_element(),
             Screen::Activity => library.activity.clone().into_any_element(),
@@ -1011,7 +1035,7 @@ impl Workspace {
         };
         style::row()
             .size_full()
-            .child(self.rail(library, cx))
+            .child(self.rail(library, scale, cx))
             .child(self.panel(library, cx))
             .child(div().flex_1().min_w_0().h_full().child(screen))
     }
@@ -1275,6 +1299,7 @@ fn listen_to_the_store(
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let scale = window.scale_factor();
         let typing = match &self.shows {
             Shows::Library(library) => library.is_typing(window, cx),
             Shows::Check(_) => false,
@@ -1296,7 +1321,7 @@ impl Render for Workspace {
                     .on_drop(move |dropped: &ExternalPaths, _, _| {
                         store.ask(Ask::ImportDemos(dropped.paths().to_vec()));
                     })
-                    .child(self.library_screens(library, cx))
+                    .child(self.library_screens(library, scale, cx))
             }
         };
         window

@@ -3,16 +3,18 @@
 //! is changed in this file and nowhere else.
 
 use std::borrow::Cow;
+use std::rc::Rc;
 
 use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{
-    ActiveTheme as _, Icon, Sizable as _, Theme, ThemeMode, ThemeRegistry, h_flex, v_flex,
+    ActiveTheme as _, Icon, Sizable as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry, h_flex,
+    v_flex,
 };
 use gpui_kit::{
-    App, Div, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    App, Div, ElementId, FontWeight, Global, Hsla, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Stateful, Styled as _, Window, div, px, rgb,
 };
 
@@ -21,11 +23,32 @@ const MANGO_NIGHT: &str = include_str!("../themes/csmango-warm-night.json");
 const LIGHT_THEME: &str = "Mango Cream";
 const DARK_THEME: &str = "Mango Night";
 
-const HEADING_FONT: &str = "Bricolage Grotesque";
-
-/// DM Sans for text, Bricolage Grotesque for headings and IBM Plex Mono for
-/// numbers that line up, each in the weights the app sets.
-const FONT_FILES: [&[u8]; 9] = [
+/// Every typeface the font choices name, each in the weights the app sets:
+/// 400 to 700 for text, 500 to 700 for headings, 400 for numbers.
+const FONT_FILES: [&[u8]; 32] = [
+    include_bytes!("../fonts/Figtree-Regular.ttf"),
+    include_bytes!("../fonts/Figtree-Medium.ttf"),
+    include_bytes!("../fonts/Figtree-SemiBold.ttf"),
+    include_bytes!("../fonts/Figtree-Bold.ttf"),
+    include_bytes!("../fonts/Outfit-Medium.ttf"),
+    include_bytes!("../fonts/Outfit-SemiBold.ttf"),
+    include_bytes!("../fonts/Outfit-Bold.ttf"),
+    include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
+    include_bytes!("../fonts/Geist-Regular.ttf"),
+    include_bytes!("../fonts/Geist-Medium.ttf"),
+    include_bytes!("../fonts/Geist-SemiBold.ttf"),
+    include_bytes!("../fonts/Geist-Bold.ttf"),
+    include_bytes!("../fonts/GeistMono-Regular.ttf"),
+    include_bytes!("../fonts/Barlow-Regular.ttf"),
+    include_bytes!("../fonts/Barlow-Medium.ttf"),
+    include_bytes!("../fonts/Barlow-SemiBold.ttf"),
+    include_bytes!("../fonts/Barlow-Bold.ttf"),
+    include_bytes!("../fonts/BarlowSemiCondensed-Medium.ttf"),
+    include_bytes!("../fonts/BarlowSemiCondensed-SemiBold.ttf"),
+    include_bytes!("../fonts/BarlowSemiCondensed-Bold.ttf"),
+    include_bytes!("../fonts/PixelifySans-Medium.ttf"),
+    include_bytes!("../fonts/PixelifySans-SemiBold.ttf"),
+    include_bytes!("../fonts/PixelifySans-Bold.ttf"),
     include_bytes!("../fonts/DMSans-Regular.ttf"),
     include_bytes!("../fonts/DMSans-Medium.ttf"),
     include_bytes!("../fonts/DMSans-SemiBold.ttf"),
@@ -96,6 +119,7 @@ pub(crate) fn install_themes(cx: &mut App) {
         theme.dark_theme = dark.expect("the dark theme file names Mango Night");
     });
     Theme::sync_system_appearance(None, cx);
+    show_fonts(FontChoice::default(), cx);
 }
 
 /// The look's own typefaces travel with the program, so headings, text and
@@ -132,6 +156,101 @@ pub(crate) fn show_theme(choice: ThemeChoice, window: &mut Window, cx: &mut App)
         ThemeChoice::Cream => Theme::change(ThemeMode::Light, Some(window), cx),
         ThemeChoice::Night => Theme::change(ThemeMode::Dark, Some(window), cx),
     }
+}
+
+/// The typefaces the window wears: one for text, one for headings and one
+/// for numbers that line up. Every choice travels inside the program.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum FontChoice {
+    /// Figtree text under Outfit headings: round and friendly.
+    #[default]
+    Figtree,
+    /// Geist and Geist Mono: plain and sharp.
+    Geist,
+    /// Barlow under Barlow Semi Condensed: the narrow, squared letters of a
+    /// game's own screens.
+    Barlow,
+    /// Figtree text under Pixelify Sans headings, to go with the mark.
+    Pixel,
+    /// DM Sans under Bricolage Grotesque, the app's first typefaces.
+    DmSans,
+}
+
+pub(crate) const FONT_CHOICES: [FontChoice; 5] = [
+    FontChoice::Figtree,
+    FontChoice::Geist,
+    FontChoice::Barlow,
+    FontChoice::Pixel,
+    FontChoice::DmSans,
+];
+
+/// One choice's three family names, as the font files name them.
+struct Typefaces {
+    text: &'static str,
+    heading: &'static str,
+    numbers: &'static str,
+}
+
+fn typefaces(choice: FontChoice) -> Typefaces {
+    let (text, heading, numbers) = match choice {
+        FontChoice::Figtree => ("Figtree", "Outfit", "JetBrains Mono"),
+        FontChoice::Geist => ("Geist", "Geist", "Geist Mono"),
+        FontChoice::Barlow => ("Barlow", "Barlow Semi Condensed", "JetBrains Mono"),
+        FontChoice::Pixel => ("Figtree", "Pixelify Sans", "JetBrains Mono"),
+        FontChoice::DmSans => ("DM Sans", "Bricolage Grotesque", "IBM Plex Mono"),
+    };
+    Typefaces {
+        text,
+        heading,
+        numbers,
+    }
+}
+
+pub(crate) fn font_choice_name(choice: FontChoice) -> &'static str {
+    match choice {
+        FontChoice::Figtree => "Figtree",
+        FontChoice::Geist => "Geist",
+        FontChoice::Barlow => "Barlow",
+        FontChoice::Pixel => "Pixel",
+        FontChoice::DmSans => "DM Sans",
+    }
+}
+
+/// A font choice's name written in its own headings' typeface, so the
+/// button shows what it picks.
+pub(crate) fn font_choice_button(choice: FontChoice, chosen: bool) -> Button {
+    let id = ("fonts", choice as usize);
+    choice_button(id, font_choice_name(choice), chosen).font_family(typefaces(choice).heading)
+}
+
+/// The font choice in use, kept where every heading can read it.
+#[derive(Default)]
+struct ChosenFonts(FontChoice);
+
+impl Global for ChosenFonts {}
+
+fn heading_font(cx: &App) -> &'static str {
+    let choice = cx.try_global::<ChosenFonts>().map(|chosen| chosen.0);
+    typefaces(choice.unwrap_or_default()).heading
+}
+
+/// Wears the chosen typefaces now. Both themes are given them, so a later
+/// change of theme keeps them.
+pub(crate) fn show_fonts(choice: FontChoice, cx: &mut App) {
+    cx.set_global(ChosenFonts(choice));
+    let faces = typefaces(choice);
+    let with_faces = |config: &Rc<ThemeConfig>| {
+        let mut config = ThemeConfig::clone(config);
+        config.font_family = Some(faces.text.into());
+        config.mono_font_family = Some(faces.numbers.into());
+        Rc::new(config)
+    };
+    Theme::update(cx, |theme| {
+        theme.light_theme = with_faces(&theme.light_theme);
+        theme.dark_theme = with_faces(&theme.dark_theme);
+        theme.font_family = faces.text.into();
+        theme.mono_font_family = faces.numbers.into();
+    });
 }
 
 fn by_theme(on_cream: u32, on_night: u32, cx: &App) -> Hsla {
@@ -230,17 +349,77 @@ pub(crate) fn choice_button(
     small(button)
 }
 
-/// The app's mark: a crosshair on the look's one loud colour.
-pub(crate) fn app_mark(cx: &App) -> Div {
-    div()
-        .size_7()
-        .flex_none()
-        .rounded(cx.theme().radius)
-        .bg(cx.theme().primary)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(icon(Ic::Crosshair, cx.theme().primary_foreground).size_4())
+/// The app's mark: a mango drawn on a 16 by 16 grid, one letter for each
+/// square. A dot is left clear.
+const MANGO: [&str; 16] = [
+    "...........sGG..",
+    "..........sGggG.",
+    ".......oooo.GG..",
+    ".....ooyyYYoo...",
+    "....oywYYYYYYo..",
+    "...oywwYYYYOOOo.",
+    "..oywYYYYYOOOOo.",
+    ".oYYYYYYOOOOOOo.",
+    ".oYYYYOOOOOORRo.",
+    ".oYYYOOOOORRRRo.",
+    ".oYOOOOOORRRRo..",
+    ".oOOOOORRRRRro..",
+    ".oOOORRRRRrro...",
+    "..oORRRRRroo....",
+    "..ooRRRooo......",
+    "....ooo.........",
+];
+
+/// How wide one of the mark's squares is meant to be, before it is fitted
+/// to whole screen pixels.
+const MARK_SQUARE: f32 = 2.;
+
+fn mango_color(letter: u8) -> Option<u32> {
+    let hex = match letter {
+        b'o' => 0x004a_2410, // outline
+        b'w' => 0x00ff_f6d6, // shine
+        b'y' => 0x00ff_d23f, // lit skin
+        b'Y' => 0x00ff_b627,
+        b'O' => 0x00f5_851f,
+        b'R' => 0x00e2_531f,
+        b'r' => 0x00c2_3a1e, // skin turned from the light
+        b'g' => 0x007b_c043, // leaf
+        b'G' => 0x002f_7d32,
+        b's' => 0x006b_3b17, // stem
+        _ => return None,
+    };
+    Some(hex)
+}
+
+/// One row of the mark as runs of the same letter, so a row is a few
+/// boxes rather than sixteen.
+fn runs(row: &str) -> Vec<(u8, u16)> {
+    let mut runs: Vec<(u8, u16)> = Vec::new();
+    for letter in row.bytes() {
+        match runs.last_mut() {
+            Some((last, count)) if *last == letter => *count += 1,
+            Some(_) | None => runs.push((letter, 1)),
+        }
+    }
+    runs
+}
+
+/// The app's mark. Each square is a whole number of screen pixels at the
+/// display's scale, so the mango's edges stay sharp at 125 % and 150 % too.
+pub(crate) fn app_mark(scale: f32) -> Div {
+    let scale = scale.max(1.);
+    let square = (MARK_SQUARE * scale).round().max(1.) / scale;
+    let rows = MANGO.iter().map(|row| {
+        let boxes = runs(row).into_iter().map(|(letter, count)| {
+            let run = div().h(px(square)).w(px(square * f32::from(count)));
+            match mango_color(letter) {
+                Some(hex) => run.bg(rgb(hex)),
+                None => run,
+            }
+        });
+        div().flex().flex_none().children(boxes)
+    });
+    div().flex().flex_col().flex_none().children(rows)
 }
 
 pub(crate) fn column() -> Div {
@@ -254,7 +433,7 @@ pub(crate) fn row() -> Div {
 pub(crate) fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .pt_2()
-        .font_family(HEADING_FONT)
+        .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(cx.theme().foreground)
         .child(text.into())
@@ -452,7 +631,7 @@ pub(crate) fn measure(value: &str, cx: &App) -> Div {
     let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
     h_flex()
         .gap_1()
-        .items_baseline()
+        .items_center()
         .child(
             digits(number.to_owned(), cx)
                 .font_weight(FontWeight::MEDIUM)
@@ -485,7 +664,7 @@ pub(crate) fn text_color(cx: &App) -> Hsla {
 /// A screen's own title.
 pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .font_family(HEADING_FONT)
+        .font_family(heading_font(cx))
         .font_weight(FontWeight::BOLD)
         .text_size(px(26.))
         .text_color(cx.theme().foreground)
@@ -495,7 +674,7 @@ pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
 /// The title of the thing a panel is about.
 pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .font_family(HEADING_FONT)
+        .font_family(heading_font(cx))
         .font_weight(FontWeight::BOLD)
         .text_size(px(20.))
         .line_height(px(26.))
@@ -571,4 +750,28 @@ pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
 /// A panel's content when the screen, not the panel, owns the padding.
 pub(crate) fn plain_body(cx: &App) -> Div {
     v_flex().w_full().gap_2().text_color(cx.theme().foreground)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MANGO, mango_color, runs};
+
+    #[test]
+    fn the_mark_is_sixteen_squares_each_way_in_known_colours() {
+        assert_eq!(MANGO.len(), 16);
+        for row in MANGO {
+            assert_eq!(row.len(), 16, "{row}");
+            for letter in row.bytes().filter(|letter| *letter != b'.') {
+                assert!(mango_color(letter).is_some(), "{}", char::from(letter));
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_becomes_runs_of_one_letter() {
+        assert_eq!(
+            runs("..oo.y"),
+            vec![(b'.', 2), (b'o', 2), (b'.', 1), (b'y', 1)]
+        );
+    }
 }

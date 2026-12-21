@@ -6,9 +6,9 @@
   {
    "name": "Mango Cream",
    "mode": "light",
-   "font.family": "DM Sans",
+   "font.family": "Figtree",
    "font.size": 15,
-   "mono_font.family": "IBM Plex Mono",
+   "mono_font.family": "JetBrains Mono",
    "mono_font.size": 14,
    "radius": 6,
    "radius.lg": 8,
