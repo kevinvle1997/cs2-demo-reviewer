@@ -1,9 +1,10 @@
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
 use csmango_driver_library::open_library;
-use csmango_engine::LibraryDriver;
+use csmango_engine::{Bytes, DemoPacking, DriverError, LibraryDriver, Reason, packing_of};
 
 /// A library folder of its own under the build's scratch space, empty at
 /// the start of each test.
@@ -173,5 +174,77 @@ fn a_stored_demo_unpacks_to_the_bytes_it_came_as() {
         fs::read(&plain).expect("the unpacked demo reads"),
         demo,
         "the game is given the demo exactly as it was dropped"
+    );
+}
+
+/// What a few dozen bytes of demo look like packed by bzip2, as Valve
+/// packs match downloads. Made with Python's `bz2.compress`.
+const BZIP2_PACKED: &[u8] = &[
+    66, 90, 104, 57, 49, 65, 89, 38, 83, 89, 109, 94, 130, 56, 0, 0, 4, 147, 128, 64, 4, 1, 0, 46,
+    78, 205, 160, 32, 0, 49, 77, 50, 49, 49, 49, 6, 166, 129, 144, 196, 122, 134, 246, 85, 154,
+    194, 196, 141, 157, 133, 201, 158, 163, 145, 224, 204, 31, 65, 144, 20, 199, 197, 220, 145, 78,
+    20, 36, 27, 87, 160, 142, 0,
+];
+
+fn gzipped(demo: &[u8]) -> Vec<u8> {
+    let mut packer = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    packer.write_all(demo).expect("memory takes any bytes");
+    packer.finish().expect("memory takes any bytes")
+}
+
+#[test]
+fn a_demo_packed_by_any_of_the_three_tools_unpacks_to_the_demo() {
+    let (library, _) = library("unpacked_three_ways");
+    let demo = demo_bytes();
+    let roomy = Bytes(demo.len() as u64);
+    let zstd_packed = zstd::encode_all(demo.as_slice(), 3).expect("memory takes any bytes");
+    for (packing, packed) in [
+        (DemoPacking::Zstd, zstd_packed),
+        (DemoPacking::Gzip, gzipped(&demo)),
+    ] {
+        assert_eq!(
+            packing_of(&packed),
+            packing,
+            "the first bytes say {packing:?}"
+        );
+        assert_eq!(
+            library.unpacked(&packed, roomy),
+            Ok(demo.clone()),
+            "{packing:?} unpacks to the demo"
+        );
+    }
+    assert_eq!(
+        packing_of(BZIP2_PACKED),
+        DemoPacking::Bzip2,
+        "the first bytes say bzip2"
+    );
+    assert_eq!(
+        library.unpacked(BZIP2_PACKED, Bytes(100)),
+        Ok(b"a demo, packed the way Valve packs them".to_vec()),
+        "bzip2 unpacks to the demo"
+    );
+}
+
+#[test]
+fn unpacking_stops_a_byte_past_the_limit_and_a_cut_stream_is_broken() {
+    let (library, _) = library("unpacked_limit");
+    let demo = demo_bytes();
+    let packed = gzipped(&demo);
+    let cut_off = library.unpacked(&packed, Bytes(1000));
+    assert_eq!(
+        cut_off.map(|plain| plain.len()),
+        Ok(1001),
+        "a byte past the limit is enough to refuse the demo by size"
+    );
+    let half = &packed[..packed.len() / 2];
+    let broken = library.unpacked(half, Bytes(demo.len() as u64));
+    assert!(
+        matches!(
+            broken,
+            Err(DriverError {
+                reason: Reason::PackedDemoBroken(_)
+            })
+        ),
+        "half a stream does not unpack, got {broken:?}"
     );
 }

@@ -257,7 +257,11 @@ impl Workspace {
                 .review
                 .update(cx, |review, cx| review.step(queue_step(step), cx)),
             Screen::Deaths => library.clips.update(cx, |clips, cx| clips.step(step, cx)),
-            Screen::Scoreboard | Screen::Notes | Screen::Focus | Screen::Settings => {}
+            Screen::Activity
+            | Screen::Scoreboard
+            | Screen::Notes
+            | Screen::Focus
+            | Screen::Settings => {}
         }
     }
 
@@ -271,7 +275,11 @@ impl Workspace {
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),
-            Screen::Scoreboard | Screen::Notes | Screen::Focus | Screen::Settings => {}
+            Screen::Activity
+            | Screen::Scoreboard
+            | Screen::Notes
+            | Screen::Focus
+            | Screen::Settings => {}
         }
     }
 

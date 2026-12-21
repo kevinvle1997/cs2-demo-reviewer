@@ -6,17 +6,18 @@ mod common;
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::store::MemoryIndex;
 use csmango_engine::{
-    DriverError, ImportStage, IndexDriver, JobId, JobRow, JobState, MatchId, Problem, Reason,
-    RunningWorker, WorkerDriver, WorkerEvent, WorkerLine, WorkerPlaces, worker_line_text,
+    DriverError, FileSeen, FolderDriver, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
+    JobState, MatchId, Problem, Reason, RunConditions, RunningWorker, WorkerDriver, WorkerEvent,
+    WorkerLine, WorkerPlaces, worker_line_text,
 };
 use csmango_feature_import::{
-    ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
-    run_import_job, start_next_job,
+    ClearFailedImportsController, ImportDemosController, JobRun, Looked, StartedJob,
+    TryAgainController, WatchController, jobs_at_start, record_job, run_import_job, start_next_job,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -24,6 +25,7 @@ fn job(id: u64, state: JobState) -> JobRow {
         id: JobId(id),
         demo: PathBuf::from(format!("demo-{id}.dem")),
         state,
+        origin: JobOrigin::Handed,
     }
 }
 
@@ -99,11 +101,131 @@ fn at_start_a_job_left_running_is_queued_again_in_the_index_too() {
 fn the_oldest_queued_job_starts_and_then_nothing_waits() {
     let index = MemoryIndex::default();
     index.put_job(&job(1, JobState::Queued)).expect("written");
-    let started = start_next_job(&index).expect("the index is read");
+    let started = start_next_job(&index, &FREE).expect("the index is read");
     let running = job(1, JobState::Running { stage: None });
-    assert_eq!(started, Some(running.clone()), "job 1 starts");
+    assert_eq!(
+        started,
+        Some(StartedJob {
+            job: running.clone(),
+            tries: 0
+        }),
+        "job 1 starts, never having failed"
+    );
     assert_eq!(index.jobs(), Ok(vec![running]), "the index says it runs");
-    assert_eq!(start_next_job(&index), Ok(None), "nothing else waits");
+    assert_eq!(
+        start_next_job(&index, &FREE),
+        Ok(None),
+        "nothing else waits"
+    );
+}
+
+/// A PC with CS2 closed, at a fixed time, in this version of the app.
+const FREE: RunConditions<'static> = RunConditions {
+    game_running: false,
+    now_ms: 1_000_000,
+    app_version: "0.1.0",
+};
+
+fn found(path: &str, size: u64) -> FileSeen {
+    FileSeen {
+        path: PathBuf::from(path),
+        size,
+        changed_ms: 7,
+    }
+}
+
+/// A folder driver that lists what the test put in each folder.
+struct Folders(Vec<(PathBuf, Vec<FileSeen>)>);
+
+impl FolderDriver for Folders {
+    fn files_in(&self, folder: &Path) -> Result<Vec<FileSeen>, DriverError> {
+        let listed = self.0.iter().find(|(held, _)| held == folder);
+        listed.map(|(_, files)| files.clone()).ok_or(DriverError {
+            reason: Reason::LibraryReadFailed("no such folder".to_owned()),
+        })
+    }
+
+    fn game_replays(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+/// One look at the replays folder and at one that is not there.
+fn looked_in(folders: &Folders, index: &MemoryIndex, before: &[FileSeen]) -> Looked {
+    let controller = WatchController { folders, index };
+    let watched = [PathBuf::from("replays"), PathBuf::from("unplugged")];
+    controller
+        .look(&watched, before)
+        .expect("the index is read")
+        .value
+}
+
+#[test]
+fn a_demo_in_a_watched_folder_is_queued_once_it_has_settled_and_never_twice() {
+    let index = MemoryIndex::default();
+    let replays = PathBuf::from("replays");
+    let growing = Folders(vec![(replays.clone(), vec![found("replays/a.dem", 10)])]);
+    let grown = Folders(vec![(
+        replays.clone(),
+        vec![found("replays/a.dem", 20), found("replays/notes.txt", 1)],
+    )]);
+    let look = |folders: &Folders, before: &[FileSeen]| looked_in(folders, &index, before);
+    let first = look(&growing, &[]);
+    assert!(first.queued.is_empty(), "nothing is taken on a first look");
+    let second = look(&grown, &first.listed);
+    assert!(
+        second.queued.is_empty(),
+        "a demo still growing is left alone"
+    );
+    let third = look(&grown, &second.listed);
+    let demos: Vec<(&PathBuf, JobOrigin)> = third
+        .queued
+        .iter()
+        .map(|job| (&job.demo, job.origin))
+        .collect();
+    assert_eq!(
+        demos,
+        [(&PathBuf::from("replays/a.dem"), JobOrigin::Found)],
+        "the settled demo is queued as found, and the text file is passed over"
+    );
+    let fourth = look(&grown, &third.listed);
+    assert!(
+        fourth.queued.is_empty(),
+        "a file taken once is never taken again"
+    );
+    assert_eq!(index.jobs().map(|jobs| jobs.len()), Ok(1), "one job in all");
+}
+
+#[test]
+fn a_found_job_waits_while_cs2_runs_and_one_the_user_dropped_does_not() {
+    let index = MemoryIndex::default();
+    let found_one = JobRow {
+        origin: JobOrigin::Found,
+        ..job(1, JobState::Queued)
+    };
+    index.put_job(&found_one).expect("written");
+    index.put_job(&job(2, JobState::Queued)).expect("written");
+    let playing = RunConditions {
+        game_running: true,
+        ..FREE
+    };
+    let started = start_next_job(&index, &playing).expect("the index is read");
+    assert_eq!(
+        started.map(|started| started.job.id),
+        Some(JobId(2)),
+        "the dropped demo runs at once, though job 1 is older"
+    );
+    assert_eq!(
+        start_next_job(&index, &playing).expect("the index is read"),
+        None,
+        "the found one waits for CS2 to close"
+    );
+    let started = start_next_job(&index, &FREE).expect("the index is read");
+    assert_eq!(
+        started.map(|started| started.job.id),
+        Some(JobId(1)),
+        "and then it runs"
+    );
 }
 
 #[test]
@@ -191,4 +313,41 @@ fn a_worker_that_cannot_start_fails_the_job() {
         problem: Problem::WorkerNotStarted,
     };
     assert_eq!(finished, job(1, failed), "the job says why");
+}
+
+#[test]
+fn an_import_tried_again_is_queued_and_one_that_did_not_fail_is_left_alone() {
+    let index = MemoryIndex::default();
+    let failed = job(
+        1,
+        JobState::Failed {
+            problem: Problem::WorkerStopped,
+        },
+    );
+    index.put_job(&failed).expect("written");
+    index
+        .put_job(&job(2, JobState::Running { stage: None }))
+        .expect("written");
+    let controller = TryAgainController { index: &index };
+    let jobs = controller
+        .try_again(JobId(1))
+        .expect("the index is read")
+        .value;
+    let jobs = controller
+        .try_again(JobId(2))
+        .map(|reply| (jobs, reply.value));
+    assert_eq!(
+        jobs,
+        Ok((
+            vec![
+                job(1, JobState::Queued),
+                job(2, JobState::Running { stage: None })
+            ],
+            vec![
+                job(1, JobState::Queued),
+                job(2, JobState::Running { stage: None })
+            ],
+        )),
+        "the failed job waits its turn again, and the running one runs on"
+    );
 }

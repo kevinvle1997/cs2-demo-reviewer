@@ -1,12 +1,14 @@
 //! The panels a screen is made of: each draws one thing and owns its state.
 
+mod activity;
 mod aim;
 mod aim_canvas;
 mod clip_player;
 mod clips;
 mod focus;
+mod folders;
 mod frames;
-mod library;
+pub(crate) mod library;
 mod machine;
 mod notes;
 mod recording;
@@ -18,10 +20,12 @@ mod scene;
 mod scoreboard;
 mod thresholds;
 
+pub(crate) use activity::ActivityPanel;
 pub(crate) use aim::AimPanel;
 pub(crate) use clip_player::{ClipToPlay, ClipsToPlay};
 pub(crate) use clips::ClipsPanel;
 pub(crate) use focus::FocusPanel;
+pub(crate) use folders::FoldersPanel;
 pub(crate) use frames::FramesPanel;
 pub(crate) use library::LibraryPanel;
 pub(crate) use machine::MachinePanel;

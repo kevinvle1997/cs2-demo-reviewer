@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    GameBuild, ImportStage, IndexDriver, JobId, JobRow, JobState, MatchId, MatchRow, PlayerLine,
-    Problem, Reason, Score, SteamId, Team, UnixMillis,
+    FileSeen, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow, JobState, MatchId,
+    MatchRow, PlayerLine, Problem, Reason, Score, SteamId, Team, UnixMillis,
 };
 
 /// A fresh index file for one test, under the build's own scratch folder.
@@ -55,6 +55,7 @@ fn row(id: u8, added: u64) -> MatchRow {
         kills: 214,
         lines: lines(id),
         manifest_digest: format!("digest {id}"),
+        analysis: format!("analysis {id}"),
         added: UnixMillis(added),
     }
 }
@@ -120,6 +121,7 @@ fn an_index_of_version_1_keeps_its_matches_and_reads_them_again() {
     let expected = MatchRow {
         lines: Vec::new(),
         manifest_digest: String::new(),
+        analysis: String::new(),
         ..row(1, 100)
     };
     assert_eq!(
@@ -127,6 +129,64 @@ fn an_index_of_version_1_keeps_its_matches_and_reads_them_again() {
         Ok(vec![expected]),
         "the match keeps the time it was added, with no lines and no digest, so it is read again"
     );
+}
+
+#[test]
+fn an_index_of_version_2_keeps_its_jobs_as_the_user_s_own() {
+    let file = index_file("version_2");
+    let old = rusqlite::Connection::open(&file).expect("a file can be made");
+    old.execute_batch(
+        "CREATE TABLE matches (
+            match_id TEXT PRIMARY KEY, map TEXT NOT NULL, game_build INTEGER NOT NULL,
+            rounds INTEGER NOT NULL, score_a INTEGER NOT NULL, score_b INTEGER NOT NULL,
+            players INTEGER NOT NULL, kills INTEGER NOT NULL, manifest_digest TEXT NOT NULL,
+            added_ms INTEGER NOT NULL
+        ) STRICT;
+        CREATE TABLE jobs (id INTEGER PRIMARY KEY, demo TEXT NOT NULL, state TEXT NOT NULL) STRICT;
+        INSERT INTO jobs VALUES (4, 'old.dem', '{\"state\":\"queued\"}');
+        PRAGMA user_version = 2;",
+    )
+    .expect("a version 2 index is written");
+    drop(old);
+    let index = open(&file);
+    let kept = JobRow {
+        id: JobId(4),
+        demo: PathBuf::from("old.dem"),
+        state: JobState::Queued,
+        origin: JobOrigin::Handed,
+    };
+    assert_eq!(
+        index.jobs(),
+        Ok(vec![kept]),
+        "the queued job is kept, as handed over"
+    );
+    assert_eq!(index.taken_files(), Ok(Vec::new()), "no file was taken yet");
+}
+
+#[test]
+fn a_found_job_and_the_files_taken_outlive_the_connection_and_each_file_is_kept_once() {
+    let file = index_file("watch");
+    let index = open(&file);
+    let found = JobRow {
+        id: JobId(1),
+        demo: PathBuf::from("replays/match.dem"),
+        state: JobState::Queued,
+        origin: JobOrigin::Found,
+    };
+    index.put_job(&found).expect("written");
+    let taken = FileSeen {
+        path: PathBuf::from("replays/match.dem"),
+        size: 40_000_000,
+        changed_ms: 1_766_000_000_000,
+    };
+    index.put_taken_file(&taken).expect("written");
+    index
+        .put_taken_file(&taken)
+        .expect("a second time is no error");
+    drop(index);
+    let index = open(&file);
+    assert_eq!(index.jobs(), Ok(vec![found]), "the job is still found");
+    assert_eq!(index.taken_files(), Ok(vec![taken]), "one taken file");
 }
 
 #[test]
@@ -148,6 +208,7 @@ fn jobs_are_listed_oldest_first_with_their_state_and_a_job_put_again_is_replaced
         id: JobId(id),
         demo: PathBuf::from(format!("demos/match {id}.dem")),
         state,
+        origin: JobOrigin::Handed,
     };
     index.put_job(&job(2, JobState::Queued)).expect("written");
     index.put_job(&job(1, JobState::Queued)).expect("written");
