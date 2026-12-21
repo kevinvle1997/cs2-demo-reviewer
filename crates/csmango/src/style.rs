@@ -310,28 +310,15 @@ pub(crate) fn choice_button(
     small(button)
 }
 
-/// The app's mark: a mango drawn on a 16 by 16 grid, one letter for each
+/// The app's mark: a mango drawn on an 8 by 8 grid, one letter for each
 /// square. A dot is left clear.
-const MANGO: [&str; 16] = [
-    "...........sGG..",
-    "..........sGggG.",
-    ".......oooo.GG..",
-    ".....ooyyYYoo...",
-    "....oywYYYYYYo..",
-    "...oywwYYYYOOOo.",
-    "..oywYYYYYOOOOo.",
-    ".oYYYYYYOOOOOOo.",
-    ".oYYYYOOOOOORRo.",
-    ".oYYYOOOOORRRRo.",
-    ".oYOOOOOORRRRo..",
-    ".oOOOOORRRRRro..",
-    ".oOOORRRRRrro...",
-    "..oORRRRRroo....",
-    "..ooRRRooo......",
-    "....ooo.........",
+const MANGO: [&str; 8] = [
+    "......sG", "....oosG", "..ooyYOo", ".oywYOOo", ".oyYOORo", "oYOORRo.", "oORRro..", ".ooo....",
 ];
 
-const MARK_SQUARE: f32 = 2.;
+/// How wide one of the mark's squares is meant to be, before it is fitted
+/// to whole screen pixels: 8 squares make a 32 px mark.
+const MARK_SQUARE: f32 = 4.;
 
 fn mango_color(letter: u8) -> Option<u32> {
     let hex = match letter {
@@ -682,10 +669,10 @@ mod tests {
     use super::{MANGO, mango_color, runs};
 
     #[test]
-    fn the_mark_is_sixteen_squares_each_way_in_known_colours() {
-        assert_eq!(MANGO.len(), 16);
+    fn the_mark_is_eight_squares_each_way_in_known_colours() {
+        assert_eq!(MANGO.len(), 8);
         for row in MANGO {
-            assert_eq!(row.len(), 16, "{row}");
+            assert_eq!(row.len(), 8, "{row}");
             for letter in row.bytes().filter(|letter| *letter != b'.') {
                 assert!(mango_color(letter).is_some(), "{}", char::from(letter));
             }

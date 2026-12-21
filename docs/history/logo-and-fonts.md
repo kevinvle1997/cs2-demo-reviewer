@@ -2,7 +2,8 @@
 
 Kevin, 2026-12-21: "redo the logo with a pixel mango for now make 16x16",
 "make sure centering is all good", "let's update font to something new",
-and "have some more UI options".
+and "have some more UI options". Later the same day: "also let's do mango
+8x8".
 
 ## What changed
 
@@ -37,3 +38,11 @@ and "have some more UI options".
 4. The font choice is not kept between runs, as the theme is not. Keeping
    both is a small follow-up.
 5. Fonts add about 2.5 MB of TTF files to the program.
+
+## 8 by 8 (later, 2026-12-21)
+
+Kevin asked for the mango at 8 by 8. `MANGO` is now an 8 by 8 grid of the
+same tilted, outlined mango (stem and leaf at the top right), drawn with
+4 px squares so the mark stays 32 px. It is fitted to whole screen pixels
+as before: 4 px at 100 %, 5 px at 125 %, 6 px at 150 %. The 16 by 16
+drawing is in this file's history (PR 25).
