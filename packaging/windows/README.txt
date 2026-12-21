@@ -6,16 +6,21 @@ Windows may ask before running an unsigned program: choose "More info",
 then "Run anyway".
 
 csmango.exe
-    The window. A sidebar on the left leads around it, and it folds
-    down to its icons with the button at its foot.
+    The window. A rail of icons on the far left leads around it:
+    Matches, Focus and Activity at the top, Search and Settings at the
+    foot. Beside it, a panel shows the open match as a card (map,
+    score, how much of it you have judged), its screens, and the newest
+    other matches to switch to. The button at the rail's foot, or
+    Ctrl B, folds the panel away. Settings has a tab for each of its
+    cards.
 
     Matches is the opening page. Drop one or more .dem files anywhere
     on the window and each one is imported in the background: the page
     lists what is waiting and which stage the current demo is in, then
     the match itself with its map and score. Click a match to open it.
 
-    An open match adds its own entries to the sidebar: Review, Deaths
-    and Scoreboard, with how many flags and deaths there are.
+    An open match fills the panel: Review, Deaths & clips, Scoreboard
+    and Notes, with how many flags and deaths there are.
 
     Review and Deaths show the match from above on most of the window:
     one dot per player with the name beside it, your own dot ringed,
@@ -40,7 +45,7 @@ csmango.exe
     was right or wrong: those answers are what the flags get tuned with.
     The two menus over the list pick whose flags and which kind; with a
     player picked, "This is me" makes the list open on your own flags
-    from then on. Under Review in the sidebar, Positioning, Utility and
+    from then on. Under Review in the panel, Positioning, Utility and
     Aim show the flags on that topic alone. The button at the right of
     the menus shows one flag at a time instead of the list.
 
@@ -74,7 +79,7 @@ csmango.exe
     key. The ones worth knowing first:
 
       1 to 5         Matches, Review, Deaths, Scoreboard, Settings
-      Ctrl B         fold or unfold the sidebar
+      Ctrl B         fold or unfold the panel
       Ctrl O         pick demo files to add
       J K, or arrows down and up a list
       Enter          open the match, or play the moment again

@@ -229,15 +229,6 @@ pub(crate) fn app_mark(cx: &App) -> Div {
         .child(icon(Ic::Crosshair, cx.theme().primary_foreground).size_4())
 }
 
-pub(crate) fn app_name(cx: &App) -> Div {
-    div()
-        .font_family(HEADING_FONT)
-        .font_weight(FontWeight::BOLD)
-        .text_xl()
-        .text_color(cx.theme().foreground)
-        .child("CsMango")
-}
-
 pub(crate) fn column() -> Div {
     v_flex()
 }
@@ -320,31 +311,6 @@ pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>
                 .text_color(cx.theme().foreground)
                 .child(value.into()),
         )
-}
-
-/// What looks like a search field and opens the palette when clicked.
-pub(crate) fn search_box(
-    id: &'static str,
-    key: impl Into<SharedString>,
-    cx: &App,
-) -> Stateful<Div> {
-    h_flex()
-        .id(id)
-        .w_full()
-        .h_8()
-        .px_2()
-        .gap_2()
-        .items_center()
-        .rounded(cx.theme().radius)
-        .border_1()
-        .border_color(cx.theme().input)
-        .bg(cx.theme().group_box)
-        .text_sm()
-        .text_color(cx.theme().muted_foreground)
-        .cursor_pointer()
-        .child(icon(Ic::Search, cx.theme().muted_foreground).size_4())
-        .child(div().flex_1().child("Search"))
-        .child(key_cap(key))
 }
 
 /// A short status in the colour that carries its meaning, with the words
@@ -549,6 +515,19 @@ pub(crate) fn count(count: usize, cx: &App) -> Div {
         .font_family(cx.theme().mono_font_family.clone())
         .text_xs()
         .text_color(cx.theme().muted_foreground)
+        .child(count.to_string())
+}
+
+/// The count of the list a sidebar entry leads to when it is work to do:
+/// in the accent, on a soft pill.
+pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
+    div()
+        .px_1p5()
+        .rounded_full()
+        .bg(cx.theme().selection)
+        .font_family(cx.theme().mono_font_family.clone())
+        .text_xs()
+        .text_color(cx.theme().primary)
         .child(count.to_string())
 }
 

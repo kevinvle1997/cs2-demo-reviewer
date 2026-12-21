@@ -40,7 +40,7 @@ repository, because they show Valve's radar art.
 | Where | Key | Does |
 | --- | --- | --- |
 | Anywhere | Ctrl K, Ctrl P | Search commands and matches |
-| Anywhere | Ctrl B | Fold or unfold the sidebar |
+| Anywhere | Ctrl B | Fold or unfold the panel |
 | Anywhere | Ctrl O | Add demo files |
 | Screens | 1 2 3 4 | Matches, Review, Deaths, Scoreboard |
 | Screens | 5, Ctrl , | Settings |

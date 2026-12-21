@@ -196,7 +196,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     on(
         Scope::Anywhere,
         &["ctrl-b"],
-        "Fold or unfold the sidebar",
+        "Fold or unfold the panel",
         Do::Sidebar,
     ),
     on(Scope::Anywhere, &["ctrl-o"], "Add demo files", Do::AddDemos),
