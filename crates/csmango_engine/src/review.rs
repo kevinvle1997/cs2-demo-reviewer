@@ -8,7 +8,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::bundle::RuleStamp;
 use crate::constants::{FLAG_LEAD_IN, LOST_ROUND_WEIGHT, TICKS_PER_SECOND};
 use crate::facts::{MatchFacts, RoundFact};
-use crate::finding::{Finding, Flag, FlagTopic, flag_topic};
+use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, flag_topic};
 use crate::metric::Metric;
 use crate::model::match_model;
 use crate::playback::share_of_round;
@@ -56,8 +56,20 @@ pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
         version: rule.spec().version,
         limits: rule_limits(*rule, tuning),
     };
-    rules.iter().map(stamp).collect()
+    let mut stamps: Vec<RuleStamp> = rules.iter().map(stamp).collect();
+    // Not a rule: the runner adds where each flag happened. A change to
+    // that makes stored flags stale as a rule's new version would.
+    stamps.push(RuleStamp {
+        key: PLACES_STAMP.to_owned(),
+        version: PLACES_VERSION,
+        limits: Vec::new(),
+    });
+    stamps
 }
+
+/// The stamp of the runner's own part of the flags: their places.
+const PLACES_STAMP: &str = "places";
+const PLACES_VERSION: u16 = 1;
 
 /// The rule that raises a flag.
 pub fn rule_of(flag: Flag, rules: &[&dyn Rule]) -> Option<&'static str> {
@@ -120,12 +132,48 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
     run.metrics.sort_unstable();
     for finding in &mut run.findings {
         finding.severity = severity(finding, &model.player_rounds);
+        add_place(finding, facts);
     }
     run.findings.sort_by(|one, other| {
         let key = |finding: &Finding| (finding_key(finding, rules), finding.flag);
         key(one).cmp(&key(other))
     });
     run
+}
+
+/// Where the player stood when it happened, as the map's callout names
+/// it, so that flags in one spot can be seen together. A rule that names
+/// the place itself keeps its own, and a place the game left blank is
+/// left out.
+fn add_place(finding: &mut Finding, facts: &MatchFacts) {
+    if finding_place(finding).is_some() {
+        return;
+    }
+    let round = facts
+        .ticks
+        .iter()
+        .find(|ticks| ticks.round == finding.round);
+    let row = round.and_then(|ticks| Some((ticks, ticks.row(finding.player, finding.tick)?)));
+    let place = row
+        .and_then(|(ticks, row)| ticks.place.get(row))
+        .and_then(|place| facts.names.get(usize::from(*place)))
+        .filter(|place| !place.is_empty());
+    if let Some(place) = place {
+        finding
+            .evidence
+            .push(evidence(EvidenceKind::Place, Measure::Text(place.clone())));
+    }
+}
+
+/// The callout a finding happened at, if it knows.
+pub fn finding_place(finding: &Finding) -> Option<&str> {
+    finding
+        .evidence
+        .iter()
+        .find_map(|evidence| match (&evidence.what, &evidence.value) {
+            (EvidenceKind::Place, Measure::Text(place)) => Some(place.as_str()),
+            _ => None,
+        })
 }
 
 /// How much one flag weighs against another before anything is known

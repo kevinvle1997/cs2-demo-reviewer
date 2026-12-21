@@ -4,6 +4,7 @@
 
 mod clips;
 mod imports;
+mod me;
 mod radar;
 mod recording;
 mod tuning;
@@ -74,6 +75,8 @@ pub(crate) enum Ask {
     LoadRound(RoundRequest),
     /// The user says which player they are.
     SetMe(Option<SteamId>),
+    /// The user says the player the app took them to be is not them.
+    NotMe,
     /// The user says a flag was right or wrong, or takes that back.
     Judge(Box<JudgeRequest>),
     /// Which clips the open match has for the user.
@@ -401,6 +404,7 @@ impl Store {
             Ask::ClearFailedImports => self.clear_failed_imports(),
             Ask::OpenMatch(match_id) => self.open_match(match_id),
             Ask::SetMe(me) => self.set_me(me),
+            Ask::NotMe => self.not_me(),
             Ask::Judge(request) => self.judge(&request),
             Ask::PlanClips(request) => self.plan_clips(&request),
             Ask::RecordClips(clips) => self.record_clips(*clips),
@@ -531,6 +535,7 @@ impl Store {
 
     /// A map without an image file is drawn on the stand-in grid.
     fn tell_matches(&mut self, matches: Vec<MatchRow>) {
+        self.guess_me(&matches);
         let art = self.new_map_art(&matches);
         self.tell(Told::Matches { matches, art });
     }

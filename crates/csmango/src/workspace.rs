@@ -22,6 +22,7 @@ use crate::keys::Do;
 use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
 use crate::panels::library::{ShowActivity, map_thumb};
+use crate::panels::review::OpenThresholds;
 use crate::panels::{
     ActivityPanel, AimPanel, ClipsPanel, FocusPanel, FoldersPanel, FramesPanel, LibraryPanel,
     MachinePanel, NotesPanel, RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel,
@@ -376,8 +377,7 @@ impl Library {
             .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
         self.replay
             .update(cx, |replay, cx| replay.show_me(settings.my_steam_id, cx));
-        self.list
-            .update(cx, |list, cx| list.show_me(settings.my_steam_id, cx));
+        self.list.update(cx, |list, cx| list.show_me(settings, cx));
         self.thresholds
             .update(cx, |thresholds, cx| thresholds.show_settings(settings, cx));
     }
@@ -955,6 +955,14 @@ impl Workspace {
             .child(side)
     }
 
+    /// The note that a new match is ready, low in the window's right corner
+    /// over every screen.
+    fn arrival_layer(&self, cx: &Context<Self>) -> Option<Div> {
+        let list = self.library()?.list.clone();
+        let note = list.read(cx).arrival_note(list.clone(), cx)?;
+        Some(div().absolute().bottom_6().right_6().occlude().child(note))
+    }
+
     /// The palette or the sheet of keys over a veil. A click on the veil
     /// puts it away.
     /// The clip player, while it is full screen: over the whole window.
@@ -1100,10 +1108,16 @@ fn open_library(
     cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.activity, |_, _, cx| cx.notify())
         .detach();
+    // The note that a new match is ready is drawn over every screen.
+    cx.observe(&library.list, |_, _, cx| cx.notify()).detach();
     let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
         workspace.show_screen(Screen::Activity, cx);
     });
     to_activity.detach();
+    let to_thresholds = cx.subscribe(&library.review, |workspace, _, _: &OpenThresholds, cx| {
+        workspace.show_settings(Some(SettingsPart::Thresholds), cx);
+    });
+    to_thresholds.detach();
     Box::new(library)
 }
 
@@ -1300,6 +1314,7 @@ impl Render for Workspace {
             }
         };
         window
+            .children(self.arrival_layer(cx))
             .children(self.full_clips_layer(cx))
             .children(self.overlay_layer(cx))
     }

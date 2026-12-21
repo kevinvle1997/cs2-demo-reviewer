@@ -2,12 +2,14 @@ use std::time::Duration;
 
 use csmango_engine::{
     AimAsk, AimRound, AimView, DrawList, EventScene, Finding, FindingFilter, KillFact, Language,
-    MapProjection, Metric, OpenMatch, Playback, PlaybackCommand, PlayerSlot, ReplayScene, RosterAt,
-    RosterLine, RoundEvents, RoundMarker, RoundRequest, RoundTicks, ScoreFacts, ScoreLine, Side,
-    StoryLines, Team, Tick, ViewTransform, WeaponTable, advance, aim_ask, aim_view, apply,
-    bookmark_markers, fill_event_marks, fill_replay_draw_list, fill_roster, flag_markers,
-    flag_start, kill_feed, map_projection, playback_at_round, projection_fitting, round_events,
-    round_markers, round_story, scoreboard, story_lines, weapon_table, words_in,
+    MapProjection, Metric, OpenMatch, PanelSize, Playback, PlaybackCommand, PlayerSlot, RadarBox,
+    ReplayScene, RosterAt, RosterLine, RoundEvents, RoundMarker, RoundRequest, RoundTicks,
+    ScoreFacts, ScoreLine, Side, SpotView, Spotlight, StoryLines, Team, Tick, ViewTransform,
+    WeaponTable, advance, aim_ask, aim_view, apply, bookmark_markers, fill_event_marks,
+    fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed, map_projection,
+    playback_at_round, projection_fitting, round_events, round_markers, round_story, scoreboard,
+    spot_box, spot_marks, spotlight, story_lines, view_fitting, view_focusing, weapon_table,
+    words_in,
 };
 
 use crate::open_match::Opened;
@@ -41,7 +43,20 @@ pub struct Replay {
     bookmarks: Vec<(u16, Tick)>,
     /// The story of the round whose ticks are held, told once they arrive.
     story: StoryLines,
+    /// The flag gone to last, as the map shows it while the replay is in it.
+    spot: Option<Spotlight>,
+    /// The part of the map its players move through, once its round's
+    /// ticks are held.
+    spot_box: Option<RadarBox>,
+    /// The flag's moment plays again from its start when it ends.
+    loops: bool,
+    /// The map zooms to the flag's moment while it plays.
+    zooms: bool,
 }
+
+/// How far the map may zoom in on a flag: enough to tell who stands where
+/// in a site, not so far that the room around is lost.
+const MOST_ZOOM: f32 = 2.5;
 
 /// A moment of the open match to play from, with the fight to show
 /// beside it: a death that has clips, for one.
@@ -78,6 +93,10 @@ impl Replay {
             aim: None,
             bookmarks: Vec::new(),
             story: StoryLines::default(),
+            spot: None,
+            spot_box: None,
+            loops: true,
+            zooms: true,
             open: opened.open,
         };
         replay.mark_round();
@@ -133,13 +152,71 @@ impl Replay {
             tick: flag_start(finding, &self.open.rounds),
         };
         let asked = aim_ask(finding).map(|ask| (finding.round, ask));
+        let spot = spotlight(finding, &self.open.kills, &self.open.rounds);
         self.command(command);
         self.asked = asked;
+        self.spot = Some(spot);
+        self.frame_spot();
         self.view_fight();
+    }
+
+    /// The part of the map the flag's players move through, once the
+    /// ticks of its round are held.
+    fn frame_spot(&mut self) {
+        self.spot_box = match (&self.spot, &self.projection) {
+            (Some(spot), Some(projection)) => spot_box(spot, &self.ticks, projection),
+            _ => None,
+        };
+    }
+
+    /// The flag on show while the replay is inside its moment.
+    fn spot_on_show(&self) -> Option<&Spotlight> {
+        let spot = self.spot.as_ref()?;
+        let here = self.missing_round().is_none();
+        (here && spot.holds(self.playback.round, self.playback.tick)).then_some(spot)
+    }
+
+    /// The flag's moment is on the map now: the loop and zoom switches
+    /// mean something.
+    pub fn shows_spot(&self) -> bool {
+        self.spot_on_show().is_some()
+    }
+
+    /// No flag is under review any more: the map shows everyone again.
+    pub fn leave_spot(&mut self) {
+        self.spot = None;
+        self.spot_box = None;
+    }
+
+    pub fn loops(&self) -> bool {
+        self.loops
+    }
+
+    pub fn toggle_loop(&mut self) {
+        self.loops = !self.loops;
+    }
+
+    pub fn zooms(&self) -> bool {
+        self.zooms
+    }
+
+    pub fn toggle_zoom(&mut self) {
+        self.zooms = !self.zooms;
+    }
+
+    /// How the map lies in a panel this size: zoomed to the flag's moment
+    /// while the replay is in it, and the whole map otherwise.
+    pub fn view(&self, panel: PanelSize) -> ViewTransform {
+        let focus = self.spot_box.filter(|_| self.zooms && self.shows_spot());
+        match focus {
+            Some(focus) => view_focusing(panel, focus, MOST_ZOOM),
+            None => view_fitting(panel),
+        }
     }
 
     /// Starts playing at a moment and shows the fight it names.
     pub fn go_to_moment(&mut self, moment: &ReplayMoment) {
+        self.leave_spot();
         self.command(PlaybackCommand::PlayFrom {
             round: moment.round,
             tick: moment.from,
@@ -260,8 +337,22 @@ impl Replay {
     /// Moves a playing replay on by `elapsed` of real time. It waits while
     /// the ticks of the round it has reached are still being read.
     pub fn advance(&mut self, elapsed: Duration) {
-        if self.missing_round().is_none() {
-            self.move_to(advance(self.playback, elapsed, &self.open.rounds));
+        if self.missing_round().is_some() {
+            return;
+        }
+        let before = self.playback.tick;
+        self.move_to(advance(self.playback, elapsed, &self.open.rounds));
+        let again = self
+            .spot
+            .as_ref()
+            .filter(|_| self.loops)
+            .filter(|spot| spot.played_past(self.playback.round, (before, self.playback.tick)))
+            .map(|spot| spot.from);
+        if let Some(from) = again {
+            self.command(PlaybackCommand::PlayFrom {
+                round: self.playback.round,
+                tick: from,
+            });
         }
     }
 
@@ -287,6 +378,7 @@ impl Replay {
             self.projection = projection_fitting(&ticks);
         }
         self.ticks = ticks;
+        self.frame_spot();
         self.view_fight();
         self.tell_round();
     }
@@ -314,6 +406,7 @@ impl Replay {
             out.dots.clear();
             out.grenades.clear();
             out.bomb = None;
+            out.spot = None;
             return;
         };
         let scene = ReplayScene {
@@ -330,6 +423,13 @@ impl Replay {
             view: paint.view,
         };
         fill_event_marks(&events, out);
+        out.spot = self.spot_on_show().map(|spot| {
+            let on = SpotView {
+                view: paint.view,
+                projection,
+            };
+            spot_marks(spot, &out.dots, on)
+        });
     }
 }
 

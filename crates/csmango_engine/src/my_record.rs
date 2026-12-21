@@ -102,3 +102,47 @@ pub fn my_record(
     }
     (!record.ends.is_empty()).then_some(record)
 }
+
+/// The match to look at next: the newest one with flags of the user's not
+/// judged yet. While the user is not known, the newest match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct UpNext {
+    /// Its place in the rows.
+    pub row: usize,
+    /// How it ended for the user. `None` while the user is not known.
+    pub end: Option<MatchEnd>,
+    /// The user's flags in it not judged yet. `None` while the user is
+    /// not known.
+    pub flags_left: Option<u16>,
+}
+
+/// `None` for an empty library, and once the user has judged every flag
+/// of theirs in every match they played.
+pub fn up_next(rows: &[MatchRow], me: Option<SteamId>, judgments: &Judgments) -> Option<UpNext> {
+    let newest_first = {
+        let mut places: Vec<usize> = (0..rows.len()).collect();
+        places.sort_by_key(|place| std::cmp::Reverse(rows[*place].added));
+        places
+    };
+    let mine = |place: &usize| {
+        let row = &rows[*place];
+        let line = row.line_of(me)?;
+        let left = line
+            .flags
+            .saturating_sub(judged_in(judgments, row.match_id, line));
+        (left > 0).then_some(UpNext {
+            row: *place,
+            end: Some(row.end_for(line.team)),
+            flags_left: Some(left),
+        })
+    };
+    let plays_in_any = rows.iter().any(|row| row.line_of(me).is_some());
+    if plays_in_any {
+        return newest_first.iter().find_map(mine);
+    }
+    newest_first.first().map(|place| UpNext {
+        row: *place,
+        end: None,
+        flags_left: None,
+    })
+}

@@ -18,6 +18,25 @@ pub enum Verdict {
     Wrong,
 }
 
+/// Why a flag was not on the user, when they say. "The flag is wrong"
+/// is the one that counts against the rule's thresholds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotOnMe {
+    TeammatesJob,
+    InfoPlay,
+    SaveRound,
+    FlagIsWrong,
+}
+
+/// Every reason, in the order they are offered.
+pub const NOT_ON_ME: [NotOnMe; 4] = [
+    NotOnMe::TeammatesJob,
+    NotOnMe::InfoPlay,
+    NotOnMe::SaveRound,
+    NotOnMe::FlagIsWrong,
+];
+
 /// One flag the user judged. It names its finding the way a finding's
 /// key does, with the player's Steam ID in place of their roster slot,
 /// so that it reads on its own outside the match.
@@ -32,6 +51,9 @@ pub struct Judgment {
     /// What the rule measured when the flag was judged, so that the
     /// judgment still says what it was about after the rule changes.
     pub evidence: Vec<Evidence>,
+    /// Why it was not on the user, if they said. Only a "not on me" has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<NotOnMe>,
 }
 
 /// Every judgment the user has made, in the order first made.
@@ -90,7 +112,33 @@ impl Judgments {
             event: of.finding.event,
             verdict,
             evidence: of.finding.evidence.clone(),
+            reason: None,
         });
+    }
+
+    /// Says why a flag set aside as not on the user was not; `None` takes
+    /// the reason back. A flag without that verdict keeps no reason.
+    pub fn give_reason(&mut self, of: &Judged<'_>, reason: Option<NotOnMe>) {
+        let place = self.place(of);
+        let judgment = place.and_then(|place| self.judged.get_mut(place));
+        if let Some(judgment) = judgment.filter(|judgment| judgment.verdict == Verdict::Wrong) {
+            judgment.reason = reason;
+        }
+    }
+
+    pub fn reason(&self, of: &Judged<'_>) -> Option<NotOnMe> {
+        let judgment = self.place(of).and_then(|place| self.judged.get(place))?;
+        judgment.reason
+    }
+
+    /// How many flags of a kind the user said the rule got wrong.
+    pub fn wrong_flags(&self, flag: Flag) -> usize {
+        self.judged
+            .iter()
+            .filter(|judgment| {
+                judgment.flag == flag && judgment.reason == Some(NotOnMe::FlagIsWrong)
+            })
+            .count()
     }
 
     /// How many flags of a kind were judged right, and how many wrong.

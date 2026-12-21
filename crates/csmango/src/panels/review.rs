@@ -3,23 +3,23 @@ use std::iter::successors;
 use std::rc::Rc;
 
 use csmango_engine::{
-    FindingFilter, FlagTopic, Focus, Judgments, Language, OpenMatch, PlayerFact, Settings, SteamId,
-    Verdict, Words, flag_topic, shows, words_in,
+    FindingFilter, Flag, FlagTopic, Focus, Judgments, Language, NOT_ON_ME, NotOnMe, OpenMatch,
+    PlayerFact, Settings, SteamId, Verdict, Words, flag_topic, shows, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
     FlagDetail, QueueLine, ReviewQueue, Step, flag_after, flag_detail, flag_title, flagged_rounds,
-    judge_request, judged_line, metric_lines, player_after, queue_line, set_aside_findings,
-    verdict_of,
+    judge_request, judged_line, metric_lines, player_after, queue_line, reason_of,
+    set_aside_findings, verdict_of,
 };
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::progress::Progress;
 use gpui_kit::component::{Selectable as _, Sizable as _};
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, ScrollHandle, SharedString, Stateful,
+    AnyElement, App, Context, Div, Entity, EventEmitter, FontWeight, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, ScrollHandle, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
@@ -48,7 +48,30 @@ pub(crate) struct ReviewPanel {
     scroll: ScrollHandle,
     /// The habit the user works on, shown over the queue.
     focus: Option<Focus>,
+    /// The last word the user gave, on one flag or on a kind of them, so
+    /// it can be taken back or given a reason.
+    last_word: Option<LastWord>,
+    /// A flag to select once the judgments come back: one whose "not on
+    /// me" was taken back, which the queue shows again.
+    select_when_judged: Option<usize>,
 }
+
+/// A verdict just given, on the flags it was given on.
+#[derive(Clone, Debug, PartialEq)]
+struct LastWord {
+    findings: Vec<usize>,
+    verdict: Verdict,
+}
+
+/// Asks the window for Settings, on its card of thresholds: the user said
+/// a rule keeps getting it wrong.
+pub(crate) struct OpenThresholds;
+
+impl EventEmitter<OpenThresholds> for ReviewPanel {}
+
+/// After how many "the flag is wrong" on one kind the app offers to
+/// loosen its rule.
+const WRONG_FLAGS_BEFORE_TUNING: usize = 3;
 
 /// One entry of a filter's menu.
 struct FilterChoice {
@@ -92,6 +115,8 @@ impl ReviewPanel {
             one_at_a_time: false,
             scroll: ScrollHandle::new(),
             focus: None,
+            last_word: None,
+            select_when_judged: None,
         }
     }
 
@@ -104,6 +129,7 @@ impl ReviewPanel {
             .map(|replay| ReviewQueue::new(replay.open(), &self.settings));
         self.queue = queue;
         self.lists_all = false;
+        self.last_word = None;
         self.refresh_set_aside(cx);
     }
 
@@ -131,6 +157,9 @@ impl ReviewPanel {
     pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
         self.judgments = judgments;
         self.refresh_set_aside(cx);
+        if let Some(finding) = self.select_when_judged.take() {
+            self.select(finding, cx);
+        }
     }
 
     /// The current focus, if the user has one.
@@ -232,11 +261,89 @@ impl ReviewPanel {
     }
 
     fn judge(&mut self, verdict: Option<Verdict>, cx: &mut Context<Self>) {
-        let selected = self.queue.as_ref().and_then(ReviewQueue::selected);
-        let request = selected.and_then(|finding| {
-            let replay = self.replay.borrow();
-            judge_request(replay.as_ref()?.open(), finding, verdict)
+        let Some(selected) = self.queue.as_ref().and_then(ReviewQueue::selected) else {
+            return;
+        };
+        self.give_word(&[selected], verdict);
+        self.last_word = verdict.map(|verdict| LastWord {
+            findings: vec![selected],
+            verdict,
         });
+        cx.notify();
+    }
+
+    /// Sends the user's word on each of these flags to be kept.
+    fn give_word(&self, findings: &[usize], verdict: Option<Verdict>) {
+        let replay = self.replay.borrow();
+        let Some(open) = replay.as_ref().map(Replay::open) else {
+            return;
+        };
+        for finding in findings {
+            if let Some(request) = judge_request(open, *finding, verdict) {
+                self.store.ask(Ask::Judge(Box::new(request)));
+            }
+        }
+    }
+
+    /// Gives every flag of a kind the queue shows, not judged yet, the same
+    /// verdict: a mistake made again, judged once.
+    fn judge_kind(&mut self, kind: Flag, verdict: Verdict, cx: &mut Context<Self>) {
+        let findings: Vec<usize> = {
+            let replay = self.replay.borrow();
+            let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
+                return;
+            };
+            let open = replay.open();
+            queue
+                .of_kind(kind, open)
+                .into_iter()
+                .filter(|finding| verdict_of(&self.judgments, open, *finding).is_none())
+                .collect()
+        };
+        if findings.is_empty() {
+            return;
+        }
+        self.give_word(&findings, Some(verdict));
+        self.last_word = Some(LastWord { findings, verdict });
+        cx.notify();
+    }
+
+    /// Takes back the last word given. A flag that comes back into the
+    /// queue is selected again.
+    pub(crate) fn undo_last(&mut self, cx: &mut Context<Self>) {
+        let Some(word) = self.last_word.take() else {
+            return;
+        };
+        self.give_word(&word.findings, None);
+        if word.findings.len() == 1 {
+            self.select_when_judged = word.findings.first().copied();
+        }
+        cx.notify();
+    }
+
+    /// Why the flag last set aside was not on the user. The same reason
+    /// again takes it back.
+    fn give_reason(&mut self, reason: NotOnMe, cx: &mut Context<Self>) {
+        let Some(LastWord {
+            findings,
+            verdict: Verdict::Wrong,
+        }) = &self.last_word
+        else {
+            return;
+        };
+        let [finding] = findings.as_slice() else {
+            return;
+        };
+        let request = {
+            let replay = self.replay.borrow();
+            replay.as_ref().and_then(|replay| {
+                let open = replay.open();
+                let said = reason_of(&self.judgments, open, *finding);
+                let mut request = judge_request(open, *finding, Some(Verdict::Wrong))?;
+                request.reason = (said != Some(reason)).then_some(reason);
+                Some(request)
+            })
+        };
         if let Some(request) = request {
             self.store.ask(Ask::Judge(Box::new(request)));
         }
@@ -338,11 +445,20 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    /// The timeline marks the flags this queue shows.
+    /// The timeline marks the flags this queue shows. With no flag
+    /// selected any more, the map shows everyone again.
     fn mark_flags(&self, cx: &mut Context<Self>) {
         let Some(filter) = self.queue.as_ref().map(ReviewQueue::filter) else {
             return;
         };
+        if self
+            .queue
+            .as_ref()
+            .and_then(ReviewQueue::selected)
+            .is_none()
+        {
+            self.replay_panel.update(cx, ReplayPanel::leave_flag);
+        }
         self.replay_panel
             .update(cx, |panel, cx| panel.show_flags(filter, cx));
         self.mark_flagged_rounds(cx);
@@ -500,8 +616,8 @@ impl ReviewPanel {
         cx: &Context<Self>,
     ) -> Button {
         let (id, label, tip) = match verdict {
-            Verdict::Right => ("judge-right", "Fair", "Fair (R)"),
-            Verdict::Wrong => ("judge-wrong", "Not a mistake", "Not a mistake (W)"),
+            Verdict::Right => ("judge-right", "My mistake", "My mistake (R)"),
+            Verdict::Wrong => ("judge-wrong", "Not on me", "Not on me (W)"),
         };
         style::small(style::quiet_button(id, label))
             .selected(said == Some(verdict))
@@ -509,7 +625,8 @@ impl ReviewPanel {
             .on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
     }
 
-    /// Was the flag fair: two labelled buttons, the one already said held down.
+    /// Was it the user's mistake: two labelled buttons, the one already
+    /// said held down.
     fn verdict_marks(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
         style::row()
             .gap_1()
@@ -559,6 +676,20 @@ impl ReviewPanel {
             .child(body)
     }
 
+    /// What a closed row names: where it happened, and whose it is when
+    /// the list holds everyone's.
+    fn row_text(&self, line: &QueueLine) -> String {
+        let everyone = self
+            .queue
+            .as_ref()
+            .is_none_or(|queue| queue.filter().player.is_none());
+        match (&line.place, everyone) {
+            (Some(place), true) => format!("{} · {place}", line.who),
+            (Some(place), false) => place.clone(),
+            (None, _) => line.who.clone(),
+        }
+    }
+
     fn closed_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Stateful<Div> {
         let index = flag.index;
         style::list_row(("flag", index), cx)
@@ -578,7 +709,7 @@ impl ReviewPanel {
                     .min_w_0()
                     .truncate()
                     .font_weight(FontWeight::MEDIUM)
-                    .child(flag.line.who.clone()),
+                    .child(self.row_text(&flag.line)),
             )
             .children(said_mark(flag.said, cx))
             .child(
@@ -648,11 +779,11 @@ impl ReviewPanel {
         open: &OpenMatch,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let count = queue
-            .order()
-            .iter()
-            .filter(|index| open.findings.get(**index).is_some_and(|f| f.flag == kind))
-            .count();
+        let pattern = queue.pattern(kind, open);
+        let where_most = pattern
+            .place
+            .map(|(place, count)| style::note(format!("{count} at {place}"), cx).text_xs());
+        let mark_all = (pattern.count >= 2).then(|| self.mark_all_menu(kind, cx));
         style::row()
             .w_full()
             .px_2()
@@ -663,12 +794,72 @@ impl ReviewPanel {
             .child(
                 div()
                     .size_2()
+                    .flex_none()
                     .rounded_sm()
                     .bg(topic_color(flag_topic(kind), cx)),
             )
-            .child(style::group_label(flag_title(kind, &self.words), cx).flex_1())
-            .child(style::count(count, cx))
+            .child(style::group_label(flag_title(kind, &self.words), cx))
+            .child(style::count(pattern.count, cx))
+            .children(where_most)
+            .child(div().flex_1())
+            .children(mark_all)
             .into_any_element()
+    }
+
+    /// One verdict for every flag of a kind not judged yet.
+    fn mark_all_menu(&self, kind: Flag, cx: &Context<Self>) -> impl IntoElement + use<> {
+        let panel = cx.entity();
+        let id = SharedString::from(format!("mark-all-{}", csmango_engine::flag_key(kind)));
+        style::small(style::ghost_button(id, "Mark all"))
+            .dropdown_caret(true)
+            .dropdown_menu(move |menu, _, _| {
+                let (mine, not_mine) = (panel.clone(), panel.clone());
+                menu.item(
+                    PopupMenuItem::new("All my mistake").on_click(move |_, _, cx| {
+                        mine.update(cx, |panel, cx| panel.judge_kind(kind, Verdict::Right, cx));
+                    }),
+                )
+                .item(
+                    PopupMenuItem::new("All not on me").on_click(move |_, _, cx| {
+                        not_mine.update(cx, |panel, cx| panel.judge_kind(kind, Verdict::Wrong, cx));
+                    }),
+                )
+            })
+    }
+
+    /// The last word given, with the way to take it back and, after "not
+    /// on me", to say why. Three "the flag is wrong" on one kind bring the
+    /// offer to loosen its rule.
+    fn last_word_line(&self, open: &OpenMatch, cx: &Context<Self>) -> Option<Div> {
+        let word = self.last_word.as_ref()?;
+        let first = open.findings.get(*word.findings.first()?)?;
+        let what = word_text(word, first, &self.words);
+        let undo = style::small(style::ghost_button("undo-verdict", "Undo"))
+            .tooltip("Undo (Ctrl Z)")
+            .on_click(cx.listener(|panel, _, _, cx| panel.undo_last(cx)));
+        let head = style::row()
+            .w_full()
+            .gap_2()
+            .items_center()
+            .child(style::icon(Ic::Undo2, style::quiet_color(cx)).small())
+            .child(style::note(what, cx).flex_1().min_w_0().truncate())
+            .child(undo);
+        let single = word.findings.len() == 1 && word.verdict == Verdict::Wrong;
+        let reasons = single.then(|| self.reasons_row(open, word.findings[0], cx));
+        let tune = single.then(|| self.tune_offer(first.flag, cx)).flatten();
+        Some(
+            style::surface(cx)
+                .w_full()
+                .flex_none()
+                .px_3()
+                .py_2()
+                .flex()
+                .flex_col()
+                .gap_1p5()
+                .child(head)
+                .children(reasons)
+                .children(tune),
+        )
     }
 
     /// Before the first flag: how much there is, what the rules measured,
@@ -790,9 +981,74 @@ impl ReviewPanel {
                 .px_1()
                 .gap_2()
                 .items_center()
-                .child(style::note(format!("{count} marked not a mistake"), cx))
+                .child(style::note(format!("{count} marked not on me"), cx))
                 .child(toggle),
         )
+    }
+}
+
+impl ReviewPanel {
+    /// "Why?" and a chip for each reason, the one given held down.
+    fn reasons_row(&self, open: &OpenMatch, finding: usize, cx: &Context<Self>) -> Div {
+        let said = reason_of(&self.judgments, open, finding);
+        let lead = style::row()
+            .gap_1()
+            .items_center()
+            .flex_wrap()
+            .child(style::note("Why?", cx).pr_1());
+        NOT_ON_ME.iter().fold(lead, |row, reason| {
+            let reason = *reason;
+            let id = SharedString::from(format!("reason-{}", reason_name(reason)));
+            let chip = style::small(style::quiet_button(id, reason_name(reason)))
+                .selected(said == Some(reason))
+                .on_click(cx.listener(move |panel, _, _, cx| panel.give_reason(reason, cx)));
+            row.child(chip)
+        })
+    }
+
+    /// After a few "the flag is wrong" on one kind, the way to its rule's
+    /// thresholds.
+    fn tune_offer(&self, kind: Flag, cx: &Context<Self>) -> Option<Div> {
+        let wrong = self.judgments.wrong_flags(kind);
+        if wrong < WRONG_FLAGS_BEFORE_TUNING {
+            return None;
+        }
+        let open_thresholds = style::small(style::ghost_button("loosen-rule", "Loosen it"))
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(OpenThresholds)));
+        Some(
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(style::note(
+                    format!("You said this flag was wrong {wrong} times."),
+                    cx,
+                ))
+                .child(open_thresholds),
+        )
+    }
+}
+
+/// "Not on me: Untraded, teammate close, R8", or for a kind marked at
+/// once, "My mistake: 4 × Crosshair far off".
+fn word_text(word: &LastWord, first: &csmango_engine::Finding, words: &Words) -> String {
+    let said = match word.verdict {
+        Verdict::Right => "My mistake",
+        Verdict::Wrong => "Not on me",
+    };
+    let title = flag_title(first.flag, words);
+    match word.findings.len() {
+        1 => format!("{said}: {title}, R{}", first.round),
+        count => format!("{said}: {count} × {title}"),
+    }
+}
+
+/// A reason the user may give for "not on me", as its chip says it.
+fn reason_name(reason: NotOnMe) -> &'static str {
+    match reason {
+        NotOnMe::TeammatesJob => "Teammate's job",
+        NotOnMe::InfoPlay => "Info play",
+        NotOnMe::SaveRound => "Save round",
+        NotOnMe::FlagIsWrong => "The flag is wrong",
     }
 }
 
@@ -912,7 +1168,8 @@ impl Render for ReviewPanel {
         let open = replay.open();
         let body = body
             .children(self.focus_banner(queue, open, cx))
-            .child(self.filters(queue, open, cx));
+            .child(self.filters(queue, open, cx))
+            .children(self.last_word_line(open, cx));
         let body = if self.one_at_a_time {
             body.child(self.walk(queue, open, cx))
         } else {

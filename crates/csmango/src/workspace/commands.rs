@@ -137,6 +137,16 @@ impl Workspace {
             Do::OpenRow => self.open_row(cx),
             Do::Playback(command) => self.play(command, cx),
             Do::Players => self.toggle_players(cx),
+            Do::Loop => {
+                if let Some(library) = self.library() {
+                    library.replay.update(cx, ReplayPanel::toggle_loop);
+                }
+            }
+            Do::Zoom => {
+                if let Some(library) = self.library() {
+                    library.replay.update(cx, ReplayPanel::toggle_zoom);
+                }
+            }
             Do::Bookmark => {
                 if let Some(library) = self.library() {
                     library.notes.read(cx).bookmark_here();
@@ -325,6 +335,7 @@ impl Workspace {
                 review.update(cx, |review, cx| review.set_filter(filter, cx));
             }
             ReviewDo::ThisIsMe => review.read(cx).say_this_is_me(),
+            ReviewDo::Undo => review.update(cx, ReviewPanel::undo_last),
         }
     }
 

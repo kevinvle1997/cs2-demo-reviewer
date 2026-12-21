@@ -110,6 +110,32 @@ pub fn map_title(map: &str) -> String {
     )
 }
 
+/// A callout as players say it: the game writes "PalaceInterior" and
+/// "CTSpawn", which read as "Palace Interior" and "CT Spawn".
+#[must_use]
+pub fn place_title(place: &str) -> String {
+    let letters: Vec<char> = place
+        .chars()
+        .map(|c| if c == '_' { ' ' } else { c })
+        .collect();
+    let mut said = String::with_capacity(place.len() + 4);
+    for (at, letter) in letters.iter().enumerate() {
+        let before = at.checked_sub(1).and_then(|at| letters.get(at));
+        let after = letters.get(at + 1);
+        let starts_a_word = letter.is_uppercase()
+            && before.is_some_and(|before| {
+                before.is_lowercase()
+                    || before.is_ascii_digit()
+                    || (before.is_uppercase() && after.is_some_and(|after| after.is_lowercase()))
+            });
+        if starts_a_word {
+            said.push(' ');
+        }
+        said.push(*letter);
+    }
+    said
+}
+
 /// The file a map's radar image is kept in, or `None` for a map name that
 /// is not safe to use as a file name. Map names come out of demos.
 pub fn radar_file_name(map: &str) -> Option<String> {
@@ -158,4 +184,18 @@ fn radar_image(file: ArchiveFile) -> Option<RadarImage> {
             map: map.to_owned(),
             png: file.contents,
         })
+}
+
+#[cfg(test)]
+mod place_tests {
+    use super::place_title;
+
+    #[test]
+    fn callouts_read_as_words() {
+        assert_eq!(place_title("PalaceInterior"), "Palace Interior");
+        assert_eq!(place_title("CTSpawn"), "CT Spawn");
+        assert_eq!(place_title("BombsiteA"), "Bombsite A");
+        assert_eq!(place_title("Middle"), "Middle");
+        assert_eq!(place_title("back_alley"), "back alley");
+    }
 }

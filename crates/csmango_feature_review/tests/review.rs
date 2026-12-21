@@ -266,7 +266,7 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     assert_eq!(next_run, reply.value, "the next run reads the same");
     assert_eq!(
         judged_line(&next_run),
-        "1 fair, 0 not a mistake",
+        "1 my mistake, 0 not on me",
         "the count for under the queue"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
