@@ -212,7 +212,7 @@ pub(crate) fn main_button(id: &'static str, label: impl Into<SharedString>) -> B
     Button::new(id).primary().label(label)
 }
 
-pub(crate) fn quiet_button(id: &'static str, label: impl Into<SharedString>) -> Button {
+pub(crate) fn quiet_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
     Button::new(id).outline().label(label)
 }
 
@@ -519,7 +519,7 @@ pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Butt
 }
 
 /// A control that steps back until it is wanted: words, no outline.
-pub(crate) fn ghost_button(id: &'static str, label: impl Into<SharedString>) -> Button {
+pub(crate) fn ghost_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
     Button::new(id).ghost().label(label)
 }
 

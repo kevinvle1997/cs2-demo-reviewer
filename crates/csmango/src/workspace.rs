@@ -1,6 +1,6 @@
 mod commands;
 
-use csmango_engine::{FlagTopic, Judgments, MatchRow, Settings, map_title, score};
+use csmango_engine::{FlagTopic, JobRow, Judgments, MatchRow, Settings, map_title, score};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::component::sidebar::{
     Sidebar, SidebarFooter, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
@@ -17,13 +17,15 @@ use crate::key_sheet::key_sheet;
 use crate::keys::{Do, key_label};
 use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
+use crate::panels::library::ShowActivity;
 use crate::panels::{
-    AimPanel, ClipsPanel, FocusPanel, FramesPanel, LibraryPanel, MachinePanel, NotesPanel,
-    RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel, ThresholdsPanel, UpdatesPanel,
+    ActivityPanel, AimPanel, ClipsPanel, FocusPanel, FoldersPanel, FramesPanel, LibraryPanel,
+    MachinePanel, NotesPanel, RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel,
+    ThresholdsPanel, UpdatesPanel,
 };
 use crate::store_thread::{
-    Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told, UserData,
-    start_store_thread,
+    ActivityShown, Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told,
+    UserData, start_store_thread,
 };
 use crate::style::{self, Ic, ThemeChoice};
 
@@ -54,6 +56,8 @@ const SHEET_KEY: &str = "?";
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
     Matches,
+    /// What the app imports by itself, and what failed.
+    Activity,
     Review,
     Deaths,
     Scoreboard,
@@ -67,7 +71,9 @@ impl Screen {
     fn plays_the_match(self) -> bool {
         match self {
             Self::Review | Self::Deaths | Self::Notes => true,
-            Self::Matches | Self::Scoreboard | Self::Focus | Self::Settings => false,
+            Self::Matches | Self::Activity | Self::Scoreboard | Self::Focus | Self::Settings => {
+                false
+            }
         }
     }
 }
@@ -75,6 +81,7 @@ impl Screen {
 /// One card of Settings, for the sidebar to lead to it alone.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPart {
+    Library,
     Clips,
     Thresholds,
     Appearance,
@@ -89,7 +96,11 @@ struct PartName {
     label: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 6] = [
+const SETTINGS_PARTS: [PartName; 7] = [
+    PartName {
+        part: SettingsPart::Library,
+        label: "Library",
+    },
     PartName {
         part: SettingsPart::Clips,
         label: "Clips",
@@ -219,6 +230,9 @@ struct Library {
     thresholds: Entity<ThresholdsPanel>,
     notes: Entity<NotesPanel>,
     focus: Entity<FocusPanel>,
+    activity: Entity<ActivityPanel>,
+    /// The Library card of Settings.
+    folders: Entity<FoldersPanel>,
 }
 
 impl Library {
@@ -279,10 +293,15 @@ impl Library {
 
     /// Whether a text box holds the keyboard, so single keys must rest.
     fn is_typing(&self, window: &Window, cx: &App) -> bool {
-        self.notes.read(cx).is_typing(window, cx) || self.focus.read(cx).is_typing(window, cx)
+        self.notes.read(cx).is_typing(window, cx)
+            || self.focus.read(cx).is_typing(window, cx)
+            || self.list.read(cx).is_typing(window, cx)
     }
 
     fn show_settings(&self, settings: &Settings, cx: &mut Context<Workspace>) {
+        self.folders.update(cx, |folders, cx| {
+            folders.show_settings(settings.watch.clone(), cx);
+        });
         self.recording.update(cx, |recording, cx| {
             recording.show_settings(settings.clips.clone(), cx);
         });
@@ -296,6 +315,22 @@ impl Library {
             .update(cx, |list, cx| list.show_me(settings.my_steam_id, cx));
         self.thresholds
             .update(cx, |thresholds, cx| thresholds.show_settings(settings, cx));
+    }
+
+    fn show_imports(&self, imports: Vec<JobRow>, cx: &mut Context<Workspace>) {
+        let kept = imports.clone();
+        self.list.update(cx, |list, cx| list.show_imports(kept, cx));
+        self.activity
+            .update(cx, |activity, cx| activity.show_imports(imports, cx));
+    }
+
+    fn show_activity(&self, shown: ActivityShown, cx: &mut Context<Workspace>) {
+        let game_replays = shown.game_replays.clone();
+        self.folders.update(cx, |folders, cx| {
+            folders.show_game_replays(game_replays, cx)
+        });
+        self.activity
+            .update(cx, |activity, cx| activity.show_activity(shown, cx));
     }
 
     fn show_judgments(&self, judgments: Judgments, cx: &mut Context<Workspace>) {
@@ -369,16 +404,7 @@ impl Workspace {
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
             Shows::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
         } else {
-            let library = open_library_panels(&frame_loop, window, cx);
-            if !launch.demos.is_empty() {
-                library.store.ask(Ask::ImportDemos(launch.demos.clone()));
-            }
-            // The sidebar and the aim drawer follow what the replay has open.
-            cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
-            // The sidebar counts what the two lists hold.
-            cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
-            cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
-            Shows::Library(Box::new(library))
+            Shows::Library(open_library(launch, &frame_loop, window, cx))
         };
         Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
@@ -402,9 +428,8 @@ impl Workspace {
         };
         match told {
             Told::Matches { matches, art } => library.show_matches(matches, art, cx),
-            Told::Imports(imports) => library
-                .list
-                .update(cx, |list, cx| list.show_imports(imports, cx)),
+            Told::Imports(imports) => library.show_imports(imports, cx),
+            Told::Activity(shown) => library.show_activity(*shown, cx),
             Told::Said(said) => library
                 .list
                 .update(cx, |list, cx| list.show_sentence(said, cx)),
@@ -591,6 +616,10 @@ impl Workspace {
         let matches = SidebarGroup::new("LIBRARY").child(
             SidebarMenu::new()
                 .child(self.sidebar_item("Matches", Ic::Library, Screen::Matches, cx))
+                .child(counted(
+                    self.sidebar_item("Activity", Ic::Activity, Screen::Activity, cx),
+                    Some(library.activity.read(cx).open_count()).filter(|open| *open > 0),
+                ))
                 .child(self.sidebar_item("Focus", Ic::Goal, Screen::Focus, cx)),
         );
         let app = SidebarMenu::new()
@@ -710,6 +739,13 @@ impl Workspace {
         Some(library.recording.clone())
     }
 
+    fn folders(&self) -> Option<Entity<FoldersPanel>> {
+        let Shows::Library(library) = &self.shows else {
+            return None;
+        };
+        Some(library.folders.clone())
+    }
+
     fn thresholds(&self) -> Option<Entity<ThresholdsPanel>> {
         let Shows::Library(library) = &self.shows else {
             return None;
@@ -726,6 +762,7 @@ impl Workspace {
             .map(|named| {
                 let card = settings_card(named.label, cx);
                 match named.part {
+                    SettingsPart::Library => card.children(self.folders()),
                     SettingsPart::Clips => card.children(self.recording()),
                     SettingsPart::Thresholds => card.children(self.thresholds()),
                     SettingsPart::Appearance => card.child(self.theme_row(cx)),
@@ -826,6 +863,7 @@ impl Workspace {
     fn library_screens(&self, library: &Library, cx: &Context<Self>) -> Div {
         let screen = match self.screen {
             Screen::Matches => library.list.clone().into_any_element(),
+            Screen::Activity => library.activity.clone().into_any_element(),
             Screen::Review => self.match_screen(library, SideList::Flags, cx),
             Screen::Deaths => self.match_screen(library, SideList::Deaths, cx),
             Screen::Scoreboard => self.scoreboard_screen(library, cx),
@@ -912,6 +950,32 @@ fn nothing_open(cx: &App) -> Div {
         ))
 }
 
+/// The library's panels, with the demos named on the command line asked
+/// for and the workspace following what they show.
+fn open_library(
+    launch: &Launch,
+    frame_loop: &Entity<FrameLoop>,
+    window: &Window,
+    cx: &mut Context<Workspace>,
+) -> Box<Library> {
+    let library = open_library_panels(frame_loop, window, cx);
+    if !launch.demos.is_empty() {
+        library.store.ask(Ask::ImportDemos(launch.demos.clone()));
+    }
+    // The sidebar and the aim drawer follow what the replay has open.
+    cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
+    // The sidebar counts what the two lists hold.
+    cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
+    cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
+    cx.observe(&library.activity, |_, _, cx| cx.notify())
+        .detach();
+    let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
+        workspace.show_screen(Screen::Activity, cx);
+    });
+    to_activity.detach();
+    Box::new(library)
+}
+
 fn open_library_panels(
     frame_loop: &Entity<FrameLoop>,
     window: &Window,
@@ -930,6 +994,8 @@ fn open_library_panels(
             .new(|cx| ThresholdsPanel::new(replay.read(cx).shared_replay(), store.clone(), cx)),
         notes: cx.new(|cx| NotesPanel::new(replay.clone(), store.clone(), cx)),
         focus: cx.new(|_| FocusPanel::new(store.clone())),
+        activity: cx.new(|_| ActivityPanel::new(store.clone())),
+        folders: cx.new(|_| FoldersPanel::new(store.clone())),
         replay,
         store,
     }

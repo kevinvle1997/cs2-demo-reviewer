@@ -2,9 +2,11 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use csmango_engine::{
-    ImportStage, JobId, JobRow, JobState, MatchId, Problem, Supervised, Supervision, WorkerEvent,
-    WorkerLine, WorkerPlaces, import_arguments, job_state_from_json, job_state_json, new_jobs,
-    next_job, resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem,
+    RunConditions, Supervised, Supervision, Until, WorkerEvent, WorkerLine, WorkerPlaces,
+    after_failure, found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait,
+    may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again, tries_of,
+    worker_line_from, worker_line_text,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -12,6 +14,7 @@ fn job(id: u64, state: JobState) -> JobRow {
         id: JobId(id),
         demo: PathBuf::from(format!("demo-{id}.dem")),
         state,
+        origin: JobOrigin::Handed,
     }
 }
 
@@ -48,7 +51,7 @@ fn the_oldest_queued_job_runs_next() {
         job(2, JobState::Queued),
     ];
     assert_eq!(
-        next_job(&jobs).map(|job| job.id),
+        next_job(&jobs, &FREE).map(|job| job.id),
         Some(JobId(2)),
         "job 1 is done and job 2 is older than job 3"
     );
@@ -222,4 +225,235 @@ fn text_that_is_not_a_worker_line_is_ignored() {
         Supervision::Kill,
         "and noise does not count as being heard from"
     );
+}
+
+/// A PC with CS2 closed, at a fixed time, in this version of the app.
+const FREE: RunConditions<'static> = RunConditions {
+    game_running: false,
+    now_ms: 1_000_000,
+    app_version: "0.1.0",
+};
+
+const MINUTE_MS: u64 = 60_000;
+
+fn failed_with(problem: Problem, tries_before: u32) -> JobState {
+    after_failure(Failure {
+        problem,
+        tries_before,
+        now_ms: FREE.now_ms,
+        app_version: FREE.app_version,
+    })
+}
+
+fn waiting_until(problem: Problem, tries: u32, at_ms: u64) -> JobState {
+    JobState::Waiting {
+        problem,
+        tries,
+        until: Until::Time { at_ms },
+    }
+}
+
+#[test]
+fn a_download_that_failed_is_tried_after_a_minute_then_ten_then_an_hour_then_left() {
+    let problem = Problem::DownloadFailed;
+    let waits: Vec<JobState> = (0..4)
+        .map(|tries| failed_with(problem.clone(), tries))
+        .collect();
+    let now = FREE.now_ms;
+    assert_eq!(
+        waits,
+        [
+            waiting_until(problem.clone(), 1, now + MINUTE_MS),
+            waiting_until(problem.clone(), 2, now + 10 * MINUTE_MS),
+            waiting_until(problem.clone(), 3, now + 60 * MINUTE_MS),
+            JobState::Failed { problem },
+        ],
+        "three tries further apart, then the user is shown it"
+    );
+}
+
+#[test]
+fn a_job_blocked_by_the_open_game_is_tried_every_minute_ten_times() {
+    let tenth = failed_with(Problem::GameIsOpen, 9);
+    let now = FREE.now_ms;
+    assert_eq!(
+        tenth,
+        waiting_until(Problem::GameIsOpen, 10, now + MINUTE_MS),
+        "the tenth failure still waits a minute"
+    );
+    let eleventh = failed_with(Problem::GameIsOpen, 10);
+    assert_eq!(
+        eleventh,
+        JobState::Failed {
+            problem: Problem::GameIsOpen
+        },
+        "the eleventh is left for the user"
+    );
+}
+
+#[test]
+fn a_bug_is_tried_once_more_and_a_broken_demo_never() {
+    let now = FREE.now_ms;
+    assert_eq!(
+        failed_with(Problem::WorkerStopped, 0),
+        waiting_until(Problem::WorkerStopped, 1, now + MINUTE_MS),
+        "a stopped worker may be a fluke"
+    );
+    assert_eq!(
+        failed_with(Problem::WorkerStopped, 1),
+        JobState::Failed {
+            problem: Problem::WorkerStopped
+        },
+        "twice is not a fluke"
+    );
+    for problem in [Problem::NotADemo, Problem::DemoUnreadable] {
+        assert_eq!(
+            failed_with(problem.clone(), 0),
+            JobState::Failed {
+                problem: problem.clone()
+            },
+            "{problem:?} does not mend by waiting"
+        );
+    }
+}
+
+#[test]
+fn a_demo_the_app_cannot_read_yet_waits_for_another_version_of_the_app() {
+    let waiting = failed_with(Problem::DemoFailedChecks, 0);
+    let expected = JobState::Waiting {
+        problem: Problem::DemoFailedChecks,
+        tries: 1,
+        until: Until::NewerApp {
+            version: "0.1.0".to_owned(),
+        },
+    };
+    assert_eq!(waiting, expected, "it waits for an update");
+    let row = JobRow {
+        state: waiting,
+        ..job(1, JobState::Queued)
+    };
+    assert!(!may_run(&row, &FREE), "not in the app it failed in");
+    let updated = RunConditions {
+        app_version: "0.2.0",
+        ..FREE
+    };
+    assert!(may_run(&row, &updated), "the next version tries it");
+    assert_eq!(tries_of(&row.state), 1, "it has failed once");
+}
+
+#[test]
+fn a_waiting_job_runs_once_its_time_has_come() {
+    let row = job(
+        1,
+        waiting_until(Problem::DownloadFailed, 1, FREE.now_ms + 1),
+    );
+    assert!(!may_run(&row, &FREE), "a millisecond early");
+    let later = RunConditions {
+        now_ms: FREE.now_ms + 1,
+        ..FREE
+    };
+    assert!(may_run(&row, &later), "on time");
+}
+
+#[test]
+fn work_the_app_found_waits_while_cs2_runs_and_work_the_user_handed_over_does_not() {
+    let found = found_jobs(vec![PathBuf::from("a.dem")], &[job(1, JobState::Queued)]);
+    let jobs = [found[0].clone(), job(3, JobState::Queued)];
+    assert_eq!(jobs[0].id, JobId(2), "found jobs are numbered on as well");
+    let playing = RunConditions {
+        game_running: true,
+        ..FREE
+    };
+    assert_eq!(
+        next_job(&jobs, &playing).map(|job| job.id),
+        Some(JobId(3)),
+        "the user's own demo runs while CS2 does"
+    );
+    assert_eq!(
+        next_job(&jobs, &FREE).map(|job| job.id),
+        Some(JobId(2)),
+        "the found one, being older, runs once CS2 closes"
+    );
+}
+
+#[test]
+fn trying_again_queues_a_failed_or_waiting_job_and_nothing_else() {
+    let failed = job(
+        1,
+        JobState::Failed {
+            problem: Problem::NotADemo,
+        },
+    );
+    let waiting = job(2, waiting_until(Problem::DownloadFailed, 2, 5));
+    let queued: Vec<Option<JobState>> = [failed, waiting, job(3, JobState::Queued)]
+        .iter()
+        .map(|row| tried_again(row).map(|row| row.state))
+        .collect();
+    assert_eq!(
+        queued,
+        [Some(JobState::Queued), Some(JobState::Queued), None],
+        "only a job that failed can be tried again"
+    );
+}
+
+#[test]
+fn a_waiting_job_still_waits_after_the_app_starts_again() {
+    let waiting = job(1, waiting_until(Problem::DownloadFailed, 2, 5));
+    assert_eq!(
+        resumed_jobs(vec![waiting.clone()]),
+        [waiting],
+        "its wait and its tries are kept"
+    );
+}
+
+/// A job, the moment it is looked at, and what it waits for then.
+type WaitCase = (JobRow, RunConditions<'static>, JobWait);
+
+fn wait_cases() -> Vec<WaitCase> {
+    let playing = RunConditions {
+        game_running: true,
+        ..FREE
+    };
+    let found = |state: JobState| JobRow {
+        origin: JobOrigin::Found,
+        ..job(1, state)
+    };
+    let later = FREE.now_ms + MINUTE_MS;
+    vec![
+        (job(1, JobState::Queued), playing, JobWait::InLine),
+        (found(JobState::Queued), playing, JobWait::ForTheGame),
+        (found(JobState::Queued), FREE, JobWait::InLine),
+        (
+            found(waiting_until(Problem::DownloadFailed, 1, later)),
+            playing,
+            JobWait::ForTime { at_ms: later },
+        ),
+        (
+            found(failed_with(Problem::DemoFailedChecks, 0)),
+            FREE,
+            JobWait::ForUpdate,
+        ),
+        (
+            job(
+                1,
+                JobState::Failed {
+                    problem: Problem::NotADemo,
+                },
+            ),
+            FREE,
+            JobWait::ForYou,
+        ),
+        (
+            job(1, JobState::Running { stage: None }),
+            FREE,
+            JobWait::Running,
+        ),
+    ]
+}
+
+#[test]
+fn each_job_says_what_it_waits_for() {
+    for (row, when, expected) in wait_cases() {
+        assert_eq!(job_wait(&row, &when), expected, "{row:?} with {when:?}");
+    }
 }

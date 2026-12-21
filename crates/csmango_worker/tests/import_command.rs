@@ -188,3 +188,37 @@ fn with_lines_an_import_names_each_stage_and_then_the_match() {
         "a match already stored is named at once, with no stage run"
     );
 }
+
+/// The one demo a library holds, as the library keeps it: packed by zstd.
+fn packed_demo(library: &PathBuf) -> PathBuf {
+    let is_packed = |file: &PathBuf| file.to_string_lossy().ends_with(".dem.zst");
+    let packed = files_under(library).into_iter().find(is_packed);
+    packed.expect("the library keeps the demo packed")
+}
+
+#[test]
+#[ignore = "needs fixture demos: run cargo xtask fixtures"]
+fn a_packed_demo_is_unpacked_and_stored_as_the_same_match() {
+    let first = scratch_library("import_packed_source");
+    let first_argument = first.to_string_lossy();
+    let plain = run_worker(&["import", "--library", &first_argument, VALVE_FIXTURE]);
+    assert_eq!(plain.exit, ExitCode::SUCCESS, "stored: {}", plain.err);
+    let packed = packed_demo(&first);
+    let second = scratch_library("import_packed");
+    let (second_argument, packed_argument) = (second.to_string_lossy(), packed.to_string_lossy());
+    let ran = run_worker(&["import", "--library", &second_argument, &packed_argument]);
+    assert_eq!(ran.exit, ExitCode::SUCCESS, "stored: {}", ran.err);
+    assert_summary_and_log(&ran);
+    let match_line = |ran: &Ran| {
+        ran.out
+            .lines()
+            .find(|line| line.contains("Match"))
+            .map(str::to_owned)
+    };
+    assert_eq!(
+        match_line(&ran),
+        match_line(&plain),
+        "the packed file names the match its demo names"
+    );
+    assert_one_demo_and_one_bundle(&second);
+}

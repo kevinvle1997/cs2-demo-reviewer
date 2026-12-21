@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
-    FileFacts, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
-    MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo, TableDriver, TableRead,
-    TableWrite, UNTUNED, import_demo,
+    Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DemoPacking, DriverBuild,
+    DriverError, FileFacts, FileSeen, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId,
+    JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo,
+    TableDriver, TableRead, TableWrite, UNTUNED, import_demo, packing_of,
 };
 
 use super::{Scripted, eventful_demo};
@@ -30,7 +30,11 @@ impl LibraryDriver for MemoryStore {
     }
 
     fn digest(&self, bytes: &[u8]) -> String {
-        format!("digest of {} bytes", bytes.len())
+        use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+        // Any change to the bytes changes the digest, as BLAKE3's would.
+        let mut hasher = DefaultHasher::new();
+        bytes.hash(&mut hasher);
+        format!("digest {:016x}", hasher.finish())
     }
 
     fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError> {
@@ -61,6 +65,22 @@ impl LibraryDriver for MemoryStore {
             });
         }
         Ok(DEMO.to_vec())
+    }
+
+    /// A packed file here is its packing's first bytes and then the demo
+    /// itself, so unpacking takes the first bytes off.
+    fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError> {
+        let magic = match packing_of(file) {
+            DemoPacking::Plain => 0,
+            DemoPacking::Gzip => 2,
+            DemoPacking::Bzip2 => 3,
+            DemoPacking::Zstd => 4,
+        };
+        let demo = file.get(magic..).ok_or_else(|| DriverError {
+            reason: Reason::PackedDemoBroken("shorter than its first bytes".to_owned()),
+        })?;
+        let kept = usize::try_from(limit.0 + 1).unwrap_or(usize::MAX);
+        Ok(demo.iter().copied().take(kept).collect())
     }
 
     fn bundle_folder(&self, id: MatchId) -> PathBuf {
@@ -217,6 +237,7 @@ pub(crate) fn match_id(store: &MemoryStore) -> MatchId {
 pub(crate) struct MemoryIndex {
     pub(crate) matches: RefCell<Vec<MatchRow>>,
     pub(crate) jobs: RefCell<Vec<JobRow>>,
+    pub(crate) taken: RefCell<Vec<FileSeen>>,
 }
 
 impl IndexDriver for MemoryIndex {
@@ -264,5 +285,17 @@ impl IndexDriver for MemoryIndex {
 
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError> {
         Ok(self.jobs.borrow().clone())
+    }
+
+    fn taken_files(&self) -> Result<Vec<FileSeen>, DriverError> {
+        Ok(self.taken.borrow().clone())
+    }
+
+    fn put_taken_file(&self, file: &FileSeen) -> Result<(), DriverError> {
+        let mut taken = self.taken.borrow_mut();
+        if !taken.contains(file) {
+            taken.push(file.clone());
+        }
+        Ok(())
     }
 }

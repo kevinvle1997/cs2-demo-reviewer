@@ -135,6 +135,16 @@ fn stop_the_game() {
     let _ = said("taskkill", &["/IM", GAME_PROGRAM, "/F"]);
 }
 
+/// `cs2.exe` where Steam installed it, in whichever of its libraries.
+pub(crate) fn found_game() -> Option<PathBuf> {
+    let steam = steam_folder()?;
+    let vdf = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")).ok();
+    let mut libraries = vdf.map(|vdf| steam_libraries_in(&vdf)).unwrap_or_default();
+    libraries.push(steam);
+    let in_library = |library: &PathBuf| program_at(&library.join(GAME_IN_LIBRARY), GAME_PROGRAM);
+    libraries.iter().find_map(in_library)
+}
+
 fn steam_folder() -> Option<PathBuf> {
     let registry = said("reg", &["query", STEAM_REGISTRY_KEY, "/v", "SteamPath"])?;
     steam_folder_in(&registry)
@@ -145,13 +155,7 @@ impl HlaeRecorder {
         if let Some(asked) = &self.asked.game {
             return program_at(asked, GAME_PROGRAM);
         }
-        let steam = steam_folder()?;
-        let vdf = fs::read_to_string(steam.join("steamapps/libraryfolders.vdf")).ok();
-        let mut libraries = vdf.map(|vdf| steam_libraries_in(&vdf)).unwrap_or_default();
-        libraries.push(steam);
-        let in_library =
-            |library: &PathBuf| program_at(&library.join(GAME_IN_LIBRARY), GAME_PROGRAM);
-        libraries.iter().find_map(in_library)
+        found_game()
     }
 
     fn hlae(&self) -> Option<PathBuf> {

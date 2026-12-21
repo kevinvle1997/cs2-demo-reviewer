@@ -9,7 +9,7 @@ use common::VALVE_FIXTURE;
 use csmango_driver_library::open_library;
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    ImportStage, JobId, JobRow, JobState, Problem, Reason, Supervision, WorkerPlaces,
+    ImportStage, JobId, JobOrigin, JobRow, JobState, Problem, Reason, Supervision, WorkerPlaces,
     import_arguments, supervise, supervised,
 };
 
@@ -26,6 +26,7 @@ fn job_for(demo: &str) -> JobRow {
         id: JobId(1),
         demo: PathBuf::from(demo),
         state: JobState::Queued,
+        origin: JobOrigin::Handed,
     }
 }
 

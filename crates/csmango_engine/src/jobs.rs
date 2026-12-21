@@ -4,9 +4,11 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::constants::WORKER_QUIET_LIMIT;
+use crate::constants::{
+    BUG_RETRY_AFTER, NOT_READY_RETRY_AFTER, NOT_READY_TRIES, RETRY_AFTER, WORKER_QUIET_LIMIT,
+};
 use crate::driver::WorkerEvent;
-use crate::problem::Problem;
+use crate::problem::{FailureClass, Problem, failure_class};
 use crate::types::MatchId;
 
 /// A stage of an import that takes long enough to be worth naming while it
@@ -32,6 +34,19 @@ pub struct JobRow {
     pub id: JobId,
     pub demo: PathBuf,
     pub state: JobState,
+    pub origin: JobOrigin,
+}
+
+/// Who asked for a job. What the user asked for runs at once; what the
+/// app found by itself waits until the PC is free for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobOrigin {
+    /// Dropped on the window or opened with the app.
+    #[default]
+    Handed,
+    /// Found in a watched folder.
+    Found,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -48,6 +63,44 @@ pub enum JobState {
     Failed {
         problem: Problem,
     },
+    /// Failed, and tried again by itself later.
+    Waiting {
+        problem: Problem,
+        /// How many times it has failed so far.
+        tries: u32,
+        until: Until,
+    },
+}
+
+/// What a job that failed waits for before it is tried again.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "until", rename_all = "snake_case")]
+pub enum Until {
+    /// A time, in milliseconds since 1970.
+    Time { at_ms: u64 },
+    /// An app other than the one it failed in: a demo the parser could
+    /// not read yet is tried again after an update.
+    NewerApp { version: String },
+}
+
+/// What decides whether a job may start now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RunConditions<'a> {
+    /// Work the app found by itself waits while CS2 runs.
+    pub game_running: bool,
+    pub now_ms: u64,
+    pub app_version: &'a str,
+}
+
+/// How a job that just failed goes on: tried again later by itself, or
+/// left for the user, by what kind of failure it was.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure<'a> {
+    pub problem: Problem,
+    /// How many times the job had failed before this.
+    pub tries_before: u32,
+    pub now_ms: u64,
+    pub app_version: &'a str,
 }
 
 /// The text a job's state is stored as.
@@ -59,8 +112,18 @@ pub fn job_state_from_json(json: &str) -> Option<JobState> {
     serde_json::from_str(json).ok()
 }
 
-/// A job for each demo, numbered on from the jobs there already are.
+/// A job for each demo the user handed over, numbered on from the jobs
+/// there already are.
 pub fn new_jobs(demos: Vec<PathBuf>, known: &[JobRow]) -> Vec<JobRow> {
+    jobs_of(demos, known, JobOrigin::Handed)
+}
+
+/// A job for each demo found in a watched folder.
+pub fn found_jobs(demos: Vec<PathBuf>, known: &[JobRow]) -> Vec<JobRow> {
+    jobs_of(demos, known, JobOrigin::Found)
+}
+
+fn jobs_of(demos: Vec<PathBuf>, known: &[JobRow], origin: JobOrigin) -> Vec<JobRow> {
     let last = known.iter().map(|job| job.id.0).max().unwrap_or(0);
     demos
         .into_iter()
@@ -69,6 +132,7 @@ pub fn new_jobs(demos: Vec<PathBuf>, known: &[JobRow]) -> Vec<JobRow> {
             id: JobId(id),
             demo,
             state: JobState::Queued,
+            origin,
         })
         .collect()
 }
@@ -82,16 +146,128 @@ pub fn resumed_jobs(jobs: Vec<JobRow>) -> Vec<JobRow> {
             state: JobState::Queued,
             ..job
         },
-        JobState::Queued | JobState::Done { .. } | JobState::Failed { .. } => job,
+        JobState::Queued
+        | JobState::Done { .. }
+        | JobState::Failed { .. }
+        | JobState::Waiting { .. } => job,
     };
     jobs.into_iter().map(resumed).collect()
 }
 
-/// The job to run next: the oldest one still queued.
-pub fn next_job(jobs: &[JobRow]) -> Option<&JobRow> {
+/// The job to run next: the oldest one that may run now.
+pub fn next_job<'a>(jobs: &'a [JobRow], when: &RunConditions<'_>) -> Option<&'a JobRow> {
     jobs.iter()
-        .filter(|job| job.state == JobState::Queued)
+        .filter(|job| may_run(job, when))
         .min_by_key(|job| job.id)
+}
+
+/// A queued job may run, and a waiting one once what it waits for came,
+/// but what the app found by itself never while CS2 runs.
+pub fn may_run(job: &JobRow, when: &RunConditions<'_>) -> bool {
+    let free = job.origin == JobOrigin::Handed || !when.game_running;
+    let due = match &job.state {
+        JobState::Queued => true,
+        JobState::Waiting { until, .. } => may_run_by_time(until, when),
+        JobState::Running { .. } | JobState::Done { .. } | JobState::Failed { .. } => false,
+    };
+    free && due
+}
+
+/// How many times a job has failed so far.
+pub fn tries_of(state: &JobState) -> u32 {
+    match state {
+        JobState::Waiting { tries, .. } => *tries,
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Done { .. }
+        | JobState::Failed { .. } => 0,
+    }
+}
+
+/// The state a job takes after it failed. One rule per failure class, so
+/// a new Problem is handled the moment it is classed.
+pub fn after_failure(failure: Failure<'_>) -> JobState {
+    let tries = failure.tries_before + 1;
+    let at = |after: Duration| Until::Time {
+        at_ms: failure.now_ms + u64::try_from(after.as_millis()).unwrap_or(u64::MAX),
+    };
+    let until = match failure_class(&failure.problem) {
+        FailureClass::Transient => RETRY_AFTER.get(tries as usize - 1).copied().map(at),
+        FailureClass::NotReady => (tries <= NOT_READY_TRIES).then(|| at(NOT_READY_RETRY_AFTER)),
+        FailureClass::Bug => (tries == 1).then(|| at(BUG_RETRY_AFTER)),
+        FailureClass::Unsupported => (tries == 1).then(|| Until::NewerApp {
+            version: failure.app_version.to_owned(),
+        }),
+        FailureClass::NeedsUser | FailureClass::Corrupt | FailureClass::Expired => None,
+    };
+    match until {
+        Some(until) => JobState::Waiting {
+            problem: failure.problem,
+            tries,
+            until,
+        },
+        None => JobState::Failed {
+            problem: failure.problem,
+        },
+    }
+}
+
+/// Where a job that is not done stands, as the Activity screen says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum JobWait {
+    Running,
+    /// Runs when the jobs before it are done.
+    InLine,
+    /// Found by the app, and held back while CS2 runs.
+    ForTheGame,
+    /// Failed, and tried again by itself at this time.
+    ForTime {
+        at_ms: u64,
+    },
+    /// Failed, and tried again by itself after an update.
+    ForUpdate,
+    /// Failed, and left for the user.
+    ForYou,
+    Done,
+}
+
+pub fn job_wait(job: &JobRow, when: &RunConditions<'_>) -> JobWait {
+    let held = job.origin == JobOrigin::Found && when.game_running;
+    let due = match &job.state {
+        JobState::Running { .. } => return JobWait::Running,
+        JobState::Done { .. } => return JobWait::Done,
+        JobState::Failed { .. } => return JobWait::ForYou,
+        JobState::Queued => true,
+        JobState::Waiting { until, .. } => may_run_by_time(until, when),
+    };
+    match (&job.state, due, held) {
+        (_, true, true) => JobWait::ForTheGame,
+        (_, true, false) => JobWait::InLine,
+        (JobState::Waiting { until, .. }, false, _) => match until {
+            Until::Time { at_ms } => JobWait::ForTime { at_ms: *at_ms },
+            Until::NewerApp { .. } => JobWait::ForUpdate,
+        },
+        (_, false, _) => JobWait::InLine,
+    }
+}
+
+fn may_run_by_time(until: &Until, when: &RunConditions<'_>) -> bool {
+    match until {
+        Until::Time { at_ms } => *at_ms <= when.now_ms,
+        Until::NewerApp { version } => version != when.app_version,
+    }
+}
+
+/// The user asks for a job that failed to be tried again now.
+pub fn tried_again(job: &JobRow) -> Option<JobRow> {
+    let failed = matches!(
+        job.state,
+        JobState::Failed { .. } | JobState::Waiting { .. }
+    );
+    failed.then(|| JobRow {
+        state: JobState::Queued,
+        ..job.clone()
+    })
 }
 
 /// The files a worker is pointed at: the library it stores into, and the
@@ -136,6 +312,7 @@ pub fn catch_up_job(match_id: MatchId) -> JobRow {
         id: JobId(0),
         demo: PathBuf::from(match_id.hex()),
         state: JobState::Queued,
+        origin: JobOrigin::Found,
     }
 }
 

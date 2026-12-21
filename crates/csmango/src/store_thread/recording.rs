@@ -60,7 +60,7 @@ impl Store {
 
     /// What the recorder says about this PC. An error (no Windows) reads
     /// as nothing found.
-    fn recorder_facts(&self, settings: &Settings) -> RecorderFacts {
+    pub(super) fn recorder_facts(&self, settings: &Settings) -> RecorderFacts {
         let recorder = open_recorder_driver(recorder_places(settings, &self.data_folder));
         recorder.facts().unwrap_or(RecorderFacts {
             game_found: false,

@@ -10,6 +10,7 @@ use crate::machine::MachineFacts;
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
 use crate::types::{Bytes, MatchId};
+use crate::watch::FileSeen;
 
 /// The seam for demo files. A driver reports what the file says and fails one
 /// way. The engine makes the decisions.
@@ -65,6 +66,9 @@ pub trait LibraryDriver {
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     /// A stored demo as it was imported, read back in whole.
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
+    /// A packed demo file unpacked, stopping a byte past `limit`. Which
+    /// packing it is comes from `packing_of`.
+    fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError>;
     /// Where a match's bundle is kept, whether or not it has one yet.
     fn bundle_folder(&self, id: MatchId) -> PathBuf;
     /// The manifest of a stored match, or `None` if the match has no bundle.
@@ -103,6 +107,9 @@ pub trait IndexDriver {
     fn remove_job(&self, id: JobId) -> Result<(), DriverError>;
     /// Oldest first.
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;
+    /// Every file a watched folder ever handed over.
+    fn taken_files(&self) -> Result<Vec<FileSeen>, DriverError>;
+    fn put_taken_file(&self, file: &FileSeen) -> Result<(), DriverError>;
 }
 
 /// One file out of a fetched archive, under the name the archive gives it.
@@ -154,6 +161,14 @@ pub enum WorkerEvent {
 }
 
 /// The seam for the PC the app runs on.
+/// The seam for folders the app watches for new demos.
+pub trait FolderDriver {
+    /// The files in a folder, not looking into folders inside it.
+    fn files_in(&self, folder: &Path) -> Result<Vec<FileSeen>, DriverError>;
+    /// Where CS2 keeps the matches it downloads, when CS2 is found.
+    fn game_replays(&self) -> Option<PathBuf>;
+}
+
 pub trait MachineDriver {
     fn data_folder(&self) -> Result<PathBuf, DriverError>;
     /// `folder` names the disk whose free space is reported. It need not exist yet.
@@ -213,6 +228,8 @@ pub enum Reason {
     RecorderFailed(String),
     /// The game ran past its limit and was stopped.
     RecorderTimedOut,
+    /// A packed demo that does not unpack, with the system's text.
+    PackedDemoBroken(String),
     /// The update script could not be started, with the system's text.
     UpdaterNotStarted(String),
     /// A library failure no mapping claims, with the library's own text.
@@ -242,6 +259,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::SteamNotRunning => Problem::SteamNotRunning,
         Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
         Reason::RecorderTimedOut => Problem::RecordingTimedOut,
+        Reason::PackedDemoBroken(text) => noted(text, Problem::PackedDemoBroken, diagnostics),
         Reason::UpdaterNotStarted(text) => noted(text, Problem::UpdaterNotStarted, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }

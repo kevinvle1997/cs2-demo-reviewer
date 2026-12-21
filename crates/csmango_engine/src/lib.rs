@@ -22,6 +22,8 @@ mod log;
 mod jobs;
 
 mod driver;
+mod packed;
+mod watch;
 
 mod bundle;
 mod gate;
@@ -90,6 +92,7 @@ mod engine;
 mod import;
 mod index;
 mod match_line;
+mod match_query;
 mod my_record;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
@@ -120,11 +123,14 @@ pub use decoded::{
 pub use demo::{DemoHeader, DemoOutline, DemoPlayer};
 pub use driver::{
     ArchiveFile, ArchiveRequest, DemoDriver, DownloadDriver, DriverBuild, DriverError, FileFacts,
-    Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker, SettingsDriver,
-    StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent, problem_from,
+    FolderDriver, Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker,
+    SettingsDriver, StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent,
+    problem_from,
 };
 pub use engagements::{Engagement, Fighter, round_engagements};
-pub use engine::{Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine};
+pub use engine::{
+    Machine, check_demo_size, demo_facts, demo_header, demo_outline, read_machine, unpacked_demo,
+};
 pub use event_facts::{
     BlindFact, BombFact, DamageFact, EventFacts, GrenadeFact, GrenadePaths, PurchaseFact, ShotFact,
     Site,
@@ -146,13 +152,15 @@ pub use import::{
     stale_matches, stored_match, stored_round,
 };
 pub use index::{
-    IndexDrivers, IndexPlan, IndexRefresh, IndexRequest, MatchRow, StoredStamp, index_match,
-    plan_index, refresh_index,
+    IndexDrivers, IndexPlan, IndexRefresh, IndexRequest, MatchRow, analysis_stamp, index_match,
+    plan_index, refresh_index, stale_in_index, todays_analysis,
 };
 pub use jobs::{
-    ImportStage, JobId, JobRow, JobState, Supervised, Supervision, WorkerLine, WorkerPlaces,
-    catch_up_arguments, catch_up_job, import_arguments, job_state_from_json, job_state_json,
-    new_jobs, next_job, resumed_jobs, supervise, supervised, worker_line_from, worker_line_text,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, RunConditions, Supervised,
+    Supervision, Until, WorkerLine, WorkerPlaces, after_failure, catch_up_arguments, catch_up_job,
+    found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait, may_run, new_jobs,
+    next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
+    worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
 pub use list_place::{ListStep, place_after};
@@ -163,10 +171,12 @@ pub use maps::{
     radar_file_name, radar_pos,
 };
 pub use match_line::PlayerLine;
+pub use match_query::{MatchColumn, MatchQuery, SortOrder, maps_in, matches_shown};
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
 pub use my_record::{MatchEnd, MyRecord, judged_in, my_record};
 pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
+pub use packed::{DemoPacking, packing_of};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,
@@ -208,6 +218,10 @@ pub use video::{
     ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameStream, FramesHeld,
     PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoDriver,
     VideoFrame,
+};
+pub use watch::{
+    FileSeen, WatchChange, WatchSettings, files_to_take, is_demo_name, watch_changed,
+    watched_folders,
 };
 pub use weapons::{Gun, WeaponClass, WeaponTable, weapon_table};
 pub use words::{Language, Message, Reply, Words, problem_message, words_in};

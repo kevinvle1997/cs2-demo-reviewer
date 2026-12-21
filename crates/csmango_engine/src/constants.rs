@@ -77,6 +77,22 @@ pub(crate) const SCHEMA_VERSION: u32 = 4;
 /// silence is a worker that hangs, even on a slow disk.
 pub(crate) const WORKER_QUIET_LIMIT: Duration = Duration::from_secs(300);
 
+/// A job that failed for a passing reason, such as the network, is tried
+/// again after each of these in turn, and then left for the user. A minute
+/// rides out a blip; an hour, an outage.
+pub(crate) const RETRY_AFTER: [Duration; 3] = [
+    Duration::from_secs(60),
+    Duration::from_secs(10 * 60),
+    Duration::from_secs(60 * 60),
+];
+/// A job that failed because something was not ready yet is tried again
+/// this often, this many times: ten minutes in all.
+pub(crate) const NOT_READY_RETRY_AFTER: Duration = Duration::from_secs(60);
+pub(crate) const NOT_READY_TRIES: u32 = 10;
+/// A bug may be a fluke of the moment, so it is tried once more, a
+/// minute later, before the user is shown it.
+pub(crate) const BUG_RETRY_AFTER: Duration = Duration::from_secs(60);
+
 /// CS2 runs and records 64 ticks a second, on every server.
 pub(crate) const TICKS_PER_SECOND: f64 = 64.0;
 

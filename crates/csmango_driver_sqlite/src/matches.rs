@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::HashMap;
 
 use csmango_engine::{GameBuild, MatchId, MatchRow, PlayerLine, Score, SteamId, Team, UnixMillis};
 use rusqlite::{Connection, Row, params};
@@ -8,12 +8,13 @@ use crate::failure::not_ours;
 /// A match already listed keeps the time it was first added.
 const PUT: &str = "
     INSERT INTO matches (match_id, map, game_build, rounds, score_a, score_b, players, kills,
-                         manifest_digest, added_ms)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                         manifest_digest, added_ms, analysis)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
     ON CONFLICT (match_id) DO UPDATE SET
         map = excluded.map, game_build = excluded.game_build, rounds = excluded.rounds,
         score_a = excluded.score_a, score_b = excluded.score_b, players = excluded.players,
-        kills = excluded.kills, manifest_digest = excluded.manifest_digest
+        kills = excluded.kills, manifest_digest = excluded.manifest_digest,
+        analysis = excluded.analysis
 ";
 
 const PUT_LINE: &str = "
@@ -24,7 +25,7 @@ const PUT_LINE: &str = "
 
 const ALL: &str = "
     SELECT match_id, map, game_build, rounds, score_a, score_b, players, kills,
-           manifest_digest, added_ms
+           manifest_digest, added_ms, analysis
     FROM matches
     ORDER BY added_ms DESC, match_id
 ";
@@ -52,6 +53,7 @@ pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<(
             row.kills,
             row.manifest_digest,
             added_ms,
+            row.analysis,
         ],
     )?;
     put_lines(&writing, row)?;
@@ -96,15 +98,28 @@ pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<MatchRow>> {
     Ok(rows)
 }
 
-/// Every player's line, by the match it belongs to, in slot order.
-fn all_lines(connection: &Connection) -> rusqlite::Result<BTreeMap<String, Vec<PlayerLine>>> {
+/// Every player's line, by the match it belongs to, in slot order. The
+/// lines come grouped by match, so a match's ID is read as text once per
+/// match, not once per line: at 5,000 matches that is most of the time.
+fn all_lines(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<PlayerLine>>> {
     let mut query = connection.prepare(ALL_LINES)?;
-    let mut lines: BTreeMap<String, Vec<PlayerLine>> = BTreeMap::new();
-    let read = query.query_map([], |row| Ok((row.get::<_, String>(0)?, player_line(row)?)))?;
-    for line in read {
-        let (match_id, line) = line?;
-        lines.entry(match_id).or_default().push(line);
+    let mut lines: HashMap<String, Vec<PlayerLine>> = HashMap::new();
+    let mut current: Option<(String, Vec<PlayerLine>)> = None;
+    let mut read = query.query([])?;
+    while let Some(row) = read.next()? {
+        let match_id = row.get_ref(0)?.as_str()?;
+        let line = player_line(row)?;
+        match &mut current {
+            Some((id, kept)) if id == match_id => kept.push(line),
+            Some(_) | None => {
+                let next = (match_id.to_owned(), vec![line]);
+                if let Some((id, kept)) = current.replace(next) {
+                    lines.insert(id, kept);
+                }
+            }
+        }
     }
+    lines.extend(current);
     Ok(lines)
 }
 
@@ -152,6 +167,7 @@ fn match_row(row: &Row<'_>) -> rusqlite::Result<MatchRow> {
         kills: row.get(7)?,
         lines: Vec::new(),
         manifest_digest: row.get(8)?,
+        analysis: row.get(10)?,
         added: UnixMillis(added_ms.cast_unsigned()),
     })
 }

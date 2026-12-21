@@ -9,6 +9,14 @@ publish.workspace = true
 csmango_engine.workspace = true
 blake3 = "1"
 zstd = "0.14"
+# Unpacking the demos Valve (bzip2) and others (gzip) send. Both are pure
+# Rust and offered under MIT or Apache-2.0.
+bzip2-rs = "0.1"
+flate2 = "1"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+flate2 = "1"
+zstd = "0.14"

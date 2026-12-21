@@ -42,6 +42,7 @@ pub enum Problem {
     RecorderSetupFailed,
     /// CS2 needs Steam open and signed in to start, even through HLAE.
     SteamNotRunning,
+    PackedDemoBroken,
     UpdaterNotStarted,
 }
 
@@ -88,6 +89,7 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::RecordingFailed => FailureClass::Bug,
         Problem::RecordingTimedOut => FailureClass::Bug,
         Problem::SteamNotRunning => FailureClass::NotReady,
+        Problem::PackedDemoBroken => FailureClass::Corrupt,
         Problem::UpdaterNotStarted => FailureClass::NeedsUser,
     }
 }

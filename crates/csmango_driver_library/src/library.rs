@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use csmango_engine::{DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo};
+use csmango_engine::{
+    Bytes, DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo, packing_of,
+};
 
 use crate::files::{
     check_stored_demo, compress_demo, file_facts, folders_in, make_folder, move_into_place,
@@ -128,6 +130,10 @@ impl LibraryDriver for FolderLibrary {
 
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError> {
         read_stored_demo(&self.demo_file(id))
+    }
+
+    fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError> {
+        crate::unpack::unpacked(packing_of(file), file, limit)
     }
 
     fn bundle_folder(&self, id: MatchId) -> PathBuf {
