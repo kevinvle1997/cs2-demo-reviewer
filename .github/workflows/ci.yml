@@ -1,17 +1,24 @@
 name: CI
 
+# Pull requests and main only. A change that touches nothing but docs runs
+# nothing: Windows minutes on a private repo are billed at twice the rate.
+# macOS lives in macos.yml and only runs when started by hand.
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   pull_request:
-  schedule:
-    # macOS is checked once a week, Monday morning UTC.
-    - cron: "17 6 * * 1"
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# A new push to a pull request (or to main) stops the run it replaces.
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -19,6 +26,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
+  # Line numbers in test panics, without full debug info: smaller caches to
+  # save and restore, and faster links. Release keeps its own setting.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
 
 defaults:
   run:
@@ -27,7 +37,6 @@ defaults:
 jobs:
   windows:
     name: Windows (Done command, release build)
-    if: github.event_name != 'schedule'
     runs-on: windows-latest
     timeout-minutes: 90
     steps:
@@ -35,6 +44,10 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main saves a cache. Pull requests read main's, so they don't
+          # push it out of the 10 GB limit with copies of their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --all --check
       - name: Lint
@@ -74,7 +87,6 @@ jobs:
 
   linux:
     name: Linux (everything below the window, fixture demos)
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -82,6 +94,10 @@ jobs:
       - name: Install the pinned toolchain
         run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component clippy,rustfmt
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main saves a cache. Pull requests read main's, so they don't
+          # push it out of the 10 GB limit with copies of their own.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Format
         run: cargo fmt --all --check
       # The window is built and checked on Windows and macOS. Leaving it out
@@ -100,26 +116,8 @@ jobs:
       - name: Test against the fixture demos
         run: cargo test -p csmango_driver_demoparser -p csmango_worker -- --ignored
 
-  macos:
-    name: macOS (Done command, weekly)
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install the pinned toolchain
-        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal --component clippy,rustfmt
-      - uses: Swatinem/rust-cache@v2
-      - name: Format
-        run: cargo fmt --all --check
-      - name: Lint
-        run: cargo clippy --workspace --all-targets -- -D warnings
-      - name: Test
-        run: cargo test --workspace
-
   licences:
     name: Licences, sources and bans
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

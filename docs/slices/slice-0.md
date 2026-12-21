@@ -131,7 +131,7 @@ sketch. Say so if one should go the other way.
     says so.
 15. **The app crate has no tests of its own.** Every decision it shows is an
     engine function with a test, and the window is checked by running it.
-16. **CI checks Windows and Linux on every push and macOS once a week.**
+16. **CI checks Windows and Linux on pull requests and main; macOS only by hand.**
     Linux covers everything below the window. Only Windows builds the
     release app, which is the artifact you download.
 
