@@ -16,6 +16,7 @@ a note and the code disagree, the code is right.
 | [slice-8.md](slice-8.md) | Recording clips through HLAE |
 | [declutter.md](declutter.md), [crafted-look.md](crafted-look.md), [sidebar.md](sidebar.md) | UI passes |
 | [logo-and-fonts.md](logo-and-fonts.md) | The pixel mango mark and font choices |
+| [ux-deeper.md](ux-deeper.md) | Knowing who you are, Up next, grouped repeats, verdicts, the flag on the map |
 | [keyboard.md](keyboard.md) | Keyboard navigation and the command palette |
 | [spike-a.md](spike-a.md) | Measuring frame times on a real PC |
 | [spike-c.md](spike-c.md) | Recording with HLAE by hand |

@@ -7,12 +7,13 @@ use std::sync::Arc;
 
 use csmango_engine::{
     BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, PlayerSlot,
-    ScreenPos, Side, stack_labels, view_fitting,
+    ScreenPos, Side, SpotMarks, stack_labels,
 };
 use csmango_feature_replay::{Replay, ReplayPaint};
 use gpui_kit::{
-    App, BorderStyle, Bounds, Corners, FontWeight, Hsla, Pixels, Point, RenderImage, ShapedLine,
-    SharedString, TextAlign, TextRun, Window, fill, point, px, quad, size, transparent_black,
+    App, BorderStyle, Bounds, Corners, FontWeight, Hsla, PathBuilder, Pixels, Point, RenderImage,
+    ShapedLine, SharedString, TextAlign, TextRun, Window, fill, point, px, quad, size,
+    transparent_black,
 };
 
 use crate::style;
@@ -46,6 +47,15 @@ const NAME_SIDE_BAR: f32 = 2.0;
 const OWN_RING_GAP: f32 = 5.0;
 /// One pixel at 100%, two at 175% and up: as thin as the dots' outline.
 const OWN_RING_WIDTH: f32 = 1.5;
+/// While a flag is on show, the players it is not about fade back.
+const BYSTANDER_OPACITY: f32 = 0.3;
+/// The lines a flag draws: from the enemy to the player, and to the
+/// nearest teammate; and the ring of the rule's distance.
+const FIGHT_LINE_WIDTH: f32 = 2.0;
+const MATE_LINE_WIDTH: f32 = 1.5;
+const LIMIT_RING_WIDTH: f32 = 1.5;
+const LIMIT_RING_OPACITY: f32 = 0.8;
+const LIMIT_AREA_OPACITY: f32 = 0.08;
 
 /// Everything one frame's paint needs, gathered before the canvas runs.
 pub(crate) struct ReplayPaintJob {
@@ -72,14 +82,14 @@ pub(crate) fn paint_replay(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let view = view_fitting(PanelSize {
-        width: bounds.size.width.as_f32(),
-        height: bounds.size.height.as_f32(),
-    });
     let replay = job.replay.borrow();
     let Some(replay) = replay.as_ref() else {
         return;
     };
+    let view = replay.view(PanelSize {
+        width: bounds.size.width.as_f32(),
+        height: bounds.size.height.as_f32(),
+    });
     let mut draw_list = job.draw_list.borrow_mut();
     replay.fill(&ReplayPaint { view: &view }, &mut draw_list);
     let radar = square(
@@ -95,8 +105,98 @@ pub(crate) fn paint_replay(
     if !painted {
         window.paint_quad(fill(radar, job.floor));
     }
+    if let Some(spot) = &draw_list.spot {
+        paint_spot(job, spot, bounds.origin, window);
+    }
     paint_marks(job, &draw_list, bounds.origin, window);
-    paint_names(job, &draw_list.dots, bounds.origin, window, cx);
+    paint_names(job, &draw_list, bounds.origin, window, cx);
+    if let Some((_, mate, units)) = draw_list.spot.as_ref().and_then(|spot| spot.teammate) {
+        let tag = format!("{units:.0} u");
+        paint_tag(job, (&tag, mate), bounds.origin, window, cx);
+    }
+}
+
+/// What the rule measured, under the players: the ring of its distance
+/// around the player, the line to the nearest teammate, and the line from
+/// the enemy in the fight.
+fn paint_spot(job: &ReplayPaintJob, spot: &SpotMarks, origin: Point<Pixels>, window: &mut Window) {
+    if let Some((center, radius)) = spot.ring {
+        window.paint_quad(quad(
+            circle(origin, center, radius),
+            px(radius),
+            job.warn.opacity(LIMIT_AREA_OPACITY),
+            px(LIMIT_RING_WIDTH),
+            job.warn.opacity(LIMIT_RING_OPACITY),
+            BorderStyle::default(),
+        ));
+    }
+    if let Some((from, to, _)) = spot.teammate {
+        paint_line(window, (origin, from, to), MATE_LINE_WIDTH, job.label);
+    }
+    for (from, to) in &spot.lines {
+        paint_line(window, (origin, *from, *to), FIGHT_LINE_WIDTH, job.warn);
+    }
+}
+
+/// A straight line between two points of the panel.
+fn paint_line(
+    window: &mut Window,
+    (origin, from, to): (Point<Pixels>, ScreenPos, ScreenPos),
+    width: f32,
+    color: Hsla,
+) {
+    let mut path = PathBuilder::stroke(px(width));
+    path.move_to(point(origin.x + px(from.x), origin.y + px(from.y)));
+    path.line_to(point(origin.x + px(to.x), origin.y + px(to.y)));
+    // A line too short to build is not worth drawing.
+    if let Ok(path) = path.build() {
+        window.paint_path(path, color);
+    }
+}
+
+/// A short label on a patch, under a point: the distance to a teammate.
+fn paint_tag(
+    job: &ReplayPaintJob,
+    (text, under): (&str, ScreenPos),
+    origin: Point<Pixels>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let text = SharedString::from(text.to_owned());
+    let run = TextRun {
+        len: text.len(),
+        font: window.text_style().font(),
+        color: job.label,
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line = window
+        .text_system()
+        .shape_line(text, px(NAME_SIZE), &[run], None);
+    let width = line.width.as_f32() + 2.0 * NAME_PAD_X;
+    let top_left = point(
+        origin.x + px(under.x - width / 2.0),
+        origin.y + px(under.y + NAME_GAP + NAME_PAD_Y),
+    );
+    let patch = Bounds::new(top_left, size(px(width), px(NAME_LINE + 2.0 * NAME_PAD_Y)));
+    window.paint_quad(quad(
+        patch,
+        px(NAME_CORNER),
+        job.label_back,
+        px(0.0),
+        transparent_black(),
+        BorderStyle::default(),
+    ));
+    let text_at = point(top_left.x + px(NAME_PAD_X), top_left.y + px(NAME_PAD_Y));
+    line.paint(text_at, px(NAME_LINE), TextAlign::Left, None, window, cx)
+        .ok();
+}
+
+/// Whether a player's dot is drawn in full: always, unless a flag is on
+/// show that is about someone else.
+fn stands_out(spot: Option<&SpotMarks>, slot: PlayerSlot) -> bool {
+    spot.is_none_or(|spot| spot.involved.contains(&slot))
 }
 
 /// A living player's name with where it goes on the canvas.
@@ -110,14 +210,19 @@ struct NameLabel<'a> {
 /// readable over the map. Names that would cover each other stack.
 fn paint_names(
     job: &ReplayPaintJob,
-    dots: &[DotMark],
+    list: &DrawList,
     origin: Point<Pixels>,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let mut labels: Vec<NameLabel<'_>> = dots
+    // While a flag is on show, only its players and the user are named.
+    let named =
+        |dot: &&DotMark| stands_out(list.spot.as_ref(), dot.slot) || job.me == Some(dot.slot);
+    let mut labels: Vec<NameLabel<'_>> = list
+        .dots
         .iter()
         .filter(|dot| dot.alive)
+        .filter(named)
         .filter_map(|dot| name_label(job, dot, window))
         .collect();
     let mut boxes: Vec<LabelBox> = labels.iter().map(|label| label.at).collect();
@@ -207,7 +312,8 @@ fn paint_marks(job: &ReplayPaintJob, list: &DrawList, origin: Point<Pixels>, win
         paint_grenade(job, mark, origin, window);
     }
     for dot in &list.dots {
-        paint_dot(job, dot, origin, window);
+        let dimmed = !stands_out(list.spot.as_ref(), dot.slot);
+        paint_dot(job, (dot, dimmed), origin, window);
     }
     for mark in list.grenades.iter().filter(|mark| mark.flying) {
         paint_grenade(job, mark, origin, window);
@@ -259,8 +365,18 @@ fn side_color(job: &ReplayPaintJob, side: Side) -> Hsla {
     }
 }
 
-fn paint_dot(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
+fn paint_dot(
+    job: &ReplayPaintJob,
+    (dot, dimmed): (&DotMark, bool),
+    origin: Point<Pixels>,
+    window: &mut Window,
+) {
     let color = side_color(job, dot.side);
+    let color = if dimmed {
+        color.opacity(BYSTANDER_OPACITY)
+    } else {
+        color
+    };
     if dot.alive && job.me == Some(dot.slot) {
         paint_own_ring(job, dot, origin, window);
     }

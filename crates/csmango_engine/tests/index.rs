@@ -230,6 +230,7 @@ fn two_judged() -> Judgments {
         event: 0,
         verdict: Verdict::Right,
         evidence: Vec::new(),
+        reason: None,
     };
     Judgments {
         judged: vec![judged(3), judged(5)],

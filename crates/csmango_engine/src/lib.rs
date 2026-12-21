@@ -66,6 +66,7 @@ mod rule;
 mod rules;
 
 mod review;
+mod spotlight;
 mod tuning;
 
 mod clips;
@@ -82,6 +83,7 @@ mod index;
 mod match_line;
 mod match_query;
 mod my_record;
+mod steam_account;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
@@ -150,19 +152,21 @@ pub use jobs::{
     next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
     worker_line_text,
 };
-pub use judgment::{Judged, Judgment, Judgments, Verdict, read_judgments, save_judgments};
+pub use judgment::{
+    Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict, read_judgments, save_judgments,
+};
 pub use list_place::{ListStep, place_after};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
 pub use machine::MachineFacts;
 pub use maps::{
-    MapProjection, RadarImage, fetch_radar_images, map_projection, map_title, projection_fitting,
-    radar_file_name, radar_pos,
+    MapProjection, RadarImage, fetch_radar_images, map_projection, map_title, place_title,
+    projection_fitting, radar_file_name, radar_pos,
 };
 pub use match_line::PlayerLine;
 pub use match_query::{MatchColumn, MatchQuery, SortOrder, maps_in, matches_shown};
 pub use metric::{Metric, MetricKind, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
-pub use my_record::{MatchEnd, MyRecord, judged_in, my_record};
+pub use my_record::{MatchEnd, MyRecord, UpNext, judged_in, my_record, up_next};
 pub use notes::{Moment, NoteChange, Notes, read_notes, save_notes};
 pub use packed::{DemoPacking, packing_of};
 pub use playback::{
@@ -180,8 +184,8 @@ pub use recording::{
 };
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
 pub use review::{
-    FindingFilter, FindingKey, RULES, RuleRun, finding_key, flag_markers, flag_start, flag_weight,
-    queue_order, rule_of, rule_stamps, run_rules, shows,
+    FindingFilter, FindingKey, RULES, RuleRun, finding_key, finding_place, flag_markers,
+    flag_start, flag_weight, queue_order, rule_of, rule_stamps, run_rules, shows,
 };
 pub use round_story::{Clutch, Opening, Plant, RoundStory, StoryLines, round_story, story_lines};
 pub use round_view::{
@@ -190,13 +194,17 @@ pub use round_view::{
 };
 pub use rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 pub use scene::{
-    BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, RadarPos,
-    ReplayScene, ScreenPos, ScreenRect, TestScene, ViewTransform, fill_draw_list,
-    fill_replay_draw_list, screen_pos, stack_labels, view_fitting,
+    BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, RadarBox, RadarPos,
+    ReplayScene, ScreenPos, ScreenRect, SpotMarks, TestScene, ViewTransform, fill_draw_list,
+    fill_replay_draw_list, screen_pos, stack_labels, view_fitting, view_focusing,
 };
 pub use scoreboard::{PlayerRound, ScoreFacts, ScoreLine, player_rounds, scoreboard};
-pub use settings::{Settings, read_settings, save_settings, settings_from_json};
+pub use settings::{MeFound, Settings, read_settings, save_settings, settings_from_json};
 pub use shots::{AimRound, Hit, Shot, round_shots};
+pub use spotlight::{SpotView, Spotlight, spot_box, spot_marks, spotlight};
+pub use steam_account::{
+    MeGuess, SteamAccount, guess_me, player_in_every_match, signed_in_account,
+};
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };

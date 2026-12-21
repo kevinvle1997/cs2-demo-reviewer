@@ -15,7 +15,7 @@ mod recording;
 mod replay;
 mod replay_canvas;
 mod replay_side;
-mod review;
+pub(crate) mod review;
 mod scene;
 mod scoreboard;
 mod thresholds;

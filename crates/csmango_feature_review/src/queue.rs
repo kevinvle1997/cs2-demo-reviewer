@@ -1,6 +1,6 @@
 use csmango_engine::{
     Finding, FindingFilter, Flag, FlagTopic, Message, OpenMatch, PlayerSlot, RULES, Settings,
-    Words, evidence_message, flag_key, queue_order,
+    Words, evidence_message, finding_place, flag_key, place_title, queue_order,
 };
 
 use crate::constants::SHORT_LIST;
@@ -18,7 +18,8 @@ pub enum Step {
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReviewQueue {
     filter: FindingFilter,
-    /// The findings the filter shows, the gravest first.
+    /// The findings the filter shows, a kind at a time: the kind with the
+    /// gravest flag first, and inside a kind, the place it happened most.
     order: Vec<usize>,
     selected: Option<usize>,
     /// The findings the user set aside as not a mistake. The queue leaves
@@ -51,7 +52,36 @@ impl ReviewQueue {
         if !self.shows_set_aside {
             order.retain(|finding| !self.set_aside.contains(finding));
         }
-        order
+        grouped(order, &open.findings)
+    }
+
+    /// How many flags of a kind the queue shows, and the place most of
+    /// them happened at when that is two or more.
+    pub fn pattern(&self, kind: Flag, open: &OpenMatch) -> Pattern {
+        let of_kind: Vec<&Finding> = self
+            .order
+            .iter()
+            .filter_map(|index| open.findings.get(*index))
+            .filter(|finding| finding.flag == kind)
+            .collect();
+        let places = places_by_count(&of_kind);
+        Pattern {
+            count: of_kind.len(),
+            place: places
+                .into_iter()
+                .next()
+                .filter(|(_, count)| *count >= 2)
+                .map(|(place, count)| (place_title(place), count)),
+        }
+    }
+
+    /// The flags of a kind the queue shows, in its order.
+    pub fn of_kind(&self, kind: Flag, open: &OpenMatch) -> Vec<usize> {
+        self.order
+            .iter()
+            .copied()
+            .filter(|index| open.findings.get(*index).is_some_and(|f| f.flag == kind))
+            .collect()
     }
 
     /// The findings set aside as not a mistake are these now. A selected
@@ -175,6 +205,64 @@ impl ReviewQueue {
     }
 }
 
+/// A kind of flag that came back: how often, and where most.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Pattern {
+    pub count: usize,
+    /// The place it happened most, and how often there, when twice or more.
+    pub place: Option<(String, usize)>,
+}
+
+/// Places in order of how many of the findings happened there, most first,
+/// then in the order the findings come.
+fn places_by_count<'a>(findings: &[&'a Finding]) -> Vec<(&'a str, usize)> {
+    let mut places: Vec<(&str, usize)> = Vec::new();
+    for place in findings.iter().filter_map(|finding| finding_place(finding)) {
+        match places.iter_mut().find(|(seen, _)| *seen == place) {
+            Some((_, count)) => *count += 1,
+            None => places.push((place, 1)),
+        }
+    }
+    places.sort_by_key(|one| std::cmp::Reverse(one.1));
+    places
+}
+
+/// Puts the flags of one kind together, so that a mistake made again reads
+/// as one: kinds in the order of their gravest flag, and inside a kind the
+/// flags at its most frequent place first. Otherwise the order stays.
+fn grouped(order: Vec<usize>, findings: &[Finding]) -> Vec<usize> {
+    let mut kinds: Vec<Flag> = Vec::new();
+    for finding in order.iter().filter_map(|index| findings.get(*index)) {
+        if !kinds.contains(&finding.flag) {
+            kinds.push(finding.flag);
+        }
+    }
+    let mut grouped = Vec::with_capacity(order.len());
+    for kind in kinds {
+        let of_kind: Vec<usize> = order
+            .iter()
+            .copied()
+            .filter(|index| findings.get(*index).is_some_and(|f| f.flag == kind))
+            .collect();
+        let shown: Vec<&Finding> = of_kind
+            .iter()
+            .filter_map(|index| findings.get(*index))
+            .collect();
+        let rank = places_by_count(&shown);
+        let place_rank = |index: &usize| {
+            let place = findings.get(*index).and_then(finding_place);
+            place
+                .and_then(|place| rank.iter().position(|(seen, _)| *seen == place))
+                .unwrap_or(rank.len())
+        };
+        let mut of_kind = of_kind;
+        // A stable sort keeps the gravest first inside each place.
+        of_kind.sort_by_key(place_rank);
+        grouped.extend(of_kind);
+    }
+    grouped
+}
+
 /// The rounds that hold one of these findings, as the strip of rounds
 /// marks them. A round with two of them is named twice.
 pub fn flagged_rounds(findings: &[usize], open: &OpenMatch) -> Vec<u16> {
@@ -227,6 +315,8 @@ pub struct QueueLine {
     /// The same, apart, for a row that sets them in columns.
     pub round: u16,
     pub clock: String,
+    /// Where it happened, as the map's callout names it.
+    pub place: Option<String>,
 }
 
 pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLine {
@@ -245,6 +335,7 @@ pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLi
         when: format!("Round {}, {clock}", finding.round),
         round: finding.round,
         clock,
+        place: finding_place(finding).map(place_title),
     }
 }
 

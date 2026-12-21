@@ -60,6 +60,36 @@ pub fn view_fitting(panel: PanelSize) -> ViewTransform {
     }
 }
 
+/// A part of the radar image, in its pixels: what a zoomed view shows.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RadarBox {
+    pub min: RadarPos,
+    pub max: RadarPos,
+}
+
+/// The view that shows `focus` as large as the panel allows, centered,
+/// never smaller than the whole image fitted and never more than
+/// `most_zoom` times that.
+pub fn view_focusing(panel: PanelSize, focus: RadarBox, most_zoom: f32) -> ViewTransform {
+    let fitted = view_fitting(panel);
+    let side = (focus.max.x - focus.min.x)
+        .max(focus.max.y - focus.min.y)
+        .max(1.0);
+    let scale = (panel.width.min(panel.height) / side)
+        .clamp(fitted.scale, fitted.scale * most_zoom.max(1.0));
+    let center = RadarPos {
+        x: (focus.min.x + focus.max.x) / 2.0,
+        y: (focus.min.y + focus.max.y) / 2.0,
+    };
+    ViewTransform {
+        scale,
+        shift: ScreenPos {
+            x: panel.width / 2.0 - center.x * scale,
+            y: panel.height / 2.0 - center.y * scale,
+        },
+    }
+}
+
 /// Ten dots that move the way players do, with no demo behind them. It
 /// stands in for a round until a real one can be loaded.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -157,6 +187,23 @@ pub struct DrawList {
     pub grenades: Vec<GrenadeMark>,
     /// `None` while a player carries it.
     pub bomb: Option<BombMark>,
+    /// The moment under review, while the replay is in it.
+    pub spot: Option<SpotMarks>,
+}
+
+/// The moment under review as the map draws it: who is in it, and what
+/// the rule measured, in panel pixels.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct SpotMarks {
+    /// Drawn in full and named; everyone else is dimmed.
+    pub involved: Vec<PlayerSlot>,
+    /// From each enemy in the fight to the player.
+    pub lines: Vec<(ScreenPos, ScreenPos)>,
+    /// The distance the rule held the nearest teammate to, as a ring
+    /// around the player: its center and radius.
+    pub ring: Option<(ScreenPos, f32)>,
+    /// To the nearest living teammate, and how far that is in game units.
+    pub teammate: Option<(ScreenPos, ScreenPos, f32)>,
 }
 
 /// Refills `out` in place, so a playing replay allocates nothing per frame.

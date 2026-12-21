@@ -1,6 +1,6 @@
 use csmango_engine::{
-    Finding, Judged, Judgments, MatchId, OpenMatch, Problem, Reply, SettingsDriver, SteamId,
-    Verdict, read_judgments, save_judgments,
+    Finding, Judged, Judgments, MatchId, NotOnMe, OpenMatch, Problem, Reply, SettingsDriver,
+    SteamId, Verdict, read_judgments, save_judgments,
 };
 
 /// The user's word on one flag, with all that names it outside its match.
@@ -12,6 +12,8 @@ pub struct JudgeRequest {
     pub finding: Finding,
     /// `None` takes an earlier word back.
     pub verdict: Option<Verdict>,
+    /// Why it was not on the user. Kept only with "not on me".
+    pub reason: Option<NotOnMe>,
 }
 
 impl JudgeRequest {
@@ -37,6 +39,7 @@ impl JudgeController<'_> {
         let mut diagnostics = Vec::new();
         let mut judgments = read_judgments(self.judgments, &mut diagnostics)?;
         judgments.judge(&request.judged(), request.verdict);
+        judgments.give_reason(&request.judged(), request.reason);
         save_judgments(&judgments, self.judgments, &mut diagnostics)?;
         Ok(Reply::of(judgments))
     }
@@ -61,6 +64,7 @@ pub fn judge_request(
         player: player.steam_id,
         finding: finding.clone(),
         verdict,
+        reason: None,
     })
 }
 
@@ -68,6 +72,12 @@ pub fn judge_request(
 pub fn verdict_of(judgments: &Judgments, open: &OpenMatch, finding: usize) -> Option<Verdict> {
     let request = judge_request(open, finding, None)?;
     judgments.verdict(&request.judged())
+}
+
+/// Why the user said one of the open match's findings was not on them.
+pub fn reason_of(judgments: &Judgments, open: &OpenMatch, finding: usize) -> Option<NotOnMe> {
+    let request = judge_request(open, finding, None)?;
+    judgments.reason(&request.judged())
 }
 
 /// The open match's findings the user set aside as not a mistake.
@@ -86,5 +96,5 @@ pub fn judged_line(judgments: &Judgments) -> String {
         .filter(|judgment| judgment.verdict == Verdict::Right)
         .count();
     let wrong = judgments.judged.len() - right;
-    format!("{right} fair, {wrong} not a mistake")
+    format!("{right} my mistake, {wrong} not on me")
 }

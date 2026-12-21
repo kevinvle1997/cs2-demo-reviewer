@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoEnumIterator};
 
 use crate::facts::{PlayerFact, column};
+use crate::maps::place_title;
 use crate::table::{
     Column, ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec,
 };
@@ -274,7 +275,13 @@ pub struct Finding {
 /// The sentence that states one piece of evidence, for the user's language.
 pub fn evidence_message(evidence: &Evidence, players: &[PlayerFact]) -> Message {
     let mut facts = BTreeMap::new();
-    facts.insert("value".to_owned(), measure_text(&evidence.value, players));
+    let value = measure_text(&evidence.value, players);
+    let value = if evidence.what == EvidenceKind::Place {
+        place_title(&value)
+    } else {
+        value
+    };
+    facts.insert("value".to_owned(), value);
     if let Some(limit) = &evidence.limit {
         facts.insert("limit".to_owned(), measure_text(limit, players));
     }

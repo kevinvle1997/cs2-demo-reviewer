@@ -320,6 +320,30 @@ impl ReplayPanel {
         cx.notify();
     }
 
+    /// The flag's moment plays again from its start when it ends, or plays on.
+    pub(crate) fn toggle_loop(&mut self, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.toggle_loop();
+        }
+        cx.notify();
+    }
+
+    /// The map zooms to the flag's moment, or shows all of itself.
+    pub(crate) fn toggle_zoom(&mut self, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.toggle_zoom();
+        }
+        cx.notify();
+    }
+
+    /// No flag is under review: the map shows everyone in full again.
+    pub(crate) fn leave_flag(&mut self, cx: &mut Context<Self>) {
+        if let Some(replay) = self.replay.borrow_mut().as_mut() {
+            replay.leave_spot();
+        }
+        cx.notify();
+    }
+
     /// Plays from a moment of the match and shows its fight in the Aim
     /// view: a death picked in the clips list.
     pub(crate) fn go_to_moment(&mut self, moment: &ReplayMoment, cx: &mut Context<Self>) {
@@ -590,6 +614,21 @@ impl ReplayPanel {
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_playing(cx)))
     }
 
+    /// Loop and zoom, offered only while a flag's moment is on the map,
+    /// where they mean something.
+    fn flag_switches(replay: &Replay, cx: &Context<Self>) -> Vec<Button> {
+        if !replay.shows_spot() {
+            return Vec::new();
+        }
+        let looping = style::icon_button("toggle-loop", Ic::RotateCcw, "Play the moment again (L)")
+            .selected(replay.loops())
+            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_loop(cx)));
+        let zoom = style::icon_button("toggle-zoom", Ic::Focus, "Zoom to the moment (Z)")
+            .selected(replay.zooms())
+            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_zoom(cx)));
+        vec![looping, zoom]
+    }
+
     /// Everything that moves the replay, in one row under the scrub bar.
     fn transport(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let playback = replay.playback();
@@ -598,6 +637,7 @@ impl ReplayPanel {
         let players = style::icon_button("toggle-players", Ic::Users, "Players (Tab)")
             .selected(self.shows_players)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_players(cx)));
+
         style::row()
             .w_full()
             .items_center()
@@ -618,6 +658,7 @@ impl ReplayPanel {
                 cx,
             ))
             .child(div().flex_1())
+            .children(Self::flag_switches(replay, cx))
             .child(players)
             .child(self.speed_menu(playback.speed, cx))
     }

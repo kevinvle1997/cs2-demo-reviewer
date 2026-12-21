@@ -4,8 +4,9 @@ use std::sync::Arc;
 mod filters;
 
 use csmango_engine::{
-    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchQuery, MatchRow, MyRecord,
-    PlayerLine, SteamId, judged_in, map_title, matches_shown, my_record, place_after, short_day,
+    ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery, MatchRow,
+    MeFound, MyRecord, PlayerLine, Settings, SteamId, UpNext, judged_in, map_title, matches_shown,
+    my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::InputState;
@@ -40,6 +41,10 @@ const END_CHIP_SIZE: f32 = 20.0;
 const ENDS_SHOWN: usize = 10;
 /// The map's radar image, small, at the start of its row.
 const THUMB_SIZE: f32 = 36.0;
+/// The same, on the card of the match to look at next.
+const UP_NEXT_THUMB_SIZE: f32 = 72.0;
+/// How long the note that a new match is ready stays, unless used.
+const ARRIVAL_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 /// How far the tile zooms into the radar image.
 const THUMB_ZOOM: f32 = 1.5;
 
@@ -71,6 +76,14 @@ pub(crate) struct LibraryPanel {
     me: Option<SteamId>,
     /// The user's word on flags, for how much of each match is reviewed.
     judgments: Judgments,
+    /// How the app worked out who the user is, when it did.
+    me_found: Option<MeFound>,
+    me_name: Option<String>,
+    /// A match that came into the library while the app ran, for a short
+    /// note over every screen. Counts up so an old timer leaves a newer
+    /// note alone.
+    arrived: Option<(MatchId, u32)>,
+    arrivals: u32,
 }
 
 impl LibraryPanel {
@@ -91,11 +104,18 @@ impl LibraryPanel {
             map_art: BTreeMap::new(),
             me: None,
             judgments: Judgments::default(),
+            me_found: None,
+            me_name: None,
+            arrived: None,
+            arrivals: 0,
         }
     }
 
-    pub(crate) fn show_me(&mut self, me: Option<SteamId>, cx: &mut Context<Self>) {
-        self.me = me;
+    /// Who the user is, and how the app knows when it worked it out.
+    pub(crate) fn show_me(&mut self, settings: &Settings, cx: &mut Context<Self>) {
+        self.me = settings.my_steam_id;
+        self.me_found = settings.me_found;
+        self.me_name.clone_from(&settings.me_name);
         self.refresh_shown();
         cx.notify();
     }
@@ -177,9 +197,149 @@ impl LibraryPanel {
     }
 
     pub(crate) fn show_matches(&mut self, matches: Vec<MatchRow>, cx: &mut Context<Self>) {
+        let new = self.matches.as_ref().and_then(|before| {
+            let newest = matches
+                .iter()
+                .filter(|row| before.iter().all(|old| old.match_id != row.match_id))
+                .max_by_key(|row| row.added)?;
+            Some(newest.match_id)
+        });
         self.matches = Some(matches);
         self.refresh_shown();
+        if let Some(match_id) = new {
+            self.say_arrived(match_id, cx);
+        }
         cx.notify();
+    }
+
+    /// Puts up the note that a match is ready, and takes it down later.
+    fn say_arrived(&mut self, match_id: MatchId, cx: &mut Context<Self>) {
+        self.arrivals += 1;
+        let this_one = self.arrivals;
+        self.arrived = Some((match_id, this_one));
+        cx.spawn(async move |panel, cx| {
+            cx.background_executor().timer(ARRIVAL_SHOWN_FOR).await;
+            let _gone = panel.update(cx, |panel, cx| {
+                if panel.arrived.is_some_and(|(_, shown)| shown == this_one) {
+                    panel.arrived = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn dismiss_arrival(&mut self, cx: &mut Context<Self>) {
+        self.arrived = None;
+        cx.notify();
+    }
+
+    /// A small note over every screen that a new match is ready, with the
+    /// way into it.
+    pub(crate) fn arrival_note(&self, panel: Entity<Self>, cx: &App) -> Option<Div> {
+        let (match_id, _) = self.arrived?;
+        let row = self.matches().iter().find(|row| row.match_id == match_id)?;
+        let (store, map) = (self.store.clone(), map_title(&row.map));
+        let closer = panel.clone();
+        let text = match row.line_of(self.me) {
+            Some(line) if line.flags > 0 => {
+                format!("{map} is ready. {} to look at.", flags_text(line.flags))
+            }
+            _ => format!("{map} is ready."),
+        };
+        let review = style::small(style::main_button("arrival-review", "Review")).on_click(
+            move |_, _, cx| {
+                store.ask(Ask::OpenMatch(match_id));
+                panel.update(cx, |panel, cx| panel.dismiss_arrival(cx));
+            },
+        );
+        let close = style::small(style::icon_button("arrival-close", Ic::X, "Dismiss"))
+            .on_click(move |_, _, cx| closer.update(cx, |panel, cx| panel.dismiss_arrival(cx)));
+        Some(
+            style::surface(cx)
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .pl_4()
+                .pr_2()
+                .py_2()
+                .shadow_lg()
+                .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
+                .child(div().text_sm().child(text))
+                .child(review)
+                .child(close),
+        )
+    }
+
+    /// The match to look at next, as a card over the list, with the one
+    /// way in. Once every flag is judged, a line that says so.
+    fn up_next_card(&self, cx: &Context<Self>) -> Option<Div> {
+        let matches = self.matches.as_deref().filter(|rows| !rows.is_empty())?;
+        let Some(next) = up_next(matches, self.me, &self.judgments) else {
+            return Some(caught_up_card(cx));
+        };
+        let row = matches.get(next.row)?;
+        let (store, match_id) = (self.store.clone(), row.match_id);
+        let (label, left) = up_next_words(next, row);
+        let result = match row.line_of(self.me) {
+            Some(line) => result(row, line, cx),
+            None => style::score(row.score.team_a, row.score.team_b, cx),
+        };
+        let start = style::main_button("up-next-open", "Start review")
+            .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)));
+        let thumb = map_thumb(self.map_art(&row.map), UP_NEXT_THUMB_SIZE, cx).rounded(px(6.0));
+        let about = style::column()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(style::group_label(label, cx))
+            .child(
+                style::row()
+                    .gap_3()
+                    .items_center()
+                    .child(style::subtitle(map_title(&row.map), cx))
+                    .child(result),
+            )
+            .child(style::note(
+                format!("{} · {left}", short_day(row.added)),
+                cx,
+            ));
+        let card = style::surface(cx).w_full().p_4().flex().flex_row();
+        Some(
+            card.items_center()
+                .gap_5()
+                .child(thumb)
+                .child(about)
+                .child(start),
+        )
+    }
+
+    /// Who the app takes the user to be, when it worked that out itself,
+    /// and the way to say it is wrong.
+    fn who_line(&self, cx: &Context<Self>) -> Option<Div> {
+        let how = self.me_found?;
+        let text = match (how, &self.me_name) {
+            (MeFound::SteamSignIn, Some(name)) => {
+                format!("Reviewing as {name}, the account signed in to Steam.")
+            }
+            (MeFound::SteamSignIn, None) => {
+                "Reviewing as the account signed in to Steam.".to_owned()
+            }
+            (MeFound::InEveryMatch, _) => {
+                "Reviewing as the player who is in all your demos.".to_owned()
+            }
+        };
+        let store = self.store.clone();
+        let not_me = style::small(style::ghost_button("not-me", "Not you?"))
+            .on_click(move |_, _, _| store.ask(Ask::NotMe));
+        Some(
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(style::note(text, cx))
+                .child(not_me),
+        )
     }
 
     pub(crate) fn show_imports(&mut self, imports: Vec<JobRow>, cx: &mut Context<Self>) {
@@ -359,7 +519,7 @@ impl LibraryPanel {
             .filter(|matches| !matches.is_empty())?;
         let Some(record) = my_record(matches, self.me, &self.judgments) else {
             return Some(style::note(
-                "Press This is me in Review to see your own stats.",
+                "Open a match and press This is me in Review to see your own stats.",
                 cx,
             ));
         };
@@ -443,6 +603,41 @@ pub(crate) struct ShowActivity;
 
 impl EventEmitter<ShowActivity> for LibraryPanel {}
 
+/// What the card of the match to look at next calls it, and what is left
+/// in it: the user's flags, or its rounds while the user is not known.
+fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
+    match next.flags_left {
+        Some(left) => ("UP NEXT", format!("{} to look at", flags_text(left))),
+        None => ("NEWEST MATCH", format!("{} rounds", row.rounds)),
+    }
+}
+
+/// Where the card of the match to look at next goes once every flag of
+/// the user's is judged.
+fn caught_up_card(cx: &App) -> Div {
+    style::surface(cx)
+        .w_full()
+        .px_5()
+        .py_4()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .child(style::icon(Ic::Check, style::good_color(cx)))
+        .child(style::note(
+            "All caught up. Every flag of yours is judged.",
+            cx,
+        ))
+}
+
+/// "1 flag", "4 flags".
+fn flags_text(count: u16) -> String {
+    if count == 1 {
+        return "1 flag".to_owned();
+    }
+    format!("{count} flags")
+}
+
 /// "Importing 3 demos, 1 of them failed."
 fn imports_text(open: usize, failed: usize) -> String {
     let importing = open - failed;
@@ -477,6 +672,8 @@ impl Render for LibraryPanel {
             .max_w(px(PAGE_WIDTH))
             .gap_5()
             .child(self.head(cx))
+            .children(self.who_line(cx))
+            .children(self.up_next_card(cx))
             .children(self.record(cx))
             .children(self.catch_up_note(cx))
             .children(said)

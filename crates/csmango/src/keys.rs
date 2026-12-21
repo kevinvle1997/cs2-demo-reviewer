@@ -35,6 +35,10 @@ pub(crate) enum Do {
     OpenRow,
     Playback(PlaybackCommand),
     Players,
+    /// The flag's moment plays again from its start, or plays on.
+    Loop,
+    /// The map zooms to the flag's moment, or shows all of itself.
+    Zoom,
     /// Marks the moment the replay stands at.
     Bookmark,
     Review(ReviewDo),
@@ -52,6 +56,8 @@ pub(crate) enum ReviewDo {
     Topic(Option<FlagTopic>),
     Filter(FindingFilter),
     ThisIsMe,
+    /// Takes back the last word given on a flag.
+    Undo,
 }
 
 /// What is done to the deaths of the open match. Asked from another
@@ -187,7 +193,7 @@ const fn playback(
     on(Scope::Match, keys, does, Do::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 39] = [
+pub(crate) const SHORTCUTS: [Shortcut; 42] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -277,6 +283,8 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     playback(&["="], "Faster", PlaybackCommand::Faster),
     on(Scope::Match, &["tab"], "Toggle players", Do::Players),
     on(Scope::Match, &["b"], "Bookmark", Do::Bookmark),
+    on(Scope::Match, &["l"], "Loop the flag's moment", Do::Loop),
+    on(Scope::Match, &["z"], "Zoom to the flag", Do::Zoom),
     on(Scope::Review, &["n"], "Next flag", Do::Row(ListStep::Next)),
     on(
         Scope::Review,
@@ -287,14 +295,20 @@ pub(crate) const SHORTCUTS: [Shortcut; 39] = [
     on(
         Scope::Review,
         &["r"],
-        "Fair flag",
+        "My mistake",
         Do::Review(ReviewDo::Judge(Verdict::Right)),
     ),
     on(
         Scope::Review,
         &["w"],
-        "Not a mistake",
+        "Not on me",
         Do::Review(ReviewDo::Judge(Verdict::Wrong)),
+    ),
+    on(
+        Scope::Review,
+        &["ctrl-z"],
+        "Undo the last verdict",
+        Do::Review(ReviewDo::Undo),
     ),
     on(
         Scope::Review,

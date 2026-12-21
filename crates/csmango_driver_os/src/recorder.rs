@@ -150,6 +150,21 @@ fn steam_folder() -> Option<PathBuf> {
     steam_folder_in(&registry)
 }
 
+/// Where Steam lists the accounts that signed in on this PC.
+const SIGN_INS_IN_STEAM: &str = "config/loginusers.vdf";
+/// Names another Steam folder to read sign-ins from, for a PC without
+/// Steam: a test run, or a screenshot.
+const STEAM_FOLDER_VARIABLE: &str = "CSMANGO_STEAM_FOLDER";
+
+/// The text of Steam's list of sign-ins on this PC. `None` without Steam,
+/// or when the file cannot be read: the app then asks the user instead.
+pub fn steam_sign_ins() -> Option<String> {
+    let folder = std::env::var_os(STEAM_FOLDER_VARIABLE)
+        .map(PathBuf::from)
+        .or_else(steam_folder)?;
+    fs::read_to_string(folder.join(SIGN_INS_IN_STEAM)).ok()
+}
+
 impl HlaeRecorder {
     fn game(&self) -> Option<PathBuf> {
         if let Some(asked) = &self.asked.game {
