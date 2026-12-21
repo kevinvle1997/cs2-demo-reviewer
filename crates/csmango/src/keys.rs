@@ -21,14 +21,14 @@ pub(crate) enum AppCommand {
     Sidebar,
     Palette,
     KeySheet,
-    /// Closes whatever lies over the screen: the palette, the sheet of
+    /// Closes whatever overlays the screen: the palette, the sheet of
     /// keys, or the players over the map.
     Close,
     AddDemos,
     Look(ThemeChoice),
     Fonts(FontChoice),
     OpenMatch(MatchId),
-    /// A step through the list of the screen on show: matches, flags or
+    /// A step through the list of the current screen: matches, flags or
     /// deaths.
     Row(ListStep),
     /// Opens the match picked, or plays the flag or death picked again.
@@ -67,7 +67,7 @@ pub(crate) enum ClipsCommand {
     Record,
     /// Opens the game on the death picked.
     WatchInGame,
-    /// The clips on show go full screen, or come back.
+    /// The current clips go full screen, or come back.
     FullScreen,
 }
 
@@ -82,7 +82,7 @@ pub(crate) struct Run(pub(crate) AppCommand);
 pub(crate) enum Scope {
     /// Everywhere, also while typing in the palette: held with Ctrl only.
     Anywhere,
-    /// On any screen, while nothing lies over it.
+    /// On any screen, while no overlay is open.
     Window,
     /// On the screens that play the match.
     Match,
@@ -142,7 +142,7 @@ pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
     }
 }
 
-/// The scopes whose keys work on a screen while nothing lies over it.
+/// The scopes whose keys work on a screen while no overlay is open.
 pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
     match screen {
         Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],

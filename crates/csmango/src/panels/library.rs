@@ -22,7 +22,7 @@ use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
-/// The newest things the user was told stay on show. Older ones scroll away.
+/// The newest things the user was told stay visible. Older ones scroll away.
 const SENTENCES_SHOWN: usize = 3;
 /// The list reads as a table up to here; wider, a score drifts from its map.
 const PAGE_WIDTH: f32 = 1040.0;
@@ -58,13 +58,13 @@ pub(crate) struct LibraryPanel {
     said: Vec<String>,
     /// Stored matches being brought up to this build and the user's thresholds.
     catch_up: CatchUpShown,
-    /// The match the keyboard is on, by its place in the list on show.
+    /// The match the keyboard is on, by its place in the visible list.
     highlighted: Option<usize>,
-    /// Keeps the match the keyboard is on inside the part of the list on show.
+    /// Keeps the match the keyboard is on inside the visible part of the list.
     scroll: UniformListScrollHandle,
     /// What the user narrowed the list to, and how it is sorted.
     query: MatchQuery,
-    /// The places in `matches` of the rows on show, in the query's order.
+    /// The places in `matches` of the visible rows, in the query's order.
     shown: Vec<usize>,
     /// The search box, made at the first draw: it needs the window.
     search: Option<Entity<InputState>>,
@@ -130,7 +130,7 @@ impl LibraryPanel {
         self.matches.as_deref().unwrap_or_default()
     }
 
-    /// Moves the keyboard's place one match down or up the list on show.
+    /// Moves the keyboard's place one match down or up the visible list.
     pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
         self.highlighted = place_after(self.highlighted, step, self.shown.len());
         if let Some(place) = self.highlighted {
@@ -139,12 +139,12 @@ impl LibraryPanel {
         cx.notify();
     }
 
-    /// The match at a place in the list on show.
+    /// The match at a place in the visible list.
     fn shown_row(&self, place: usize) -> Option<&MatchRow> {
         self.matches().get(*self.shown.get(place)?)
     }
 
-    /// Works out the rows on show again, after the matches, the user or
+    /// Works out the visible rows again, after the matches, the user or
     /// the query changed. The keyboard's place starts over.
     fn refresh_shown(&mut self) {
         self.shown = matches_shown(self.matches(), &self.query, self.me);
@@ -152,7 +152,7 @@ impl LibraryPanel {
     }
 
     /// Opens the match the keyboard is on. Before it has moved, that is
-    /// the first match on show.
+    /// the first visible match.
     pub(crate) fn open_highlighted(&self) {
         let place = self.highlighted.unwrap_or_default();
         let row = self.shown_row(place);

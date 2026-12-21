@@ -41,8 +41,8 @@ const ROUND_FLAG_SIZE: f32 = 6.0;
 const ROUND_GAP: f32 = 3.0;
 const HALF_TIME_GAP: f32 = 10.0;
 const REGULATION_ROUNDS: usize = 24;
-/// A round not on show is a tint of the winner's colour, with its number
-/// in that colour; the one on show is filled.
+/// A round not shown is a tint of the winner's colour, with its number
+/// in that colour; the current one is filled.
 const OTHER_ROUND_TINT: f32 = 0.16;
 const SECONDS_A_MINUTE: u64 = 60;
 /// The speeds as the menu lists them, slowest first.
@@ -64,7 +64,7 @@ pub(crate) struct ReplayPanel {
     scrub: Entity<SliderState>,
     /// Filled again every frame and never reallocated.
     draw_list: Rc<RefCell<DrawList>>,
-    /// The roster of the moment on show, refilled the same way.
+    /// The roster of the current moment, refilled the same way.
     roster: Vec<RosterLine>,
     /// The replay moved and the scrub bar has not followed yet.
     scrub_is_stale: bool,
@@ -74,7 +74,7 @@ pub(crate) struct ReplayPanel {
     asked_round: Option<u16>,
     /// Who the user is, to ring their dot on the map.
     me: Option<SteamId>,
-    /// The rosters lie over the map only while they are asked for.
+    /// The rosters overlay the map only while they are asked for.
     shows_players: bool,
     /// The rounds that hold a flag the review queue has in its list.
     flagged_rounds: Vec<u16>,
@@ -115,7 +115,7 @@ impl ReplayPanel {
         }
     }
 
-    /// A match the store thread opened replaces whatever was on show.
+    /// A match the store thread opened replaces whatever was shown.
     pub(crate) fn show_match(&mut self, opened: OpenedMatch, cx: &mut Context<Self>) {
         let map_image = opened.radar_png.and_then(|png| radar_image(png, cx));
         self.radar = map_image.or_else(|| placeholder_radar(cx));
@@ -127,7 +127,7 @@ impl ReplayPanel {
     }
 
     /// The open match's flags as other thresholds made them. Flags made for
-    /// a match that is no longer on show are dropped.
+    /// a match that is no longer shown are dropped.
     pub(crate) fn show_retuned(&mut self, retuned: RetunedFindings, cx: &mut Context<Self>) {
         let mut replay = self.replay.borrow_mut();
         let Some(replay) = replay.as_mut() else {
@@ -141,7 +141,7 @@ impl ReplayPanel {
     }
 
     /// A radar image that was fetched after its match was opened. By then
-    /// another map may be on show, and then it is not for this replay.
+    /// another map may be shown, and then it is not for this replay.
     pub(crate) fn show_radar(&mut self, map: &str, png: Vec<u8>, cx: &mut Context<Self>) {
         let is_on_show = self
             .replay
@@ -226,7 +226,7 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Escape leaves full screen, or closes the clips on show, or else
+    /// Escape leaves full screen, or closes the current clips, or else
     /// the rosters.
     pub(crate) fn close_what_lies_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.clip_player.as_ref() {
@@ -238,7 +238,7 @@ impl ReplayPanel {
         }
     }
 
-    /// The clips on show go full screen, or come back. True when there
+    /// The current clips go full screen, or come back. True when there
     /// were clips to do it to.
     pub(crate) fn toggle_full_clips(
         &mut self,
@@ -252,7 +252,7 @@ impl ReplayPanel {
         true
     }
 
-    /// Whether clips are on show in full screen.
+    /// Whether clips are shown in full screen.
     pub(crate) fn clips_are_full(&self, cx: &App) -> bool {
         self.full_clip_player(cx).is_some()
     }
@@ -263,7 +263,7 @@ impl ReplayPanel {
         player.read(cx).is_full().then(|| player.clone())
     }
 
-    /// Play and the steps of a tick move the clips while they are on show.
+    /// Play and the steps of a tick move the clips while they are shown.
     fn command_for_clips(&self, command: PlaybackCommand, cx: &mut Context<Self>) -> bool {
         let Some((player, _)) = &self.clip_player else {
             return false;
@@ -288,7 +288,7 @@ impl ReplayPanel {
         true
     }
 
-    /// Tab: with clips on show it switches the view in full screen;
+    /// Tab: with clips shown it switches the view in full screen;
     /// otherwise it shows or hides the players.
     pub(crate) fn toggle_players(&mut self, cx: &mut Context<Self>) {
         if let Some((player, _)) = &self.clip_player {
@@ -305,7 +305,7 @@ impl ReplayPanel {
         Some(scoreboard_table(replay.as_ref()?, self.me, cx))
     }
 
-    /// The match on show, for the review panel to read beside this one.
+    /// The current match, for the review panel to read beside this one.
     pub(crate) fn shared_replay(&self) -> Rc<RefCell<Option<Replay>>> {
         self.replay.clone()
     }
@@ -355,7 +355,7 @@ impl ReplayPanel {
         cx.notify();
     }
 
-    /// Plays the fight on show in the aim view again from its start, at a
+    /// Plays the current fight in the aim view again from its start, at a
     /// quarter of the speed.
     pub(crate) fn replay_fight_slowly(&mut self, cx: &mut Context<Self>) {
         let from = self.replay.borrow().as_ref().and_then(|replay| {
@@ -587,7 +587,7 @@ impl ReplayPanel {
             })
     }
 
-    /// The round on show and how far into it the replay is.
+    /// The current round and how far into it the replay is.
     fn hud_line(replay: &Replay) -> HudLine {
         let playback = replay.playback();
         let into_round = round_time(playback, &replay.open().rounds).as_secs();

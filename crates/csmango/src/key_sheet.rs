@@ -45,7 +45,7 @@ fn column(scopes: &[Scope], cx: &App) -> Div {
     style::column().flex_1().min_w_0().gap_5().children(groups)
 }
 
-/// The card that lies over the screen while the sheet is up.
+/// The card that overlays the screen while the sheet is up.
 pub(crate) fn key_sheet(cx: &App) -> Div {
     let (left, right) = SHEET_SCOPES.split_at(LEFT_SCOPES);
     style::surface(cx)

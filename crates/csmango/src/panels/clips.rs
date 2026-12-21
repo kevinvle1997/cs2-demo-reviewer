@@ -21,7 +21,7 @@ use crate::style::{self, Ic};
 pub(crate) struct ClipsPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
-    /// The match on show, shared with the replay panel.
+    /// The current match, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
     settings: Settings,
     /// The open match's clips, once the store thread has planned them.
@@ -30,7 +30,7 @@ pub(crate) struct ClipsPanel {
     selected: Option<usize>,
     /// How the last run or the last look in the game went.
     said: Option<String>,
-    /// Keeps a death reached by key inside the part of the list on show.
+    /// Keeps a death reached by key inside the visible part of the list.
     scroll: ScrollHandle,
     /// Whether recording is set up, and what the queue waits for.
     recorder: RecorderShown,
@@ -107,7 +107,7 @@ impl ClipsPanel {
     }
 
     /// Clips as planned or as a recording run left them. Clips of a
-    /// match that is no longer the one on show are dropped.
+    /// match that is no longer the current one are dropped.
     pub(crate) fn show_clips(&mut self, shown: ClipsShown, cx: &mut Context<Self>) {
         let open = self
             .replay

@@ -47,7 +47,7 @@ const NAME_SIDE_BAR: f32 = 2.0;
 const OWN_RING_GAP: f32 = 5.0;
 /// One pixel at 100%, two at 175% and up: as thin as the dots' outline.
 const OWN_RING_WIDTH: f32 = 1.5;
-/// While a flag is on show, the players it is not about fade back.
+/// While a flag is shown, the players it is not about fade back.
 const BYSTANDER_OPACITY: f32 = 0.3;
 /// The lines a flag draws: from the enemy to the player, and to the
 /// nearest teammate; and the ring of the rule's distance.
@@ -215,7 +215,7 @@ fn paint_names(
     window: &mut Window,
     cx: &mut App,
 ) {
-    // While a flag is on show, only its players and the user are named.
+    // While a flag is shown, only its players and the user are named.
     let named =
         |dot: &&DotMark| stands_out(list.spot.as_ref(), dot.slot) || job.me == Some(dot.slot);
     let mut labels: Vec<NameLabel<'_>> = list

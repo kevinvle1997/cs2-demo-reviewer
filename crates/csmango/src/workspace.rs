@@ -34,36 +34,35 @@ use crate::store_thread::{
 };
 use crate::style::{self, FONT_CHOICES, FontChoice, Ic, ThemeChoice};
 
-/// The rail of the app's places: wide enough for "Settings" under its icon.
+/// The icon rail on the far left; wide enough for the "Settings" label.
 const RAIL_WIDTH: Pixels = px(64.);
 const RAIL_ITEM_WIDTH: Pixels = px(52.);
 const RAIL_LABEL_SIZE: Pixels = px(11.);
-/// The panel beside the rail: the open match and the newest matches.
+/// The panel next to the rail: the open match and the newest matches.
 const PANEL_WIDTH: Pixels = px(208.);
-/// The map's tile on the open match's card.
+/// Map thumbnail size on the open match's card.
 const MATCH_CARD_THUMB: f32 = 34.;
-/// The newest matches the panel lists under the open one.
+/// How many recent matches the panel lists under the open one.
 const RECENT_MATCHES: usize = 5;
-/// Wide enough for a flag's evidence to read as sentences, and no wider:
-/// the rest of the window is the map's.
+/// Wide enough for a flag's evidence to wrap as sentences; the rest of the
+/// window goes to the map.
 const SIDE_COLUMN_WIDTH: Pixels = px(372.);
-/// The bar over every screen of an open match.
+/// Height of the top bar on every screen of an open match.
 const TOP_BAR_HEIGHT: Pixels = px(52.);
 /// Room for the aim view's three strips under the map.
 const AIM_DRAWER_HEIGHT: Pixels = px(232.);
-/// The frame-time check keeps the two panels that say how this PC does.
+/// Width of the frame-time check's side column (This PC and Frame time).
 const CHECK_SIDE_WIDTH: Pixels = px(440.);
-/// A table of ten players reads across up to here; wider, a name drifts
-/// from its numbers.
+/// Max scoreboard width. Any wider and a name sits too far from its numbers.
 const TABLE_WIDTH: Pixels = px(1040.);
-/// A settings card reads as a form up to here; wider, a name drifts from its value.
+/// Max settings card width. Any wider and a label sits too far from its value.
 const SETTINGS_WIDTH: Pixels = px(880.);
-/// The palette reads as one list of short lines at this width.
+/// Command palette width.
 const PALETTE_WIDTH: Pixels = px(560.);
-/// What lies over the screen starts this far down, where the eye already is.
+/// Top offset of overlays such as the palette and the key sheet.
 const OVERLAY_TOP: Pixels = px(96.);
 
-/// The one thing the window shows beside its sidebar.
+/// The screen shown next to the sidebar.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
     Matches,
@@ -252,7 +251,7 @@ const MATCH_HINTS: [KeyHint; 4] = [
     },
 ];
 
-/// What lies over the screen and takes the keyboard while it does.
+/// An overlay and takes the keyboard while it does.
 enum Overlay {
     Palette(Palette),
     Sheet,
@@ -612,7 +611,7 @@ impl Workspace {
         Some(SidebarGroup::new("THIS MATCH").child(menu))
     }
 
-    /// Review, with the topics of its flags under it while it is on show:
+    /// Review, with the topics of its flags under it while it is shown:
     /// each leads to the list on that topic alone.
     fn review_item(&self, library: &Library, cx: &Context<Self>) -> SidebarMenuItem {
         let review = library.review.read(cx);
@@ -714,14 +713,14 @@ impl Workspace {
     }
 
     /// One of the app's places on the rail, marked while one of its
-    /// screens is on show. A click goes to the first of them.
+    /// screens is shown. A click goes to the first of them.
     fn rail_entry(&self, entry: &RailEntry, cx: &Context<Self>) -> Stateful<Div> {
         let to = entry.screens[0];
         rail_item(entry, entry.screens.contains(&self.screen), cx)
             .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(to, cx)))
     }
 
-    /// The app's places, always on show: Matches (and the open match's
+    /// The app's places, always shown: Matches (and the open match's
     /// screens under it), Focus and Activity at the top, the palette and
     /// Settings at the bottom.
     fn rail(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
@@ -758,7 +757,7 @@ impl Workspace {
     }
 
     /// The map with what moves it, the aim view under it while the moment
-    /// on show is a fight, and one list beside them.
+    /// shown is a fight, and one list beside them.
     fn match_screen(&self, library: &Library, list: SideList, cx: &Context<Self>) -> AnyElement {
         let Some(name) = library.match_name(cx) else {
             return nothing_open(cx).into_any_element();
@@ -916,7 +915,7 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// A tab for each card of Settings, the one on show underlined.
+    /// A tab for each card of Settings, the current one underlined.
     fn settings_tabs(&self, cx: &Context<Self>) -> Div {
         let tabs = SETTINGS_PARTS.iter().map(|named| {
             let part = named.part;
@@ -1194,7 +1193,7 @@ fn counted(item: SidebarMenuItem, count: Option<usize>) -> SidebarMenuItem {
     item.suffix(move |_, cx| style::count(count, cx))
 }
 
-/// A place on the rail: its icon over its name, tinted while it is on show.
+/// A place on the rail: its icon over its name, tinted while it is shown.
 fn rail_item(entry: &RailEntry, on_show: bool, cx: &App) -> Stateful<Div> {
     let (tint, text) = if on_show {
         (style::tint_color(cx), style::text_color(cx))

@@ -28,7 +28,7 @@ const TICKS_A_SECOND: f64 = 64.0;
 /// show is not a fight, and the window gives its room to the map.
 pub(crate) struct AimPanel {
     replay_panel: Entity<ReplayPanel>,
-    /// The match on show, shared with the replay panel.
+    /// The current match, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
 }
 
@@ -70,7 +70,7 @@ impl AimPanel {
             FightEnd::Open => style::status("Nobody died", style::quiet_color(cx)),
         };
         let shown = Tick(replay.playback().tick.floor() as i32);
-        // Inside the fight the line reads the tick on show; outside it, how
+        // Inside the fight the line reads the current tick; outside it, how
         // long the first bullet took, when the demo knows.
         let says = readout(view, shown)
             .or_else(|| reaction_text(view))

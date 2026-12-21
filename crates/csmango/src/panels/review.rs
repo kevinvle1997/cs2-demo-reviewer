@@ -33,7 +33,7 @@ use crate::style::{self, Ic};
 pub(crate) struct ReviewPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
-    /// The match on show, shared with the replay panel.
+    /// The current match, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
     /// `None` until a match is open.
     queue: Option<ReviewQueue>,
@@ -44,7 +44,7 @@ pub(crate) struct ReviewPanel {
     /// The list holds the whole queue, not only its gravest few.
     lists_all: bool,
     one_at_a_time: bool,
-    /// Keeps a flag reached by key inside the part of the list on show.
+    /// Keeps a flag reached by key inside the visible part of the list.
     scroll: ScrollHandle,
     /// The habit the user works on, shown over the queue.
     focus: Option<Focus>,
@@ -147,7 +147,7 @@ impl ReviewPanel {
     }
 
     /// The settings as kept. They decide whose flags the next match opens
-    /// on; the queue on show keeps the filter the user gave it.
+    /// on; the current queue keeps the filter the user gave it.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
         self.settings = settings;
         cx.notify();
@@ -353,7 +353,7 @@ impl ReviewPanel {
     /// Goes to the flag after or before the selected one.
     pub(crate) fn step(&mut self, step: Step, cx: &mut Context<Self>) {
         let to = self.queue.as_mut().and_then(|queue| queue.step(step));
-        // A flag reached by key may lie past the part of the list on show.
+        // A flag reached by key may lie past the visible part of the list.
         if let Some(place) = self.queue.as_ref().and_then(ReviewQueue::place) {
             self.scroll.scroll_to_item(place);
         }
@@ -385,7 +385,7 @@ impl ReviewPanel {
         players.chain(kinds).collect()
     }
 
-    /// The player whose flags are on show, if that is not the user: the
+    /// The player whose flags are shown, if that is not the user: the
     /// one "This is me" would name.
     fn shown_stranger(&self) -> Option<SteamId> {
         let replay = self.replay.borrow();
@@ -398,7 +398,7 @@ impl ReviewPanel {
         self.shown_stranger().is_some()
     }
 
-    /// Tells the app that the player whose flags are on show is the user.
+    /// Tells the app that the player whose flags are shown is the user.
     pub(crate) fn say_this_is_me(&self) {
         if let Some(steam_id) = self.shown_stranger() {
             self.store.ask(StoreRequest::SetMe(Some(steam_id)));
@@ -888,7 +888,7 @@ impl ReviewPanel {
             )
     }
 
-    /// The flag on show with nothing else: what was seen, Back and Next.
+    /// The current flag with nothing else: what was seen, Back and Next.
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let back = style::quiet_button("previous-flag", "Back")
             .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Previous, cx)));

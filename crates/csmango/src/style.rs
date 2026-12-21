@@ -86,12 +86,12 @@ const EXPLOSION: u32 = 0x00c0_392b;
 const DECOY: u32 = 0x007a_7a7a;
 const BOMB: u32 = 0x00d7_2638;
 
-/// A panel that lies over the radar lets a little of it show through.
+/// A panel that overlays the radar lets a little of it show through.
 const OVERLAY_OPACITY: f32 = 0.85;
 
-// The map's stage is dark in both themes: the radar art is dark, and a
-// dark ground makes it the one thing the eye goes to. These are Mango
-// Night's background, raised surface, text, quiet text and line.
+// The map's stage is dark in both themes, to match the dark radar art and
+// keep focus on the map. These are Mango Night's background, raised surface,
+// text, quiet text and line.
 const STAGE: u32 = 0x0017_120d;
 const STAGE_RAISED: u32 = 0x0020_1b15;
 const STAGE_TEXT: u32 = 0x00f2_e5da;
@@ -294,7 +294,7 @@ pub(crate) fn quiet_color(cx: &App) -> Hsla {
     cx.theme().muted_foreground
 }
 
-/// The background of a list that lies over the radar.
+/// The background of a list that overlays the radar.
 pub(crate) fn overlay_color(cx: &App) -> Hsla {
     cx.theme().background.opacity(OVERLAY_OPACITY)
 }
@@ -544,7 +544,7 @@ pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
         )
 }
 
-/// The surface the thing under review sits on: the one raised area a screen has.
+/// The raised surface under the item being reviewed; one per screen.
 pub(crate) fn surface(cx: &App) -> Div {
     div()
         .bg(cx.theme().group_box)
@@ -585,7 +585,7 @@ pub(crate) fn stage_line_color() -> Hsla {
     rgb(STAGE_LINE).into()
 }
 
-/// What lies over the map: a kill feed line, a roster, a name.
+/// Overlays on the map: a kill feed line, a roster, a name.
 pub(crate) fn stage_overlay_color() -> Hsla {
     stage_color().opacity(STAGE_OVERLAY_OPACITY)
 }

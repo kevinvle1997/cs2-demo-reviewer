@@ -55,7 +55,7 @@ struct View {
     /// Each frame as a picture GPUI can decode, made on the reading thread.
     frames: Vec<Image>,
     complete: bool,
-    /// The frame on show as a texture, by its place.
+    /// The current frame as a texture, by its place.
     on_show: Option<(usize, Arc<RenderImage>)>,
 }
 
@@ -75,12 +75,12 @@ pub(crate) struct ClipPlayer {
     reading: u32,
     /// The player covers the whole screen, one view at a time.
     full: bool,
-    /// The view on show in full screen, by its place.
+    /// The current view in full screen, by its place.
     shown: usize,
     clock: ClipClock,
     last_tick: Option<Instant>,
     tick_requested: bool,
-    /// Textures no longer on show, freed at the next frame.
+    /// Textures no longer shown, freed at the next frame.
     stale: Vec<Arc<RenderImage>>,
 }
 
@@ -90,7 +90,7 @@ impl ClipPlayer {
     /// Starts reading every clip, each on a thread of its own, and plays
     /// them as soon as the first frames are in.
     /// `full` carries full screen over from the clips played before, with
-    /// the view they had on show.
+    /// the view they showed.
     pub(crate) fn new(
         play: ClipsToPlay,
         full: Option<usize>,
@@ -240,8 +240,8 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    /// Frees the textures on show for the next clips to take this one's
-    /// place. In full screen the window stays so, and the view on show is
+    /// Frees the visible textures for the next clips to take this one's
+    /// place. In full screen the window stays so, and the current view is
     /// returned for the next player to keep.
     pub(crate) fn hand_on(&mut self, window: &mut Window, _: &mut Context<Self>) -> Option<usize> {
         for view in &mut self.views {
@@ -252,7 +252,7 @@ impl ClipPlayer {
         self.full.then_some(self.shown)
     }
 
-    /// Frees the textures on show, leaves full screen, then asks to be
+    /// Frees the visible textures, leaves full screen, then asks to be
     /// taken away.
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for view in &mut self.views {
@@ -351,7 +351,7 @@ impl ClipPlayer {
             .child(close)
     }
 
-    /// In full screen, which view is on show: one button each, and Tab
+    /// In full screen, which view is shown: one button each, and Tab
     /// to switch.
     fn view_choice(&self, cx: &Context<Self>) -> Div {
         let buttons = self.views.iter().enumerate().map(|(place, view)| {
@@ -550,7 +550,7 @@ fn read_frames(
     }
 }
 
-/// A frame as a picture GPUI decodes when it comes on show: a JPEG as it
+/// A frame as a picture GPUI decodes when it is shown: a JPEG as it
 /// is, raw pixels as a 32-bit BMP stored top row first.
 fn picture_of(frame: VideoFrame) -> Image {
     match frame.pixels {

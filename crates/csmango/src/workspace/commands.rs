@@ -15,8 +15,8 @@ use crate::panels::{ClipsPanel, ReplayPanel, ReviewPanel};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
-/// The scopes in the order the palette lists them: what is about the screen
-/// on show first, what is always there last.
+/// The scopes in the order the palette lists them: the current screen's
+/// first, the ones that always apply last.
 const PALETTE_SCOPES: [Scope; 6] = [
     Scope::Review,
     Scope::Deaths,
@@ -88,7 +88,7 @@ impl Workspace {
         }
     }
 
-    /// The scopes whose keys work on the screen on show.
+    /// The scopes whose keys work on the current screen.
     fn live_scopes(&self) -> &'static [Scope] {
         if self.library().is_none() {
             return &[];
@@ -96,7 +96,7 @@ impl Workspace {
         scopes_on(self.screen)
     }
 
-    /// The tags the keys are matched against. While something lies over the
+    /// The tags the keys are matched against. While an overlay covers the
     /// screen the screen's own keys rest, so a letter typed in the palette
     /// is only a letter.
     pub(super) fn key_context(&self, typing: bool) -> KeyContext {
@@ -260,7 +260,7 @@ impl Workspace {
         }
     }
 
-    /// Steps through the list of the screen on show.
+    /// Steps through the list of the current screen.
     fn step_row(&self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
@@ -456,7 +456,7 @@ fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {
 }
 
 /// The topics and the two filters of the flags, and "This is me" while the
-/// flags on show are someone else's.
+/// flags shown are someone else's.
 fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry> {
     let review = library.review.read(cx);
     let all = entry(

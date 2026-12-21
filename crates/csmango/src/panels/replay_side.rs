@@ -34,7 +34,7 @@ const HEALTH_WIDTH: f32 = 30.0;
 /// A roster over a corner of the map: room for a name, a weapon and the
 /// numbers, and no more of the map covered than that.
 const ROSTER_WIDTH: f32 = 340.0;
-/// The corners of what lies over the map: small, like the map's own marks.
+/// The corners of overlays on the map: small, like the map's own marks.
 const OVER_MAP_CORNER: f32 = 4.0;
 
 /// The round's kills, bomb and flags, each across the scrub bar where the
@@ -150,7 +150,7 @@ fn pips_of(side: Side, roster: &[RosterLine]) -> Div {
 }
 
 /// One side's players over a bottom corner of the map, the T side on the
-/// left and the CT side on the right, as they are at the moment on show.
+/// left and the CT side on the right, as they are at the current moment.
 pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side, cx: &App) -> Div {
     let card = style::column()
         .absolute()
@@ -319,7 +319,7 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
         .child(named(kill.victim))
 }
 
-/// What happened in the round on show: its tags, then its story in a few
+/// What happened in the current round: its tags, then its story in a few
 /// quiet sentences. Nothing while the round's ticks are being read.
 pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
     let story = replay.story()?;

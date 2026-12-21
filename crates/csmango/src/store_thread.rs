@@ -288,7 +288,7 @@ struct Store {
     /// Imported matches whose clips wait to be recorded by themselves.
     clip_queue: ClipQueue,
     clip_queue_file: Box<dyn SettingsDriver>,
-    /// The map of the match on show, which is the one radar image the
+    /// The map of the current match, which is the one radar image the
     /// window is waiting for.
     open_map: Option<String>,
     /// Asked once per run of the app: a PC that is offline is not asked again
@@ -298,7 +298,7 @@ struct Store {
     maps_told: std::collections::BTreeSet<String>,
     /// The thresholds as kept, which every match opens and imports with.
     tuning: Tuning,
-    /// The match on show, and its facts once a threshold was moved: read
+    /// The current match, and its facts once a threshold was moved: read
     /// once, so the rules can run again on every move. One match at most.
     open_match: Option<MatchId>,
     open_facts: Option<MatchFacts>,
