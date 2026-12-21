@@ -1,7 +1,7 @@
 use crate::facts::{KILLS, NAMES, TICKS};
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure};
+use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence};
 use crate::model::{Death, round_ticks};
-use crate::rule::{Rule, RuleInput, ThresholdSpec};
+use crate::rule::{Rule, RuleInput, RuleSpec, death_finding};
 use crate::table::TableSpec;
 use crate::types::Tick;
 
@@ -21,25 +21,18 @@ const GRENADES_IN_HAND: [&str; 6] = [
     "Decoy Grenade",
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "off_guard",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::DiedGrenadeOut],
+    thresholds: &[],
+    metrics: &[],
+};
+
 impl Rule for OffGuard {
-    fn key(&self) -> &'static str {
-        "off_guard"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::DiedGrenadeOut]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &[]
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Finding> {
@@ -68,17 +61,12 @@ fn held_before<'a>(input: &RuleInput<'a>, death: &Death) -> Option<&'a str> {
 }
 
 fn finding(death: &Death, held: &str) -> Finding {
-    Finding {
-        flag: Flag::DiedGrenadeOut,
-        player: death.victim,
-        round: death.round,
-        event: death.order,
-        tick: death.tick,
-        severity: 0.0,
-        evidence: vec![Evidence {
-            what: EvidenceKind::Holding,
-            value: Measure::Text(held.to_owned()),
-            limit: None,
-        }],
-    }
+    death_finding(
+        Flag::DiedGrenadeOut,
+        death,
+        vec![evidence(
+            EvidenceKind::Holding,
+            Measure::Text(held.to_owned()),
+        )],
+    )
 }

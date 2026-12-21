@@ -39,7 +39,7 @@ fn a_file_that_is_not_a_demo_is_refused_and_nothing_is_stored() {
     let ran = run_worker(&["import", "--library", &library_argument, not_a_demo]);
     assert_eq!(ran.exit, ExitCode::FAILURE, "the import fails");
     assert!(
-        ran.err.contains("Cargo.toml: That file is not a CS2 demo."),
+        ran.err.contains("Cargo.toml: That's not a CS2 demo."),
         "the file is refused in a sentence, got: {}",
         ran.err
     );

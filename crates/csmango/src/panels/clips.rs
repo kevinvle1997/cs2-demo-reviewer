@@ -284,7 +284,7 @@ impl ClipsPanel {
             return style::note("Recording in CS2", cx).into_any_element();
         }
         if self.recorder.setting_up {
-            return style::note("Downloading HLAE and FFmpeg", cx).into_any_element();
+            return style::note("Downloading tools", cx).into_any_element();
         }
         if !self.recorder.set_up {
             return style::small(style::main_button("set-up-recording", "Set up recording"))
@@ -374,7 +374,7 @@ impl ClipsPanel {
         let clip = if is_recorded(line.own, shown) {
             format!("{} clip", line.length)
         } else {
-            format!("{} clip, not recorded yet", line.length)
+            format!("{}, not recorded", line.length)
         };
         style::surface(cx)
             .w_full()
@@ -420,7 +420,7 @@ impl ClipsPanel {
     fn rows(&self, body: Div, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let lines = clip_lines(&shown.clips);
         if lines.is_empty() {
-            return body.child(style::note("You did not die in this match.", cx).px_4());
+            return body.child(style::note("No deaths this match.", cx).px_4());
         }
         let head = self.head(shown, lines.len(), cx);
         let list = style::column()
@@ -457,17 +457,14 @@ impl Render for ClipsPanel {
         let body = style::column().size_full().gap_3();
         let is_open = self.replay.borrow().is_some();
         match (&self.shown, is_open, self.settings.my_steam_id) {
-            (_, false, _) => body.child(style::note(
-                "Open a match to see the clips of your deaths in it.",
-                cx,
-            )),
+            (_, false, _) => body.child(style::note("Open a match to see your death clips.", cx)),
             (_, true, None) => body.child(style::note(
-                "Say which player you are first: pick yourself in Review and press This is me.",
+                "Pick yourself in Review and press This is me.",
                 cx,
             )),
-            (None, true, Some(_)) => body.child(style::note("Planning the clips.", cx)),
+            (None, true, Some(_)) => body.child(style::note("Planning clips…", cx)),
             (Some(shown), true, Some(_)) if shown.clips.subject.is_none() => {
-                body.child(style::note("You did not play in this match.", cx))
+                body.child(style::note("You're not in this match.", cx))
             }
             (Some(shown), true, Some(_)) => self.rows(body, shown, cx),
         }

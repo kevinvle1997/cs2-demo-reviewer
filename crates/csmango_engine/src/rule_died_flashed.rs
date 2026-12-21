@@ -1,10 +1,12 @@
 use crate::constants::TICKS_PER_SECOND;
 use crate::event_facts::{BLINDS, BlindFact};
 use crate::facts::KILLS;
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, seconds_measure};
+use crate::finding::{
+    EvidenceKind, Finding, Flag, evidence_against, player_evidence, seconds_measure,
+};
 use crate::model::Death;
 use crate::round_view::of_round;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 /// A2: a death to an enemy while still blind from a flash. Whose flash
@@ -25,25 +27,18 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "died_flashed",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::DiedFlashed],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for DiedFlashed {
-    fn key(&self) -> &'static str {
-        "died_flashed"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::DiedFlashed]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -69,23 +64,15 @@ fn died_flashed(death: &Death, blinds: &[BlindFact], least: f32) -> Option<Findi
     if left <= least {
         return None;
     }
-    let mut evidence = vec![Evidence {
-        what: EvidenceKind::BlindLeft,
-        value: seconds_measure(left),
-        limit: Some(seconds_measure(least)),
-    }];
-    evidence.extend(blind.attacker.map(|thrower| Evidence {
-        what: EvidenceKind::FlashedBy,
-        value: Measure::Player(thrower),
-        limit: None,
-    }));
-    Some(Finding {
-        flag: Flag::DiedFlashed,
-        player: death.victim,
-        round: death.round,
-        event: death.order,
-        tick: death.tick,
-        severity: 0.0,
-        evidence,
-    })
+    let mut evidence = vec![evidence_against(
+        EvidenceKind::BlindLeft,
+        seconds_measure(left),
+        seconds_measure(least),
+    )];
+    evidence.extend(
+        blind
+            .attacker
+            .map(|thrower| player_evidence(EvidenceKind::FlashedBy, thrower)),
+    );
+    Some(death_finding(Flag::DiedFlashed, death, evidence))
 }

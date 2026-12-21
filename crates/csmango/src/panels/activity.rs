@@ -59,9 +59,9 @@ impl ActivityPanel {
     fn watching(&self, cx: &Context<Self>) -> Div {
         let folders = &self.shown.watched;
         let text = match folders.len() {
-            0 => "No folder is watched. Add one in Settings, Library, or turn on CS2's own replays folder.".to_owned(),
-            1 => "Watching 1 folder for new demos. It is looked in every 30 seconds.".to_owned(),
-            count => format!("Watching {count} folders for new demos. They are looked in every 30 seconds."),
+            0 => "No folders watched. Add one in Settings > Library.".to_owned(),
+            1 => "Watching 1 folder, checked every 30 s.".to_owned(),
+            count => format!("Watching {count} folders, checked every 30 s."),
         };
         let game = self.shown.game_running.then(|| {
             style::row()
@@ -69,7 +69,7 @@ impl ActivityPanel {
                 .items_center()
                 .child(style::icon(Ic::Gamepad2, style::flag_color(cx)).small())
                 .child(style::note(
-                    "CS2 is running: demos the app found wait until it closes. Ones you add start at once.",
+                    "CS2 is open. Found demos wait until it closes.",
                     cx,
                 ))
         });
@@ -145,7 +145,7 @@ impl ActivityPanel {
             .map(|(place, (job, wait))| self.waiting_row(place, job, wait, cx))
             .collect();
         let more = waiting.len().saturating_sub(IN_LINE_SHOWN);
-        let more = (more > 0).then(|| style::note(format!("and {more} more after these"), cx));
+        let more = (more > 0).then(|| style::note(format!("and {more} more"), cx));
         Some(section("In line", waiting.len(), rows, cx).children(more))
     }
 
@@ -184,18 +184,16 @@ impl ActivityPanel {
             .enumerate()
             .map(|(place, ended)| ended_row(place, ended, self.shown.now_ms, cx))
             .collect();
-        Some(section("Ended lately", recent.len(), rows, cx))
+        Some(section("Recent", recent.len(), rows, cx))
     }
 }
 
 impl Render for ActivityPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quiet = self.jobs.is_empty().then(|| {
-            style::note(
-                "Nothing to import. New demos in a watched folder show up here first.",
-                cx,
-            )
-        });
+        let quiet = self
+            .jobs
+            .is_empty()
+            .then(|| style::note("Nothing to import.", cx));
         let page = style::column()
             .w_full()
             .max_w(px(PAGE_WIDTH))
@@ -264,7 +262,7 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             style::icon(Ic::Check, style::good_color(cx))
                 .small()
                 .into_any_element(),
-            "In the library".to_owned(),
+            "Done".to_owned(),
         ),
         JobState::Failed { problem } => (
             style::icon(Ic::TriangleAlert, style::warn_color(cx))
@@ -276,7 +274,7 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             style::icon(Ic::RotateCw, style::quiet_color(cx))
                 .small()
                 .into_any_element(),
-            format!("{} It is tried again by itself.", sentence(problem)),
+            format!("{} Retrying.", sentence(problem)),
         ),
         JobState::Queued | JobState::Running { .. } => {
             (div().into_any_element(), import_state(&ended.job.state))
@@ -292,14 +290,12 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
 fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {
     match wait {
         JobWait::Running => import_state(&job.state),
-        JobWait::InLine => "Waiting its turn".to_owned(),
-        JobWait::ForTheGame => "Waiting for CS2 to close".to_owned(),
+        JobWait::InLine => "Waiting".to_owned(),
+        JobWait::ForTheGame => "Waits for CS2 to close".to_owned(),
         JobWait::ForTime { at_ms } => {
-            format!("Failed, and tried again {}", from_now(now_ms, *at_ms))
+            format!("Failed, retrying {}", from_now(now_ms, *at_ms))
         }
-        JobWait::ForUpdate => {
-            "This version cannot read it. It is tried again after the next update.".to_owned()
-        }
+        JobWait::ForUpdate => "Can't read it yet. Retried after the next update.".to_owned(),
         JobWait::ForYou | JobWait::Done => import_state(&job.state),
     }
 }

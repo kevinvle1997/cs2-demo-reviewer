@@ -2,6 +2,9 @@
 //! window asks it for things and is told what happened, so nothing that
 //! touches the disk runs on the UI thread, and the index has one writer.
 
+mod clips;
+mod imports;
+mod radar;
 mod recording;
 mod tuning;
 mod user_data;
@@ -15,33 +18,24 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use csmango_driver_download::open_download_driver;
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, hold_instance_lock, open_clip_queue_driver, open_habits_driver,
-    open_judgments_driver, open_machine_driver, open_notes_driver, open_recorder_driver,
-    open_settings_driver, open_worker_driver, settings_file, show_file,
+    open_judgments_driver, open_machine_driver, open_notes_driver, open_settings_driver, show_file,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
     ClipQueue, DriverError, FileSeen, Finding, HabitChange, Habits, ImportStage, IndexDriver,
-    IndexDrivers, IndexRequest, JobId, JobRow, JobState, Judgments, Language, LibraryDriver,
-    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem,
-    RadarImage, RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers,
-    TableDriver, Tick, Tuning, UnixMillis, WatchChange, WorkerPlaces, clip_file, problem_from,
-    problem_message, radar_file_name, recorder_ready, words_in,
+    IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent, MatchAsk,
+    MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage, RoundRequest,
+    RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, Tuning,
+    UnixMillis, WatchChange, problem_from, problem_message, words_in,
 };
-use csmango_feature_clips::{
-    ClipSwitch, ClipSwitchController, MatchClips, PlanClipsController, PlanRequest,
-    RecordClipsController, RecordRequest, WatchClipController, WatchInGame, unpacked_demo,
-};
-use csmango_feature_import::{
-    ClearFailedImportsController, ImportDemosController, JobRun, jobs_at_start, record_job,
-    run_import_job, start_next_job,
-};
-use csmango_feature_library::{ListMatchesController, list_match};
-use csmango_feature_replay::{FetchRadarImagesController, OpenMatchController, Opened, load_round};
+use csmango_feature_clips::{ClipSwitch, ClipSwitchController, MatchClips, PlanRequest};
+use csmango_feature_import::jobs_at_start;
+use csmango_feature_library::ListMatchesController;
+use csmango_feature_replay::{OpenMatchController, Opened, load_round};
 use csmango_feature_review::{
     JudgeController, JudgeRequest, SetMeController, Tune, kept_judgments, kept_settings,
 };
@@ -63,7 +57,7 @@ const RECORDING_FOLDER: &str = "recording";
 /// HLAE and FFmpeg, as setting up recording downloads them.
 const TOOLS_FOLDER: &str = "tools/hlae";
 /// Said once the game was started on a moment: it takes a while to show.
-const WATCH_STARTED: &str = "CS2 is opening on that moment. Close it when you have seen it.";
+const WATCH_STARTED: &str = "Opening CS2 at that moment.";
 /// The worker sits beside the app, in the same folder.
 const WORKER_PROGRAM: &str = if cfg!(windows) {
     "csmango_worker.exe"
@@ -468,106 +462,6 @@ impl Store {
         self.back_up();
     }
 
-    fn plan_clips(&self, request: &PlanRequest) {
-        let controller = PlanClipsController {
-            store: self.store(),
-        };
-        match controller.plan(request) {
-            Ok(reply) => self.tell_clips(reply.value),
-            Err(problem) => self.say(&problem),
-        }
-    }
-
-    /// The clips with which of their files are there now.
-    fn tell_clips(&self, clips: MatchClips) {
-        let folder = self.data_folder.join(CLIPS_FOLDER);
-        let file = |clip| clip_file(&folder, clips.match_id, clip);
-        let files: Vec<PathBuf> = clips.plan.clips.iter().map(file).collect();
-        let size = |file: &PathBuf| std::fs::metadata(file).ok().map(|facts| facts.len());
-        self.tell(Told::Clips(Box::new(ClipsShown {
-            kept: files.iter().map(size).collect(),
-            files,
-            clips,
-            recording: self.recording,
-            tools: self.data_folder.join(TOOLS_FOLDER),
-        })));
-    }
-
-    /// The demo is unpacked here, and the run itself waits on the game on
-    /// a thread of its own, which reports back when the game has closed.
-    fn record_clips(&mut self, clips: MatchClips) {
-        if self.recording {
-            return;
-        }
-        let (settings, demo) = match self.ready_to_record(clips.match_id) {
-            Ok(ready) => ready,
-            Err(problem) => return self.say_of_clips(&problem),
-        };
-        let request = RecordRequest {
-            clips: clips.clone(),
-            demo,
-            clips_folder: self.data_folder.join(CLIPS_FOLDER),
-            settings: settings.clips.clone(),
-        };
-        self.recording = true;
-        self.tell_clips(clips);
-        let (work, places) = (
-            self.work.clone(),
-            recorder_places(&settings, &self.data_folder),
-        );
-        thread::spawn(move || record_and_report(request, places, &work));
-    }
-
-    /// The settings and the unpacked demo of a run. The recorder is asked
-    /// first whether it can start, so a refusal unpacks nothing.
-    fn ready_to_record(&self, match_id: MatchId) -> Result<(Settings, PathBuf), Problem> {
-        let settings = kept_settings(self.settings.as_ref())?;
-        let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
-        recorder_ready(recorder.as_ref(), &mut Vec::new())?;
-        let work_folder = self.data_folder.join(RECORDING_FOLDER);
-        let demo = unpacked_demo(match_id, self.library.as_ref(), &work_folder)?;
-        Ok((settings, demo))
-    }
-
-    fn clips_recorded(&mut self, recorded: Recorded) {
-        self.recording = false;
-        self.clips_done_for(recorded.clips.match_id);
-        self.tell_clips(recorded.clips);
-        match recorded.said {
-            Ok(sentences) => sentences
-                .into_iter()
-                .for_each(|said| self.tell(Told::ClipsSaid(said))),
-            Err(problem) => self.say_of_clips(&problem),
-        }
-    }
-
-    fn say_of_clips(&self, problem: &Problem) {
-        self.tell(Told::ClipsSaid(sentence(problem)));
-    }
-
-    fn watch_in_game(&self, moment: &WatchMoment) {
-        if self.recording {
-            return self.say_of_clips(&Problem::GameIsOpen);
-        }
-        let watched = kept_settings(self.settings.as_ref()).and_then(|settings| {
-            let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
-            let controller = WatchClipController {
-                recorder: recorder.as_ref(),
-                library: self.library.as_ref(),
-            };
-            controller.watch(&WatchInGame {
-                match_id: moment.match_id,
-                work_folder: self.data_folder.join(RECORDING_FOLDER),
-                tick: moment.tick,
-                viewer: moment.viewer.clone(),
-            })
-        });
-        match watched {
-            Ok(_) => self.tell(Told::ClipsSaid(WATCH_STARTED.to_owned())),
-            Err(problem) => self.say_of_clips(&problem),
-        }
-    }
-
     fn store(&self) -> StoreDrivers<'_> {
         StoreDrivers {
             library: self.library.as_ref(),
@@ -606,27 +500,6 @@ impl Store {
         }
     }
 
-    fn import_demos(&mut self, demos: Vec<PathBuf>) {
-        let controller = ImportDemosController {
-            index: self.index.as_ref(),
-        };
-        match controller.import(demos) {
-            Ok(_) => self.tell_imports(),
-            Err(problem) => self.say(&problem),
-        }
-        self.start_a_job_if_none_runs();
-    }
-
-    fn clear_failed_imports(&self) {
-        let controller = ClearFailedImportsController {
-            index: self.index.as_ref(),
-        };
-        match controller.clear() {
-            Ok(reply) => self.tell(Told::Imports(reply.value)),
-            Err(problem) => self.say(&problem),
-        }
-    }
-
     fn open_match(&mut self, match_id: MatchId) {
         let controller = OpenMatchController {
             store: self.store(),
@@ -656,101 +529,10 @@ impl Store {
         }
     }
 
-    fn radar_file(&self, map: &str) -> Option<PathBuf> {
-        let name = radar_file_name(map)?;
-        Some(self.data_folder.join(MAPS_FOLDER).join(name))
-    }
-
     /// A map without an image file is drawn on the stand-in grid.
     fn tell_matches(&mut self, matches: Vec<MatchRow>) {
         let art = self.new_map_art(&matches);
         self.tell(Told::Matches { matches, art });
-    }
-
-    /// Each map's radar image once, the first time a listed match is on it.
-    fn new_map_art(&mut self, matches: &[MatchRow]) -> Vec<(String, Vec<u8>)> {
-        let mut art = Vec::new();
-        for row in matches {
-            if self.maps_told.contains(&row.map) {
-                continue;
-            }
-            if let Some(png) = self.radar_png(&row.map) {
-                self.maps_told.insert(row.map.clone());
-                art.push((row.map.clone(), png));
-            }
-        }
-        art
-    }
-
-    fn radar_png(&self, map: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.radar_file(map)?).ok()
-    }
-
-    /// The download runs on a thread of its own and reports back here, so
-    /// opening the match does not wait for it.
-    fn fetch_radar_images_once(&mut self) {
-        if self.radar_images_asked {
-            return;
-        }
-        self.radar_images_asked = true;
-        let work = self.work.clone();
-        thread::spawn(move || {
-            let started = Instant::now();
-            let download = open_download_driver();
-            let controller = FetchRadarImagesController {
-                download: download.as_ref(),
-            };
-            let fetch = RadarFetch {
-                fetched: controller.fetch().map(|reply| reply.value),
-                took: started.elapsed(),
-            };
-            let _ = work.send(Work::RadarImagesFetched(fetch));
-        });
-    }
-
-    fn radar_images_fetched(&mut self, fetch: RadarFetch) {
-        let images = fetch.fetched.as_ref().map_or(0, Vec::len);
-        append_log(
-            &self.data_folder,
-            &LogEvent::RadarImagesFetched {
-                images: u16::try_from(images).unwrap_or(u16::MAX),
-                took_ms: u32::try_from(fetch.took.as_millis()).unwrap_or(u32::MAX),
-                problem: fetch.fetched.as_ref().err().cloned(),
-            },
-        );
-        match fetch.fetched {
-            Ok(images) => {
-                self.keep_radar_images(&images);
-                // The list of matches shows the maps it had no image for.
-                self.list_matches();
-            }
-            Err(problem) => self.say(&problem),
-        }
-    }
-
-    /// Writes the images the maps folder does not have yet, and shows the
-    /// one the open match was waiting for.
-    fn keep_radar_images(&self, images: &[RadarImage]) {
-        // A folder that cannot be made shows up as the images not being kept.
-        let _ = std::fs::create_dir_all(self.data_folder.join(MAPS_FOLDER));
-        for image in images {
-            let Some(file) = self.radar_file(&image.map) else {
-                continue;
-            };
-            if !file.exists() {
-                // An image that cannot be kept is fetched again on the next run.
-                let _ = std::fs::write(file, &image.png);
-            }
-        }
-        let Some(map) = &self.open_map else {
-            return;
-        };
-        if let Some(png) = self.radar_png(map) {
-            self.tell(Told::Radar {
-                map: map.clone(),
-                png,
-            });
-        }
     }
 
     fn log_opened(&self, opened: &Opened, read_in: Duration) {
@@ -761,118 +543,6 @@ impl Store {
         };
         append_log(&self.data_folder, &event);
     }
-
-    /// The window shows every import the index holds: a done one has left it.
-    fn tell_imports(&self) {
-        match self.index.jobs() {
-            Ok(jobs) => self.tell(Told::Imports(jobs)),
-            Err(error) => self.say(&problem_from(error, &mut Vec::new())),
-        }
-    }
-
-    fn keep_job(&self, job: &JobRow) {
-        if let Err(problem) = record_job(job, self.index.as_ref()) {
-            self.say(&problem);
-        }
-        self.tell_imports();
-    }
-
-    fn job_finished(&mut self, job: &JobRow) {
-        self.job_running = false;
-        self.log_job_ended(job);
-        let job = &self.after_its_failure(job.clone());
-        self.keep_job(job);
-        self.remember_ended(job);
-        self.tell_activity();
-        if let JobState::Done { match_id } = job.state {
-            self.queue_clips_of(match_id);
-            let request = IndexRequest {
-                match_id,
-                now: now(),
-            };
-            match list_match(request, self.index_drivers()) {
-                Ok(rows) => self.tell_matches(rows),
-                Err(problem) => self.say(&problem),
-            }
-        }
-        self.start_a_job_if_none_runs();
-    }
-
-    fn log_job_ended(&self, job: &JobRow) {
-        let problem = match &job.state {
-            JobState::Failed { problem } => Some(problem.clone()),
-            JobState::Queued
-            | JobState::Running { .. }
-            | JobState::Done { .. }
-            | JobState::Waiting { .. } => None,
-        };
-        let ran_ms = u32::try_from(self.job_started.elapsed().as_millis()).unwrap_or(u32::MAX);
-        append_log(
-            &self.data_folder,
-            &LogEvent::ImportJobEnded { ran_ms, problem },
-        );
-    }
-
-    /// One worker at a time for now. The job runs on a thread of its own,
-    /// which only waits on the worker process and reports back here.
-    fn start_a_job_if_none_runs(&mut self) {
-        if self.job_running {
-            return;
-        }
-        let started = match start_next_job(self.index.as_ref(), &self.run_conditions()) {
-            Ok(Some(started)) => started,
-            // Imports come first: a catch-up only runs when none waits.
-            Ok(None) => return self.start_a_catch_up(),
-            Err(problem) => return self.say(&problem),
-        };
-        let job = started.job;
-        self.running_tries = started.tries;
-        self.job_running = true;
-        self.job_started = Instant::now();
-        self.tell_imports();
-        let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
-        thread::spawn(move || run_job_and_report(job, &places, started, &work));
-    }
-
-    fn worker_places(&self) -> PlacesForWorker {
-        PlacesForWorker {
-            library: self.library_folder.clone(),
-            settings: settings_file(&self.data_folder),
-        }
-    }
-}
-
-/// `WorkerPlaces` as a thread of its own holds them.
-struct PlacesForWorker {
-    library: PathBuf,
-    settings: PathBuf,
-}
-
-impl PlacesForWorker {
-    fn places(&self) -> WorkerPlaces<'_> {
-        WorkerPlaces {
-            library: &self.library,
-            settings: &self.settings,
-        }
-    }
-}
-
-fn run_job_and_report(
-    job: JobRow,
-    places: &PlacesForWorker,
-    started: Instant,
-    work: &Sender<Work>,
-) {
-    let worker = open_worker_driver(&worker_program());
-    let run = JobRun {
-        worker: worker.as_ref(),
-        places: places.places(),
-        now: &|| started.elapsed(),
-    };
-    let finished = run_import_job(job, &run, &mut |job| {
-        let _ = work.send(Work::JobProgressed(job.clone()));
-    });
-    let _ = work.send(Work::JobFinished(finished));
 }
 
 /// The settings name where the recorder's programs are when they are not
@@ -884,29 +554,6 @@ fn recorder_places(settings: &Settings, data_folder: &Path) -> RecorderPlaces {
         game: place(&settings.clips.game_folder),
         tools: Some(data_folder.join(TOOLS_FOLDER)),
     }
-}
-
-fn record_and_report(request: RecordRequest, places: RecorderPlaces, work: &Sender<Work>) {
-    let recorder = open_recorder_driver(places);
-    let controller = RecordClipsController {
-        recorder: recorder.as_ref(),
-    };
-    let said = controller.record(&request).map(|reply| reply.sentences);
-    // The unpacked demo is as large as the match and of no use after the run.
-    let _ = std::fs::remove_file(&request.demo);
-    let recorded = Recorded {
-        clips: request.clips,
-        said,
-    };
-    let _ = work.send(Work::ClipsRecorded(Box::new(recorded)));
-}
-
-fn worker_program() -> PathBuf {
-    let beside_the_app = std::env::current_exe()
-        .ok()
-        .and_then(|app| Some(app.parent()?.join(WORKER_PROGRAM)));
-    // Without a path of its own the app's, the system looks the name up.
-    beside_the_app.unwrap_or_else(|| PathBuf::from(WORKER_PROGRAM))
 }
 
 pub(crate) fn sentence(problem: &Problem) -> String {

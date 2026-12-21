@@ -154,9 +154,7 @@ impl LibraryPanel {
         }
         let matches = if left == 1 { "match" } else { "matches" };
         let doing = stage.map_or("waiting", stage_name);
-        let text = format!(
-            "Bringing {left} stored {matches} up to your thresholds and this version ({doing}). The flags of one you open are already current."
-        );
+        let text = format!("Updating {left} {matches} ({doing}).");
         Some(
             style::row()
                 .gap_2()
@@ -208,10 +206,7 @@ impl LibraryPanel {
             .gap_2()
             .child(style::icon(Ic::Upload, style::quiet_color(cx)).large())
             .child(style::fact_name("Drop a demo file here", cx))
-            .child(style::note(
-                "Anywhere on this window works. It shows up here once it is read.",
-                cx,
-            ))
+            .child(style::note("Anywhere on this window.", cx))
     }
 
     /// A map's radar image, once the store thread has sent it.
@@ -325,10 +320,7 @@ impl LibraryPanel {
         let body = if self.shown.is_empty() {
             div()
                 .p_6()
-                .child(style::note(
-                    "No match fits. Clear the filters to see them all.",
-                    cx,
-                ))
+                .child(style::note("No matches. Clear the filters.", cx))
                 .into_any_element()
         } else {
             self.rows_in_sight(cx).into_any_element()
@@ -355,11 +347,7 @@ impl LibraryPanel {
             .child(style::title("Matches", cx))
             .children((count > 0).then(|| style::count(count, cx).text_sm()))
             .child(div().flex_1())
-            .child(style::key_hint(
-                "Ctrl O",
-                "add a demo, or drop one anywhere",
-                cx,
-            ))
+            .child(style::key_hint("Ctrl O", "add a demo", cx))
     }
 
     /// The user's matches added up, over the table. Until the user has
@@ -371,7 +359,7 @@ impl LibraryPanel {
             .filter(|matches| !matches.is_empty())?;
         let Some(record) = my_record(matches, self.me, &self.judgments) else {
             return Some(style::note(
-                "Open a match and press This is me in Review: your own result, K – D, ADR and flags show up here.",
+                "Press This is me in Review to see your own stats.",
                 cx,
             ));
         };
@@ -398,7 +386,7 @@ impl LibraryPanel {
                 ))
                 .child(tile(
                     style::digits(record.to_review.to_string(), cx).text_2xl(),
-                    "Flags left to review".to_owned(),
+                    "Flags to review".to_owned(),
                     cx,
                 )),
         )
@@ -438,12 +426,13 @@ impl LibraryPanel {
 
     fn body(&self, cx: &Context<Self>) -> AnyElement {
         let Some(matches) = &self.matches else {
-            return style::note("Reading the library", cx).into_any_element();
+            return style::note("Loading…", cx).into_any_element();
         };
         match (matches.is_empty(), self.imports.is_empty()) {
             (true, true) => Self::drop_card(cx).into_any_element(),
-            (true, false) => style::note("Your matches show up here as they are imported.", cx)
-                .into_any_element(),
+            (true, false) => {
+                style::note("Matches show up here as they import.", cx).into_any_element()
+            }
             (false, _) => self.list(cx).into_any_element(),
         }
     }
@@ -718,9 +707,9 @@ pub(super) fn import_state(state: &JobState) -> String {
         JobState::Queued => "Waiting".to_owned(),
         JobState::Running { stage: None } => "Starting".to_owned(),
         JobState::Running { stage: Some(stage) } => stage_name(*stage).to_owned(),
-        JobState::Done { .. } => "In the library".to_owned(),
+        JobState::Done { .. } => "Done".to_owned(),
         JobState::Failed { problem } => sentence(problem),
-        JobState::Waiting { .. } => "Failed, and tried again by itself".to_owned(),
+        JobState::Waiting { .. } => "Failed, retrying".to_owned(),
     }
 }
 
@@ -732,10 +721,10 @@ pub(super) fn job_file_name(job: &JobRow) -> String {
 
 fn stage_name(stage: ImportStage) -> &'static str {
     match stage {
-        ImportStage::Store => "Storing the demo",
-        ImportStage::Decode => "Reading the demo",
-        ImportStage::Analyze => "Looking for moments to review",
-        ImportStage::Write => "Writing its tables",
-        ImportStage::Check => "Checking what was written",
+        ImportStage::Store => "Storing",
+        ImportStage::Decode => "Reading",
+        ImportStage::Analyze => "Analyzing",
+        ImportStage::Write => "Writing",
+        ImportStage::Check => "Checking",
     }
 }

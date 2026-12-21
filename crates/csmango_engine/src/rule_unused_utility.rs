@@ -1,11 +1,11 @@
 use crate::decoded::GrenadeKind;
 use crate::event_facts::{GRENADES, GrenadeFact, PURCHASES, PurchaseFact};
 use crate::facts::KILLS;
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure};
+use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence, evidence_against};
 use crate::gear::real_purchases;
 use crate::model::Death;
 use crate::round_view::of_round;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 /// A4: a death with grenades still in hand that were bought this round.
@@ -35,25 +35,18 @@ const KINDS: [GrenadeKind; 5] = [
     GrenadeKind::Decoy,
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "unused_utility",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::DiedWithUtility],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for UnusedUtility {
-    fn key(&self) -> &'static str {
-        "unused_utility"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::DiedWithUtility]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -128,24 +121,16 @@ pub(crate) fn grenade_bought(item: &str) -> Option<GrenadeKind> {
 }
 
 fn finding(death: &Death, unused: &Unused, least: f32) -> Finding {
-    Finding {
-        flag: Flag::DiedWithUtility,
-        player: death.victim,
-        round: death.round,
-        event: death.order,
-        tick: death.tick,
-        severity: 0.0,
-        evidence: vec![
-            Evidence {
-                what: EvidenceKind::UnusedGrenades,
-                value: Measure::Count(unused.count),
-                limit: Some(Measure::Count(least as u32)),
-            },
-            Evidence {
-                what: EvidenceKind::UnusedValue,
-                value: Measure::Count(unused.cost),
-                limit: None,
-            },
+    death_finding(
+        Flag::DiedWithUtility,
+        death,
+        vec![
+            evidence_against(
+                EvidenceKind::UnusedGrenades,
+                Measure::Count(unused.count),
+                Measure::Count(least as u32),
+            ),
+            evidence(EvidenceKind::UnusedValue, Measure::Count(unused.cost)),
         ],
-    }
+    )
 }

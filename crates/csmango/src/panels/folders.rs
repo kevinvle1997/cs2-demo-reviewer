@@ -69,28 +69,21 @@ impl FoldersPanel {
     fn game_row(&self, cx: &Context<Self>) -> Div {
         let on = self.watch.game_replays;
         let does = match &self.game_replays {
-            Some(folder) => format!(
-                "Matches CS2 downloads, from Your Matches in the game, are imported by themselves. {}",
-                folder.display()
-            ),
-            None => "Matches CS2 downloads are imported by themselves. CS2 is not found on this PC yet, so nothing is watched for it.".to_owned(),
+            Some(folder) => format!("Imports matches you download in CS2. {}", folder.display()),
+            None => "Imports matches you download in CS2. CS2 not found yet.".to_owned(),
         };
-        let choice = |id: &'static str, label: &'static str, chosen: bool| {
-            if chosen {
-                style::small(style::quiet_button(id, label))
-            } else {
-                style::small(style::ghost_button(id, label))
-            }
-        };
-        let switch = style::row()
-            .gap_1()
-            .child(choice("game-replays-on", "On", on).on_click(
-                cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(true), cx)),
-            ))
-            .child(choice("game-replays-off", "Off", !on).on_click(
-                cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(false), cx)),
-            ));
-        setting("CS2's replays folder", does, switch, cx)
+        let switch =
+            style::row()
+                .gap_1()
+                .child(style::choice_button("game-replays-on", "On", on).on_click(
+                    cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(true), cx)),
+                ))
+                .child(
+                    style::choice_button("game-replays-off", "Off", !on).on_click(cx.listener(
+                        |panel, _, _, cx| panel.change(WatchChange::GameReplays(false), cx),
+                    )),
+                );
+        style::setting_row("CS2's replays folder", does, switch, cx)
     }
 
     fn folder_row(&self, place: usize, folder: &Path, cx: &Context<Self>) -> Div {
@@ -122,36 +115,18 @@ impl Render for FoldersPanel {
             .iter()
             .enumerate()
             .map(|(place, folder)| self.folder_row(place, folder, cx));
-        let add = style::small(style::quiet_button("add-watched-folder", "Add a folder"))
+        let add = style::small(style::quiet_button("add-watched-folder", "Add folder"))
             .icon(Ic::FolderPlus)
             .on_click(cx.listener(|panel, _, _, cx| panel.add_folder(cx)));
         style::plain_body(cx)
             .gap_4()
             .child(self.game_row(cx))
-            .child(setting(
+            .child(style::setting_row(
                 "Your own folders",
-                "A demo that lands in one, as .dem or packed as .dem.zst, .dem.gz or .dem.bz2, is imported once it has finished copying. A file is taken once, even after its match is removed.".to_owned(),
+                "New .dem, .dem.zst, .dem.gz or .dem.bz2 files are imported once.".to_owned(),
                 add,
                 cx,
             ))
             .children(folders)
     }
-}
-
-/// A setting's name and what it does on the left, its control on the right.
-fn setting(name: &'static str, does: String, control: impl IntoElement, cx: &gpui_kit::App) -> Div {
-    style::row()
-        .w_full()
-        .gap_4()
-        .items_center()
-        .justify_between()
-        .child(
-            style::column()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(style::fact_name(name, cx))
-                .child(style::note(does, cx)),
-        )
-        .child(control)
 }

@@ -76,7 +76,7 @@ impl AimPanel {
             .or_else(|| reaction_text(view))
             .unwrap_or_default();
         let replay_panel = self.replay_panel.clone();
-        let slow = style::small(style::ghost_button("replay-fight", "Replay slowly"))
+        let slow = style::small(style::ghost_button("replay-fight", "Slow replay"))
             .icon(Ic::Rewind)
             .on_click(move |_, _, cx| replay_panel.update(cx, ReplayPanel::replay_fight_slowly));
         style::row()
@@ -155,7 +155,7 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
 fn reaction_text(view: &AimView) -> Option<String> {
     let seconds = f64::from(view.reaction_ticks()?) / TICKS_A_SECOND;
     Some(format!(
-        "The first bullet came {seconds:.2} s after the radar showed them, as an estimate."
+        "First shot ~{seconds:.2} s after they were spotted."
     ))
 }
 
@@ -164,7 +164,7 @@ fn reaction_text(view: &AimView) -> Option<String> {
 fn readout(view: &AimView, tick: Tick) -> Option<String> {
     let moment = view.moments.iter().find(|moment| moment.tick == tick)?;
     let error = moment.error.map_or_else(
-        || "crosshair not measured".to_owned(),
+        || "no crosshair data".to_owned(),
         |error| format!("crosshair {error:.1} degrees off"),
     );
     let accurate = view.shots.first().map(|shot| shot.accurate_speed);
@@ -174,7 +174,7 @@ fn readout(view: &AimView, tick: Tick) -> Option<String> {
     };
     let since_start = tick.0 - view.fight.0.0;
     Some(format!(
-        "Tick {since_start:+} from the first bullet: {error}, {speed}, keys {}.",
+        "Tick {since_start:+}: {error}, {speed}, keys {}.",
         keys_text(moment)
     ))
 }

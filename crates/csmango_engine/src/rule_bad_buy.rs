@@ -1,9 +1,9 @@
 use crate::event_facts::PURCHASES;
 use crate::facts::{ROUNDS, TICKS};
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure};
+use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, evidence, evidence_against};
 use crate::gear::{Buy, Gear, is_pistol_round, team_buy};
 use crate::model::MatchModel;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::types::Tick;
 
@@ -27,25 +27,18 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "bad_buy",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::ForcedAlone, Flag::RifleWithoutArmor],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for BadBuy {
-    fn key(&self) -> &'static str {
-        "bad_buy"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::ForcedAlone, Flag::RifleWithoutArmor]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -91,27 +84,22 @@ fn forced_alone(model: &MatchModel, gear: &Gear, least: f32) -> Option<Vec<Evide
         .collect();
     let average = others.iter().sum::<i32>() / i32::try_from(others.len().max(1)).ok()?;
     Some(vec![
-        Evidence {
-            what: EvidenceKind::Spent,
-            value: dollars(gear.spent),
-            limit: Some(dollars(least as i32)),
-        },
-        Evidence {
-            what: EvidenceKind::TeamSpent,
-            value: dollars(average),
-            limit: None,
-        },
+        evidence_against(
+            EvidenceKind::Spent,
+            dollars(gear.spent),
+            dollars(least as i32),
+        ),
+        evidence(EvidenceKind::TeamSpent, dollars(average)),
     ])
 }
 
 fn rifle_without_armor(gear: &Gear) -> Option<Vec<Evidence>> {
     let rifle = gear.rifle_bought.as_ref()?;
     (gear.armor == Some(0)).then(|| {
-        vec![Evidence {
-            what: EvidenceKind::Holding,
-            value: Measure::Text(rifle.clone()),
-            limit: None,
-        }]
+        vec![evidence(
+            EvidenceKind::Holding,
+            Measure::Text(rifle.clone()),
+        )]
     })
 }
 

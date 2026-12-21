@@ -12,8 +12,8 @@ use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, Theme, ThemeMode, ThemeRegistry, h_flex, v_flex,
 };
 use gpui_kit::{
-    App, Div, ElementId, FontWeight, Hsla, InteractiveElement as _, ParentElement as _,
-    SharedString, Stateful, Styled as _, Window, div, px, rgb,
+    App, Div, ElementId, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    ParentElement as _, SharedString, Stateful, Styled as _, Window, div, px, rgb,
 };
 
 const MANGO_CREAM: &str = include_str!("../themes/csmango-warm-cream.json");
@@ -216,6 +216,20 @@ pub(crate) fn quiet_button(id: impl Into<ElementId>, label: impl Into<SharedStri
     Button::new(id).outline().label(label)
 }
 
+/// One of a few choices side by side, the one in use outlined.
+pub(crate) fn choice_button(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    chosen: bool,
+) -> Button {
+    let button = if chosen {
+        quiet_button(id, label)
+    } else {
+        ghost_button(id, label)
+    };
+    small(button)
+}
+
 /// The app's mark: a crosshair on the look's one loud colour.
 pub(crate) fn app_mark(cx: &App) -> Div {
     div()
@@ -292,6 +306,29 @@ pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
         .rounded(cx.theme().radius)
         .bg(cx.theme().sidebar_accent)
         .child(note(said, cx))
+}
+
+/// A setting's name and what it does on the left, its control on the right.
+pub(crate) fn setting_row(
+    name: &'static str,
+    does: impl Into<SharedString>,
+    control: impl IntoElement,
+    cx: &App,
+) -> Div {
+    row()
+        .w_full()
+        .gap_4()
+        .items_center()
+        .justify_between()
+        .child(
+            column()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(fact_name(name, cx))
+                .child(note(does, cx)),
+        )
+        .child(control)
 }
 
 /// A name on the left and its value on the right.

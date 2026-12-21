@@ -71,11 +71,11 @@ fn the_line_says_what_the_queue_waits_for() {
 
     assert_eq!(
         line(AutoRecord::GameOpen, 1).as_deref(),
-        Some("1 match waits to be recorded once CS2 is closed.")
+        Some("1 match to record once CS2 closes.")
     );
     assert_eq!(
         line(AutoRecord::NotIdle, 2).as_deref(),
-        Some("2 matches wait to be recorded once the PC has been left alone for 5 minutes.")
+        Some("2 matches to record after 5 idle minutes.")
     );
     assert_eq!(line(AutoRecord::Start, 1), None);
     assert_eq!(line(AutoRecord::Off, 3), None);

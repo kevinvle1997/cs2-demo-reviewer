@@ -132,7 +132,7 @@ impl ThresholdsPanel {
                 .gap_1()
                 .items_baseline()
                 .child(style::count(flags, cx).text_sm())
-                .child(style::note("in the open match", cx).text_xs())
+                .child(style::note("this match", cx).text_xs())
         });
         let head = style::row()
             .w_full()
@@ -187,12 +187,9 @@ impl ThresholdsPanel {
     /// Always there, so the page does not shift under a slider being
     /// dragged when the first threshold moves.
     fn reset_button(&self, cx: &mut Context<Self>) -> Div {
-        let button = style::small(style::ghost_button(
-            "reset-thresholds",
-            "Put every threshold back",
-        ))
-        .disabled(self.tuning.is_untuned())
-        .on_click(cx.listener(|panel, _, _, cx| panel.reset(cx)));
+        let button = style::small(style::ghost_button("reset-thresholds", "Reset all"))
+            .disabled(self.tuning.is_untuned())
+            .on_click(cx.listener(|panel, _, _, cx| panel.reset(cx)));
         style::row().child(button)
     }
 }
@@ -218,7 +215,7 @@ impl Render for ThresholdsPanel {
 
 fn intro(cx: &App) -> Div {
     style::note(
-        "Move a number and the open match's flags change at once. Other matches catch up after you leave Settings.",
+        "Changes apply to the open match now, others after you leave Settings.",
         cx,
     )
 }

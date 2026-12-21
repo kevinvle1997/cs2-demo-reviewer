@@ -815,12 +815,7 @@ impl Workspace {
 
     fn theme_choice(&self, id: &'static str, theme: ThemeChoice, cx: &Context<Self>) -> AnyElement {
         let name = style::theme_choice_name(theme);
-        let button = if self.theme == theme {
-            style::quiet_button(id, name)
-        } else {
-            style::ghost_button(id, name)
-        };
-        style::small(button)
+        style::choice_button(id, name, self.theme == theme)
             .on_click(cx.listener(move |workspace, _, window, cx| {
                 workspace.choose_theme(theme, window, cx);
             }))
@@ -1082,11 +1077,8 @@ fn nothing_open(cx: &App) -> Div {
         .items_center()
         .justify_center()
         .gap_2()
-        .child(style::subtitle("Nothing open yet", cx))
-        .child(style::note(
-            "Pick a match in Matches, or drop a demo file anywhere on this window.",
-            cx,
-        ))
+        .child(style::subtitle("No match open", cx))
+        .child(style::note("Pick a match, or drop a demo here.", cx))
 }
 
 /// The library's panels, with the demos named on the command line asked

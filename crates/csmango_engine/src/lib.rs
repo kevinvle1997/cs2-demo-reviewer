@@ -200,7 +200,7 @@ pub use round_view::{
     EventScene, MarkerKind, RosterAt, RosterLine, RoundEvents, RoundMarker, bomb_carrier,
     bookmark_markers, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
 };
-pub use rule::{Rule, RuleInput, ThresholdSpec, Unit};
+pub use rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 pub use scene::{
     BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, RadarPos,
     ReplayScene, ScreenPos, ScreenRect, TestScene, ViewTransform, fill_draw_list,

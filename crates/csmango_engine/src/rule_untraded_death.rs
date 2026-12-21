@@ -1,10 +1,11 @@
 use crate::constants::TICKS_PER_SECOND;
 use crate::facts::{KILLS, TICKS};
 use crate::finding::{
-    Evidence, EvidenceKind, Finding, Flag, Measure, seconds_measure, units_measure,
+    EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
+    units_measure,
 };
 use crate::model::Death;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 /// A1: a death to an enemy that no teammate answered in time, although
@@ -35,28 +36,21 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "untraded_death",
+    version: 1,
+    reads: &READS,
+    flags: &[
+        Flag::UntradedDeathIsolated,
+        Flag::UntradedDeathTeammateClose,
+    ],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for UntradedDeath {
-    fn key(&self) -> &'static str {
-        "untraded_death"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[
-            Flag::UntradedDeathIsolated,
-            Flag::UntradedDeathTeammateClose,
-        ]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -85,30 +79,21 @@ fn untraded(death: &Death, window: f32, far: f32) -> Option<Finding> {
     } else {
         Flag::UntradedDeathTeammateClose
     };
-    let plain = |what, value| Evidence {
-        what,
-        value,
-        limit: None,
-    };
-    Some(Finding {
+    Some(death_finding(
         flag,
-        player: death.victim,
-        round: death.round,
-        event: death.order,
-        tick: death.tick,
-        severity: 0.0,
-        evidence: vec![
-            plain(EvidenceKind::Killer, Measure::Player(killer)),
-            plain(
+        death,
+        vec![
+            evidence(EvidenceKind::Killer, Measure::Player(killer)),
+            evidence(
                 EvidenceKind::TeammatesAlive,
                 Measure::Count(u32::from(death.teammates_alive)),
             ),
-            Evidence {
-                what: EvidenceKind::NearestTeammate,
-                value: units_measure(nearest),
-                limit: Some(units_measure(far)),
-            },
-            plain(EvidenceKind::TradeWindow, seconds_measure(window)),
+            evidence_against(
+                EvidenceKind::NearestTeammate,
+                units_measure(nearest),
+                units_measure(far),
+            ),
+            evidence(EvidenceKind::TradeWindow, seconds_measure(window)),
         ],
-    })
+    ))
 }

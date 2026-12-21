@@ -107,22 +107,20 @@ pub fn auto_record_line(
     idle_needed: Duration,
 ) -> Option<String> {
     let matches = if waiting == 1 {
-        "1 match waits".to_owned()
+        "1 match".to_owned()
     } else {
-        format!("{waiting} matches wait")
+        format!("{waiting} matches")
     };
     let minutes = idle_needed.as_secs() / 60;
     let line = match state {
         AutoRecord::Nothing | AutoRecord::Off | AutoRecord::Start => return None,
-        AutoRecord::NotSetUp => format!("{matches} to be recorded once recording is set up."),
+        AutoRecord::NotSetUp => format!("{matches} to record once recording is set up."),
         AutoRecord::NeedsMe => {
-            format!("{matches} to be recorded once you say which player you are.")
+            format!("{matches} to record once you press This is me.")
         }
         AutoRecord::Recording => "Recording in CS2.".to_owned(),
-        AutoRecord::GameOpen => format!("{matches} to be recorded once CS2 is closed."),
-        AutoRecord::NotIdle => format!(
-            "{matches} to be recorded once the PC has been left alone for {minutes} minutes."
-        ),
+        AutoRecord::GameOpen => format!("{matches} to record once CS2 closes."),
+        AutoRecord::NotIdle => format!("{matches} to record after {minutes} idle minutes."),
     };
     Some(line)
 }

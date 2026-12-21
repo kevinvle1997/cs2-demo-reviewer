@@ -201,7 +201,9 @@ pub fn player_after(player: Option<PlayerSlot>, open: &OpenMatch) -> Option<Play
 /// The flag filter after this one: every flag, then each flag in the order
 /// of the rule list, then every flag again.
 pub fn flag_after(flag: Option<Flag>) -> Option<Flag> {
-    let mut flags = RULES.iter().flat_map(|rule| rule.flags().iter().copied());
+    let mut flags = RULES
+        .iter()
+        .flat_map(|rule| rule.spec().flags.iter().copied());
     match flag {
         None => flags.next(),
         Some(flag) => flags.skip_while(|listed| *listed != flag).nth(1),
