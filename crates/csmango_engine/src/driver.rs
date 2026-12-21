@@ -213,6 +213,8 @@ pub enum Reason {
     RecorderFailed(String),
     /// The game ran past its limit and was stopped.
     RecorderTimedOut,
+    /// The update script could not be started, with the system's text.
+    UpdaterNotStarted(String),
     /// A library failure no mapping claims, with the library's own text.
     Unclaimed(String),
 }
@@ -240,6 +242,7 @@ pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Proble
         Reason::SteamNotRunning => Problem::SteamNotRunning,
         Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
         Reason::RecorderTimedOut => Problem::RecordingTimedOut,
+        Reason::UpdaterNotStarted(text) => noted(text, Problem::UpdaterNotStarted, diagnostics),
         Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
     }
 }

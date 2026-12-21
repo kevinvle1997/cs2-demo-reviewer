@@ -8,6 +8,7 @@ mod machine;
 mod pixels;
 mod recorder;
 mod settings;
+mod updater;
 mod video;
 mod worker;
 
@@ -28,5 +29,6 @@ pub use settings::{
     back_up_user_data, open_clip_queue_driver, open_habits_driver, open_judgments_driver,
     open_notes_driver, open_settings_driver, settings_file,
 };
+pub use updater::start_updater;
 pub use video::open_video_driver;
 pub use worker::open_worker_driver;

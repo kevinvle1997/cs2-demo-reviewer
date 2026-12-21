@@ -126,6 +126,10 @@ fn each_driver_failure_means_one_problem() {
             Problem::DownloadFailed,
         ),
         (
+            Reason::UpdaterNotStarted("no such file".to_owned()),
+            Problem::UpdaterNotStarted,
+        ),
+        (
             Reason::Unclaimed("parser said no".to_owned()),
             Problem::Unexpected,
         ),

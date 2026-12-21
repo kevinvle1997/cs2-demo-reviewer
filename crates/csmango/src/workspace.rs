@@ -19,7 +19,7 @@ use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
 use crate::panels::{
     AimPanel, ClipsPanel, FocusPanel, FramesPanel, LibraryPanel, MachinePanel, NotesPanel,
-    RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel, ThresholdsPanel,
+    RecordingPanel, ReplayPanel, ReviewPanel, ScenePanel, ThresholdsPanel, UpdatesPanel,
 };
 use crate::store_thread::{
     Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told, UserData,
@@ -80,6 +80,7 @@ pub(crate) enum SettingsPart {
     Appearance,
     ThisPc,
     Performance,
+    Updates,
 }
 
 /// A part of Settings as the sidebar and its card name it.
@@ -88,7 +89,7 @@ struct PartName {
     label: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 5] = [
+const SETTINGS_PARTS: [PartName; 6] = [
     PartName {
         part: SettingsPart::Clips,
         label: "Clips",
@@ -108,6 +109,10 @@ const SETTINGS_PARTS: [PartName; 5] = [
     PartName {
         part: SettingsPart::Performance,
         label: "Performance",
+    },
+    PartName {
+        part: SettingsPart::Updates,
+        label: "Updates",
     },
 ];
 
@@ -183,6 +188,7 @@ pub(crate) struct Workspace {
     frame_loop: Entity<FrameLoop>,
     machine: Entity<MachinePanel>,
     frames: Entity<FramesPanel>,
+    updates: Entity<UpdatesPanel>,
     shows: Shows,
     screen: Screen,
     /// The one card Settings shows, `None` for all of them.
@@ -377,6 +383,7 @@ impl Workspace {
         Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
             frames: cx.new(|cx| FramesPanel::new(frame_loop.clone(), cx)),
+            updates: cx.new(|_| UpdatesPanel::new()),
             frame_loop,
             shows,
             screen: Screen::Matches,
@@ -724,6 +731,7 @@ impl Workspace {
                     SettingsPart::Appearance => card.child(self.theme_row(cx)),
                     SettingsPart::ThisPc => card.child(self.machine.clone()),
                     SettingsPart::Performance => card.child(self.frames.clone()),
+                    SettingsPart::Updates => card.child(self.updates.clone()),
                 }
             });
         let cards = style::column()

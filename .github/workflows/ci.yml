@@ -42,6 +42,9 @@ jobs:
       - name: Test
         run: cargo test --workspace
       - name: Build the app and the worker for release
+        # The commit is built into the app, which shows it in Settings, Updates.
+        env:
+          CSMANGO_BUILD_COMMIT: ${{ github.sha }}
         run: cargo build --release -p csmango -p csmango_worker
       - name: Cache fixture demos
         uses: actions/cache@v6
@@ -61,6 +64,8 @@ jobs:
           mkdir csmango-windows-x64
           cp target/release/csmango.exe target/release/csmango_worker.exe csmango-windows-x64/
           cp packaging/windows/* csmango-windows-x64/
+          # What the update script compares against the newest build on GitHub.
+          echo "$GITHUB_SHA" > csmango-windows-x64/build.txt
       - uses: actions/upload-artifact@v7
         with:
           name: csmango-windows-x64
