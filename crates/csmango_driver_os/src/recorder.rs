@@ -1,7 +1,7 @@
 //! The recorder: starts CS2 through HLAE with a run's config files in
 //! place, waits for the game to close, and gathers what it recorded.
-//! Windows only, since CS2 is. Nothing here was run against the game when
-//! it was written; `docs/slices/slice-8.md` lists what is assumed.
+//! Windows only, since CS2 is. `docs/history/slice-8.md` lists what this
+//! assumes about HLAE and the game.
 
 use std::fs;
 use std::path::{Component, Path, PathBuf};

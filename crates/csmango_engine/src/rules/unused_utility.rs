@@ -8,7 +8,7 @@ use crate::round_view::of_round;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// A4: a death with grenades still in hand that were bought this round.
+/// A death with grenades still in hand that were bought this round.
 /// Grenades kept from an earlier round are not known to be held, so
 /// they are left out; a grenade thrown is taken off the oldest bought.
 pub(crate) struct UnusedUtility;

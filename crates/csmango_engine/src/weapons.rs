@@ -30,14 +30,14 @@ pub enum WeaponClass {
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct Gun {
     pub class: WeaponClass,
-    /// How fast its holder runs, in units a second.
+    /// How fast a player carrying it runs, in units a second.
     pub speed: f32,
     /// The same while looking down the scope, where that differs.
     pub scoped_speed: Option<f32>,
 }
 
 impl Gun {
-    /// The fastest its holder moves on the ground.
+    /// The fastest a player carrying it moves on the ground.
     pub fn top_speed(&self, scoped: bool) -> f32 {
         self.scoped_speed.filter(|_| scoped).unwrap_or(self.speed)
     }

@@ -6,7 +6,7 @@ use csmango_engine::{
 };
 use gpui_kit::{Action, App, KeyBinding};
 
-use crate::style::ThemeChoice;
+use crate::style::{FontChoice, ThemeChoice};
 use crate::workspace::{Screen, SettingsPart};
 
 /// Far enough to get past a quiet stretch, near enough to land before the
@@ -26,6 +26,7 @@ pub(crate) enum Do {
     Close,
     AddDemos,
     Look(ThemeChoice),
+    Fonts(FontChoice),
     OpenMatch(MatchId),
     /// A step through the list of the screen on show: matches, flags or
     /// deaths.

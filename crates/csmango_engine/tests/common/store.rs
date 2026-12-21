@@ -6,8 +6,8 @@ use std::time::Duration;
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DemoPacking, DriverBuild,
     DriverError, FileFacts, FileSeen, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId,
-    JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, StoreDrivers, StoredDemo,
-    TableDriver, TableRead, TableWrite, UNTUNED, import_demo, packing_of,
+    JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, SettingsDriver,
+    StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite, UNTUNED, import_demo, packing_of,
 };
 
 use super::{Scripted, eventful_demo};
@@ -296,6 +296,21 @@ impl IndexDriver for MemoryIndex {
         if !taken.contains(file) {
             taken.push(file.clone());
         }
+        Ok(())
+    }
+}
+
+/// A user file kept in memory, where the app keeps it on disk.
+#[derive(Default)]
+pub(crate) struct MemoryFile(pub(crate) RefCell<Option<String>>);
+
+impl SettingsDriver for MemoryFile {
+    fn read(&self) -> Result<Option<String>, DriverError> {
+        Ok(self.0.borrow().clone())
+    }
+
+    fn write(&self, text: &str) -> Result<(), DriverError> {
+        *self.0.borrow_mut() = Some(text.to_owned());
         Ok(())
     }
 }

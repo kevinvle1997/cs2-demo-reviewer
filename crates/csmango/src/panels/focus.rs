@@ -204,13 +204,13 @@ impl Render for FocusPanel {
             .overflow_y_scroll()
             .px_10()
             .py_8()
-            .gap_5()
-            .child(style::title("Focus", cx))
+            .items_center()
             .child(
                 style::column()
                     .w_full()
                     .max_w(px(FOCUS_WIDTH))
                     .gap_5()
+                    .child(style::title("Focus", cx))
                     .child(self.current(cx))
                     .child(form)
                     .children(self.history(cx)),

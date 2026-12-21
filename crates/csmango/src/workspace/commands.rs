@@ -13,7 +13,7 @@ use crate::keys::{
 use crate::palette::{Palette, PaletteEntry, PaletteGroup};
 use crate::panels::{ClipsPanel, ReplayPanel, ReviewPanel};
 use crate::store_thread::Ask;
-use crate::style::{self, ThemeChoice};
+use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
 /// The scopes in the order the palette lists them: what is about the screen
 /// on show first, what is always there last.
@@ -73,7 +73,11 @@ fn settings_entries() -> Vec<PaletteEntry> {
         let name = style::theme_choice_name(*look);
         entry(format!("Theme: {name}"), Do::Look(*look))
     });
-    parts.chain(looks).collect()
+    let fonts = FONT_CHOICES.iter().map(|fonts| {
+        let name = style::font_choice_name(*fonts);
+        entry(format!("Font: {name}"), Do::Fonts(*fonts))
+    });
+    parts.chain(looks).chain(fonts).collect()
 }
 
 impl Workspace {
@@ -132,6 +136,7 @@ impl Workspace {
             Do::Close => self.close_what_is_open(window, cx),
             Do::AddDemos => self.add_demos(window, cx),
             Do::Look(theme) => self.choose_theme(theme, window, cx),
+            Do::Fonts(fonts) => self.choose_fonts(fonts, cx),
             Do::OpenMatch(match_id) => self.open_match(match_id),
             Do::Row(step) => self.step_row(step, window, cx),
             Do::OpenRow => self.open_row(cx),

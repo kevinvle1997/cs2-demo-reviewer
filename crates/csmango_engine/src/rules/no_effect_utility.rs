@@ -8,7 +8,7 @@ use crate::model::GrenadeEffect;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
-/// A5: a flash that blinded no enemy for long enough to matter, or an HE
+/// A flash that blinded no enemy for long enough to matter, or an HE
 /// grenade that hurt no enemy. "No effect" is all it says: a flash thrown
 /// to make an enemy turn away did its job and is flagged all the same.
 pub(crate) struct NoEffectUtility;

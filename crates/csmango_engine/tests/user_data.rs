@@ -1,29 +1,12 @@
 mod common;
 
-use std::cell::RefCell;
-
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    BackupPlan, DriverError, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Judged,
-    Judgments, MatchAsk, MatchId, Moment, NoteChange, Notes, OpenMatch, SettingsDriver, Tick,
-    UNTUNED, UnixMillis, Verdict, backup_plan, day_name, open_match, read_habits, read_judgments,
-    read_notes, save_habits, save_judgments, save_notes, short_day,
+    BackupPlan, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Judged, Judgments, MatchAsk,
+    MatchId, Moment, NoteChange, Notes, OpenMatch, Tick, UNTUNED, UnixMillis, Verdict, backup_plan,
+    day_name, open_match, read_habits, read_judgments, read_notes, save_habits, save_judgments,
+    save_notes, short_day,
 };
-
-/// A user file kept in memory, where the app keeps it on disk.
-#[derive(Default)]
-struct Kept(RefCell<Option<String>>);
-
-impl SettingsDriver for Kept {
-    fn read(&self) -> Result<Option<String>, DriverError> {
-        Ok(self.0.borrow().clone())
-    }
-
-    fn write(&self, text: &str) -> Result<(), DriverError> {
-        *self.0.borrow_mut() = Some(text.to_owned());
-        Ok(())
-    }
-}
 
 fn imported() -> (MemoryStore, OpenMatch) {
     let store = MemoryStore::default();
@@ -55,7 +38,7 @@ fn dismissed_count(judgments: &Judgments, open: &OpenMatch) -> usize {
 fn a_flag_set_aside_stays_set_aside_after_the_library_is_rebuilt() {
     let (_, open) = imported();
     assert!(!open.findings.is_empty(), "the eventful demo has flags");
-    let kept = Kept::default();
+    let kept = MemoryFile::default();
     let mut judgments = Judgments::default();
     judgments.judge(&judged(&open, 0), Some(Verdict::Right));
     assert_eq!(
@@ -111,7 +94,7 @@ fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
         tick: Tick(300),
     });
     assert_eq!(notes.of_match(id).len(), 1);
-    let kept = Kept::default();
+    let kept = MemoryFile::default();
     save_notes(&notes, &kept, &mut Vec::new()).expect("kept");
     // A rebuild of the library touches no user file.
     let _rebuilt = imported();
@@ -150,7 +133,7 @@ fn one_focus_at_a_time_and_the_ended_ones_make_the_history() {
         .map(|focus| focus.plan.habit.as_str())
         .collect();
     assert_eq!(history, ["check corners", "stop first"], "latest first");
-    let kept = Kept::default();
+    let kept = MemoryFile::default();
     save_habits(&habits, &kept, &mut Vec::new()).expect("kept");
     assert_eq!(read_habits(&kept, &mut Vec::new()), Ok(habits));
 }

@@ -1,5 +1,5 @@
 //! Clips played inside the app: a recorded MP4 read back frame by frame,
-//! and the clock that says which frame is on show.
+//! and the clock that says which frame is shown.
 
 use std::path::Path;
 use std::time::Duration;
@@ -110,7 +110,7 @@ impl ClipClock {
         }
     }
 
-    /// The frame on show, never past the last one read so far.
+    /// The frame shown, never past the last one read so far.
     pub fn frame(&self, frames_held: usize) -> usize {
         let last = frames_held.saturating_sub(1);
         (self.position as usize).min(last)

@@ -20,7 +20,7 @@ minutes.
 
 Since this was written the app does these steps itself: the Clips tab
 has "Watch in CS2" and "Record this match's clips"
-(`docs/slices/slice-8.md`). Try those first. This page is for finding
+(`docs/history/slice-8.md`). Try those first. This page is for finding
 out by hand which step fails when they do, and for the measurements the
 app does not take yet.
 
