@@ -705,12 +705,7 @@ impl Workspace {
 
     fn theme_choice(&self, id: &'static str, theme: ThemeChoice, cx: &Context<Self>) -> AnyElement {
         let name = style::theme_choice_name(theme);
-        let button = if self.theme == theme {
-            style::quiet_button(id, name)
-        } else {
-            style::ghost_button(id, name)
-        };
-        style::small(button)
+        style::choice_button(id, name, self.theme == theme)
             .on_click(cx.listener(move |workspace, _, window, cx| {
                 workspace.choose_theme(theme, window, cx);
             }))

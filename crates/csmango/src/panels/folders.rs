@@ -72,22 +72,18 @@ impl FoldersPanel {
             Some(folder) => format!("Imports matches you download in CS2. {}", folder.display()),
             None => "Imports matches you download in CS2. CS2 not found yet.".to_owned(),
         };
-        let choice = |id: &'static str, label: &'static str, chosen: bool| {
-            if chosen {
-                style::small(style::quiet_button(id, label))
-            } else {
-                style::small(style::ghost_button(id, label))
-            }
-        };
-        let switch = style::row()
-            .gap_1()
-            .child(choice("game-replays-on", "On", on).on_click(
-                cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(true), cx)),
-            ))
-            .child(choice("game-replays-off", "Off", !on).on_click(
-                cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(false), cx)),
-            ));
-        setting("CS2's replays folder", does, switch, cx)
+        let switch =
+            style::row()
+                .gap_1()
+                .child(style::choice_button("game-replays-on", "On", on).on_click(
+                    cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(true), cx)),
+                ))
+                .child(
+                    style::choice_button("game-replays-off", "Off", !on).on_click(cx.listener(
+                        |panel, _, _, cx| panel.change(WatchChange::GameReplays(false), cx),
+                    )),
+                );
+        style::setting_row("CS2's replays folder", does, switch, cx)
     }
 
     fn folder_row(&self, place: usize, folder: &Path, cx: &Context<Self>) -> Div {
@@ -125,7 +121,7 @@ impl Render for FoldersPanel {
         style::plain_body(cx)
             .gap_4()
             .child(self.game_row(cx))
-            .child(setting(
+            .child(style::setting_row(
                 "Your own folders",
                 "New .dem, .dem.zst, .dem.gz or .dem.bz2 files are imported once.".to_owned(),
                 add,
@@ -133,22 +129,4 @@ impl Render for FoldersPanel {
             ))
             .children(folders)
     }
-}
-
-/// A setting's name and what it does on the left, its control on the right.
-fn setting(name: &'static str, does: String, control: impl IntoElement, cx: &gpui_kit::App) -> Div {
-    style::row()
-        .w_full()
-        .gap_4()
-        .items_center()
-        .justify_between()
-        .child(
-            style::column()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(style::fact_name(name, cx))
-                .child(style::note(does, cx)),
-        )
-        .child(control)
 }

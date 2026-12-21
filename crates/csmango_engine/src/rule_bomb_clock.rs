@@ -2,10 +2,12 @@ use crate::constants::TICKS_PER_SECOND;
 use crate::decoded::BombMoment;
 use crate::event_facts::{BOMB, BombFact};
 use crate::facts::{KILLS, ROUNDS, RoundFact, TICKS};
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, seconds_measure};
+use crate::finding::{
+    EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
+};
 use crate::model::{Death, round_ticks};
 use crate::round_view::of_round;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::types::{PlayerSlot, Tick};
 
@@ -35,25 +37,18 @@ const DEFUSE_SECONDS: f64 = 10.0;
 /// What the game names a round the terrorists ran out of time in.
 const TIME_RAN_OUT: &str = "time_ran_out";
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "bomb_clock",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::DefuseTooLate, Flag::LostOnTime],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for BombClock {
-    fn key(&self) -> &'static str {
-        "bomb_clock"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::DefuseTooLate, Flag::LostOnTime]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -97,11 +92,10 @@ fn late_defuses(input: &RuleInput<'_>, round: &RoundFact, bomb: &[BombFact]) -> 
                 event: u16::try_from(order).unwrap_or(u16::MAX),
                 tick: fact.tick,
                 severity: 0.0,
-                evidence: vec![Evidence {
-                    what: EvidenceKind::BombTimeLeft,
-                    value: seconds_measure(left.max(0.0) as f32),
-                    limit: None,
-                }],
+                evidence: vec![evidence(
+                    EvidenceKind::BombTimeLeft,
+                    seconds_measure(left.max(0.0) as f32),
+                )],
             });
         }
     }
@@ -141,11 +135,11 @@ fn lost_on_time(input: &RuleInput<'_>, round: &RoundFact, least: f32) -> Vec<Fin
         event: 0,
         tick: round.end,
         severity: 0.0,
-        evidence: vec![Evidence {
-            what: EvidenceKind::PlayersAlive,
-            value: Measure::Count(count),
-            limit: Some(Measure::Count(least as u32)),
-        }],
+        evidence: vec![evidence_against(
+            EvidenceKind::PlayersAlive,
+            Measure::Count(count),
+            Measure::Count(least as u32),
+        )],
     };
     alive.into_iter().map(finding).collect()
 }

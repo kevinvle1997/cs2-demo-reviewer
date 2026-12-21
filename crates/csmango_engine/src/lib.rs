@@ -200,7 +200,7 @@ pub use round_view::{
     EventScene, MarkerKind, RosterAt, RosterLine, RoundEvents, RoundMarker, bomb_carrier,
     bookmark_markers, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
 };
-pub use rule::{Rule, RuleInput, ThresholdSpec, Unit};
+pub use rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 pub use scene::{
     BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, RadarPos,
     ReplayScene, ScreenPos, ScreenRect, TestScene, ViewTransform, fill_draw_list,
@@ -215,9 +215,9 @@ pub use table::{
 pub use tuning::{ThresholdOf, ThresholdRow, Tuning, UNTUNED, rule_limits, threshold_rows};
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
 pub use video::{
-    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameStream, FramesHeld,
-    PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoDriver,
-    VideoFrame,
+    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameFormat, FramePixels, FrameStream,
+    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_JPEG_QUALITY, PLAYER_WIDTH,
+    PlayerSpeed, VideoAsk, VideoDriver, VideoFrame,
 };
 pub use watch::{
     FileSeen, WatchChange, WatchSettings, files_to_take, is_demo_name, watch_changed,

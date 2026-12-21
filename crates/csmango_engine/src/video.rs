@@ -1,30 +1,50 @@
-//! Clips played inside the app: a recorded MP4 read back as small frames
-//! of raw pixels, and the clock that says which frame is on show.
+//! Clips played inside the app: a recorded MP4 read back frame by frame,
+//! and the clock that says which frame is on show.
 
 use std::path::Path;
 use std::time::Duration;
 
 use crate::driver::DriverError;
 
-/// Frames are read this small: two views side by side fit the Clips
-/// screen, and a clip's frames fit in memory.
-pub const PLAYER_WIDTH: u32 = 384;
-pub const PLAYER_HEIGHT: u32 = 216;
-/// Full screen shows one view at a time, read again this large: sharper,
-/// while both views' frames of a six-second clip still fit in about
-/// 330 MB.
-pub const FULL_PLAYER_WIDTH: u32 = 640;
-pub const FULL_PLAYER_HEIGHT: u32 = 360;
+/// Two views side by side are read at this size. The player keeps each
+/// frame as a JPEG, about 100 KB at this size, so a six-second view
+/// holds about 20 MB where raw pixels would take 660 MB.
+pub const PLAYER_WIDTH: u32 = 1280;
+pub const PLAYER_HEIGHT: u32 = 720;
+/// Full screen shows one view at a time, read again at full HD.
+pub const FULL_PLAYER_WIDTH: u32 = 1920;
+pub const FULL_PLAYER_HEIGHT: u32 = 1080;
+/// FFmpeg's JPEG quality for player frames, 2 (best) to 31.
+pub const PLAYER_JPEG_QUALITY: u8 = 3;
 /// Read back at this rate whatever the clip was recorded at: enough for
 /// a fight at a quarter of its speed.
 pub const PLAYER_FRAMES_PER_SECOND: u16 = 30;
 
-/// One frame, as blue, green, red and alpha bytes, row by row from the top.
+/// One frame of a clip, at the size asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VideoFrame {
     pub width: u32,
     pub height: u32,
-    pub bgra: Vec<u8>,
+    pub pixels: FramePixels,
+}
+
+/// A frame's pixels, in the form asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FramePixels {
+    /// Blue, green, red and alpha bytes, row by row from the top.
+    Bgra(Vec<u8>),
+    /// One JPEG file.
+    Jpeg(Vec<u8>),
+}
+
+/// The form a clip's frames are read in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FrameFormat {
+    Bgra,
+    /// JPEG at this FFmpeg quality, 2 (best) to 31.
+    Jpeg {
+        quality: u8,
+    },
 }
 
 /// Which clip to read, and the size and rate to read it at.
@@ -34,6 +54,7 @@ pub struct VideoAsk<'a> {
     pub width: u32,
     pub height: u32,
     pub frames_per_second: u16,
+    pub format: FrameFormat,
 }
 
 /// A clip being read, one frame at a time. `Send`, so it is read on a

@@ -2,11 +2,11 @@ use crate::constants::ACCURATE_SPEED_SHARE;
 use crate::event_facts::SHOTS;
 use crate::facts::{KILLS, TICKS};
 use crate::finding::{
-    Evidence, EvidenceKind, Finding, Flag, count_evidence, player_evidence, units_measure,
+    EvidenceKind, Finding, Flag, count_evidence, evidence_against, player_evidence, units_measure,
 };
 use crate::metric::{Metric, MetricKind, metric_per_player};
 use crate::model::{LostDuel, MatchModel};
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 use crate::weapons::WeaponClass;
@@ -38,25 +38,18 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "counter_strafe",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::ShotWhileMoving],
+    thresholds: &THRESHOLDS,
+    metrics: &[MetricKind::AccurateSpeedShots],
+};
+
 impl Rule for CounterStrafe {
-    fn key(&self) -> &'static str {
-        "counter_strafe"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::ShotWhileMoving]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -66,10 +59,6 @@ impl Rule for CounterStrafe {
         let lost = input.model.lost_duels();
         lost.filter_map(|duel| moving_in(input.model, &duel, (accurate, share)))
             .collect()
-    }
-
-    fn metrics(&self) -> &'static [MetricKind] {
-        &[MetricKind::AccurateSpeedShots]
     }
 
     fn measure(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Metric> {
@@ -113,22 +102,18 @@ fn moving_in(model: &MatchModel, duel: &LostDuel<'_>, limits: (f32, f32)) -> Opt
     if !enough || duel.death.after_the_end {
         return None;
     }
-    Some(Finding {
-        flag: Flag::ShotWhileMoving,
-        player: duel.loser.player,
-        round: duel.death.round,
-        event: duel.death.order,
-        tick: duel.death.tick,
-        severity: 0.0,
-        evidence: vec![
+    Some(death_finding(
+        Flag::ShotWhileMoving,
+        duel.death,
+        vec![
             player_evidence(EvidenceKind::Killer, duel.winner.player),
             count_evidence(EvidenceKind::ShotsFired, bullets.len()),
             count_evidence(EvidenceKind::MovingShots, moving.len()),
-            Evidence {
-                what: EvidenceKind::FastestShot,
-                value: units_measure(fastest.speed),
-                limit: Some(units_measure(fastest.accurate_speed(accurate))),
-            },
+            evidence_against(
+                EvidenceKind::FastestShot,
+                units_measure(fastest.speed),
+                units_measure(fastest.accurate_speed(accurate)),
+            ),
         ],
-    })
+    ))
 }

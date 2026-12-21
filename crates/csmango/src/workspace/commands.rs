@@ -133,7 +133,7 @@ impl Workspace {
             Do::AddDemos => self.add_demos(window, cx),
             Do::Look(theme) => self.choose_theme(theme, window, cx),
             Do::OpenMatch(match_id) => self.open_match(match_id),
-            Do::Row(step) => self.step_row(step, cx),
+            Do::Row(step) => self.step_row(step, window, cx),
             Do::OpenRow => self.open_row(cx),
             Do::Playback(command) => self.play(command, cx),
             Do::Players => self.toggle_players(cx),
@@ -246,10 +246,17 @@ impl Workspace {
     }
 
     /// Steps through the list of the screen on show.
-    fn step_row(&self, step: ListStep, cx: &mut Context<Self>) {
+    fn step_row(&self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
         let Some(library) = self.library() else {
             return;
         };
+        // In full screen N and P go from clip to clip.
+        if self.screen == Screen::Deaths && library.replay.read(cx).clips_are_full(cx) {
+            library
+                .clips
+                .update(cx, |clips, cx| clips.step_and_play(step, window, cx));
+            return;
+        }
         match self.screen {
             Screen::Matches => library.list.update(cx, |list, cx| list.step(step, cx)),
             Screen::Review => library

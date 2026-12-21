@@ -354,7 +354,7 @@ fn scenarios() -> Vec<Scenario> {
 }
 
 fn rule_named(key: &str) -> &'static dyn Rule {
-    let rule = RULES.iter().find(|rule| rule.key() == key);
+    let rule = RULES.iter().find(|rule| rule.spec().key == key);
     *rule.expect("a scenario names a rule of the list")
 }
 
@@ -378,7 +378,12 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
             model: &model,
         };
         let rule = rule_named(scenario.rule);
-        let limits: Vec<f32> = rule.thresholds().iter().map(|spec| spec.default).collect();
+        let limits: Vec<f32> = rule
+            .spec()
+            .thresholds
+            .iter()
+            .map(|spec| spec.default)
+            .collect();
         let found: Vec<Flag> = rule
             .run(&input, &limits)
             .iter()
@@ -399,26 +404,26 @@ fn every_rule_has_a_scenario_it_flags_one_it_does_not_and_both_sides_of_each_thr
         let own = || {
             scenarios
                 .iter()
-                .filter(|scenario| scenario.rule == rule.key())
+                .filter(|scenario| scenario.rule == rule.spec().key)
         };
         assert!(
             own().any(|scenario| !scenario.flags.is_empty()),
             "{} has a scenario it flags",
-            rule.key()
+            rule.spec().key
         );
         assert!(
             own().any(|scenario| scenario.flags.is_empty()),
             "{} has a scenario it does not flag",
-            rule.key()
+            rule.spec().key
         );
-        for flag in rule.flags() {
+        for flag in rule.spec().flags {
             assert!(
                 own().any(|scenario| scenario.flags.contains(flag)),
                 "{} has a scenario that raises {flag:?}",
-                rule.key()
+                rule.spec().key
             );
         }
-        for spec in rule.thresholds() {
+        for spec in rule.spec().thresholds {
             let edges: BTreeSet<Edge> = own()
                 .filter_map(|scenario| scenario.edge)
                 .filter(|(key, _)| *key == spec.key)
@@ -428,7 +433,7 @@ fn every_rule_has_a_scenario_it_flags_one_it_does_not_and_both_sides_of_each_thr
                 edges,
                 BTreeSet::from([Edge::Under, Edge::Over]),
                 "{} has a scenario on each side of {}",
-                rule.key(),
+                rule.spec().key,
                 spec.key
             );
         }
@@ -437,22 +442,30 @@ fn every_rule_has_a_scenario_it_flags_one_it_does_not_and_both_sides_of_each_thr
 
 #[test]
 fn every_rule_declares_a_unique_key_what_it_reads_and_thresholds_inside_their_ranges() {
-    let keys: BTreeSet<&str> = RULES.iter().map(|rule| rule.key()).collect();
+    let keys: BTreeSet<&str> = RULES.iter().map(|rule| rule.spec().key).collect();
     assert_eq!(keys.len(), RULES.len(), "no two rules share a key");
     let mut threshold_keys = BTreeSet::new();
     for rule in RULES {
-        assert!(rule.version() >= 1, "{} has a version", rule.key());
         assert!(
-            !rule.reads().is_empty(),
-            "{} says what it reads",
-            rule.key()
+            rule.spec().version >= 1,
+            "{} has a version",
+            rule.spec().key
         );
-        assert!(!rule.flags().is_empty(), "{} raises a flag", rule.key());
-        for spec in rule.thresholds() {
+        assert!(
+            !rule.spec().reads.is_empty(),
+            "{} says what it reads",
+            rule.spec().key
+        );
+        assert!(
+            !rule.spec().flags.is_empty(),
+            "{} raises a flag",
+            rule.spec().key
+        );
+        for spec in rule.spec().thresholds {
             assert!(
                 spec.min <= spec.default && spec.default <= spec.max && spec.min < spec.max,
                 "{}: the default of {} lies inside its range",
-                rule.key(),
+                rule.spec().key,
                 spec.key
             );
             assert!(
@@ -467,7 +480,9 @@ fn every_rule_declares_a_unique_key_what_it_reads_and_thresholds_inside_their_ra
 #[test]
 fn every_flag_is_raised_by_exactly_one_rule() {
     for flag in Flag::iter() {
-        let raisers = RULES.iter().filter(|rule| rule.flags().contains(&flag));
+        let raisers = RULES
+            .iter()
+            .filter(|rule| rule.spec().flags.contains(&flag));
         assert_eq!(raisers.count(), 1, "{flag:?} belongs to one rule");
     }
 }
@@ -478,11 +493,11 @@ fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
     let has = |key: String| words.placeholders(&key).is_some();
     for rule in RULES {
         assert!(
-            has(format!("rule_{}", rule.key())),
+            has(format!("rule_{}", rule.spec().key)),
             "{} has a name",
-            rule.key()
+            rule.spec().key
         );
-        for spec in rule.thresholds() {
+        for spec in rule.spec().thresholds {
             assert!(
                 has(format!("threshold_{}", spec.key)),
                 "{} is explained",

@@ -87,16 +87,16 @@ impl Tuning {
 
 /// The limits a rule runs with, one per declared threshold, in declared order.
 pub fn rule_limits(rule: &dyn Rule, tuning: &Tuning) -> Vec<f32> {
-    let key = rule.key();
+    let key = rule.spec().key;
     let limit = |spec: &ThresholdSpec| tuning.value(key, spec);
-    rule.thresholds().iter().map(limit).collect()
+    rule.spec().thresholds.iter().map(limit).collect()
 }
 
 /// Every threshold of every rule, in the rule list's order.
 pub fn threshold_rows(rules: &[&'static dyn Rule], tuning: &Tuning) -> Vec<ThresholdRow> {
     let rows_of = |rule: &&'static dyn Rule| {
-        let key = rule.key();
-        rule.thresholds().iter().map(move |spec| ThresholdRow {
+        let key = rule.spec().key;
+        rule.spec().thresholds.iter().map(move |spec| ThresholdRow {
             rule: key,
             spec,
             value: tuning.value(key, spec),

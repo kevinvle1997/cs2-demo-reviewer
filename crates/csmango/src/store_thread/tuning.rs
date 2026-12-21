@@ -15,7 +15,8 @@ use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
 use csmango_feature_review::{Tune, TuneController, retuned};
 
-use super::{CatchUpShown, PlacesForWorker, Retuned, Store, Told, Work, now, worker_program};
+use super::imports::{PlacesForWorker, worker_program};
+use super::{CatchUpShown, Retuned, Store, Told, Work, now};
 use crate::log_file::append_log;
 
 /// The catch-up of stored matches. One match at a time, in the worker

@@ -7,8 +7,9 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::open_video_driver;
 use csmango_engine::{
-    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FramesHeld, PLAYER_FRAMES_PER_SECOND,
-    PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, VideoAsk, VideoFrame,
+    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameFormat, FramePixels, FramesHeld,
+    PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_JPEG_QUALITY, PLAYER_WIDTH, PlayerSpeed,
+    VideoAsk, VideoFrame,
 };
 use futures_channel::mpsc::{UnboundedSender, unbounded};
 use gpui_kit::component::Selectable as _;
@@ -88,7 +89,14 @@ impl EventEmitter<ClipPlayerEvent> for ClipPlayer {}
 impl ClipPlayer {
     /// Starts reading every clip, each on a thread of its own, and plays
     /// them as soon as the first frames are in.
-    pub(crate) fn new(play: ClipsToPlay, window: &Window, cx: &mut Context<Self>) -> Self {
+    /// `full` carries full screen over from the clips played before, with
+    /// the view they had on show.
+    pub(crate) fn new(
+        play: ClipsToPlay,
+        full: Option<usize>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let mut clock = ClipClock::new(PLAYER_FRAMES_PER_SECOND);
         clock.playing = true;
         let views = play
@@ -107,13 +115,14 @@ impl ClipPlayer {
             views,
             tools: play.tools,
             reading: 0,
-            full: false,
+            full: full.is_some(),
             shown: 0,
             clock,
             last_tick: None,
             tick_requested: false,
             stale: Vec::new(),
         };
+        player.shown = full.unwrap_or(0).min(player.views.len().saturating_sub(1));
         player.read_all(window, cx);
         player
     }
@@ -231,6 +240,18 @@ impl ClipPlayer {
         cx.notify();
     }
 
+    /// Frees the textures on show for the next clips to take this one's
+    /// place. In full screen the window stays so, and the view on show is
+    /// returned for the next player to keep.
+    pub(crate) fn hand_on(&mut self, window: &mut Window, _: &mut Context<Self>) -> Option<usize> {
+        for view in &mut self.views {
+            self.stale
+                .extend(view.on_show.take().map(|(_, image)| image));
+        }
+        self.free_stale(window);
+        self.full.then_some(self.shown)
+    }
+
     /// Frees the textures on show, leaves full screen, then asks to be
     /// taken away.
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -346,7 +367,11 @@ impl ClipPlayer {
                 .selected(self.shown == place)
                 .on_click(cx.listener(move |player, _, _, cx| player.show_view(place, cx)))
         });
-        style::row().gap_1().children(buttons)
+        style::row()
+            .gap_1()
+            .items_center()
+            .child(style::note("N next clip, P previous", cx).pr_2())
+            .children(buttons)
     }
 
     fn controls(&self, cx: &Context<Self>) -> Div {
@@ -510,31 +535,43 @@ fn read_frames(
         width,
         height,
         frames_per_second: PLAYER_FRAMES_PER_SECOND,
+        format: FrameFormat::Jpeg {
+            quality: PLAYER_JPEG_QUALITY,
+        },
     };
     let Ok(mut stream) = open_video_driver(tools).open(&ask) else {
         return;
     };
     while let Some(frame) = stream.next_frame() {
-        let image = Image::from_bytes(ImageFormat::Bmp, bmp(&frame));
+        let image = picture_of(frame);
         if sent.unbounded_send(image).is_err() {
             return;
         }
     }
 }
 
-/// A frame as a 32-bit BMP stored top row first, which GPUI decodes
-/// without an image library of the app's own.
-fn bmp(frame: &VideoFrame) -> Vec<u8> {
-    let pixels = u32::try_from(frame.bgra.len()).unwrap_or(u32::MAX);
+/// A frame as a picture GPUI decodes when it comes on show: a JPEG as it
+/// is, raw pixels as a 32-bit BMP stored top row first.
+fn picture_of(frame: VideoFrame) -> Image {
+    match frame.pixels {
+        FramePixels::Jpeg(jpeg) => Image::from_bytes(ImageFormat::Jpeg, jpeg),
+        FramePixels::Bgra(bgra) => {
+            Image::from_bytes(ImageFormat::Bmp, bmp(frame.width, frame.height, &bgra))
+        }
+    }
+}
+
+fn bmp(width: u32, height: u32, bgra: &[u8]) -> Vec<u8> {
+    let pixels = u32::try_from(bgra.len()).unwrap_or(u32::MAX);
     let start = FILE_HEADER_BYTES + INFO_HEADER_BYTES;
-    let height = i32::try_from(frame.height).unwrap_or(i32::MAX);
-    let mut bmp = Vec::with_capacity(start as usize + frame.bgra.len());
+    let height = i32::try_from(height).unwrap_or(i32::MAX);
+    let mut bmp = Vec::with_capacity(start as usize + bgra.len());
     bmp.extend_from_slice(b"BM");
     bmp.extend_from_slice(&(start.saturating_add(pixels)).to_le_bytes());
     bmp.extend_from_slice(&0_u32.to_le_bytes());
     bmp.extend_from_slice(&start.to_le_bytes());
     bmp.extend_from_slice(&INFO_HEADER_BYTES.to_le_bytes());
-    bmp.extend_from_slice(&frame.width.to_le_bytes());
+    bmp.extend_from_slice(&width.to_le_bytes());
     // A negative height says the rows run from the top.
     bmp.extend_from_slice(&(-height).to_le_bytes());
     bmp.extend_from_slice(&1_u16.to_le_bytes());
@@ -543,7 +580,7 @@ fn bmp(frame: &VideoFrame) -> Vec<u8> {
     bmp.extend_from_slice(&pixels.to_le_bytes());
     bmp.extend_from_slice(&[0; 16]);
     // Four bytes a pixel never need padding at the end of a row.
-    bmp.extend_from_slice(&frame.bgra);
+    bmp.extend_from_slice(bgra);
     bmp
 }
 

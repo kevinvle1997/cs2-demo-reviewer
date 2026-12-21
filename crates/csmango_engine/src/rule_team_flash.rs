@@ -2,9 +2,12 @@ use crate::constants::TICKS_PER_SECOND;
 use crate::decoded::GrenadeKind;
 use crate::event_facts::{BLINDS, GRENADES};
 use crate::facts::KILLS;
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure, seconds_measure};
+use crate::finding::{
+    EvidenceKind, Finding, Flag, count_measure, evidence, evidence_against, player_evidence,
+    seconds_measure,
+};
 use crate::model::{Blinded, Death, GrenadeEffect};
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
 /// A3: a flash that blinded a teammate for long enough to matter. It is
@@ -26,25 +29,18 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "team_flash",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::TeamFlash, Flag::TeamFlashDeath],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for TeamFlash {
-    fn key(&self) -> &'static str {
-        "team_flash"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::TeamFlash, Flag::TeamFlashDeath]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -70,25 +66,17 @@ fn team_flash(flash: &GrenadeEffect, deaths: &[Death], long: f32) -> Option<Find
         .map(|blinded| blinded.seconds)
         .reduce(f32::max)?;
     let mut evidence = vec![
-        Evidence {
-            what: EvidenceKind::TeammatesBlinded,
-            value: Measure::Count(u32::try_from(blinded.len()).unwrap_or(u32::MAX)),
-            limit: None,
-        },
-        Evidence {
-            what: EvidenceKind::LongestBlind,
-            value: seconds_measure(longest),
-            limit: Some(seconds_measure(long)),
-        },
+        evidence(EvidenceKind::TeammatesBlinded, count_measure(blinded.len())),
+        evidence_against(
+            EvidenceKind::LongestBlind,
+            seconds_measure(longest),
+            seconds_measure(long),
+        ),
     ];
     let died = blinded
         .iter()
         .filter(|blinded| died_blind(flash, blinded, deaths));
-    evidence.extend(died.map(|blinded| Evidence {
-        what: EvidenceKind::DiedBlind,
-        value: Measure::Player(blinded.player),
-        limit: None,
-    }));
+    evidence.extend(died.map(|blinded| player_evidence(EvidenceKind::DiedBlind, blinded.player)));
     let someone_died = evidence.len() > 2;
     Some(Finding {
         flag: flag_for(someone_died),

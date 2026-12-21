@@ -4,10 +4,9 @@ use common::store::{MemoryStore, drivers_of, import, match_id};
 use common::{eventful_demo, facts_of, kill};
 use csmango_engine::{
     DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagTopic, ImportOutcome,
-    LibraryDriver, MarkerKind, MatchAsk, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, Side,
-    SteamId, TableSpec, ThresholdSpec, Tick, UNTUNED, finding_key, flag_markers, flag_start,
-    flag_topic, manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules,
-    shows,
+    LibraryDriver, MarkerKind, MatchAsk, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, RuleSpec,
+    Side, SteamId, Tick, UNTUNED, finding_key, flag_markers, flag_start, flag_topic,
+    manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -179,25 +178,18 @@ fn the_model_joins_a_flash_to_the_blinds_it_caused() {
 /// A rule that always breaks.
 struct Broken;
 
+static BROKEN: RuleSpec = RuleSpec {
+    key: "broken",
+    version: 1,
+    reads: &[],
+    flags: &[],
+    thresholds: &[],
+    metrics: &[],
+};
+
 impl Rule for Broken {
-    fn key(&self) -> &'static str {
-        "broken"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &[]
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &[]
+    fn spec(&self) -> &'static RuleSpec {
+        &BROKEN
     }
 
     fn run(&self, _input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Finding> {

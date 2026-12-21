@@ -1,10 +1,11 @@
 use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::TICKS;
 use crate::finding::{
-    Evidence, EvidenceKind, Finding, Flag, count_evidence, degrees_measure, player_evidence,
+    EvidenceKind, Finding, Flag, count_evidence, degrees_measure, evidence, evidence_against,
+    player_evidence,
 };
 use crate::metric::{Metric, MetricKind, metric_per_player};
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 
@@ -48,25 +49,18 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "spray_control",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::SprayDrift],
+    thresholds: &THRESHOLDS,
+    metrics: &[MetricKind::FirstBulletHits, MetricKind::SprayHits],
+};
+
 impl Rule for SprayControl {
-    fn key(&self) -> &'static str {
-        "spray_control"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::SprayDrift]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -83,10 +77,6 @@ impl Rule for SprayControl {
             .iter()
             .filter_map(|spray| drifted(spray, &limits))
             .collect()
-    }
-
-    fn metrics(&self) -> &'static [MetricKind] {
-        &[MetricKind::FirstBulletHits, MetricKind::SprayHits]
     }
 
     fn measure(&self, input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Metric> {
@@ -165,16 +155,15 @@ fn drifted(spray: &[&Shot], limits: &Limits) -> Option<Finding> {
             player_evidence(EvidenceKind::Target, began_on.target?),
             count_evidence(EvidenceKind::SprayBullets, spray.len()),
             count_evidence(EvidenceKind::ShotsHit, hits),
-            Evidence {
-                what: EvidenceKind::OffAtStart,
-                value: degrees_measure(began_on.off.unwrap_or(0.0)),
-                limit: None,
-            },
-            Evidence {
-                what: EvidenceKind::OffAtEnd,
-                value: degrees_measure(end),
-                limit: Some(degrees_measure(limits.drift)),
-            },
+            evidence(
+                EvidenceKind::OffAtStart,
+                degrees_measure(began_on.off.unwrap_or(0.0)),
+            ),
+            evidence_against(
+                EvidenceKind::OffAtEnd,
+                degrees_measure(end),
+                degrees_measure(limits.drift),
+            ),
         ],
     })
 }

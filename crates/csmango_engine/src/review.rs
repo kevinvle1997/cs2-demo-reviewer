@@ -52,8 +52,8 @@ pub static RULES: &[&dyn Rule] = &[
 /// What made a match's findings: each rule's version and the limits it ran with.
 pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
     let stamp = |rule: &&dyn Rule| RuleStamp {
-        key: rule.key().to_owned(),
-        version: rule.version(),
+        key: rule.spec().key.to_owned(),
+        version: rule.spec().version,
         limits: rule_limits(*rule, tuning),
     };
     rules.iter().map(stamp).collect()
@@ -61,8 +61,8 @@ pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
 
 /// The rule that raises a flag.
 pub fn rule_of(flag: Flag, rules: &[&dyn Rule]) -> Option<&'static str> {
-    let raises = |rule: &&&dyn Rule| rule.flags().contains(&flag);
-    rules.iter().find(raises).map(|rule| rule.key())
+    let raises = |rule: &&&dyn Rule| rule.spec().flags.contains(&flag);
+    rules.iter().find(raises).map(|rule| rule.spec().key)
 }
 
 /// What names a finding for good: notes and "seen" marks hang on it, so
@@ -114,7 +114,7 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
                 run.findings.extend(found);
                 run.metrics.extend(measured);
             }
-            Err(_) => run.failed.push(rule.key()),
+            Err(_) => run.failed.push(rule.spec().key),
         }
     }
     run.metrics.sort_unstable();

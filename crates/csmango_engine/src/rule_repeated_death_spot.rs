@@ -1,7 +1,9 @@
 use crate::facts::{KILLS, TICKS};
-use crate::finding::{Evidence, EvidenceKind, Finding, Flag, Measure};
+use crate::finding::{
+    EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
+};
 use crate::model::Death;
-use crate::rule::{Rule, RuleInput, ThresholdSpec, Unit};
+use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 /// A12: a player dying in the same spot to the same angle again and again
@@ -42,25 +44,18 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
     },
 ];
 
+static SPEC: RuleSpec = RuleSpec {
+    key: "repeated_death_spot",
+    version: 1,
+    reads: &READS,
+    flags: &[Flag::RepeatedDeathSpot],
+    thresholds: &THRESHOLDS,
+    metrics: &[],
+};
+
 impl Rule for RepeatedDeathSpot {
-    fn key(&self) -> &'static str {
-        "repeated_death_spot"
-    }
-
-    fn version(&self) -> u16 {
-        1
-    }
-
-    fn reads(&self) -> &'static [&'static TableSpec] {
-        &READS
-    }
-
-    fn flags(&self) -> &'static [Flag] {
-        &[Flag::RepeatedDeathSpot]
-    }
-
-    fn thresholds(&self) -> &'static [ThresholdSpec] {
-        &THRESHOLDS
+    fn spec(&self) -> &'static RuleSpec {
+        &SPEC
     }
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
@@ -109,33 +104,23 @@ fn same_habit(seed: &Death, death: &Death, limits: &SpotLimits) -> bool {
 /// One finding for a group that is large enough, hung on its latest death.
 fn habit(group: &[&Death], names: &[String], limits: &SpotLimits) -> Option<Finding> {
     let latest = group.last().filter(|_| group.len() >= limits.repeats)?;
-    let count = |number: usize| Measure::Count(u32::try_from(number).unwrap_or(u32::MAX));
     let place = names
         .get(usize::from(latest.place))
         .cloned()
         .unwrap_or_default();
     let mut rounds: Vec<u16> = group.iter().map(|death| death.round).collect();
     rounds.dedup();
-    let plain = |what, value| Evidence {
-        what,
-        value,
-        limit: None,
-    };
-    Some(Finding {
-        flag: Flag::RepeatedDeathSpot,
-        player: latest.victim,
-        round: latest.round,
-        event: latest.order,
-        tick: latest.tick,
-        severity: 0.0,
-        evidence: vec![
-            Evidence {
-                what: EvidenceKind::DeathsHere,
-                value: count(group.len()),
-                limit: Some(count(limits.repeats)),
-            },
-            plain(EvidenceKind::Place, Measure::Text(place)),
-            plain(EvidenceKind::Rounds, Measure::Rounds(rounds)),
+    Some(death_finding(
+        Flag::RepeatedDeathSpot,
+        latest,
+        vec![
+            evidence_against(
+                EvidenceKind::DeathsHere,
+                count_measure(group.len()),
+                count_measure(limits.repeats),
+            ),
+            evidence(EvidenceKind::Place, Measure::Text(place)),
+            evidence(EvidenceKind::Rounds, Measure::Rounds(rounds)),
         ],
-    })
+    ))
 }
