@@ -247,12 +247,7 @@ impl LibraryPanel {
 
     fn flagged_switch(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let on = self.query.flagged_only;
-        let button = if on {
-            style::quiet_button("flagged-only", "Has flags")
-        } else {
-            style::ghost_button("flagged-only", "Has flags")
-        };
-        style::small(button)
+        style::choice_button("flagged-only", "Has flags", on)
             .icon(Ic::Flag)
             .on_click(cx.listener(move |panel, _, _, cx| {
                 let query = MatchQuery {

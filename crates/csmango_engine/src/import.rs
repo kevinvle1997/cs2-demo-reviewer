@@ -327,15 +327,7 @@ pub fn stored_match(
 ) -> Result<MatchFacts, Problem> {
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
-        let header = DemoHeader {
-            map: manifest.map,
-            game_build: manifest.decode.game_build,
-        };
-        read_facts(
-            &drivers.library.bundle_folder(match_id),
-            header,
-            drivers.tables,
-        )
+        kept_facts(match_id, &manifest, drivers)
     };
     read().map_err(|error| problem_from(error, diagnostics))
 }
@@ -377,28 +369,12 @@ pub fn open_match(
     let MatchAsk { match_id, tuning } = ask;
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
-        let folder = drivers.library.bundle_folder(match_id);
-        let header = DemoHeader {
-            map: manifest.map,
-            game_build: manifest.decode.game_build,
-        };
-        if manifest.rules != rule_stamps(RULES, tuning) {
-            let facts = read_facts(&folder, header, drivers.tables)?;
-            let found = run_rules(RULES, &facts, tuning);
-            return Ok(opened(match_id, facts, found));
+        if manifest.rules == rule_stamps(RULES, tuning) {
+            return open_as_kept(match_id, &manifest, drivers);
         }
-        let events = read_events(&folder, drivers.tables)?;
-        Ok(OpenMatch {
-            match_id,
-            header,
-            players: events.players,
-            rounds: events.rounds,
-            kills: events.kills,
-            events: events.events,
-            names: events.names,
-            findings: read_findings(&folder, drivers.tables)?,
-            metrics: read_metrics(&folder, drivers.tables)?,
-        })
+        let facts = kept_facts(match_id, &manifest, drivers)?;
+        let found = run_rules(RULES, &facts, tuning);
+        Ok(opened(match_id, facts, found))
     };
     read().map_err(|error| problem_from(error, diagnostics))
 }
@@ -418,6 +394,45 @@ fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
     }
 }
 
+/// A match with the findings and metrics its bundle holds, without its ticks.
+fn open_as_kept(
+    match_id: MatchId,
+    manifest: &Manifest,
+    drivers: StoreDrivers<'_>,
+) -> Result<OpenMatch, DriverError> {
+    let folder = drivers.library.bundle_folder(match_id);
+    let events = read_events(&folder, drivers.tables)?;
+    Ok(OpenMatch {
+        match_id,
+        header: stored_header(manifest),
+        players: events.players,
+        rounds: events.rounds,
+        kills: events.kills,
+        events: events.events,
+        names: events.names,
+        findings: read_findings(&folder, drivers.tables)?,
+        metrics: read_metrics(&folder, drivers.tables)?,
+    })
+}
+
+/// The fact tables a bundle holds, ticks and all.
+fn kept_facts(
+    match_id: MatchId,
+    manifest: &Manifest,
+    drivers: StoreDrivers<'_>,
+) -> Result<MatchFacts, DriverError> {
+    let folder = drivers.library.bundle_folder(match_id);
+    read_facts(&folder, stored_header(manifest), drivers.tables)
+}
+
+/// The demo header a bundle's manifest keeps.
+fn stored_header(manifest: &Manifest) -> DemoHeader {
+    DemoHeader {
+        map: manifest.map.clone(),
+        game_build: manifest.decode.game_build,
+    }
+}
+
 /// Opens a match with the findings its bundle holds, whatever made them:
 /// for what does not depend on the rules.
 pub(crate) fn open_stored_match(
@@ -427,22 +442,7 @@ pub(crate) fn open_stored_match(
 ) -> Result<OpenMatch, Problem> {
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
-        let folder = drivers.library.bundle_folder(match_id);
-        let events = read_events(&folder, drivers.tables)?;
-        Ok(OpenMatch {
-            match_id,
-            header: DemoHeader {
-                map: manifest.map,
-                game_build: manifest.decode.game_build,
-            },
-            players: events.players,
-            rounds: events.rounds,
-            kills: events.kills,
-            events: events.events,
-            names: events.names,
-            findings: read_findings(&folder, drivers.tables)?,
-            metrics: read_metrics(&folder, drivers.tables)?,
-        })
+        open_as_kept(match_id, &manifest, drivers)
     };
     read().map_err(|error| problem_from(error, diagnostics))
 }
@@ -529,15 +529,7 @@ fn analyze_stored(run: &ImportRun<'_>, diagnostics: &mut Vec<String>) -> Result<
     let store = run.drivers.store;
     let read = || {
         let manifest = readable_manifest(run.match_id, store.library)?;
-        let header = DemoHeader {
-            map: manifest.map,
-            game_build: manifest.decode.game_build,
-        };
-        read_facts(
-            &store.library.bundle_folder(run.match_id),
-            header,
-            store.tables,
-        )
+        kept_facts(run.match_id, &manifest, store)
     };
     let facts = read().map_err(|error| problem_from(error, diagnostics))?;
     let read = laps.lap();

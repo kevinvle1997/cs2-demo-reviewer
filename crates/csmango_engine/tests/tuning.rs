@@ -119,9 +119,9 @@ fn every_rule_runs_with_one_limit_per_threshold_and_the_stamp_says_which() {
     for rule in RULES {
         assert_eq!(
             rule_limits(*rule, &tuning).len(),
-            rule.thresholds().len(),
+            rule.spec().thresholds.len(),
             "{}",
-            rule.key()
+            rule.spec().key
         );
     }
     assert_ne!(

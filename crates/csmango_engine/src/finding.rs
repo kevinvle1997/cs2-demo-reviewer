@@ -221,22 +221,37 @@ pub struct Evidence {
     pub limit: Option<Measure>,
 }
 
-/// A number of things as evidence, held against no limit.
-pub(crate) fn count_evidence(what: EvidenceKind, number: usize) -> Evidence {
+/// A measured value as evidence, held against no limit.
+pub(crate) fn evidence(what: EvidenceKind, value: Measure) -> Evidence {
     Evidence {
         what,
-        value: Measure::Count(u32::try_from(number).unwrap_or(u32::MAX)),
+        value,
         limit: None,
     }
 }
 
-/// A player as evidence: the killer, or whom a bullet was meant for.
-pub(crate) fn player_evidence(what: EvidenceKind, player: PlayerSlot) -> Evidence {
+/// A measured value as evidence, with the threshold it was held against.
+pub(crate) fn evidence_against(what: EvidenceKind, value: Measure, limit: Measure) -> Evidence {
     Evidence {
         what,
-        value: Measure::Player(player),
-        limit: None,
+        value,
+        limit: Some(limit),
     }
+}
+
+/// A number of things as a measure. Past `u32::MAX` it stays there.
+pub(crate) fn count_measure(number: usize) -> Measure {
+    Measure::Count(u32::try_from(number).unwrap_or(u32::MAX))
+}
+
+/// A number of things as evidence, held against no limit.
+pub(crate) fn count_evidence(what: EvidenceKind, number: usize) -> Evidence {
+    evidence(what, count_measure(number))
+}
+
+/// A player as evidence: the killer, or whom a bullet was meant for.
+pub(crate) fn player_evidence(what: EvidenceKind, player: PlayerSlot) -> Evidence {
+    evidence(what, Measure::Player(player))
 }
 
 #[derive(Clone, Debug, PartialEq)]
