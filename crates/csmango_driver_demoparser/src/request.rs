@@ -61,15 +61,14 @@ pub(crate) const SPOTTED_BY: &str = "approximate_spotted_by";
 pub(crate) const KEYS: [&str; 8] = [
     "FORWARD", "BACK", "LEFT", "RIGHT", "FIRE", "JUMP", "DUCK", "WALK",
 ];
-const TICK_COLUMNS: [&str; 31] = [
+/// The per-tick columns the parser can read in pieces, one thread per
+/// piece of the demo.
+const PIECEWISE_TICK_COLUMNS: [&str; 20] = [
     X,
     Y,
     Z,
     YAW,
     PITCH,
-    VELOCITY_X,
-    VELOCITY_Y,
-    VELOCITY_Z,
     HEALTH,
     ARMOR,
     HELMET,
@@ -85,14 +84,14 @@ const TICK_COLUMNS: [&str; 31] = [
     AIRBORNE,
     WALKING,
     SPOTTED_BY,
-    KEYS[0],
-    KEYS[1],
-    KEYS[2],
-    KEYS[3],
-    KEYS[4],
-    KEYS[5],
-    KEYS[6],
-    KEYS[7],
+];
+/// The per-tick columns that must be read from the start of the demo, on
+/// one thread. Keys are deltas from the player's previous input, so any one
+/// of them turns a whole pass single-threaded. Velocity reads as zero on the
+/// first tick of each piece, so it goes here too.
+const SEQUENTIAL_TICK_COLUMNS: [&str; 11] = [
+    VELOCITY_X, VELOCITY_Y, VELOCITY_Z, KEYS[0], KEYS[1], KEYS[2], KEYS[3], KEYS[4], KEYS[5],
+    KEYS[6], KEYS[7],
 ];
 
 pub(crate) const ROUNDS_PLAYED_FIELD: &str = "total_rounds_played";
@@ -151,10 +150,25 @@ pub(crate) fn decode_projectiles_request(huffman: &Vec<(u8, u8)>) -> ParserInput
     )
 }
 
-pub(crate) fn decode_ticks_request(
+/// The per-tick columns are asked for in two passes that run side by side:
+/// one the parser splits across threads, and one it reads in order.
+pub(crate) fn decode_piecewise_ticks_request(
     huffman: &Vec<(u8, u8)>,
 ) -> Result<ParserInputs<'_>, DriverError> {
-    let friendly = TICK_COLUMNS.map(str::to_owned).to_vec();
+    ticks_request(huffman, &PIECEWISE_TICK_COLUMNS)
+}
+
+pub(crate) fn decode_sequential_ticks_request(
+    huffman: &Vec<(u8, u8)>,
+) -> Result<ParserInputs<'_>, DriverError> {
+    ticks_request(huffman, &SEQUENTIAL_TICK_COLUMNS)
+}
+
+fn ticks_request<'h>(
+    huffman: &'h Vec<(u8, u8)>,
+    columns: &[&str],
+) -> Result<ParserInputs<'h>, DriverError> {
+    let friendly: Vec<String> = columns.iter().map(|&column| column.to_owned()).collect();
     let parser_names = contained(|| rm_user_friendly_names(&friendly))?;
     let wanted = RequestedFields {
         player_props: parser_names.into_iter().zip(friendly).collect(),

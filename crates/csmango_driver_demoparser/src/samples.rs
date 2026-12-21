@@ -17,9 +17,17 @@ pub(crate) const STEAM_ID: &str = "steamid";
 const T_TEAM: u32 = 2;
 const CT_TEAM: u32 = 3;
 
-pub(crate) fn samples(output: &DemoOutput) -> Result<TickSamples, DriverError> {
+/// The two tick passes: the columns the parser read in pieces, and the
+/// ones it read in order.
+pub(crate) struct TickPasses<'a> {
+    pub(crate) piecewise: &'a DemoOutput,
+    pub(crate) sequential: &'a DemoOutput,
+}
+
+pub(crate) fn samples(passes: &TickPasses<'_>) -> Result<TickSamples, DriverError> {
     let mut samples = TickSamples::default();
-    let columns = Columns::of(output, &mut samples)?;
+    let named = joined_columns(passes)?;
+    let columns = Columns::of(&named, &mut samples)?;
     for row in 0..columns.tick.len() {
         if let Some(mut sample) = columns.sample(row) {
             sample.spotted_by = columns.spotted_by(row, &mut samples);
@@ -53,9 +61,26 @@ struct Columns<'a> {
     spotted_by: &'a [Vec<u64>],
 }
 
+/// Both passes' columns as one set. Their rows are joined by position, so
+/// both must list the same player at the same tick on every row; a parser
+/// that ever orders them differently fails the import rather than mixing
+/// one player's keys into another's.
+fn joined_columns<'a>(passes: &TickPasses<'a>) -> Result<Named<'a>, DriverError> {
+    let mut piecewise = Named::of(passes.piecewise);
+    let sequential = Named::of(passes.sequential);
+    let same_rows = piecewise.whole_numbers(TICK)? == sequential.whole_numbers(TICK)?
+        && piecewise.steam_ids(STEAM_ID)? == sequential.steam_ids(STEAM_ID)?;
+    if !same_rows {
+        return Err(unclaimed(
+            "demoparser2's two tick passes gave their rows in different orders".to_owned(),
+        ));
+    }
+    piecewise.columns.extend(sequential.columns);
+    Ok(piecewise)
+}
+
 impl<'a> Columns<'a> {
-    fn of(output: &'a DemoOutput, samples: &mut TickSamples) -> Result<Self, DriverError> {
-        let named = Named::of(output);
+    fn of(named: &Named<'a>, samples: &mut TickSamples) -> Result<Self, DriverError> {
         Ok(Self {
             tick: named.whole_numbers(TICK)?,
             steam_id: named.steam_ids(STEAM_ID)?,
