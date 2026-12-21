@@ -83,6 +83,7 @@ mod index;
 mod match_line;
 mod match_query;
 mod my_record;
+mod progress;
 mod steam_account;
 
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
@@ -174,6 +175,7 @@ pub use playback::{
     speed_factor,
 };
 pub use problem::{FailureClass, Problem, failure_class};
+pub use progress::{FlagRate, MistakeCount, flag_rates, mistakes_by_kind, usual_rate};
 pub use recorder_setup::{
     FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE, HLAE_PROGRAM, HLAE_RELEASE_URL, SetupDrivers, ffmpeg_file,
     hlae_archive_url, hlae_files, set_up_recorder,

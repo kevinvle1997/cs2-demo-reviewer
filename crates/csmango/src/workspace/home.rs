@@ -1,0 +1,653 @@
+//! Home: where the app opens. The match to review next fills the biggest
+//! tile; around it, how the user's flags go match by match, their focus,
+//! their record, the kinds of mistake they agreed were theirs, and the
+//! newest matches.
+
+use std::sync::Arc;
+
+use csmango_engine::{
+    Flag, FlagRate, Language, MatchId, MatchRow, MistakeCount, SteamId, UpNext, Words, flag_rates,
+    judged_in, map_title, mistakes_by_kind, my_record, short_day, up_next, usual_rate, words_in,
+};
+use csmango_feature_review::flag_title;
+use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::{
+    AnyElement, App, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement,
+    ObjectFit, ParentElement as _, RenderImage, StatefulInteractiveElement as _, Styled as _,
+    StyledImage as _, div, img, px, relative,
+};
+
+use super::{Library, Screen, Workspace};
+use crate::panels::library::{Reviewed, result, reviewed};
+use crate::store_thread::Ask;
+use crate::style::{self, Ic};
+
+/// Home reads as one board up to here; wider, the tiles drift apart.
+const PAGE_WIDTH: f32 = 1240.0;
+/// The matches the trend, the record and the mistakes are counted over.
+const RECENT_MATCHES: usize = 20;
+/// The newest matches listed in their own tile.
+const LISTED_MATCHES: usize = 5;
+/// The kinds of mistake drawn as bars; the rest are fewer.
+const KINDS_SHOWN: usize = 6;
+/// The dark ground the next match's map sits on.
+const STAGE_HEIGHT: f32 = 300.0;
+const MAP_SIZE: f32 = 280.0;
+/// The trend's bars, one a match.
+const TREND_HEIGHT: f32 = 120.0;
+const BAR_GAP: f32 = 3.0;
+/// A bar is never wider than this, so a few matches do not read as blocks.
+const BAR_MAX_WIDTH: f32 = 40.0;
+/// Room over the tallest bar, so the usual's line never sits on the edge.
+const TREND_HEADROOM: f32 = 1.25;
+/// A step of the trend smaller than this reads as no change.
+const STEADY_WITHIN: f32 = 0.05;
+const KIND_NAME_WIDTH: f32 = 170.0;
+const KIND_BAR_HEIGHT: f32 = 10.0;
+const LINE_HEIGHT: f32 = 2.0;
+/// The rows of the newest matches tile.
+const RECENT_ROW_HEIGHT: f32 = 44.0;
+const MAP_NAME_WIDTH: f32 = 90.0;
+
+/// What every tile reads, worked out once a draw.
+struct Board<'a> {
+    rows: &'a [MatchRow],
+    me: Option<SteamId>,
+    /// The newest matches the user played, oldest first, with their rate.
+    rates: Vec<FlagRate>,
+    mistakes: Vec<MistakeCount>,
+}
+
+impl<'a> Board<'a> {
+    fn of(library: &'a Library, cx: &'a App) -> Self {
+        let list = library.list.read(cx);
+        let rows = list.matches();
+        let me = list.me();
+        let rates = flag_rates(rows, me, RECENT_MATCHES);
+        let played: Vec<MatchId> = rates.iter().map(|rate| rate.match_id).collect();
+        let mistakes = me
+            .map(|me| mistakes_by_kind(list.judgments(), me, &played))
+            .unwrap_or_default();
+        Self {
+            rows,
+            me,
+            rates,
+            mistakes,
+        }
+    }
+}
+
+impl Workspace {
+    pub(super) fn home_screen(&self, library: &Library, cx: &Context<Self>) -> AnyElement {
+        let board = Board::of(library, cx);
+        let watched = library
+            .focus
+            .read(cx)
+            .current_focus()
+            .and_then(|focus| focus.plan.flag);
+        let right = style::column()
+            .flex_1()
+            .min_w_0()
+            .gap_4()
+            .child(trend_tile(&board, cx))
+            .child(
+                tile_row()
+                    .child(self.focus_tile(library, &board, cx))
+                    .child(record_tile(library, &board, cx)),
+            );
+        let top = tile_row()
+            .child(self.up_next_tile(library, &board, cx))
+            .child(right);
+        let bottom = tile_row()
+            .child(mistakes_tile(&board, watched, cx))
+            .child(self.recent_tile(library, &board, cx));
+        let page = style::column()
+            .w_full()
+            .max_w(px(PAGE_WIDTH))
+            .gap_4()
+            .child(head(library, cx))
+            .child(top)
+            .child(bottom);
+        style::column()
+            .id("home-screen")
+            .size_full()
+            .overflow_y_scroll()
+            .items_center()
+            .p_8()
+            .child(page)
+            .into_any_element()
+    }
+
+    /// The biggest tile: the match to look at next on its map, and the
+    /// one button that starts its review.
+    fn up_next_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
+        let tile = tile(cx).w_1_2().flex_none().overflow_hidden();
+        if board.rows.is_empty() {
+            return tile.child(empty_library(cx));
+        }
+        let judgments = library.list.read(cx).judgments();
+        let Some(next) = up_next(board.rows, board.me, judgments) else {
+            return tile.child(caught_up(cx));
+        };
+        let Some(row) = board.rows.get(next.row) else {
+            return tile;
+        };
+        let art = library.list.read(cx).map_art(&row.map);
+        let result = match row.line_of(board.me) {
+            Some(line) => result(row, line, cx),
+            None => style::score(row.score.team_a, row.score.team_b, cx),
+        };
+        let about = style::column()
+            .w_full()
+            .px_5()
+            .pt_4()
+            .pb_5()
+            .gap_3()
+            .child(
+                style::row()
+                    .gap_3()
+                    .items_center()
+                    .child(style::subtitle(map_title(&row.map), cx))
+                    .child(result),
+            )
+            .child(style::note(up_next_words(next, row), cx))
+            .child(self.up_next_actions(library, row.match_id, cx));
+        tile.child(map_stage(art, row, cx)).child(about)
+    }
+
+    /// Start the next match's review, or go look at all of them.
+    fn up_next_actions(&self, library: &Library, match_id: MatchId, cx: &Context<Self>) -> Div {
+        let store = library.store.clone();
+        let start = style::main_button("home-start-review", "Start review")
+            .icon(Ic::Play)
+            .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)));
+        let all = style::quiet_button("home-all-matches", "All matches").on_click(
+            cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
+        );
+        style::row()
+            .gap_2()
+            .items_center()
+            .child(start)
+            .child(all)
+            .child(div().flex_1())
+            .child(style::key_hint("Enter", "start", cx))
+    }
+
+    /// The habit the user works on, and how often its flag was their
+    /// mistake lately.
+    fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
+        let to_focus = cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Focus, cx));
+        let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
+        let Some(focus) = library.focus.read(cx).current_focus() else {
+            return tile
+                .child(style::group_label("Your focus", cx))
+                .child(style::note("Pick one thing to work on.", cx))
+                .child(
+                    style::row().pt_2().child(
+                        style::small(style::quiet_button("home-pick-focus", "Pick a focus"))
+                            .on_click(to_focus),
+                    ),
+                );
+        };
+        let watched = focus.plan.flag.map(|flag| watched_words(flag, board, cx));
+        let cue = (!focus.plan.cue.is_empty()).then(|| style::note(focus.plan.cue.clone(), cx));
+        tile.child(
+            style::row()
+                .w_full()
+                .justify_between()
+                .items_center()
+                .child(style::group_label("Your focus", cx))
+                .child(
+                    style::small(style::ghost_button("home-focus", "Change")).on_click(to_focus),
+                ),
+        )
+        .child(style::fact_name(focus.plan.habit.clone(), cx).text_lg())
+        .children(cue)
+        .children(watched)
+    }
+
+    /// The newest matches, each a click from opening.
+    fn recent_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
+        let judgments = library.list.read(cx).judgments();
+        let rows = board
+            .rows
+            .iter()
+            .take(LISTED_MATCHES)
+            .enumerate()
+            .map(|(place, row)| {
+                let store = library.store.clone();
+                let match_id = row.match_id;
+                recent_row(place, row, cx)
+                    .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
+                    .child(how_it_went(row, board.me, judgments, cx))
+            });
+        let all = style::small(style::ghost_button("home-recent-all", "All matches")).on_click(
+            cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
+        );
+        tile(cx)
+            .flex_1()
+            .min_w_0()
+            .overflow_hidden()
+            .child(
+                style::row()
+                    .w_full()
+                    .px_5()
+                    .py_3()
+                    .justify_between()
+                    .items_center()
+                    .child(style::group_label("Newest matches", cx))
+                    .child(all),
+            )
+            .children(rows)
+    }
+}
+
+/// How often the flag the focus watches was the user's mistake lately.
+fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
+    let count = board
+        .mistakes
+        .iter()
+        .find(|counted| counted.flag == flag)
+        .map_or(0, |counted| counted.count);
+    let times = if count == 1 { "time" } else { "times" };
+    style::note(
+        format!(
+            "{}: your mistake {count} {times} in your last {} matches.",
+            flag_title(flag, &words_in(Language::English)),
+            board.rates.len()
+        ),
+        cx,
+    )
+    .text_xs()
+}
+
+/// A row of tiles, their tops lined up.
+fn tile_row() -> Div {
+    style::row().w_full().gap_4().items_start()
+}
+
+/// The page's title, and who the app takes the user to be.
+fn head(library: &Library, cx: &App) -> Div {
+    let list = library.list.read(cx);
+    let who = match (list.me(), list.me_name()) {
+        (Some(_), Some(name)) => format!("Reviewing as {name}."),
+        (Some(_), None) => "Your own matches, flags and progress.".to_owned(),
+        (None, _) => "Press This is me in Review to see your own progress.".to_owned(),
+    };
+    style::column()
+        .gap_1()
+        .pb_2()
+        .child(style::title("Home", cx))
+        .child(style::note(who, cx))
+}
+
+/// A row of the newest matches, up to its map's name.
+fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div> {
+    let under_pointer = style::tint_color(cx);
+    style::row()
+        .id(("home-recent", place))
+        .w_full()
+        .h(px(RECENT_ROW_HEIGHT))
+        .px_5()
+        .gap_3()
+        .items_center()
+        .border_t_1()
+        .border_color(style::line_color(cx))
+        .cursor_pointer()
+        .hover(move |row| row.bg(under_pointer))
+        .child(
+            style::fact_name(map_title(&row.map), cx)
+                .w(px(MAP_NAME_WIDTH))
+                .flex_none(),
+        )
+}
+
+/// A match's result for the user, its day, and how much of it they judged.
+fn how_it_went(
+    row: &MatchRow,
+    me: Option<SteamId>,
+    judgments: &csmango_engine::Judgments,
+    cx: &App,
+) -> Div {
+    let (result, progress) = match row.line_of(me) {
+        Some(line) => (
+            result(row, line, cx),
+            reviewed(
+                Reviewed {
+                    judged: judged_in(judgments, row.match_id, line),
+                    flags: line.flags,
+                },
+                cx,
+            ),
+        ),
+        None => (style::score(row.score.team_a, row.score.team_b, cx), div()),
+    };
+    style::row()
+        .flex_1()
+        .gap_3()
+        .items_center()
+        .child(result)
+        .child(style::note(short_day(row.added), cx).text_xs().flex_1())
+        .child(progress)
+}
+
+/// A tile of the board.
+fn tile(cx: &App) -> Div {
+    style::surface(cx).flex().flex_col()
+}
+
+/// The next match's radar on the dark stage, with its score in the corner.
+fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
+    // Without the radar image, the map's name stands in its place.
+    let map = match art {
+        Some(art) => img(art)
+            .size(px(MAP_SIZE))
+            .object_fit(ObjectFit::Contain)
+            .into_any_element(),
+        None => style::title(map_title(&row.map), cx)
+            .text_size(px(40.))
+            .text_color(style::stage_line_color())
+            .into_any_element(),
+    };
+    style::column()
+        .relative()
+        .w_full()
+        .h(px(STAGE_HEIGHT))
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .bg(style::stage_color())
+        .child(map)
+        .child(stage_corner(row, cx))
+}
+
+/// "Up next" and the day over the map, the score across from them.
+fn stage_corner(row: &MatchRow, cx: &App) -> Div {
+    let chip = div()
+        .px_2()
+        .py_0p5()
+        .rounded(cx.theme().radius)
+        .bg(style::this_color(cx))
+        .text_xs()
+        .font_weight(FontWeight::BOLD)
+        .text_color(style::stage_color())
+        .child("Up next");
+    style::row()
+        .absolute()
+        .top_4()
+        .left_4()
+        .right_4()
+        .justify_between()
+        .items_center()
+        .child(
+            style::row().gap_2().items_center().child(chip).child(
+                div()
+                    .text_xs()
+                    .text_color(style::stage_quiet_color())
+                    .child(short_day(row.added)),
+            ),
+        )
+        .child(
+            div()
+                .font_family(cx.theme().mono_font_family.clone())
+                .text_color(style::stage_text_color())
+                .child(format!("{} : {}", row.score.team_a, row.score.team_b)),
+        )
+}
+
+/// What the next match holds for the user.
+fn up_next_words(next: UpNext, row: &MatchRow) -> String {
+    let day = short_day(row.added);
+    match next.flags_left {
+        Some(1) => format!("{day} · 1 flag to look at"),
+        Some(left) => format!("{day} · {left} flags to look at"),
+        None => format!("{day} · {} rounds", row.rounds),
+    }
+}
+
+fn empty_library(cx: &App) -> Div {
+    style::column()
+        .w_full()
+        .p_8()
+        .gap_2()
+        .child(style::subtitle("No matches yet", cx))
+        .child(style::note(
+            "Drop a demo here, or download a match in CS2: its replays folder is watched.",
+            cx,
+        ))
+}
+
+fn caught_up(cx: &App) -> Div {
+    style::row()
+        .w_full()
+        .p_8()
+        .gap_3()
+        .items_center()
+        .child(style::icon(Ic::CircleCheck, style::good_color(cx)))
+        .child(style::note(
+            "All caught up. Every flag of yours is judged.",
+            cx,
+        ))
+}
+
+/// The user's flags per ten rounds, a bar a match, with their usual as a
+/// line across: under the line is better.
+fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
+    let tile = tile(cx).w_full().p_5().gap_3();
+    let label = style::group_label("Your flags per 10 rounds", cx);
+    let (Some(newest), Some(usual)) = (board.rates.last(), usual_rate(&board.rates)) else {
+        return tile.child(label).child(style::note(
+            "Your trend shows once you have played two matches here.",
+            cx,
+        ));
+    };
+    let now = newest.per_ten_rounds;
+    let (words, color) = trend_words(now, usual, cx);
+    let headline = style::row()
+        .gap_3()
+        .items_end()
+        .child(big_number(format!("{now:.1}"), cx))
+        .child(div().pb_1().text_sm().text_color(color).child(words));
+    let legend = style::row()
+        .gap_4()
+        .items_center()
+        .child(legend_key(style::this_color(cx), "newest match", cx))
+        .child(legend_key(
+            style::usual_color(cx),
+            format!("your usual {usual:.1}"),
+            cx,
+        ));
+    tile.child(
+        style::row()
+            .w_full()
+            .justify_between()
+            .items_center()
+            .child(label)
+            .child(legend),
+    )
+    .child(headline)
+    .child(trend_bars(&board.rates, usual, cx))
+    .child(trend_ends(board.rates.len(), cx))
+}
+
+/// What the trend's two ends stand for.
+fn trend_ends(matches: usize, cx: &App) -> Div {
+    style::row()
+        .w_full()
+        .justify_between()
+        .child(style::note(format!("{matches} matches ago"), cx).text_xs())
+        .child(style::note("newest", cx).text_xs())
+}
+
+/// "↓ 0.4 under your usual", in the colour of better or worse.
+fn trend_words(now: f32, usual: f32, cx: &App) -> (String, Hsla) {
+    let step = now - usual;
+    if step.abs() < STEADY_WITHIN {
+        return (
+            "→ the same as your usual".to_owned(),
+            style::quiet_color(cx),
+        );
+    }
+    if step < 0.0 {
+        return (
+            format!("↓ {:.1} under your usual", -step),
+            style::good_color(cx),
+        );
+    }
+    (
+        format!("↑ {step:.1} over your usual"),
+        style::loss_color(cx),
+    )
+}
+
+fn trend_bars(rates: &[FlagRate], usual: f32, cx: &App) -> Div {
+    let top = rates
+        .iter()
+        .map(|rate| rate.per_ten_rounds)
+        .fold(usual, f32::max)
+        .max(f32::EPSILON)
+        * TREND_HEADROOM;
+    let newest = rates.len().saturating_sub(1);
+    let bars = rates.iter().enumerate().map(|(place, rate)| {
+        let color = if place == newest {
+            style::this_color(cx)
+        } else {
+            cx.theme().border
+        };
+        let share = (rate.per_ten_rounds / top).max(0.02);
+        div()
+            .flex_1()
+            .max_w(px(BAR_MAX_WIDTH))
+            .h(relative(share))
+            .rounded_t(px(2.))
+            .bg(color)
+    });
+    let usual_line = div()
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom(relative(usual / top))
+        .h(px(LINE_HEIGHT))
+        .bg(style::usual_color(cx));
+    style::row()
+        .relative()
+        .w_full()
+        .h(px(TREND_HEIGHT))
+        .gap(px(BAR_GAP))
+        .justify_end()
+        .items_end()
+        .children(bars)
+        .child(usual_line)
+}
+
+fn legend_key(color: Hsla, text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
+    style::row()
+        .gap_1p5()
+        .items_center()
+        .child(div().w(px(12.)).h(px(LINE_HEIGHT)).bg(color))
+        .child(style::note(text, cx).text_xs())
+}
+
+fn big_number(text: String, cx: &App) -> Div {
+    style::title(text, cx)
+        .text_size(px(34.))
+        .line_height(px(38.))
+}
+
+/// The user's results over the same matches as the trend.
+fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
+    let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
+    let played: Vec<MatchRow> = board
+        .rows
+        .iter()
+        .filter(|row| board.rates.iter().any(|rate| rate.match_id == row.match_id))
+        .cloned()
+        .collect();
+    let judgments = library.list.read(cx).judgments();
+    let Some(record) = my_record(&played, board.me, judgments) else {
+        return tile
+            .child(style::group_label("Your record", cx))
+            .child(style::note(
+                "Shows once the app knows which player you are.",
+                cx,
+            ));
+    };
+    let kd = f64::from(record.kills) / f64::from(record.deaths.max(1));
+    tile.child(style::group_label(
+        format!("Your record · last {}", played.len()),
+        cx,
+    ))
+    .child(big_number(format!("{} – {}", record.won, record.lost), cx))
+    .child(style::note(
+        format!("Won – lost · K/D {kd:.2} · ADR {:.0}", record.adr()),
+        cx,
+    ))
+}
+
+/// The kinds of flag the user agreed were their mistake, the most often
+/// first. The kind their focus watches, or else the most often, is in
+/// the colour of the thing under review.
+fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
+    let tile = tile(cx).w_1_2().flex_none().p_5().gap_3();
+    let label = style::row()
+        .w_full()
+        .justify_between()
+        .items_center()
+        .child(style::group_label("Your mistakes, by kind", cx))
+        .child(style::note(format!("last {} matches", board.rates.len()), cx).text_xs());
+    let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
+        return tile.child(label).child(style::note(
+            "Judge flags in Review: each My mistake (R) counts here.",
+            cx,
+        ));
+    };
+    let words = words_in(Language::English);
+    let lines = board
+        .mistakes
+        .iter()
+        .take(KINDS_SHOWN)
+        .enumerate()
+        .map(|(place, counted)| {
+            #[expect(
+                clippy::cast_precision_loss,
+                reason = "a few hundred judgments at most"
+            )]
+            let share = counted.count as f32 / top as f32;
+            let marked = match watched {
+                Some(flag) => counted.flag == flag,
+                None => place == 0,
+            };
+            kind_line(counted, &words, share, marked, cx)
+        });
+    tile.child(label).children(lines)
+}
+
+/// One kind of mistake: its name, a bar as long as its share of the most
+/// often, and its count.
+fn kind_line(counted: &MistakeCount, words: &Words, share: f32, marked: bool, cx: &App) -> Div {
+    let color = if marked {
+        style::this_color(cx)
+    } else {
+        cx.theme().border
+    };
+    style::row()
+        .w_full()
+        .gap_3()
+        .items_center()
+        .child(
+            div()
+                .w(px(KIND_NAME_WIDTH))
+                .flex_none()
+                .text_sm()
+                .child(flag_title(counted.flag, words)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .h(px(KIND_BAR_HEIGHT))
+                .rounded(px(3.))
+                .bg(cx.theme().muted)
+                .child(div().h_full().w(relative(share)).rounded(px(3.)).bg(color)),
+        )
+        .child(style::digits(counted.count.to_string(), cx).text_sm())
+}

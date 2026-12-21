@@ -1,6 +1,6 @@
 use csmango_driver_os::start_updater;
 use csmango_engine::problem_from;
-use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Styled as _, Window};
+use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Window, div};
 
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
@@ -42,7 +42,7 @@ impl UpdatesPanel {
     }
 }
 
-fn this_build() -> String {
+pub(crate) fn this_build() -> String {
     match BUILD_COMMIT {
         Some(commit) => format!("Build {}", commit.get(..SHORT_COMMIT).unwrap_or(commit)),
         None => "Built on this PC".to_owned(),
@@ -51,28 +51,23 @@ fn this_build() -> String {
 
 impl Render for UpdatesPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let said = self.said.clone().map(|said| style::note(said, cx));
-        let does = style::column()
-            .flex_1()
-            .min_w_0()
-            .gap_1()
-            .child(style::fact_name("Get the newest build", cx))
-            .child(style::note(
-                "Downloads it, then restarts CsMango. Your data stays. Asks for a GitHub token the first time.",
+        let said = self
+            .said
+            .clone()
+            .map(|said| style::group_row(cx).child(style::note(said, cx)));
+        style::settings_group(cx)
+            .child(style::setting_row(
+                "This copy",
+                this_build(),
+                div(),
                 cx,
-            ));
-        style::plain_body(cx)
-            .gap_4()
-            .child(style::fact("This copy", this_build(), cx))
-            .child(
-                style::row()
-                    .w_full()
-                    .gap_4()
-                    .items_center()
-                    .justify_between()
-                    .child(does)
-                    .child(self.update_button(cx)),
-            )
+            ))
+            .child(style::setting_row(
+                "Get the newest build",
+                "Downloads it, then restarts CsMango. Your data stays. Asks for a GitHub token the first time.",
+                self.update_button(cx),
+                cx,
+            ))
             .children(said)
     }
 }

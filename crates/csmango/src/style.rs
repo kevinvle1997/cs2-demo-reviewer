@@ -9,6 +9,7 @@ use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry, h_flex,
     v_flex,
@@ -216,11 +217,34 @@ pub(crate) fn font_choice_name(choice: FontChoice) -> &'static str {
     }
 }
 
-/// A font choice's name written in its own headings' typeface, so the
-/// button shows what it picks.
-pub(crate) fn font_choice_button(choice: FontChoice, chosen: bool) -> Button {
-    let id = ("fonts", choice as usize);
-    choice_button(id, font_choice_name(choice), chosen).font_family(typefaces(choice).heading)
+/// The typeface a font choice sets headings in, to show the choice in.
+pub(crate) fn font_choice_heading(choice: FontChoice) -> &'static str {
+    typefaces(choice).heading
+}
+
+/// The colours a small picture of a theme is drawn in, so a theme can be
+/// shown before it is worn.
+#[derive(Clone, Copy)]
+pub(crate) struct ThemeSwatch {
+    pub(crate) ground: Hsla,
+    pub(crate) side: Hsla,
+    pub(crate) card: Hsla,
+    pub(crate) line: Hsla,
+    pub(crate) button: Hsla,
+    pub(crate) mark: Hsla,
+}
+
+/// Mango Cream's and Mango Night's own colours, as their theme files set them.
+pub(crate) fn theme_swatch(dark: bool) -> ThemeSwatch {
+    let hex = |cream: u32, night: u32| -> Hsla { rgb(if dark { night } else { cream }).into() };
+    ThemeSwatch {
+        ground: hex(0x00fb_f5ec, 0x0017_120d),
+        side: hex(0x00f5_ede3, 0x0012_0d09),
+        card: hex(0x00ff_fcf8, 0x0020_1b15),
+        line: hex(0x00e6_ded3, 0x0033_2c26),
+        button: hex(0x00bf_5300, 0x00f5_ae39),
+        mark: hex(T_ON_CREAM, T_ON_NIGHT),
+    }
 }
 
 /// The font choice in use, kept where every heading can read it.
@@ -290,6 +314,16 @@ pub(crate) fn flag_color(cx: &App) -> Hsla {
 }
 
 /// What is said quietly beside the thing it belongs to.
+/// The thing under review: this match, this kind, the newest step of a trend.
+pub(crate) fn this_color(cx: &App) -> Hsla {
+    by_theme(T_ON_CREAM, T_ON_NIGHT, cx)
+}
+
+/// What the thing under review is measured against: the user's usual.
+pub(crate) fn usual_color(cx: &App) -> Hsla {
+    by_theme(CT_ON_CREAM, CT_ON_NIGHT, cx)
+}
+
 pub(crate) fn quiet_color(cx: &App) -> Hsla {
     cx.theme().muted_foreground
 }
@@ -488,16 +522,15 @@ pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 /// A setting's name and what it does on the left, its control on the right.
+/// Rows of one group are parted by a line; the group's own edge hides the
+/// first one.
 pub(crate) fn setting_row(
     name: &'static str,
     does: impl Into<SharedString>,
     control: impl IntoElement,
     cx: &App,
 ) -> Div {
-    row()
-        .w_full()
-        .gap_4()
-        .items_center()
+    group_row(cx)
         .justify_between()
         .child(
             column()
@@ -508,6 +541,52 @@ pub(crate) fn setting_row(
                 .child(note(does, cx)),
         )
         .child(control)
+}
+
+/// One row of a group of settings, with the line that parts it from the
+/// row above.
+pub(crate) fn group_row(cx: &App) -> Div {
+    row()
+        .w_full()
+        .min_h(px(60.))
+        .px_5()
+        .py_3()
+        .gap_4()
+        .items_center()
+        .border_t_1()
+        .border_color(cx.theme().border)
+}
+
+/// The card a group of settings rows sits on. The rows' first line is
+/// pulled under the card's own edge.
+pub(crate) fn settings_group(cx: &App) -> Div {
+    surface(cx)
+        .w_full()
+        .overflow_hidden()
+        .flex()
+        .flex_col()
+        .child(div().mt(px(-1.)))
+}
+
+/// An on and off switch for one setting.
+pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Switch {
+    Switch::new(id).checked(on)
+}
+
+/// A short state in a soft pill: "Ready", "Watching", "11 waiting".
+pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
+    h_flex()
+        .flex_none()
+        .h(px(24.))
+        .px_2p5()
+        .gap_1()
+        .items_center()
+        .rounded_full()
+        .bg(color.opacity(0.14))
+        .text_xs()
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(color)
+        .child(text.into())
 }
 
 /// A name on the left and its value on the right.

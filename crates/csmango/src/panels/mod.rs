@@ -36,4 +36,4 @@ pub(crate) use replay::ReplayPanel;
 pub(crate) use review::ReviewPanel;
 pub(crate) use scene::ScenePanel;
 pub(crate) use thresholds::ThresholdsPanel;
-pub(crate) use updates::UpdatesPanel;
+pub(crate) use updates::{UpdatesPanel, this_build};

@@ -145,7 +145,7 @@ pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
 /// The scopes whose keys work on a screen while nothing lies over it.
 pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
     match screen {
-        Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],
+        Screen::Home | Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],
         Screen::Review => &[
             Scope::Anywhere,
             Scope::Window,
@@ -193,7 +193,7 @@ const fn playback(
     on(Scope::Match, keys, does, Do::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 42] = [
+pub(crate) const SHORTCUTS: [Shortcut; 43] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -202,6 +202,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 42] = [
     ),
     on(Scope::Anywhere, &["ctrl-b"], "Toggle panel", Do::Sidebar),
     on(Scope::Anywhere, &["ctrl-o"], "Add demos", Do::AddDemos),
+    on(Scope::Window, &["0"], "Go to Home", Do::Go(Screen::Home)),
     on(
         Scope::Window,
         &["1"],
@@ -400,7 +401,8 @@ mod tests {
     use super::{SHEET_SCOPES, SHORTCUTS, Scope, scopes_on};
     use crate::workspace::Screen;
 
-    const SCREENS: [Screen; 6] = [
+    const SCREENS: [Screen; 7] = [
+        Screen::Home,
         Screen::Matches,
         Screen::Activity,
         Screen::Review,

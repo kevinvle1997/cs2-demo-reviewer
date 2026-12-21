@@ -278,7 +278,8 @@ impl Workspace {
                 .review
                 .update(cx, |review, cx| review.step(queue_step(step), cx)),
             Screen::Deaths => library.clips.update(cx, |clips, cx| clips.step(step, cx)),
-            Screen::Activity
+            Screen::Home
+            | Screen::Activity
             | Screen::Scoreboard
             | Screen::Notes
             | Screen::Focus
@@ -293,6 +294,7 @@ impl Workspace {
             return;
         };
         match self.screen {
+            Screen::Home => library.list.read(cx).open_up_next(),
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),

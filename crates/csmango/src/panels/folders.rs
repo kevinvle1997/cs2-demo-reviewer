@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use csmango_engine::{WatchChange, WatchSettings};
 use gpui_kit::{
     Context, Div, IntoElement, ParentElement as _, PathPromptOptions, Render, Styled as _, Window,
+    px,
 };
 
 use crate::store_thread::{Ask, StoreHandle};
@@ -35,6 +36,11 @@ impl FoldersPanel {
             self.game_replays = found;
             cx.notify();
         }
+    }
+
+    /// How many folders are watched for demos, CS2's own included.
+    pub(crate) fn watched_count(&self) -> usize {
+        self.watch.folders.len() + usize::from(self.watch.game_replays)
     }
 
     /// Shown at once, kept by the store thread.
@@ -72,18 +78,21 @@ impl FoldersPanel {
             Some(folder) => format!("Imports matches you download in CS2. {}", folder.display()),
             None => "Imports matches you download in CS2. CS2 not found yet.".to_owned(),
         };
-        let switch =
-            style::row()
-                .gap_1()
-                .child(style::choice_button("game-replays-on", "On", on).on_click(
-                    cx.listener(|panel, _, _, cx| panel.change(WatchChange::GameReplays(true), cx)),
-                ))
-                .child(
-                    style::choice_button("game-replays-off", "Off", !on).on_click(cx.listener(
-                        |panel, _, _, cx| panel.change(WatchChange::GameReplays(false), cx),
-                    )),
-                );
-        style::setting_row("CS2's replays folder", does, switch, cx)
+        let state = (on && self.game_replays.is_some())
+            .then(|| style::pill("Watching", style::good_color(cx)));
+        let panel = cx.entity();
+        let switch = style::switch("game-replays", on).on_click(move |on, _, cx| {
+            let on = *on;
+            panel.update(cx, |panel, cx| {
+                panel.change(WatchChange::GameReplays(on), cx)
+            });
+        });
+        let control = style::row()
+            .gap_3()
+            .items_center()
+            .children(state)
+            .child(switch);
+        style::setting_row("CS2's replays folder", does, control, cx)
     }
 
     fn folder_row(&self, place: usize, folder: &Path, cx: &Context<Self>) -> Div {
@@ -92,10 +101,9 @@ impl FoldersPanel {
             .on_click(cx.listener(move |panel, _, _, cx| {
                 panel.change(WatchChange::Remove(removed.clone()), cx);
             }));
-        style::row()
-            .w_full()
+        style::group_row(cx)
+            .min_h(px(44.))
             .gap_2()
-            .items_center()
             .child(style::icon(Ic::Folder, style::quiet_color(cx)))
             .child(
                 style::mono(folder.display().to_string(), cx)
@@ -118,8 +126,7 @@ impl Render for FoldersPanel {
         let add = style::small(style::quiet_button("add-watched-folder", "Add folder"))
             .icon(Ic::FolderPlus)
             .on_click(cx.listener(|panel, _, _, cx| panel.add_folder(cx)));
-        style::plain_body(cx)
-            .gap_4()
+        style::settings_group(cx)
             .child(self.game_row(cx))
             .child(style::setting_row(
                 "Your own folders",

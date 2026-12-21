@@ -1,4 +1,6 @@
 mod commands;
+mod home;
+mod settings;
 
 use csmango_engine::{
     FlagTopic, JobRow, Judgments, MatchId, MatchRow, Settings, map_title, score, short_day,
@@ -9,7 +11,7 @@ use gpui_kit::component::sidebar::{
     Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
 };
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, ExternalPaths, FocusHandle, FontWeight,
+    AnyElement, App, AppContext as _, Context, Div, Entity, ExternalPaths, FocusHandle,
     InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Pixels, Render,
     Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
     prelude::FluentBuilder as _, px, relative,
@@ -32,7 +34,7 @@ use crate::store_thread::{
     ActivityShown, Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told,
     UserData, start_store_thread,
 };
-use crate::style::{self, FONT_CHOICES, FontChoice, Ic, ThemeChoice};
+use crate::style::{self, FontChoice, Ic, ThemeChoice};
 
 /// The rail of the app's places: wide enough for "Settings" under its icon.
 const RAIL_WIDTH: Pixels = px(64.);
@@ -56,8 +58,6 @@ const CHECK_SIDE_WIDTH: Pixels = px(440.);
 /// A table of ten players reads across up to here; wider, a name drifts
 /// from its numbers.
 const TABLE_WIDTH: Pixels = px(1040.);
-/// A settings card reads as a form up to here; wider, a name drifts from its value.
-const SETTINGS_WIDTH: Pixels = px(880.);
 /// The palette reads as one list of short lines at this width.
 const PALETTE_WIDTH: Pixels = px(560.);
 /// What lies over the screen starts this far down, where the eye already is.
@@ -66,6 +66,8 @@ const OVERLAY_TOP: Pixels = px(96.);
 /// The one thing the window shows beside its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
+    /// Where the app opens: the match to review next and how the user is doing.
+    Home,
     Matches,
     /// What the app imports by itself, and what failed.
     Activity,
@@ -82,9 +84,12 @@ impl Screen {
     fn plays_the_match(self) -> bool {
         match self {
             Self::Review | Self::Deaths | Self::Notes => true,
-            Self::Matches | Self::Activity | Self::Scoreboard | Self::Focus | Self::Settings => {
-                false
-            }
+            Self::Home
+            | Self::Matches
+            | Self::Activity
+            | Self::Scoreboard
+            | Self::Focus
+            | Self::Settings => false,
         }
     }
 }
@@ -108,7 +113,13 @@ struct RailEntry {
     screens: &'static [Screen],
 }
 
-const RAIL_TOP: [RailEntry; 3] = [
+const RAIL_TOP: [RailEntry; 4] = [
+    RailEntry {
+        id: "rail-home",
+        icon: Ic::LayoutDashboard,
+        label: "Home",
+        screens: &[Screen::Home],
+    },
     RailEntry {
         id: "rail-matches",
         icon: Ic::Library,
@@ -144,9 +155,11 @@ const RAIL_SETTINGS: RailEntry = RailEntry {
     screens: &[Screen::Settings],
 };
 
-/// One card of Settings, a tab of its own.
+/// One part of Settings, a section of its page.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPart {
+    /// Who the app takes the user to be.
+    Account,
     Library,
     Clips,
     Thresholds,
@@ -156,40 +169,72 @@ pub(crate) enum SettingsPart {
     Updates,
 }
 
-/// A part of Settings as the sidebar and its card name it.
+/// A part of Settings as its section and the list beside the page name it.
 struct PartName {
     part: SettingsPart,
+    id: &'static str,
+    icon: Ic,
     label: &'static str,
+    /// More words the find box knows the part by, in lower case.
+    words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 7] = [
+const SETTINGS_PARTS: [PartName; 8] = [
+    PartName {
+        part: SettingsPart::Account,
+        id: "part-account",
+        icon: Ic::CircleUser,
+        label: "Steam account",
+        words: "me player who this is me not you steam id",
+    },
     PartName {
         part: SettingsPart::Library,
+        id: "part-library",
+        icon: Ic::Library,
         label: "Library",
+        words: "folders watch demos replays import add folder",
     },
     PartName {
         part: SettingsPart::Clips,
+        id: "part-clips",
+        icon: Ic::Video,
         label: "Clips",
+        words: "recording record hlae ffmpeg video fill 16:9 stretch idle",
     },
     PartName {
         part: SettingsPart::Thresholds,
-        label: "Thresholds",
+        id: "part-rules",
+        icon: Ic::Inbox,
+        label: "Flag rules",
+        words: "thresholds rules sliders trade crosshair moving flags reset",
     },
     PartName {
         part: SettingsPart::Appearance,
+        id: "part-appearance",
+        icon: Ic::Palette,
         label: "Appearance",
+        words: "theme font look cream night dark light colours colors",
     },
     PartName {
         part: SettingsPart::ThisPc,
+        id: "part-this-pc",
+        icon: Ic::Cpu,
         label: "This PC",
+        words: "memory threads disk workers cache machine",
     },
     PartName {
         part: SettingsPart::Performance,
+        id: "part-performance",
+        icon: Ic::ChartPie,
         label: "Performance",
+        words: "frames fps refresh frame time check budget",
     },
     PartName {
         part: SettingsPart::Updates,
+        id: "part-updates",
+        icon: Ic::RotateCw,
         label: "Updates",
+        words: "update build version newest github",
     },
 ];
 
@@ -268,8 +313,8 @@ pub(crate) struct Workspace {
     updates: Entity<UpdatesPanel>,
     shows: Shows,
     screen: Screen,
-    /// The one card Settings shows.
-    settings_part: SettingsPart,
+    /// The part of Settings asked for last, and the page's own state.
+    settings: settings::SettingsPage,
     sidebar_collapsed: bool,
     theme: ThemeChoice,
     fonts: FontChoice,
@@ -485,8 +530,8 @@ impl Workspace {
             updates: cx.new(|_| UpdatesPanel::new()),
             frame_loop,
             shows,
-            screen: Screen::Matches,
-            settings_part: SettingsPart::Library,
+            screen: Screen::Home,
+            settings: settings::SettingsPage::new(),
             sidebar_collapsed: false,
             theme: ThemeChoice::System,
             fonts: FontChoice::default(),
@@ -553,10 +598,10 @@ impl Workspace {
         self.show_screen(Screen::Review, cx);
     }
 
-    /// Shows one card of Settings, or the one shown last.
+    /// Shows Settings, with one part brought to the top of the page.
     fn show_settings(&mut self, part: Option<SettingsPart>, cx: &mut Context<Self>) {
         if let Some(part) = part {
-            self.settings_part = part;
+            self.settings.go_to(part);
         }
         self.show_screen(Screen::Settings, cx);
     }
@@ -726,7 +771,7 @@ impl Workspace {
     /// Settings at the bottom.
     fn rail(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let busy = library.activity.read(cx).open_count() > 0;
-        let [matches, focus, activity] = &RAIL_TOP;
+        let [home, matches, focus, activity] = &RAIL_TOP;
         let search = rail_item(&RAIL_SEARCH, false, cx).on_click(
             cx.listener(|workspace, _, window, cx| workspace.run(Do::Palette, window, cx)),
         );
@@ -744,6 +789,7 @@ impl Workspace {
             .border_r_1()
             .border_color(cx.theme().sidebar_border)
             .child(div().pb_3().child(style::app_mark(scale)))
+            .child(self.rail_entry(home, cx))
             .child(self.rail_entry(matches, cx))
             .child(self.rail_entry(focus, cx))
             .child(
@@ -820,134 +866,6 @@ impl Workspace {
             .child(top_bar(&name, cx))
             .child(table)
             .into_any_element()
-    }
-
-    fn theme_choice(&self, id: &'static str, theme: ThemeChoice, cx: &Context<Self>) -> AnyElement {
-        let name = style::theme_choice_name(theme);
-        style::choice_button(id, name, self.theme == theme)
-            .on_click(cx.listener(move |workspace, _, window, cx| {
-                workspace.choose_theme(theme, window, cx);
-            }))
-            .into_any_element()
-    }
-
-    /// The three looks to choose from, the one in use marked.
-    fn theme_row(&self, cx: &Context<Self>) -> Div {
-        let themes = style::row()
-            .gap_1()
-            .child(self.theme_choice("theme-system", ThemeChoice::System, cx))
-            .child(self.theme_choice("theme-cream", ThemeChoice::Cream, cx))
-            .child(self.theme_choice("theme-night", ThemeChoice::Night, cx));
-        style::row()
-            .w_full()
-            .items_center()
-            .justify_between()
-            .child(style::fact_value("Theme", cx))
-            .child(themes)
-    }
-
-    /// The typefaces to choose from, the ones in use marked.
-    fn font_row(&self, cx: &Context<Self>) -> Div {
-        let choices = FONT_CHOICES.iter().map(|fonts| {
-            let fonts = *fonts;
-            style::font_choice_button(fonts, self.fonts == fonts)
-                .on_click(cx.listener(move |workspace, _, _, cx| workspace.choose_fonts(fonts, cx)))
-        });
-        style::row()
-            .w_full()
-            .items_center()
-            .justify_between()
-            .child(style::fact_value("Font", cx))
-            .child(style::row().gap_1().children(choices))
-    }
-
-    fn recording(&self) -> Option<Entity<RecordingPanel>> {
-        let Shows::Library(library) = &self.shows else {
-            return None;
-        };
-        Some(library.recording.clone())
-    }
-
-    fn folders(&self) -> Option<Entity<FoldersPanel>> {
-        let Shows::Library(library) = &self.shows else {
-            return None;
-        };
-        Some(library.folders.clone())
-    }
-
-    fn thresholds(&self) -> Option<Entity<ThresholdsPanel>> {
-        let Shows::Library(library) = &self.shows else {
-            return None;
-        };
-        Some(library.thresholds.clone())
-    }
-
-    /// What is rarely needed: where demos come from, clips, the
-    /// thresholds, the look, how this PC handles the app, and updates.
-    /// One card at a time, under a tab for each.
-    fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
-        let part = self.settings_part;
-        let card = settings_card(cx);
-        let card = match part {
-            SettingsPart::Library => card.children(self.folders()),
-            SettingsPart::Clips => card.children(self.recording()),
-            SettingsPart::Thresholds => card.children(self.thresholds()),
-            SettingsPart::Appearance => card.child(self.theme_row(cx)).child(self.font_row(cx)),
-            SettingsPart::ThisPc => card.child(self.machine.clone()),
-            SettingsPart::Performance => card.child(self.frames.clone()),
-            SettingsPart::Updates => card.child(self.updates.clone()),
-        };
-        let page = style::column()
-            .w_full()
-            .max_w(SETTINGS_WIDTH)
-            .gap_5()
-            .child(style::title("Settings", cx))
-            .child(self.settings_tabs(cx))
-            .child(card);
-        style::column()
-            .id("settings-screen")
-            .size_full()
-            .overflow_y_scroll()
-            .px_10()
-            .py_8()
-            .items_center()
-            .child(page)
-            .into_any_element()
-    }
-
-    /// A tab for each card of Settings, the one on show underlined.
-    fn settings_tabs(&self, cx: &Context<Self>) -> Div {
-        let tabs = SETTINGS_PARTS.iter().map(|named| {
-            let part = named.part;
-            let on_show = self.settings_part == part;
-            let (text, line) = if on_show {
-                (style::text_color(cx), cx.theme().primary)
-            } else {
-                (style::quiet_color(cx), gpui_kit::transparent_black())
-            };
-            let under_pointer = style::text_color(cx);
-            div()
-                .id(named.label)
-                .px_3()
-                .py_2()
-                .mb(px(-1.))
-                .border_b_2()
-                .border_color(line)
-                .text_color(text)
-                .when(on_show, |tab| tab.font_weight(FontWeight::SEMIBOLD))
-                .cursor_pointer()
-                .hover(move |tab| tab.text_color(under_pointer))
-                .on_click(
-                    cx.listener(move |workspace, _, _, cx| workspace.show_settings(Some(part), cx)),
-                )
-                .child(named.label)
-        });
-        style::row()
-            .w_full()
-            .gap_1()
-            .border_b_1()
-            .border_color(style::line_color(cx))
-            .children(tabs)
     }
 
     /// The frame-time check's own window: the test scene, and beside it the
@@ -1032,6 +950,7 @@ impl Workspace {
 
     fn library_screens(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let screen = match self.screen {
+            Screen::Home => self.home_screen(library, cx),
             Screen::Matches => library.list.clone().into_any_element(),
             Screen::Activity => library.activity.clone().into_any_element(),
             Screen::Review => self.match_screen(library, SideList::Flags, cx),
@@ -1041,10 +960,13 @@ impl Workspace {
             Screen::Focus => library.focus.clone().into_any_element(),
             Screen::Settings => self.settings_screen(cx),
         };
+        // Home and Settings are pages of their own: the panel of the open
+        // match would only crowd them.
+        let panel = !matches!(self.screen, Screen::Home | Screen::Settings);
         style::row()
             .size_full()
             .child(self.rail(library, scale, cx))
-            .child(self.panel(library, cx))
+            .when(panel, |row| row.child(self.panel(library, cx)))
             .child(div().flex_1().min_w_0().h_full().child(screen))
     }
 }
@@ -1096,11 +1018,6 @@ fn top_bar(name: &MatchName, cx: &App) -> Div {
         .child(style::fact_name(name.map.clone(), cx))
         .child(style::score(name.won, name.lost, cx))
         .child(style::note(format!("{} rounds", name.rounds), cx))
-}
-
-/// The card under Settings' tabs. Its tab names it.
-fn settings_card(cx: &App) -> Div {
-    style::surface(cx).w_full().p_5().flex().flex_col().gap_3()
 }
 
 fn nothing_open(cx: &App) -> Div {
@@ -1314,8 +1231,13 @@ fn listen_to_the_store(
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let scale = window.scale_factor();
+        if self.screen == Screen::Settings {
+            self.prepare_settings(window, cx);
+        }
         let typing = match &self.shows {
-            Shows::Library(library) => library.is_typing(window, cx),
+            Shows::Library(library) => {
+                library.is_typing(window, cx) || self.settings.is_typing(window, cx)
+            }
             Shows::Check(_) => false,
         };
         let window = style::column()

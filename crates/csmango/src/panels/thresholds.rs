@@ -146,7 +146,8 @@ impl ThresholdsPanel {
             .map(|line| self.threshold_row(rule.rule, line, cx));
         style::column()
             .w_full()
-            .pt_4()
+            .px_5()
+            .py_4()
             .gap_3()
             .border_t_1()
             .border_color(style::line_color(cx))
@@ -205,11 +206,18 @@ impl Render for ThresholdsPanel {
             rule_thresholds(&self.tuning, findings, &self.words)
         };
         let blocks: Vec<Div> = rules.iter().map(|rule| self.rule_block(rule, cx)).collect();
-        style::column()
-            .gap_5()
+        let head = style::row()
+            .w_full()
+            .gap_4()
+            .items_center()
+            .justify_between()
             .child(intro(cx))
-            .child(self.reset_button(cx))
-            .children(blocks)
+            .child(self.reset_button(cx));
+        style::column()
+            .w_full()
+            .gap_3()
+            .child(head)
+            .child(style::settings_group(cx).children(blocks))
     }
 }
 
