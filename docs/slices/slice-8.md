@@ -366,3 +366,26 @@ in-app player to go full screen with one view at a time.
 
 Calls made here, Claude's proposal: the 2% and 24-of-255 thresholds, the
 640x360 full-screen size, and Tab for the view switch.
+
+# Sharper clips in the app, and N / P in full screen (December 21, 2026)
+
+You said the clips looked very low quality in the app, and asked for a key
+to go to the next clip in full screen.
+
+- **Sharper.** The player used to read each clip at 384x216 side by side
+  and 640x360 in full screen, as raw pixels, to keep memory down. It now
+  reads at 1280x720 side by side and 1920x1080 in full screen, and keeps
+  each frame as a JPEG (FFmpeg `image2pipe` with `mjpeg`, quality 3 of 31)
+  instead of raw pixels. A 1080p frame is about 100 KB as JPEG against
+  8 MB raw, so a six-second clip at 30 fps stays around 20 MB a view.
+  The recorded files themselves never changed: only what the app shows.
+- **N and P in full screen.** In full screen, **N** plays the next death
+  that has a clip and **P** the one before, without leaving full screen.
+  The view you were on (yours or the killer's) carries over. Outside full
+  screen N and P move through the list as before.
+
+Checked headless with FFmpeg test clips: both sizes play, N and P step
+through clips in full screen, and the app stayed under 400 MB.
+
+Calls made here, Claude's proposal: 720p and 1080p, JPEG quality 3, and
+N / P skipping deaths with no clip.

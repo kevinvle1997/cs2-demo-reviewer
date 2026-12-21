@@ -160,6 +160,44 @@ impl ClipsPanel {
         }
     }
 
+    /// In full screen: the next or previous death whose clip is recorded,
+    /// picked and played, still full screen. Stays put at either end.
+    pub(crate) fn step_and_play(
+        &mut self,
+        step: ListStep,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let lines = clip_lines(&shown.clips);
+        let recorded = |place: &usize| {
+            lines
+                .get(*place)
+                .is_some_and(|line| is_recorded(line.own, shown))
+        };
+        let mut place = self.selected;
+        let found = loop {
+            match place_after(place, step, lines.len()) {
+                Some(next) if Some(next) != place => {
+                    if recorded(&next) {
+                        break Some(next);
+                    }
+                    place = Some(next);
+                }
+                _ => break None,
+            }
+        };
+        let Some(found) = found else {
+            return;
+        };
+        let line = lines[found].clone();
+        self.select(found, &line, cx);
+        self.scroll.scroll_to_item(found);
+        self.play(&line, window, cx);
+    }
+
     /// Plays the picked death again from where its clips start.
     pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
         let line = self.selected_line();

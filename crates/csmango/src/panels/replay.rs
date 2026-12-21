@@ -206,13 +206,15 @@ impl ReplayPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // A player in full screen hands it on to the next clips.
+        let mut full = None;
         if let Some((player, _)) = self.clip_player.take() {
-            player.update(cx, |player, cx| player.close(window, cx));
+            full = player.update(cx, |player, cx| player.hand_on(window, cx));
         }
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
-        let player = cx.new(|cx| ClipPlayer::new(play, window, cx));
+        let player = cx.new(|cx| ClipPlayer::new(play, full, window, cx));
         let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
             if matches!(event, ClipPlayerEvent::Closed) {
                 panel.clip_player = None;
@@ -248,6 +250,11 @@ impl ReplayPanel {
         };
         player.update(cx, |player, cx| player.toggle_full(window, cx));
         true
+    }
+
+    /// Whether clips are on show in full screen.
+    pub(crate) fn clips_are_full(&self, cx: &App) -> bool {
+        self.full_clip_player(cx).is_some()
     }
 
     /// The clip player, while it covers the whole window.

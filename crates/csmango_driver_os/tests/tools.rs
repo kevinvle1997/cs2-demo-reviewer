@@ -6,8 +6,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use csmango_driver_os::{fill_clip, frame_size_in, install_tools, open_video_driver};
-use csmango_engine::{ArchiveFile, VideoAsk};
+use csmango_driver_os::{fill_clip, frame_size_in, install_tools, next_jpeg, open_video_driver};
+use csmango_engine::{ArchiveFile, FrameFormat, FramePixels, VideoAsk};
 
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("csmango-tools-{name}-{}", std::process::id()));
@@ -97,6 +97,7 @@ fn a_clip_is_read_back_small_and_at_the_rate_asked() {
         width: 160,
         height: 120,
         frames_per_second: 30,
+        format: FrameFormat::Bgra,
     };
 
     let mut stream = open_video_driver(&folder)
@@ -107,9 +108,12 @@ fn a_clip_is_read_back_small_and_at_the_rate_asked() {
     assert_eq!(frames.len(), 30);
     let first = &frames[0];
     assert_eq!((first.width, first.height), (160, 120));
-    assert_eq!(first.bgra.len(), 160 * 120 * 4);
+    let FramePixels::Bgra(bgra) = &first.pixels else {
+        panic!("raw pixels were asked for");
+    };
+    assert_eq!(bgra.len(), 160 * 120 * 4);
     // A wide picture in a squarer box sits between black bars.
-    assert_eq!(&first.bgra[..4], &[0, 0, 0, 255]);
+    assert_eq!(&bgra[..4], &[0, 0, 0, 255]);
 }
 
 #[test]
@@ -125,6 +129,7 @@ fn a_file_that_is_not_a_clip_gives_no_frames() {
         width: 160,
         height: 120,
         frames_per_second: 30,
+        format: FrameFormat::Bgra,
     };
 
     let frames = open_video_driver(&folder)
@@ -179,6 +184,7 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
         width: 64,
         height: 36,
         frames_per_second: 30,
+        format: FrameFormat::Bgra,
     };
     let mut stream = open_video_driver(&folder)
         .open(&ask)
@@ -186,7 +192,7 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
     let first = stream.next_frame().expect("a frame");
     // White at the left edge, where a bar was.
     assert!(
-        first.bgra[..3].iter().all(|&channel| channel > 100),
+        matches!(&first.pixels, FramePixels::Bgra(bgra) if bgra[..3].iter().all(|&channel| channel > 100)),
         "no bar left"
     );
 
@@ -198,4 +204,53 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
         before,
         "a 16:9 clip is not touched"
     );
+}
+
+#[test]
+fn a_clip_is_read_back_as_one_jpeg_a_frame() {
+    if !ffmpeg_runs() {
+        // FFmpeg is not on the path: reading a clip is not tried.
+        return;
+    }
+    let folder = scratch("jpeg");
+    let clip = test_clip(&folder);
+    let ask = VideoAsk {
+        file: &clip,
+        width: 1280,
+        height: 720,
+        frames_per_second: 30,
+        format: FrameFormat::Jpeg { quality: 3 },
+    };
+    let mut stream = open_video_driver(&folder)
+        .open(&ask)
+        .expect("the clip opens");
+    let frames: Vec<_> = std::iter::from_fn(|| stream.next_frame()).collect();
+    assert_eq!(frames.len(), 30, "every frame, none split or run together");
+    for frame in &frames {
+        let FramePixels::Jpeg(jpeg) = &frame.pixels else {
+            panic!("JPEG was asked for");
+        };
+        assert_eq!(&jpeg[..2], &[0xFF, 0xD8], "starts a JPEG");
+        assert_eq!(&jpeg[jpeg.len() - 2..], &[0xFF, 0xD9], "ends it");
+        assert!(jpeg.len() < 400_000, "far smaller than raw 720p");
+    }
+}
+
+#[test]
+fn jpegs_run_together_are_split_at_each_end_marker() {
+    let one = [0xFF, 0xD8, 0x01, 0xFF, 0x00, 0x02, 0xFF, 0xFF, 0xD9];
+    let two = [0xFF, 0xD8, 0x03, 0xFF, 0xD0, 0x04, 0xFF, 0xD9];
+    let stream: Vec<u8> = one.iter().chain(&two).copied().collect();
+    let mut input = std::io::BufReader::new(&stream[..]);
+    assert_eq!(
+        next_jpeg(&mut input).as_deref(),
+        Some(&one[..]),
+        "a stuffed 0xFF and fill bytes do not end it"
+    );
+    assert_eq!(
+        next_jpeg(&mut input).as_deref(),
+        Some(&two[..]),
+        "a restart marker does not end it"
+    );
+    assert_eq!(next_jpeg(&mut input), None, "the end of the stream");
 }
