@@ -6,8 +6,6 @@ use crate::decoded::Presence;
 use crate::facts::{MatchFacts, RoundFact, RoundTicks};
 use crate::types::Team;
 
-/// A check the gate runs on decoded facts. A demo that fails one is stored
-/// as nothing: a parser that silently broke on a game update fails here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum GateCheck {
@@ -18,7 +16,6 @@ pub enum GateCheck {
     RosterDoesNotFit,
     RoundWithoutPlayers,
     PositionOutsideWorld,
-    /// An angle, a speed or a time that is not a number at all.
     NumberNotFinite,
 }
 

@@ -50,8 +50,6 @@ pub(crate) fn physical_type(kind: ColumnKind) -> PhysicalType {
     }
 }
 
-/// A dictionary is used only where the declaration asks for one: on a
-/// column of drifting floats it costs space and time and never pays.
 pub(crate) fn writer_properties(spec: &TableSpec) -> Result<WriterPropertiesPtr, ParquetError> {
     let unpacked = WriterProperties::builder()
         .set_compression(Compression::ZSTD(ZstdLevel::try_new(ZSTD_LEVEL)?))

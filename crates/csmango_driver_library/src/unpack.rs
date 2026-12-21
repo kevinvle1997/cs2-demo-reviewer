@@ -1,7 +1,3 @@
-//! Packed demo files, unpacked in memory. Each reader stops a byte past
-//! the limit, so a small file that unpacks into something huge costs no
-//! more than the limit.
-
 use std::io::Read;
 
 use csmango_engine::{Bytes, DemoPacking, DriverError, Reason};

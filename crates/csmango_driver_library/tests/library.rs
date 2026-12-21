@@ -6,8 +6,6 @@ use std::time::{Duration, SystemTime};
 use csmango_driver_library::open_library;
 use csmango_engine::{Bytes, DemoPacking, DriverError, LibraryDriver, Reason, packing_of};
 
-/// A library folder of its own under the build's scratch space, empty at
-/// the start of each test.
 fn library(test: &str) -> (Box<dyn LibraryDriver>, PathBuf) {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
     let _ = fs::remove_dir_all(&root);
@@ -15,8 +13,6 @@ fn library(test: &str) -> (Box<dyn LibraryDriver>, PathBuf) {
     (library, root)
 }
 
-/// Not a demo, but as hard to compress as one is not: the library does not
-/// look inside.
 fn demo_bytes() -> Vec<u8> {
     (0..200_000_u32)
         .flat_map(|number| (number / 7).to_le_bytes())

@@ -2,11 +2,9 @@ use std::collections::BTreeMap;
 
 use csmango_engine::{Message, OpenMatch, PlayerSlot, Words, metric_key};
 
-/// One metric of one player, in the user's language.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MetricLine {
     pub name: String,
-    /// The share as a percentage, with how many it is a share of.
     pub value: String,
 }
 

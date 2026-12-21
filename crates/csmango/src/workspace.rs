@@ -18,7 +18,7 @@ use gpui_kit::{
 use crate::Launch;
 use crate::frame_loop::FrameLoop;
 use crate::key_sheet::key_sheet;
-use crate::keys::Do;
+use crate::keys::AppCommand;
 use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
 use crate::panels::library::{ShowActivity, map_thumb};
@@ -29,45 +29,32 @@ use crate::panels::{
     ThresholdsPanel, UpdatesPanel,
 };
 use crate::store_thread::{
-    ActivityShown, Ask, CatchUpShown, OpenedMatch, RecorderShown, Retuned, StoreHandle, Told,
-    UserData, start_store_thread,
+    ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreEvent,
+    StoreHandle, StoreRequest, UserData, start_store_thread,
 };
 use crate::style::{self, FONT_CHOICES, FontChoice, Ic, ThemeChoice};
 
-/// The rail of the app's places: wide enough for "Settings" under its icon.
+/// The icon rail on the far left; wide enough for the "Settings" label.
 const RAIL_WIDTH: Pixels = px(64.);
 const RAIL_ITEM_WIDTH: Pixels = px(52.);
 const RAIL_LABEL_SIZE: Pixels = px(11.);
-/// The panel beside the rail: the open match and the newest matches.
 const PANEL_WIDTH: Pixels = px(208.);
-/// The map's tile on the open match's card.
 const MATCH_CARD_THUMB: f32 = 34.;
-/// The newest matches the panel lists under the open one.
 const RECENT_MATCHES: usize = 5;
-/// Wide enough for a flag's evidence to read as sentences, and no wider:
-/// the rest of the window is the map's.
+/// Wide enough for a flag's evidence to wrap as sentences; the rest of the
+/// window goes to the map.
 const SIDE_COLUMN_WIDTH: Pixels = px(372.);
-/// The bar over every screen of an open match.
 const TOP_BAR_HEIGHT: Pixels = px(52.);
-/// Room for the aim view's three strips under the map.
 const AIM_DRAWER_HEIGHT: Pixels = px(232.);
-/// The frame-time check keeps the two panels that say how this PC does.
 const CHECK_SIDE_WIDTH: Pixels = px(440.);
-/// A table of ten players reads across up to here; wider, a name drifts
-/// from its numbers.
 const TABLE_WIDTH: Pixels = px(1040.);
-/// A settings card reads as a form up to here; wider, a name drifts from its value.
 const SETTINGS_WIDTH: Pixels = px(880.);
-/// The palette reads as one list of short lines at this width.
 const PALETTE_WIDTH: Pixels = px(560.);
-/// What lies over the screen starts this far down, where the eye already is.
 const OVERLAY_TOP: Pixels = px(96.);
 
-/// The one thing the window shows beside its sidebar.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
     Matches,
-    /// What the app imports by itself, and what failed.
     Activity,
     Review,
     Deaths,
@@ -78,7 +65,6 @@ pub(crate) enum Screen {
 }
 
 impl Screen {
-    /// The screens that play the open match on its map.
     fn plays_the_match(self) -> bool {
         match self {
             Self::Review | Self::Deaths | Self::Notes => true,
@@ -89,8 +75,6 @@ impl Screen {
     }
 }
 
-/// The screens the rail's Matches stands for: the list, and the open
-/// match's own screens.
 const MATCH_SCREENS: [Screen; 5] = [
     Screen::Matches,
     Screen::Review,
@@ -99,8 +83,6 @@ const MATCH_SCREENS: [Screen; 5] = [
     Screen::Notes,
 ];
 
-/// A place on the rail: its icon, its name under it, and the screens it
-/// stands for.
 struct RailEntry {
     id: &'static str,
     icon: Ic,
@@ -129,7 +111,6 @@ const RAIL_TOP: [RailEntry; 3] = [
     },
 ];
 
-/// The palette: no screen of its own.
 const RAIL_SEARCH: RailEntry = RailEntry {
     id: "rail-search",
     icon: Ic::Search,
@@ -144,7 +125,6 @@ const RAIL_SETTINGS: RailEntry = RailEntry {
     screens: &[Screen::Settings],
 };
 
-/// One card of Settings, a tab of its own.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPart {
     Library,
@@ -156,7 +136,6 @@ pub(crate) enum SettingsPart {
     Updates,
 }
 
-/// A part of Settings as the sidebar and its card name it.
 struct PartName {
     part: SettingsPart,
     label: &'static str,
@@ -193,7 +172,6 @@ const SETTINGS_PARTS: [PartName; 7] = [
     },
 ];
 
-/// A topic of flags as the sidebar names it under Review.
 struct TopicName {
     topic: FlagTopic,
     label: &'static str,
@@ -218,7 +196,6 @@ const TOPICS: [TopicName; 4] = [
     },
 ];
 
-/// The list beside the map.
 #[derive(Clone, Copy)]
 enum SideList {
     Flags,
@@ -226,13 +203,11 @@ enum SideList {
     Notes,
 }
 
-/// A key and what it does, for the line of hints under a list.
 struct KeyHint {
     key: &'static str,
     does: &'static str,
 }
 
-/// The few keys worth learning first. The sheet of keys has the rest.
 const MATCH_HINTS: [KeyHint; 4] = [
     KeyHint {
         key: "N",
@@ -252,58 +227,47 @@ const MATCH_HINTS: [KeyHint; 4] = [
     },
 ];
 
-/// What lies over the screen and takes the keyboard while it does.
 enum Overlay {
     Palette(Palette),
     Sheet,
 }
 
-/// The window's content: a sidebar, and beside it one screen at a time.
-/// Matches is where a match is picked, the open match has a screen for each
-/// way of looking at it, and Settings holds what is rarely needed.
 pub(crate) struct Workspace {
     frame_loop: Entity<FrameLoop>,
     machine: Entity<MachinePanel>,
     frames: Entity<FramesPanel>,
     updates: Entity<UpdatesPanel>,
-    shows: Shows,
+    shows: WindowContent,
     screen: Screen,
-    /// The one card Settings shows.
     settings_part: SettingsPart,
     sidebar_collapsed: bool,
     theme: ThemeChoice,
     fonts: FontChoice,
-    /// Where the keys go when no button or menu holds the focus.
     focus: FocusHandle,
     overlay: Option<Overlay>,
 }
 
-enum Shows {
-    /// The window only runs the frame-time check, over the test scene.
+enum WindowContent {
     Check(Entity<ScenePanel>),
     Library(Box<Library>),
 }
 
-/// The panels that show the library, and the way to the thread behind them.
 struct Library {
     store: StoreHandle,
     list: Entity<LibraryPanel>,
     replay: Entity<ReplayPanel>,
     review: Entity<ReviewPanel>,
     clips: Entity<ClipsPanel>,
-    /// The Clips card of Settings.
     recording: Entity<RecordingPanel>,
     aim: Entity<AimPanel>,
     thresholds: Entity<ThresholdsPanel>,
     notes: Entity<NotesPanel>,
     focus: Entity<FocusPanel>,
     activity: Entity<ActivityPanel>,
-    /// The Library card of Settings.
     folders: Entity<FoldersPanel>,
 }
 
 impl Library {
-    /// The matches the list shows, and the radar images of their maps.
     fn show_matches(
         &self,
         matches: Vec<MatchRow>,
@@ -316,8 +280,6 @@ impl Library {
         });
     }
 
-    /// A match was opened: the replay takes it, and the panels that read
-    /// the replay's match show their part of it.
     fn show_match(&self, opened: OpenedMatch, cx: &mut Context<Workspace>) {
         self.replay
             .update(cx, |replay, cx| replay.show_match(opened, cx));
@@ -326,8 +288,6 @@ impl Library {
         self.notes.update(cx, NotesPanel::show_match);
     }
 
-    /// Notes go beside the replay, the focus on its screen and over the
-    /// review queue.
     fn show_clips_said(&self, said: String, cx: &mut Context<Workspace>) {
         let kept = said.clone();
         self.recording
@@ -358,7 +318,6 @@ impl Library {
         }
     }
 
-    /// Whether a text box holds the keyboard, so single keys must rest.
     fn is_typing(&self, window: &Window, cx: &App) -> bool {
         self.notes.read(cx).is_typing(window, cx)
             || self.focus.read(cx).is_typing(window, cx)
@@ -412,9 +371,7 @@ impl Library {
             .update(cx, |list, cx| list.show_catch_up(shown, cx));
     }
 
-    /// The open match's flags were made again: every panel that shows
-    /// them follows.
-    fn show_retuned(&self, retuned: Retuned, cx: &mut Context<Workspace>) {
+    fn show_retuned(&self, retuned: RetunedFindings, cx: &mut Context<Workspace>) {
         self.replay
             .update(cx, |replay, cx| replay.show_retuned(retuned, cx));
         self.review.update(cx, ReviewPanel::findings_changed);
@@ -422,7 +379,6 @@ impl Library {
         self.thresholds.update(cx, |_, cx| cx.notify());
     }
 
-    /// The open match's map and score, as the sidebar and a screen title say them.
     fn match_name(&self, cx: &App) -> Option<MatchName> {
         let shared = self.replay.read(cx).shared_replay();
         let shared = shared.borrow();
@@ -436,7 +392,6 @@ impl Library {
         })
     }
 
-    /// The open match, for the panel to mark it among the newest.
     fn open_match_id(&self, cx: &App) -> Option<MatchId> {
         let shared = self.replay.read(cx).shared_replay();
         let shared = shared.borrow();
@@ -454,7 +409,6 @@ impl Library {
 
 struct MatchName {
     map: String,
-    /// Rounds won by the team that started on one side, then the other.
     won: u16,
     lost: u16,
     rounds: usize,
@@ -472,12 +426,11 @@ impl Workspace {
             cx.new(|_| FrameLoop::new(window_id, machine.clone(), launch.screen_pixels));
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
         let shows = if launch.check_and_quit {
-            // Started from a console, the window can open behind it.
             window.activate_window();
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
-            Shows::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
+            WindowContent::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
         } else {
-            Shows::Library(open_library(launch, &frame_loop, window, cx))
+            WindowContent::Library(open_library(launch, &frame_loop, window, cx))
         };
         Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
@@ -495,39 +448,38 @@ impl Workspace {
         }
     }
 
-    /// Passes on what the store thread said to the panel that shows it.
-    fn told(&mut self, told: Told, cx: &mut Context<Self>) {
-        let Shows::Library(library) = &self.shows else {
+    fn told(&mut self, told: StoreEvent, cx: &mut Context<Self>) {
+        let WindowContent::Library(library) = &self.shows else {
             return;
         };
         match told {
-            Told::Matches { matches, art } => library.show_matches(matches, art, cx),
-            Told::Imports(imports) => library.show_imports(imports, cx),
-            Told::Activity(shown) => library.show_activity(*shown, cx),
-            Told::Said(said) => library
+            StoreEvent::Matches { matches, art } => library.show_matches(matches, art, cx),
+            StoreEvent::Imports(imports) => library.show_imports(imports, cx),
+            StoreEvent::Activity(shown) => library.show_activity(*shown, cx),
+            StoreEvent::Said(said) => library
                 .list
                 .update(cx, |list, cx| list.show_sentence(said, cx)),
-            Told::Opened(opened) => {
+            StoreEvent::Opened(opened) => {
                 library.show_match(*opened, cx);
                 self.show_screen(Screen::Review, cx);
             }
-            Told::Settings(settings) => library.show_settings(&settings, cx),
-            Told::Retuned(retuned) => library.show_retuned(*retuned, cx),
-            Told::CatchUp(shown) => library.show_catch_up(shown, cx),
-            Told::UserData(data) => library.show_user_data(data, cx),
-            Told::Clips(shown) => library
+            StoreEvent::Settings(settings) => library.show_settings(&settings, cx),
+            StoreEvent::RetunedFindings(retuned) => library.show_retuned(*retuned, cx),
+            StoreEvent::CatchUp(shown) => library.show_catch_up(shown, cx),
+            StoreEvent::UserData(data) => library.show_user_data(data, cx),
+            StoreEvent::Clips(shown) => library
                 .clips
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
-            Told::ClipsSaid(said) => library.show_clips_said(said, cx),
-            Told::Recorder(shown) => library.show_recorder(shown, cx),
-            Told::Judgments(judgments) => library.show_judgments(judgments, cx),
-            Told::Round { request, ticks } => library
+            StoreEvent::ClipsSaid(said) => library.show_clips_said(said, cx),
+            StoreEvent::Recorder(shown) => library.show_recorder(shown, cx),
+            StoreEvent::Judgments(judgments) => library.show_judgments(judgments, cx),
+            StoreEvent::Round { request, ticks } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),
-            Told::RoundNotRead(request) => library
+            StoreEvent::RoundNotRead(request) => library
                 .replay
                 .update(cx, |replay, cx| replay.round_not_read(request, cx)),
-            Told::Radar { map, png } => library
+            StoreEvent::Radar { map, png } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),
         }
@@ -535,17 +487,16 @@ impl Workspace {
 
     fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
         let leaves_settings = self.screen == Screen::Settings && screen != Screen::Settings;
-        if let (true, Shows::Library(library)) = (leaves_settings, &self.shows) {
+        if let (true, WindowContent::Library(library)) = (leaves_settings, &self.shows) {
             // Thresholds moved there are final now: stored matches catch up.
-            library.store.ask(Ask::CatchUpNow);
+            library.store.ask(StoreRequest::CatchUpNow);
         }
         self.screen = screen;
         cx.notify();
     }
 
-    /// Shows the review list on one topic of flags, or on all of them.
     fn show_topic(&mut self, topic: Option<FlagTopic>, cx: &mut Context<Self>) {
-        if let Shows::Library(library) = &self.shows {
+        if let WindowContent::Library(library) = &self.shows {
             library
                 .review
                 .update(cx, |review, cx| review.show_topic(topic, cx));
@@ -553,7 +504,6 @@ impl Workspace {
         self.show_screen(Screen::Review, cx);
     }
 
-    /// Shows one card of Settings, or the one shown last.
     fn show_settings(&mut self, part: Option<SettingsPart>, cx: &mut Context<Self>) {
         if let Some(part) = part {
             self.settings_part = part;
@@ -586,8 +536,6 @@ impl Workspace {
             .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(screen, cx)))
     }
 
-    /// The open match's own screens, with nothing over them: the match's
-    /// card above already names it.
     fn match_group(
         &self,
         library: &Library,
@@ -612,8 +560,6 @@ impl Workspace {
         Some(SidebarGroup::new("THIS MATCH").child(menu))
     }
 
-    /// Review, with the topics of its flags under it while it is on show:
-    /// each leads to the list on that topic alone.
     fn review_item(&self, library: &Library, cx: &Context<Self>) -> SidebarMenuItem {
         let review = library.review.read(cx);
         let on_show = (self.screen == Screen::Review).then(|| review.topic());
@@ -639,8 +585,6 @@ impl Workspace {
         item.suffix(move |_, cx| style::count_badge(count, cx))
     }
 
-    /// The newest matches in the library but the open one: one click
-    /// opens another. Nothing while there are none.
     fn recent_group(
         &self,
         library: &Library,
@@ -658,7 +602,7 @@ impl Workspace {
                 let (store, match_id) = (library.store.clone(), row.match_id);
                 let (won, lost, day) = (row.score.team_a, row.score.team_b, short_day(row.added));
                 SidebarMenuItem::new(map_title(&row.map))
-                    .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
+                    .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .suffix(move |_, cx| {
                         style::row()
                             .gap_2()
@@ -672,8 +616,6 @@ impl Workspace {
             .then(|| SidebarGroup::new("RECENT").child(SidebarMenu::new().children(rows)))
     }
 
-    /// The open match as a card: its map, score, day and how much of it
-    /// is reviewed. With nothing open, a line saying how to open one.
     fn match_card(&self, library: &Library, cx: &Context<Self>) -> Div {
         let Some(name) = library.match_name(cx) else {
             return style::column()
@@ -700,8 +642,6 @@ impl Workspace {
             .children(judged.map(|(judged, all)| judged_bar(judged, all, cx)))
     }
 
-    /// The panel beside the rail: the open match and its screens, then the
-    /// newest matches. It folds away whole; the rail stays.
     fn panel(&self, library: &Library, cx: &Context<Self>) -> impl IntoElement + use<> {
         Sidebar::new("sidebar")
             .w(PANEL_WIDTH)
@@ -713,23 +653,19 @@ impl Workspace {
             .children(self.recent_group(library, cx))
     }
 
-    /// One of the app's places on the rail, marked while one of its
-    /// screens is on show. A click goes to the first of them.
     fn rail_entry(&self, entry: &RailEntry, cx: &Context<Self>) -> Stateful<Div> {
         let to = entry.screens[0];
         rail_item(entry, entry.screens.contains(&self.screen), cx)
             .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(to, cx)))
     }
 
-    /// The app's places, always on show: Matches (and the open match's
-    /// screens under it), Focus and Activity at the top, the palette and
-    /// Settings at the bottom.
     fn rail(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let busy = library.activity.read(cx).open_count() > 0;
         let [matches, focus, activity] = &RAIL_TOP;
-        let search = rail_item(&RAIL_SEARCH, false, cx).on_click(
-            cx.listener(|workspace, _, window, cx| workspace.run(Do::Palette, window, cx)),
-        );
+        let search =
+            rail_item(&RAIL_SEARCH, false, cx).on_click(cx.listener(|workspace, _, window, cx| {
+                workspace.run(AppCommand::Palette, window, cx)
+            }));
         let toggle = SidebarToggleButton::new()
             .collapsed(self.sidebar_collapsed)
             .on_click(cx.listener(|workspace, _, _, cx| workspace.toggle_sidebar(cx)));
@@ -756,8 +692,6 @@ impl Workspace {
             .child(div().pt_2().child(toggle))
     }
 
-    /// The map with what moves it, the aim view under it while the moment
-    /// on show is a fight, and one list beside them.
     fn match_screen(&self, library: &Library, list: SideList, cx: &Context<Self>) -> AnyElement {
         let Some(name) = library.match_name(cx) else {
             return nothing_open(cx).into_any_element();
@@ -831,7 +765,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// The three looks to choose from, the one in use marked.
     fn theme_row(&self, cx: &Context<Self>) -> Div {
         let themes = style::row()
             .gap_1()
@@ -846,7 +779,6 @@ impl Workspace {
             .child(themes)
     }
 
-    /// The typefaces to choose from, the ones in use marked.
     fn font_row(&self, cx: &Context<Self>) -> Div {
         let choices = FONT_CHOICES.iter().map(|fonts| {
             let fonts = *fonts;
@@ -862,29 +794,26 @@ impl Workspace {
     }
 
     fn recording(&self) -> Option<Entity<RecordingPanel>> {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return None;
         };
         Some(library.recording.clone())
     }
 
     fn folders(&self) -> Option<Entity<FoldersPanel>> {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return None;
         };
         Some(library.folders.clone())
     }
 
     fn thresholds(&self) -> Option<Entity<ThresholdsPanel>> {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return None;
         };
         Some(library.thresholds.clone())
     }
 
-    /// What is rarely needed: where demos come from, clips, the
-    /// thresholds, the look, how this PC handles the app, and updates.
-    /// One card at a time, under a tab for each.
     fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
         let part = self.settings_part;
         let card = settings_card(cx);
@@ -915,7 +844,6 @@ impl Workspace {
             .into_any_element()
     }
 
-    /// A tab for each card of Settings, the one on show underlined.
     fn settings_tabs(&self, cx: &Context<Self>) -> Div {
         let tabs = SETTINGS_PARTS.iter().map(|named| {
             let part = named.part;
@@ -950,8 +878,6 @@ impl Workspace {
             .children(tabs)
     }
 
-    /// The frame-time check's own window: the test scene, and beside it the
-    /// two panels that say how this PC handles it.
     fn check_screen(&self, scene: &Entity<ScenePanel>, cx: &Context<Self>) -> Div {
         let frame_loop = self.frame_loop.clone();
         let label = if frame_loop.read(cx).is_playing() {
@@ -979,17 +905,12 @@ impl Workspace {
             .child(side)
     }
 
-    /// The note that a new match is ready, low in the window's right corner
-    /// over every screen.
     fn arrival_layer(&self, cx: &Context<Self>) -> Option<Div> {
         let list = self.library()?.list.clone();
         let note = list.read(cx).arrival_note(list.clone(), cx)?;
         Some(div().absolute().bottom_6().right_6().occlude().child(note))
     }
 
-    /// The palette or the sheet of keys over a veil. A click on the veil
-    /// puts it away.
-    /// The clip player, while it is full screen: over the whole window.
     fn full_clips_layer(&self, cx: &Context<Self>) -> Option<Div> {
         let player = self.library()?.replay.read(cx).full_clip_player(cx)?;
         Some(
@@ -1049,8 +970,6 @@ impl Workspace {
     }
 }
 
-/// The list that belongs to the screen, under the match's name and over
-/// the keys that work here.
 fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
     let list = match list {
         SideList::Deaths => library.clips.clone().into_any_element(),
@@ -1080,8 +999,6 @@ fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
         )
 }
 
-/// The bar over a match's screens: where the user is, the map, the score
-/// and how long the match was. Every screen of a match has the same one.
 fn top_bar(name: &MatchName, cx: &App) -> Div {
     style::row()
         .w_full()
@@ -1098,7 +1015,6 @@ fn top_bar(name: &MatchName, cx: &App) -> Div {
         .child(style::note(format!("{} rounds", name.rounds), cx))
 }
 
-/// The card under Settings' tabs. Its tab names it.
 fn settings_card(cx: &App) -> Div {
     style::surface(cx).w_full().p_5().flex().flex_col().gap_3()
 }
@@ -1113,8 +1029,6 @@ fn nothing_open(cx: &App) -> Div {
         .child(style::note("Pick a match, or drop a demo here.", cx))
 }
 
-/// The library's panels, with the demos named on the command line asked
-/// for and the workspace following what they show.
 fn open_library(
     launch: &Launch,
     frame_loop: &Entity<FrameLoop>,
@@ -1123,16 +1037,15 @@ fn open_library(
 ) -> Box<Library> {
     let library = open_library_panels(frame_loop, window, cx);
     if !launch.demos.is_empty() {
-        library.store.ask(Ask::ImportDemos(launch.demos.clone()));
+        library
+            .store
+            .ask(StoreRequest::ImportDemos(launch.demos.clone()));
     }
-    // The sidebar and the aim drawer follow what the replay has open.
     cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
-    // The sidebar counts what the two lists hold.
     cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.activity, |_, _, cx| cx.notify())
         .detach();
-    // The note that a new match is ready is drawn over every screen.
     cx.observe(&library.list, |_, _, cx| cx.notify()).detach();
     let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
         workspace.show_screen(Screen::Activity, cx);
@@ -1170,9 +1083,6 @@ fn open_library_panels(
     }
 }
 
-/// Gives the window a place for the focus, and brings the focus back to it
-/// when the button that held it leaves the screen. A key binding only
-/// reaches the screen while the focus is inside it.
 fn keep_the_focus(window: &mut Window, cx: &mut Context<Workspace>) -> FocusHandle {
     let focus = cx.focus_handle();
     focus.focus(window, cx);
@@ -1183,7 +1093,6 @@ fn keep_the_focus(window: &mut Window, cx: &mut Context<Workspace>) -> FocusHand
     focus
 }
 
-/// A sidebar entry with the size of its list beside it, once that is known.
 fn counted(item: SidebarMenuItem, count: Option<usize>) -> SidebarMenuItem {
     let Some(count) = count else {
         return item;
@@ -1191,7 +1100,6 @@ fn counted(item: SidebarMenuItem, count: Option<usize>) -> SidebarMenuItem {
     item.suffix(move |_, cx| style::count(count, cx))
 }
 
-/// A place on the rail: its icon over its name, tinted while it is on show.
 fn rail_item(entry: &RailEntry, on_show: bool, cx: &App) -> Stateful<Div> {
     let (tint, text) = if on_show {
         (style::tint_color(cx), style::text_color(cx))
@@ -1216,7 +1124,6 @@ fn rail_item(entry: &RailEntry, on_show: bool, cx: &App) -> Stateful<Div> {
         .child(div().text_size(RAIL_LABEL_SIZE).child(entry.label))
 }
 
-/// The dot on Activity while an import waits, runs or failed.
 fn busy_dot(cx: &App) -> Div {
     div()
         .absolute()
@@ -1227,8 +1134,6 @@ fn busy_dot(cx: &App) -> Div {
         .bg(cx.theme().primary)
 }
 
-/// The top of the open match's card: the map's tile, its name and score,
-/// and the day and length under them.
 fn card_head(
     name: &MatchName,
     art: Option<std::sync::Arc<gpui_kit::RenderImage>>,
@@ -1258,7 +1163,6 @@ fn card_head(
         )
 }
 
-/// How much of the open match is reviewed, as a bar and in words.
 fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
     #[expect(
         clippy::cast_precision_loss,
@@ -1295,12 +1199,11 @@ fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
 }
 
 fn listen_to_the_store(
-    mut told: UnboundedReceiver<Told>,
+    mut told: UnboundedReceiver<StoreEvent>,
     window: &Window,
     cx: &mut Context<Workspace>,
 ) {
     cx.spawn_in(window, async move |workspace, cx| {
-        // The loop ends when the store thread does, or when the window is gone.
         while let Ok(told) = told.recv().await {
             let shown = workspace.update(cx, |workspace, cx| workspace.told(told, cx));
             if shown.is_err() {
@@ -1315,8 +1218,8 @@ impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let scale = window.scale_factor();
         let typing = match &self.shows {
-            Shows::Library(library) => library.is_typing(window, cx),
-            Shows::Check(_) => false,
+            WindowContent::Library(library) => library.is_typing(window, cx),
+            WindowContent::Check(_) => false,
         };
         let window = style::column()
             .id("workspace")
@@ -1328,12 +1231,12 @@ impl Render for Workspace {
             .key_context(self.key_context(typing))
             .on_action(cx.listener(Self::run_shortcut));
         let window = match &self.shows {
-            Shows::Check(scene) => window.child(self.check_screen(scene, cx)),
-            Shows::Library(library) => {
+            WindowContent::Check(scene) => window.child(self.check_screen(scene, cx)),
+            WindowContent::Library(library) => {
                 let store = library.store.clone();
                 window
                     .on_drop(move |dropped: &ExternalPaths, _, _| {
-                        store.ask(Ask::ImportDemos(dropped.paths().to_vec()));
+                        store.ask(StoreRequest::ImportDemos(dropped.paths().to_vec()));
                     })
                     .child(self.library_screens(library, scale, cx))
             }

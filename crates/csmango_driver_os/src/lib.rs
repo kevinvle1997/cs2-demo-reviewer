@@ -1,5 +1,3 @@
-//! The one crate that asks the operating system anything.
-
 mod fill;
 mod folders;
 mod hlae_script;

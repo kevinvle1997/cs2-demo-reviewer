@@ -1,7 +1,3 @@
-//! Recording on the store thread: setting HLAE and FFmpeg up with one
-//! click, and the queue of imported matches recorded by themselves once
-//! CS2 is closed and the PC has been left alone.
-
 use std::thread;
 use std::time::Duration;
 
@@ -14,27 +10,25 @@ use csmango_engine::{
 };
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
-use super::{Store, TOOLS_FOLDER, Told, Work, kept_settings, recorder_places, sentence};
+use super::{
+    Store, StoreEvent, StoreMessage, TOOLS_FOLDER, kept_settings, recorder_places, sentence,
+};
 
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
 pub(super) const LOOK_EVERY: Duration = Duration::from_secs(30);
 const SET_UP_DONE: &str = "Recording is ready.";
 
-/// What the Clips screen shows about the recorder.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RecorderShown {
     pub(crate) set_up: bool,
     pub(crate) setting_up: bool,
-    /// What the queue of matches waits for, when one waits.
     pub(crate) waiting: Option<String>,
 }
 
-/// Tells the store thread to look at the queue now and then, for as long
-/// as it runs.
-pub(super) fn start_the_clock(work: std::sync::mpsc::Sender<Work>) {
+pub(super) fn start_the_clock(work: std::sync::mpsc::Sender<StoreMessage>) {
     thread::spawn(move || {
-        while work.send(Work::RecordingTick).is_ok() {
+        while work.send(StoreMessage::RecordingTick).is_ok() {
             thread::sleep(LOOK_EVERY);
         }
     });
@@ -58,8 +52,6 @@ impl Store {
         }
     }
 
-    /// What the recorder says about this PC. An error (no Windows) reads
-    /// as nothing found.
     pub(super) fn recorder_facts(&self, settings: &Settings) -> RecorderFacts {
         let recorder = open_recorder_driver(recorder_places(settings, &self.data_folder));
         recorder.facts().unwrap_or(RecorderFacts {
@@ -95,20 +87,19 @@ impl Store {
                 recorder: recorder.as_ref(),
             };
             let done = set_up_recorder(drivers, &mut Vec::new());
-            let _ = work.send(Work::RecorderSetUp(done));
+            let _ = work.send(StoreMessage::RecorderSetUp(done));
         });
     }
 
     pub(super) fn recorder_set_up(&mut self, done: Result<(), Problem>) {
         self.setting_up = false;
         match done {
-            Ok(()) => self.tell(Told::ClipsSaid(SET_UP_DONE.to_owned())),
+            Ok(()) => self.tell(StoreEvent::ClipsSaid(SET_UP_DONE.to_owned())),
             Err(problem) => self.say_of_clips(&problem),
         }
         self.tell_recorder();
     }
 
-    /// A match was imported: its clips wait for the PC to be free.
     pub(super) fn queue_clips_of(&mut self, match_id: MatchId) {
         let records = kept_settings(self.settings.as_ref())
             .is_ok_and(|settings| settings.clips.record_by_itself);
@@ -119,7 +110,6 @@ impl Store {
         }
     }
 
-    /// A run for this match ended, by itself or on a press: it waits no more.
     pub(super) fn clips_done_for(&mut self, match_id: MatchId) {
         if self.clip_queue.matches.contains(&match_id) {
             self.clip_queue.remove(match_id);
@@ -150,14 +140,13 @@ impl Store {
         };
         let (state, idle_needed) = self.auto_record_now(&settings);
         let waiting = self.clip_queue.matches.len();
-        self.tell(Told::Recorder(RecorderShown {
+        self.tell(StoreEvent::Recorder(RecorderShown {
             set_up: self.recorder_facts(&settings).recorder_found,
             setting_up: self.setting_up,
             waiting: auto_record_line(state, waiting, idle_needed),
         }));
     }
 
-    /// Starts the next waiting match's run when the PC is free for it.
     pub(super) fn recording_tick(&mut self) {
         let Ok(settings) = kept_settings(self.settings.as_ref()) else {
             return;
@@ -169,8 +158,6 @@ impl Store {
         self.tell_recorder();
     }
 
-    /// Plans the next waiting match the way the Clips screen would, with
-    /// its flags as the user's thresholds make them, and records it.
     fn record_the_next(&mut self, settings: &Settings) {
         let Some(match_id) = self.clip_queue.next() else {
             return;
@@ -188,11 +175,10 @@ impl Store {
         });
         match planned {
             Ok(reply) if !reply.value.plan.clips.is_empty() => self.record_clips(reply.value),
-            // Not a match the user played in, or one without a death.
             Ok(_) => self.clips_done_for(match_id),
             Err(problem) => {
                 self.clips_done_for(match_id);
-                self.tell(Told::ClipsSaid(sentence(&problem)));
+                self.tell(StoreEvent::ClipsSaid(sentence(&problem)));
             }
         }
     }

@@ -1,12 +1,8 @@
-//! The scoreboard counted from scripted kills and hits: who gets a kill,
-//! what a hit is worth, and which rounds count for KAST.
-
 use csmango_engine::{
     DamageFact, KillFact, PlayerFact, PlayerSlot, RoundFact, ScoreFacts, ScoreLine, Side, SteamId,
     Team, Tick, scoreboard,
 };
 
-/// Slots 0 and 1 are team A, slots 2 and 3 team B.
 fn players() -> Vec<PlayerFact> {
     (0..4u8)
         .map(|slot| PlayerFact {
@@ -18,7 +14,6 @@ fn players() -> Vec<PlayerFact> {
         .collect()
 }
 
-/// Round `number` runs for a thousand ticks from `number` thousand.
 fn round(number: u16, lineup: u16) -> RoundFact {
     let start = i32::from(number) * 1000;
     RoundFact {
@@ -47,7 +42,6 @@ fn kill(tick: i32, attacker: u8, victim: u8) -> KillFact {
     }
 }
 
-/// A hit for `health_damage` that leaves the victim on `health_left`.
 fn hit(tick: i32, pair: (u8, u8), health: (u16, u8)) -> DamageFact {
     DamageFact {
         round: u16::try_from(tick / 1000).expect("a small tick"),

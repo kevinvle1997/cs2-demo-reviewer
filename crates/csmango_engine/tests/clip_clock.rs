@@ -1,5 +1,3 @@
-//! The clock of the clip player: which frame is on show as time passes.
-
 use std::time::Duration;
 
 use csmango_engine::{ClipClock, FramesHeld, PlayerSpeed};

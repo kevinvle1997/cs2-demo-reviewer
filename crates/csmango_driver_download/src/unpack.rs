@@ -6,9 +6,6 @@ use zip::result::ZipError;
 
 use crate::failure::failed;
 
-/// Every file in the archive, in the archive's order. Folders are left out.
-/// A file larger than the limit fails the whole archive: what was asked for
-/// has no such file in it.
 pub(crate) fn unpacked(archive: Vec<u8>, limit: Bytes) -> Result<Vec<ArchiveFile>, DriverError> {
     let mut archive = ZipArchive::new(Cursor::new(archive))
         .map_err(|error| failed("opening the archive", &error))?;

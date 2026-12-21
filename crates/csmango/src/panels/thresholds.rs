@@ -15,7 +15,7 @@ use gpui_kit::{
     Styled as _, Subscription, Window, div, px,
 };
 
-use crate::store_thread::{Ask, StoreHandle};
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
 
 /// Wide enough to drag a slider in fine steps, narrow enough to keep the
@@ -24,18 +24,11 @@ const SLIDER_WIDTH: f32 = 200.0;
 /// Room for "750 units" and, under it, "default 750 units".
 const VALUE_WIDTH: f32 = 130.0;
 
-/// The Thresholds card of Settings: a slider for every number a rule
-/// compares against. Each move is kept and the open match's flags are made
-/// again with it, so the count beside each rule follows the slider.
 pub(crate) struct ThresholdsPanel {
     store: StoreHandle,
     replay: Rc<RefCell<Option<Replay>>>,
     tuning: Tuning,
-    /// One per threshold, in the order of `threshold_rows`.
     sliders: Vec<ThresholdSlider>,
-    /// The sliders are to be put where the kept thresholds are on the next
-    /// draw: after the settings were first read, and after a reset. Not
-    /// after a move, which came from a slider that is already there.
     sliders_are_stale: bool,
     words: Words,
     _moved: Vec<Subscription>,
@@ -100,14 +93,15 @@ impl ThresholdsPanel {
             return;
         }
         self.tuning.set(threshold, value);
-        self.store.ask(Ask::Tune(Tune::Set { threshold, value }));
+        self.store
+            .ask(StoreRequest::Tune(Tune::Set { threshold, value }));
         cx.notify();
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
         self.tuning.forget();
         self.sliders_are_stale = true;
-        self.store.ask(Ask::Tune(Tune::Reset));
+        self.store.ask(StoreRequest::Tune(Tune::Reset));
         cx.notify();
     }
 
@@ -184,8 +178,6 @@ impl ThresholdsPanel {
             .child(control)
     }
 
-    /// Always there, so the page does not shift under a slider being
-    /// dragged when the first threshold moves.
     fn reset_button(&self, cx: &mut Context<Self>) -> Div {
         let button = style::small(style::ghost_button("reset-thresholds", "Reset all"))
             .disabled(self.tuning.is_untuned())

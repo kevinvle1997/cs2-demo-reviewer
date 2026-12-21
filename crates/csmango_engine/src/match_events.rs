@@ -1,7 +1,3 @@
-//! Shapes the decoded events into the event fact tables: each gets its
-//! round and its players' slots, and what happened outside every scored
-//! round, or to someone who is not in the roster, is left out.
-
 use std::collections::BTreeMap;
 
 use crate::decoded::{
@@ -15,19 +11,12 @@ use crate::event_facts::{
 use crate::facts::{RoundFact, RoundTicks};
 use crate::types::{PlayerSlot, SteamId, Tick};
 
-/// A thrown grenade's rows stop for at most this many ticks while it is
-/// one grenade. The game uses an entity number again for the next thing,
-/// and never this soon.
 const SAME_GRENADE_GAP: i32 = 8;
 
-/// A grenade's own event can come this many ticks after its last row: the
-/// thing leaves the world a moment before the demo says what it did.
 const EVENT_SLACK: i32 = 64;
 
-/// A fire starts within this many ticks of its grenade's last row.
 const FIRE_START_WINDOW: i32 = 32;
 
-/// What the shaping of every event needs to look things up.
 pub(crate) struct Shaping<'a> {
     pub(crate) rounds: &'a [RoundFact],
     pub(crate) slots: &'a BTreeMap<SteamId, PlayerSlot>,
@@ -49,7 +38,6 @@ impl Shaping<'_> {
         steam_id.and_then(|id| self.slot(id))
     }
 
-    /// The row of a player's sample at a tick, in the round it falls in.
     fn sample(&self, slot: PlayerSlot, tick: Tick) -> Option<(&RoundTicks, usize)> {
         let round = self.round_at(tick)?;
         let ticks = self.ticks.get(usize::from(round.number).checked_sub(1)?)?;
@@ -128,7 +116,6 @@ fn purchase_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<Purchase
     events.purchases.iter().filter_map(fact).collect()
 }
 
-/// Where the bomb last was, and at which site, within one round.
 #[derive(Clone, Copy, Default)]
 struct BombSpot {
     round: u16,
@@ -166,9 +153,6 @@ fn bomb_facts(events: &[DecodedBombEvent], shaping: &Shaping<'_>) -> Vec<BombFac
     facts
 }
 
-/// The bomb is where the player who picked it up, dropped it or planted it
-/// stands, and a planted bomb stays where it is. The site is known from
-/// where a planter stands, and forgotten when the bomb is picked up.
 fn move_spot(spot: &mut BombSpot, event: &DecodedBombEvent, shaping: &Shaping<'_>) {
     let player = shaping.slot_of(event.player);
     let stands = player.and_then(|slot| shaping.sample(slot, event.tick));
@@ -193,7 +177,6 @@ fn move_spot(spot: &mut BombSpot, event: &DecodedBombEvent, shaping: &Shaping<'_
     }
 }
 
-/// The game names the two bomb sites' places `BombsiteA` and `BombsiteB`.
 fn site_named(place: &str) -> Option<Site> {
     match place {
         "BombsiteA" => Some(Site::A),
@@ -202,7 +185,6 @@ fn site_named(place: &str) -> Option<Site> {
     }
 }
 
-/// One grenade while its rows are gathered.
 struct Flight {
     round: u16,
     kind: GrenadeKind,
@@ -212,9 +194,7 @@ struct Flight {
     points: Vec<(Tick, [f32; 3])>,
     effect: Option<Tick>,
     ended: Option<Tick>,
-    /// Where it went off, when an event said so.
     effect_at: Option<[f32; 3]>,
-    /// A fire is another thing in the world than the grenade that lit it.
     fire_entity: Option<i32>,
 }
 
@@ -245,8 +225,6 @@ fn grenade_facts(
     (facts, paths)
 }
 
-/// Splits the projectile rows into grenades: one entity's rows of one
-/// kind, without a break, within one round.
 fn flights(projectiles: &ProjectileSamples, shaping: &Shaping<'_>) -> Vec<Flight> {
     let mut open: BTreeMap<i32, Flight> = BTreeMap::new();
     let mut done = Vec::new();
@@ -293,7 +271,6 @@ fn new_flight(projectiles: &ProjectileSamples, row: usize, round: u16) -> Flight
     }
 }
 
-/// A grenade the demo reports going off without ever showing it in the air.
 fn unseen_flight(event: &DecodedGrenadeEvent, round: u16) -> Flight {
     let position = [event.x, event.y, event.z];
     Flight {
@@ -310,11 +287,6 @@ fn unseen_flight(event: &DecodedGrenadeEvent, round: u16) -> Flight {
     }
 }
 
-/// The grenade an event is about. A fire's events name the fire, so its
-/// start is matched to the fire grenade its thrower just threw, and its
-/// end to the grenade that fire belongs to. The game uses a fire's number
-/// again later, so the end belongs to the latest fire of that number in
-/// the same round that still burns.
 fn flight_of<'a>(
     flights: &'a mut [Flight],
     event: &DecodedGrenadeEvent,
@@ -360,9 +332,6 @@ fn note_event(flight: &mut Flight, event: &DecodedGrenadeEvent) {
     }
 }
 
-/// The grenade as a fact, with its flight added to the path table. The
-/// flight ends when the grenade goes off: what lies still after that is
-/// not kept.
 fn grenade_fact(flight: &Flight, shaping: &Shaping<'_>, paths: &mut GrenadePaths) -> GrenadeFact {
     let in_flight =
         |point: &&(Tick, [f32; 3])| flight.effect.is_none_or(|effect| point.0 <= effect);

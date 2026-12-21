@@ -85,8 +85,6 @@ impl DemoDriver for Demoparser2Driver {
     }
 }
 
-/// demoparser2 reads a cut-off demo up to the cut and reports success, so the
-/// cut is caught here: a whole demo's trailer lies inside the file.
 fn check_file_header(demo: &[u8]) -> Result<(), DriverError> {
     let has_magic = demo.starts_with(CS2_DEMO_MAGIC);
     if !has_magic {
@@ -126,8 +124,6 @@ fn rounds_played(events: &[GameEvent]) -> u16 {
     last_round_end.map_or(0, rounds_played_at)
 }
 
-/// The end-of-match scoreboard when the demo has one, else the roster the
-/// parser gathered from the player entities.
 fn players_in(output: &DemoOutput) -> Vec<DemoPlayer> {
     let listed = if output.player_md.is_empty() {
         &output.roster
@@ -152,8 +148,6 @@ fn human_player(listed: &PlayerEndMetaData) -> Option<DemoPlayer> {
     })
 }
 
-/// Every name the demo gives a Steam ID. The scoreboard misses players who
-/// left early and the roster can miss none, so both are read.
 fn named_players(output: &DemoOutput) -> Vec<DecodedPlayer> {
     let listed = output.player_md.iter().chain(&output.roster);
     let mut players: Vec<DecodedPlayer> = Vec::new();

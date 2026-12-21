@@ -33,8 +33,6 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         max: 1000.0,
         unit: Unit::Units,
     },
-    // Twice happens to everyone in a half of twelve rounds. Three times
-    // is a habit the other team has read.
     ThresholdSpec {
         key: "repeat_deaths",
         default: 3.0,
@@ -86,9 +84,6 @@ struct SpotLimits {
     repeats: usize,
 }
 
-/// Whether a death repeats the seed's: the same player on the same side,
-/// standing near where the seed stood, killed from near where the seed's
-/// killer stood. The seed repeats itself, so every group has its seed.
 fn same_habit(seed: &Death, death: &Death, limits: &SpotLimits) -> bool {
     let is_the_seed = std::ptr::eq(seed, death);
     let (Some(seed_killer), Some(killer)) = (seed.killer_spot, death.killer_spot) else {
@@ -101,7 +96,6 @@ fn same_habit(seed: &Death, death: &Death, limits: &SpotLimits) -> bool {
             && seed_killer.distance(killer) <= limits.killer_near)
 }
 
-/// One finding for a group that is large enough, hung on its latest death.
 fn habit(group: &[&Death], names: &[String], limits: &SpotLimits) -> Option<Finding> {
     let latest = group.last().filter(|_| group.len() >= limits.repeats)?;
     let place = names

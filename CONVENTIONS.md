@@ -110,8 +110,9 @@ pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver, diagnostics: &mut Vec<S
   say: why, an outside constraint (a file format, a library's quirk), a
   surprise, or the reason for a bound. One line.
 - A comment that restates its name, its signature or the line below it goes.
-  `missing_docs` stays off: it asks for a doc everywhere and gets the
-  restating kind.
+  So does a `///` that only says what a type, field or function is: no item
+  gets a doc comment just for being there. `missing_docs` stays off: it asks
+  for a doc everywhere and gets the restating kind.
 - What always stays: `// SAFETY:` on every `unsafe` block, a `reason = "..."`
   on every `#[expect]` or `#[allow]`, a tuning constant's why, and an early
   exit's why when its condition doesn't say it.
@@ -267,7 +268,7 @@ More:
 | A stored table | Its `TableSpec` in the engine, its two functions under it, one entry where the bundle's tables are listed and one where they are read | The import's read-back: a table that does not read back as it was built is never committed |
 | A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION` if an older reader could not follow | The same read-back, and the driver refuses a table that does not hold its declared columns |
 | A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
-| A user action | An `<Action>Controller` in its feature crate with its job beside it, one `Ask` and what it is `Told` in the app's store thread, and a handler that only sends the ask | The feature's tests against stores kept in memory |
+| A user action | An `<Action>Controller` in its feature crate with its job beside it, one `StoreRequest` and the `StoreEvent` it answers with in the app's store thread, and a handler that only sends the request | The feature's tests against stores kept in memory |
 | A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
 | A rule | A `rules/<key>.rs` in the engine (and a line in `rules/mod.rs`) with its `RuleSpec` (key, version, tables it reads, flags, thresholds each with its why, metrics) and its `run`, one line in `RULES`, its flags in `Flag` with a weight each, its words, and its scenarios in the engine's `tests/rules.rs`. Bump the `version` in its spec when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words |
 | A metric | One `MetricKind` variant with its key and its name in the words, named in its rule's `metrics()` and counted in its `measure()` as a part of a whole | Tests: every kind belongs to one rule, every rule measures only what it declares, every kind has its words |
@@ -276,7 +277,7 @@ More:
 | A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads | The settings driver's test, and the feature's tests against settings kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
-| A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `Do` and its arm in `run` | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys |
+| A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `AppCommand` and its arm in `run` | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys |
 
 A new pattern worth following gets a row here.
 

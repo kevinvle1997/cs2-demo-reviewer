@@ -1,8 +1,3 @@
-//! What happened in a round, told in a few tags and sentences: each
-//! side's buy, the opening kill, the plant, a clutch and how it ended.
-//! It is worked out from the round's ticks when they are read, so an
-//! open match needs nothing stored for it.
-
 use std::collections::BTreeMap;
 
 use crate::constants::TICKS_PER_SECOND;
@@ -16,31 +11,25 @@ use crate::types::{PlayerSlot, Side, Tick};
 use crate::weapons::WeaponTable;
 use crate::words::{Message, Words};
 
-/// A round's story, as facts.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundStory {
     pub round: u16,
     pub winner: Side,
-    /// The game's own name for why the round ended.
     pub reason: String,
     pub t_buy: Buy,
     pub ct_buy: Buy,
     pub opening: Option<Opening>,
     pub plant: Option<Plant>,
-    /// Who defused the bomb, when it was defused.
     pub defuser: Option<PlayerSlot>,
     pub clutch: Option<Clutch>,
 }
 
-/// The round's first kill of an enemy.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opening {
     pub killer: PlayerSlot,
     pub victim: PlayerSlot,
     pub side: Side,
-    /// The name the game shows for the gun, when it was a gun.
     pub weapon: Option<String>,
-    /// From the end of the freeze time.
     pub seconds: u32,
 }
 
@@ -51,16 +40,12 @@ pub struct Plant {
     pub seconds: u32,
 }
 
-/// The winning side's last player alive, and how many enemies were left
-/// when they were left alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clutch {
     pub player: PlayerSlot,
     pub against: u8,
 }
 
-/// The story of the round whose ticks these are. `None` when the match
-/// has no such round.
 pub fn round_story(open: &OpenMatch, ticks: &RoundTicks, guns: &WeaponTable) -> Option<RoundStory> {
     let round = open
         .rounds
@@ -93,7 +78,6 @@ pub fn round_story(open: &OpenMatch, ticks: &RoundTicks, guns: &WeaponTable) -> 
     })
 }
 
-/// The kills before the round was decided, in order.
 fn in_time<'a>(kills: &'a [KillFact], round: &RoundFact) -> Vec<&'a KillFact> {
     kills.iter().filter(|kill| kill.tick <= round.end).collect()
 }
@@ -138,8 +122,6 @@ fn plant(bomb: &[BombFact], round: &RoundFact) -> Option<Plant> {
     })
 }
 
-/// The first moment the winners were down to one player with enemies
-/// still alive.
 fn clutch(open: &OpenMatch, round: &RoundFact, kills: &[&KillFact]) -> Option<Clutch> {
     let mut alive: BTreeMap<PlayerSlot, Side> = open
         .players
@@ -168,14 +150,12 @@ fn clutch(open: &OpenMatch, round: &RoundFact, kills: &[&KillFact]) -> Option<Cl
     None
 }
 
-/// A round's story in words: short tags, then a few sentences.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StoryLines {
     pub tags: Vec<String>,
     pub sentences: Vec<String>,
 }
 
-/// What tells a story: the words, and the match for the players' names.
 struct Teller<'a> {
     words: &'a Words,
     open: &'a OpenMatch,
@@ -212,7 +192,6 @@ impl Teller<'_> {
     }
 }
 
-/// Tells a round's story in `words`.
 pub fn story_lines(story: &RoundStory, open: &OpenMatch, words: &Words) -> StoryLines {
     let mut teller = Teller {
         words,
@@ -293,7 +272,6 @@ fn plant_lines(story: &RoundStory, teller: &mut Teller<'_>) {
     }
 }
 
-/// The game's names for why a round ended, that a story tells apart.
 const ENDS: [(&str, Option<&str>); 4] = [
     ("t_killed", None),
     ("ct_killed", None),

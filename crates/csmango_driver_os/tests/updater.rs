@@ -5,7 +5,6 @@ use csmango_engine::Reason;
 
 #[test]
 fn without_its_script_beside_the_program_the_updater_says_it_did_not_start() {
-    // A test runs from target/, where no update script is packed.
     let started = start_updater().map_err(|error| error.reason);
     assert!(
         matches!(started, Err(Reason::UpdaterNotStarted(_))),

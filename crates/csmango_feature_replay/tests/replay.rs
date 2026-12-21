@@ -25,8 +25,6 @@ fn dots_drawn(replay: &Replay) -> usize {
     list.dots.len()
 }
 
-/// The hand-written demo, stored: round 1 is ticks 100 to 149 and round 2 is
-/// 150 to 200, with four players in each.
 fn stored() -> MemoryStore {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
@@ -158,7 +156,6 @@ fn an_open_match_has_its_scoreboard_and_the_marks_of_the_round_it_is_in() {
     );
 }
 
-/// Round 1 runs from tick 100 to tick 149.
 fn at_tick(replay: &mut Replay, tick: f32) {
     replay.command(PlaybackCommand::Scrub((tick - 100.0) / 49.0));
 }
@@ -349,8 +346,6 @@ fn a_round_whose_ticks_are_not_held_yet_has_no_story() {
     assert_eq!(replay.story(), None, "round 2 is still being read");
 }
 
-/// A story with a bit of everything: the plant site and the defuser are
-/// known or not together, and so is the opening gun.
 fn a_story(t_buy: Buy, end: &str, known: bool) -> RoundStory {
     RoundStory {
         round: 1,

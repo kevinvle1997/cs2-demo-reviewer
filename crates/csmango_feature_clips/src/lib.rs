@@ -1,7 +1,3 @@
-//! The clips feature: which moments of a match get clips for the player
-//! the user says they are, the list the window shows of them, and the
-//! run that records them in the game.
-
 mod clip_switch;
 mod lines;
 mod plan;

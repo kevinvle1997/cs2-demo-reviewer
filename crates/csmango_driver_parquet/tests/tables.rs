@@ -15,7 +15,6 @@ const fn column(name: &'static str, kind: ColumnKind, packing: Packing) -> Colum
     }
 }
 
-/// Every kind of column, and every way of packing one.
 static SAMPLES: TableSpec = TableSpec {
     file: "samples.parquet",
     columns: &[
@@ -63,8 +62,6 @@ fn group(first_tick: i32, rows: i32) -> RowGroup {
     ]
 }
 
-/// A file in a folder of its own under the build's scratch space, empty at
-/// the start of each test.
 fn scratch_file(test: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
     let _ = fs::remove_dir_all(&folder);

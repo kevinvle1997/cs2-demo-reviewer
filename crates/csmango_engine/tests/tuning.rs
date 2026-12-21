@@ -16,7 +16,6 @@ fn facts() -> MatchFacts {
         .expect("the demo passes the gate")
 }
 
-/// The first threshold of the rule list.
 fn first_threshold() -> ThresholdOf {
     let row = threshold_rows(RULES, &UNTUNED)
         .into_iter()
@@ -28,8 +27,6 @@ fn first_threshold() -> ThresholdOf {
     }
 }
 
-/// A threshold that changes what the rules find in the eventful demo
-/// when it is moved to one end of its range.
 fn tuning_that_changes_findings() -> Tuning {
     let facts = facts();
     let at_defaults = run_rules(RULES, &facts, &UNTUNED).findings;

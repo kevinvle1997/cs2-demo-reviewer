@@ -6,7 +6,6 @@ use csmango_engine::{
     MatchRow, PlayerLine, Problem, Reason, Score, SteamId, Team, UnixMillis,
 };
 
-/// A fresh index file for one test, under the build's own scratch folder.
 fn index_file(test: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("index-tests");
     std::fs::create_dir_all(&folder).expect("the scratch folder can be made");

@@ -10,13 +10,12 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ClipRequest, Pass, PlayerFact, RecordingJob, RecordingPlan, TakeSteps, Then, Tick,
+    ClipRequest, Pass, PlayerFact, RecorderStep, RecordingJob, RecordingPlan, TakeSteps, Tick,
     WatchRequest, clip_stem, recording_passes,
 };
 
 /// The folder under the game's `cfg` folder that holds a run's files.
 pub const SCRIPT_FOLDER: &str = "csmango";
-/// The file a recording run starts with, as `exec` names it.
 pub const RECORD_ENTRY: &str = "csmango/record";
 /// The file a "watch in CS2" run starts with.
 pub const WATCH_ENTRY: &str = "csmango/watch";
@@ -26,8 +25,6 @@ pub const WATCH_ENTRY: &str = "csmango/watch";
 /// 16, a quarter of a second in, which no clip starts before.
 const DEMO_LOADED_TICK: i32 = 16;
 
-/// The game is told to quit two seconds of demo after the last clip
-/// stops, to give the encoder the time to finish that clip's file.
 const QUIT_AFTER_TICKS: i32 = 128;
 
 /// x264 at quality 18 in a pixel format every player reads. HLAE fills
@@ -40,10 +37,8 @@ const FFMPEG_OPTIONS: &str =
 /// The panel is there once a demo plays, so each take sets it again.
 const HIDE_DEMO_BAR: &str = "mirv_panorama panelStyle panelId=HudDemoController opacity=0";
 
-/// One config file of a run.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScriptFile {
-    /// Under the game's `cfg` folder, with forward slashes.
     pub name: String,
     pub text: String,
 }
@@ -51,13 +46,9 @@ pub struct ScriptFile {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HlaeScript {
     pub files: Vec<ScriptFile>,
-    /// Per clip of the plan, the folder the game records it into. `None`
-    /// for a clip whose viewer cannot be named in a config file.
     pub takes: Vec<Option<PathBuf>>,
 }
 
-/// A name the game can be given inside quotes. A quote, a semicolon or a
-/// line break in it would end the command early.
 fn nameable(name: &str) -> bool {
     !name.is_empty() && !name.chars().any(|c| c == '"' || c == ';' || c.is_control())
 }
@@ -74,14 +65,11 @@ fn file(name: &str, lines: &[String]) -> ScriptFile {
     }
 }
 
-/// Everything one recording run executes.
 pub fn hlae_script(job: &RecordingJob<'_>) -> HlaeScript {
     let take_folder = |clip: &ClipRequest| {
         viewer_name(clip, job.players).map(|_| job.clips.join(clip_stem(job.match_id, clip)))
     };
     let takes: Vec<Option<PathBuf>> = job.plan.clips.iter().map(take_folder).collect();
-    // The passes are dealt from the clips that can be recorded, and name
-    // them by their place in the whole plan.
     let kept: Vec<usize> = (0..takes.len())
         .filter(|&clip| takes[clip].is_some())
         .collect();
@@ -117,7 +105,6 @@ fn entry_file(job: &RecordingJob<'_>) -> ScriptFile {
     file("record", &lines)
 }
 
-/// One pass: its takes' commands by tick, then the jump to its start.
 fn pass_file(number: usize, pass: &Pass, kept: &[usize]) -> ScriptFile {
     let mut lines = vec!["mirv_cmd clear".to_owned()];
     for take in &pass.takes {
@@ -138,7 +125,6 @@ fn pass_file(number: usize, pass: &Pass, kept: &[usize]) -> ScriptFile {
     file(&format!("pass_{number}"), &lines)
 }
 
-/// Puts the view on the clip's viewer and names the take's folder.
 fn look_file(clip: usize, job: &RecordingJob<'_>, folder: Option<&Path>) -> ScriptFile {
     let request = &job.plan.clips[clip];
     let name = viewer_name(request, job.players).unwrap_or_default();
@@ -153,10 +139,10 @@ fn look_file(clip: usize, job: &RecordingJob<'_>, folder: Option<&Path>) -> Scri
 
 fn stop_file(clip: usize, take: &TakeSteps, pass: usize) -> ScriptFile {
     let then = match take.then {
-        Then::PlayOn => None,
-        Then::JumpTo(tick) => Some(format!("demo_gototick {}", tick.0)),
-        Then::NextPass => Some(format!("exec {SCRIPT_FOLDER}/pass_{}", pass + 1)),
-        Then::Quit => Some(format!(
+        RecorderStep::PlayOn => None,
+        RecorderStep::JumpTo(tick) => Some(format!("demo_gototick {}", tick.0)),
+        RecorderStep::NextPass => Some(format!("exec {SCRIPT_FOLDER}/pass_{}", pass + 1)),
+        RecorderStep::Quit => Some(format!(
             "mirv_cmd addAtTick {} quit",
             take.stop.0 + QUIT_AFTER_TICKS
         )),
@@ -167,8 +153,6 @@ fn stop_file(clip: usize, take: &TakeSteps, pass: usize) -> ScriptFile {
     file(&format!("take_{clip}_stop"), &lines)
 }
 
-/// The files of a "watch in CS2" run: the demo, the tick, the player.
-/// `None` when the player cannot be named in a config file.
 pub fn hlae_watch_script(watch: &WatchRequest<'_>) -> Option<Vec<ScriptFile>> {
     if !nameable(watch.viewer) {
         return None;
@@ -187,22 +171,13 @@ pub fn hlae_watch_script(watch: &WatchRequest<'_>) -> Option<Vec<ScriptFile>> {
     Some(vec![file("watch", &entry), file("watch_go", &go)])
 }
 
-/// Where HLAE and the game are on this PC.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HlaePlaces {
-    /// `HLAE.exe`.
     pub hlae: PathBuf,
-    /// `cs2.exe`.
     pub game: PathBuf,
-    /// Steam's own folder, when the registry names it.
     pub steam: Option<PathBuf>,
 }
 
-/// What Steam itself sets when it starts CS2, and what HLAE's own CS2
-/// launcher sets in its place (`hlae/LaunchCs2.cs`). Without the app ID
-/// the game cannot find the Steam client and stops at once with "Failed
-/// to connect with local Steam Client process". HLAE passes its own
-/// environment on to the game, so these are set on HLAE.
 pub fn steam_environment(places: &HlaePlaces) -> Vec<(&'static str, OsString)> {
     let mut variables = vec![
         ("SteamClientLaunch", OsString::from("1")),

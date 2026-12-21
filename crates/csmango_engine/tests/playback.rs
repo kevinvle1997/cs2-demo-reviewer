@@ -8,7 +8,6 @@ use csmango_engine::{
     round_share, round_time,
 };
 
-/// Round 1 runs from tick 100 to tick 149 and round 2 from 150 to 200.
 fn rounds() -> Vec<RoundFact> {
     facts_of(two_round_demo())
         .0

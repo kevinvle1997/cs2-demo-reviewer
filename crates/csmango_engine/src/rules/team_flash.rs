@@ -10,9 +10,6 @@ use crate::model::{Blinded, Death, GrenadeEffect};
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
-/// A flash that blinded a teammate for long enough to matter. It is
-/// raised to the graver flag when a blinded teammate died before the
-/// blind wore off.
 pub(crate) struct TeamFlash;
 
 static READS: [&TableSpec; 3] = [&GRENADES, &BLINDS, &KILLS];
@@ -97,7 +94,6 @@ fn flag_for(someone_died: bool) -> Flag {
     }
 }
 
-/// Whether the blinded player died to an enemy before seeing again.
 fn died_blind(flash: &GrenadeEffect, blinded: &Blinded, deaths: &[Death]) -> bool {
     let blind_ticks = f64::from(blinded.seconds) * TICKS_PER_SECOND;
     deaths.iter().any(|death| {

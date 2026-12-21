@@ -4,8 +4,6 @@ use crate::constants::{
 use crate::machine::MachineFacts;
 use crate::types::Bytes;
 
-/// Every count and size that depends on the machine, worked out in one place.
-/// None of them is a constant.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ResourcePlan {
     pub in_use: WorkerPlan,
@@ -13,8 +11,6 @@ pub struct ResourcePlan {
     pub cache: Bytes,
 }
 
-/// How many parse workers may run at once, and the threads each may use.
-/// No workers means free memory has no room for one right now.
 #[derive(Clone, Debug, PartialEq)]
 pub struct WorkerPlan {
     pub workers: u16,
@@ -40,8 +36,6 @@ fn workers_memory_holds(memory_free: Bytes) -> u16 {
     u16::try_from(workers).unwrap_or(u16::MAX)
 }
 
-/// One worker per core while memory allows. When memory holds fewer workers
-/// than there are cores to use, each worker gets the spare cores as threads.
 fn worker_plan(cores: u16, workers_memory_holds: u16) -> WorkerPlan {
     let workers = cores.min(workers_memory_holds);
     WorkerPlan {

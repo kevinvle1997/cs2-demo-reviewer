@@ -1,7 +1,3 @@
-//! What stands around the replay's radar: the marks across the scrub bar,
-//! and over the map's corners the heads-up display, the kill feed and,
-//! while they are asked for, the rosters.
-
 use csmango_engine::{KillFact, MarkerKind, PlayerSlot, RosterLine, RoundMarker, Side};
 use csmango_feature_replay::Replay;
 use gpui_kit::{App, Div, FontWeight, Hsla, ParentElement as _, Styled as _, div, px, relative};
@@ -17,14 +13,10 @@ const FLAG_HEIGHT: f32 = 14.0;
 const FLAG_WIDTH: f32 = 2.0;
 const MARK_HEIGHT: f32 = 8.0;
 const MARK_WIDTH: f32 = 1.0;
-/// Kills and the bomb step back behind the flags.
 const MARK_OPACITY: f32 = 0.7;
-/// One square a player on the heads-up display, lit while they live.
 const PIP_SIZE: f32 = 8.0;
 const PIP_CORNER: f32 = 2.0;
-/// Square ends, like the scrub bar's marks: a bar this thin blurs when rounded.
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
-/// A dead player's line stays readable and steps back.
 const DEAD_LINE_OPACITY: f32 = 0.45;
 /// A name longer than this is cut short, so a long one cannot push the
 /// numbers off the line.
@@ -34,12 +26,8 @@ const HEALTH_WIDTH: f32 = 30.0;
 /// A roster over a corner of the map: room for a name, a weapon and the
 /// numbers, and no more of the map covered than that.
 const ROSTER_WIDTH: f32 = 340.0;
-/// The corners of what lies over the map: small, like the map's own marks.
 const OVER_MAP_CORNER: f32 = 4.0;
 
-/// The round's kills, bomb and flags, each across the scrub bar where the
-/// bar has that moment. The layer catches no clicks, so the bar under it
-/// still scrubs.
 pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
     let strip = div().absolute().top_0().left_0().size_full();
     replay
@@ -64,7 +52,6 @@ fn timeline_mark(mark: &RoundMarker, cx: &App) -> Div {
         .bg(color)
 }
 
-/// Flags and bookmarks stand tall; what the game did is a short tick.
 fn is_flag(kind: MarkerKind) -> bool {
     match kind {
         MarkerKind::Flag(_) | MarkerKind::Bookmark => true,
@@ -77,14 +64,11 @@ fn is_flag(kind: MarkerKind) -> bool {
     }
 }
 
-/// What the heads-up display over the map's top left corner says.
 pub(crate) struct HudLine {
     pub(crate) round: u16,
     pub(crate) clock: String,
 }
 
-/// The round, its clock and a square for each player, lit while they
-/// live: T on the left, CT on the right, as on the game's own HUD.
 pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
     let round = style::row()
         .gap_2()
@@ -149,8 +133,6 @@ fn pips_of(side: Side, roster: &[RosterLine]) -> Div {
         })
 }
 
-/// One side's players over a bottom corner of the map, the T side on the
-/// left and the CT side on the right, as they are at the moment on show.
 pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side, cx: &App) -> Div {
     let card = style::column()
         .absolute()
@@ -170,7 +152,6 @@ pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side,
         .fold(card, |card, line| card.child(roster_line(line, replay, cx)))
 }
 
-/// A quiet word over the stage.
 fn stage_note(text: impl Into<gpui_kit::SharedString>) -> Div {
     div()
         .text_sm()
@@ -178,7 +159,6 @@ fn stage_note(text: impl Into<gpui_kit::SharedString>) -> Div {
         .child(text.into())
 }
 
-/// A kill has the colour of the side that lost the player.
 fn marker_color(kind: MarkerKind, cx: &App) -> Hsla {
     match kind {
         MarkerKind::Kill(side) => style::side_color(side, cx),
@@ -212,8 +192,6 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
     };
     let names = &replay.open().names;
     let weapon = names.get(usize::from(line.weapon)).cloned();
-    // The weapon's name is the one part that gives way when the line is
-    // too narrow for everything.
     let weapon = stage_note(weapon.unwrap_or_default())
         .flex_1()
         .min_w_0()
@@ -235,8 +213,6 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
         .child(health_bar(line, color))
 }
 
-/// The armor, the money and the health, right to the edge so the numbers
-/// of a team line up.
 fn numbers(line: &RosterLine, cx: &App) -> Div {
     let armor = match (line.armor > 0, line.helmet) {
         (true, true) => "Helmet",
@@ -270,7 +246,6 @@ fn health_bar(line: &RosterLine, color: Hsla) -> Div {
         .child(div().h_full().w(relative(share)).bg(color))
 }
 
-/// The round's latest kills, over the radar's top right corner.
 pub(crate) fn kill_feed(replay: &Replay) -> Div {
     let feed = style::column()
         .absolute()
@@ -285,7 +260,6 @@ pub(crate) fn kill_feed(replay: &Replay) -> Div {
         .fold(feed, |feed, kill| feed.child(feed_line(kill, replay)))
 }
 
-/// Who killed whom with what. A fall or the bomb has no killer.
 fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
     let named = |slot: PlayerSlot| {
         let color = replay
@@ -319,8 +293,6 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
         .child(named(kill.victim))
 }
 
-/// What happened in the round on show: its tags, then its story in a few
-/// quiet sentences. Nothing while the round's ticks are being read.
 pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
     let story = replay.story()?;
     let tags = story

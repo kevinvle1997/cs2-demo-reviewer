@@ -1,6 +1,3 @@
-//! What the aim view's two canvases paint: the fight over time in three
-//! strips (crosshair error, speed, keys) and the spray as it left the gun.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -8,8 +5,6 @@ use csmango_engine::{AimMoment, AimShot, AimView, Keys, Tick};
 use csmango_feature_replay::Replay;
 use gpui_kit::{BorderStyle, Bounds, Hsla, Pixels, Window, fill, point, px, quad, size};
 
-/// The share of the chart's height each strip takes, top to bottom. The
-/// labels beside the canvas are laid out by the same shares.
 pub(crate) const ERROR_SHARE: f32 = 0.4;
 pub(crate) const SPEED_SHARE: f32 = 0.4;
 pub(crate) const KEYS_SHARE: f32 = 0.2;
@@ -20,19 +15,13 @@ const STRIP_GAP: f32 = 8.0;
 const LEAST_ERROR_TOP: f32 = 10.0;
 /// The speed strip always shows the fastest anyone runs: a knife's 250.
 const LEAST_SPEED_TOP: f32 = 260.0;
-/// A series is a step line with the area under it lightly filled.
 const SERIES_LINE: f32 = 2.0;
 const SERIES_AREA_OPACITY: f32 = 0.14;
-/// A shot's line is one whole pixel: a width of a pixel and a half lands
-/// as one pixel or two depending on where the shot falls.
 const SHOT_LINE: f32 = 1.0;
 const SHOT_DOT: f32 = 7.0;
 const CURSOR_LINE: f32 = 1.0;
-/// The spray canvas shows at least this many degrees to each side.
 const LEAST_SPRAY_REACH: f32 = 2.0;
-/// How much of the spray canvas's half side the farthest bullet reaches.
 const SPRAY_FILL: f32 = 0.85;
-/// The keys strip's rows, top to bottom: forward, left, back, right, fire.
 const KEY_ROWS: [u8; 5] = [
     Keys::FORWARD,
     Keys::LEFT,
@@ -41,24 +30,19 @@ const KEY_ROWS: [u8; 5] = [
     Keys::FIRE,
 ];
 
-/// Everything one frame's paint needs, gathered before the canvas runs.
 #[derive(Clone)]
 pub(crate) struct AimPaintJob {
     pub(crate) replay: Rc<RefCell<Option<Replay>>>,
-    /// The player's own colour: their side's.
     pub(crate) own: Hsla,
-    /// The opponent's.
     pub(crate) other: Hsla,
     pub(crate) good: Hsla,
     pub(crate) warn: Hsla,
     pub(crate) quiet: Hsla,
     pub(crate) line: Hsla,
     pub(crate) cursor: Hsla,
-    /// The ground of each strip, a step back from the drawer's surface.
     pub(crate) panel: Hsla,
 }
 
-/// One strip of the chart: where it is, and what value its top stands for.
 struct Strip {
     bounds: Bounds<Pixels>,
     first: Tick,
@@ -88,12 +72,10 @@ fn most(view: &AimView, value: fn(&AimMoment) -> f32, least: f32) -> f32 {
     view.moments.iter().map(value).fold(least, f32::max)
 }
 
-/// The degrees the top of the error strip stands for.
 pub(crate) fn error_top(view: &AimView) -> f32 {
     most(view, |moment| moment.error.unwrap_or(0.0), LEAST_ERROR_TOP)
 }
 
-/// The speed the top of the speed strip stands for.
 pub(crate) fn speed_top(view: &AimView) -> f32 {
     most(view, |moment| moment.speed, LEAST_SPEED_TOP)
 }
@@ -158,8 +140,6 @@ pub(crate) fn paint_aim_charts(job: &AimPaintJob, bounds: Bounds<Pixels>, window
     }
 }
 
-/// A strip's ground, its floor, and a line at half its height so a value
-/// can be read against the top the label gives.
 fn paint_floor(job: &AimPaintJob, strip: &Strip, window: &mut Window) {
     let ground = Bounds::new(
         strip.bounds.origin,
@@ -178,8 +158,6 @@ fn paint_floor(job: &AimPaintJob, strip: &Strip, window: &mut Window) {
     }
 }
 
-/// A value over time as a step line, the area under it lightly filled.
-/// A tick with no value breaks the line.
 fn paint_series(strip: &Strip, points: &[(Tick, Option<f32>)], color: Hsla, window: &mut Window) {
     for pair in points.windows(2) {
         let [(from, Some(value)), (to, _)] = pair else {
@@ -198,8 +176,6 @@ fn paint_series(strip: &Strip, points: &[(Tick, Option<f32>)], color: Hsla, wind
     }
 }
 
-/// The crosshair's distance from the opponent's head at each tick, with a
-/// line down the strip for each bullet either fired.
 fn paint_errors(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut Window) {
     paint_floor(job, strip, window);
     if let Some(seen) = view.seen {
@@ -221,8 +197,6 @@ fn paint_errors(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut W
     paint_series(strip, &errors, job.own, window);
 }
 
-/// The player's speed at each tick, the speed under which their gun is
-/// accurate as a line, and each bullet as a dot at the speed it left at.
 fn paint_speeds(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut Window) {
     paint_floor(job, strip, window);
     if let Some(shot) = view.shots.first() {
@@ -245,8 +219,6 @@ fn paint_speeds(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut W
     }
 }
 
-/// One row per key, filled for the ticks the key was held. A run of
-/// ticks with the key down is one bar.
 fn paint_keys(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut Window) {
     let rows = KEY_ROWS.len() as f32;
     let row_height = (strip.bounds.size.height - px(STRIP_GAP)) / rows;
@@ -283,8 +255,6 @@ fn paint_keys(job: &AimPaintJob, view: &AimView, strip: &Strip, window: &mut Win
     }
 }
 
-/// Each bullet where it left against the first bullet of its spray, which
-/// sits on the cross in the middle.
 pub(crate) fn paint_spray(job: &AimPaintJob, bounds: Bounds<Pixels>, window: &mut Window) {
     let replay = job.replay.borrow();
     let Some(view) = replay.as_ref().and_then(Replay::aim_view) else {

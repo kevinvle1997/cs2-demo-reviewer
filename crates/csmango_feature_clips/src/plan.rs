@@ -4,9 +4,6 @@ use csmango_engine::{
     stored_match,
 };
 
-/// Whose clips to plan in which match. The findings come from the match
-/// as the window holds it open, so the flags the clips follow are the
-/// ones the review queue shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PlanRequest {
     pub match_id: MatchId,
@@ -15,12 +12,9 @@ pub struct PlanRequest {
     pub settings: ClipSettings,
 }
 
-/// One match's clips for one player, with what the recorder and the
-/// window need to name them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchClips {
     pub match_id: MatchId,
-    /// `None` when the player did not play in this match.
     pub subject: Option<PlayerSlot>,
     pub players: Vec<PlayerFact>,
     pub rounds: Vec<RoundFact>,
@@ -62,8 +56,6 @@ impl PlanClipsController<'_> {
     }
 }
 
-/// The request for the open match's clips. `None` until the user has
-/// said which player they are.
 pub fn plan_request(open: &OpenMatch, settings: &Settings) -> Option<PlanRequest> {
     Some(PlanRequest {
         match_id: open.match_id,

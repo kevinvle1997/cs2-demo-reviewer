@@ -1,6 +1,3 @@
-//! The aim view of a fight written out by hand, tick stepping, and the
-//! judgments a user makes on flags.
-
 mod common;
 
 use std::cell::RefCell;

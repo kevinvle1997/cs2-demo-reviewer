@@ -4,8 +4,6 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use csmango_engine::{DriverError, Reason};
 use parser::first_pass::read_bits::DemoParserError;
 
-/// Runs one parser call. The parser decodes untrusted bytes and can panic on
-/// them, so a panic is contained here and reported like any other failure.
 pub(crate) fn contained<T>(
     parse: impl FnOnce() -> Result<T, DemoParserError>,
 ) -> Result<T, DriverError> {
@@ -27,8 +25,6 @@ pub(crate) fn unclaimed(text: String) -> DriverError {
     failure(Reason::Unclaimed(text))
 }
 
-/// What each demoparser2 error means to us. Everything not named here is a
-/// failure no one claims, kept with the library's own text.
 fn reason_for(error: &DemoParserError) -> Reason {
     let not_a_cs2_demo = matches!(
         error,

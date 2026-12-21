@@ -1,6 +1,3 @@
-//! Clips read back through FFmpeg: the one HLAE recorded with when the
-//! app set it up, or any on the path.
-
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -11,19 +8,15 @@ use csmango_engine::{
 
 use crate::worker::without_a_console_window;
 
-/// Where FFmpeg sits inside the HLAE folder the app set up.
 const FFMPEG_IN_TOOLS: &str = "ffmpeg/bin/ffmpeg.exe";
 const FFMPEG_ON_PATH: &str = "ffmpeg";
 
-/// `tools` is the app's HLAE folder, looked in before the path.
 pub fn open_video_driver(tools: &Path) -> Box<dyn VideoDriver> {
     Box::new(Ffmpeg {
         program: ffmpeg_in(tools),
     })
 }
 
-/// The FFmpeg inside `tools`, the app's HLAE folder, or else the one on
-/// the path.
 pub(crate) fn ffmpeg_in(tools: &Path) -> PathBuf {
     let set_up = tools.join(FFMPEG_IN_TOOLS);
     if set_up.is_file() {
@@ -43,8 +36,6 @@ fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
     }
 }
 
-/// The picture scaled to fit the size asked, centred on black, at the
-/// rate asked.
 fn filter(ask: &VideoAsk<'_>) -> String {
     let (width, height) = (ask.width, ask.height);
     format!(
@@ -83,7 +74,6 @@ impl VideoDriver for Ffmpeg {
     }
 }
 
-/// What FFmpeg writes to the pipe: raw pixels, or one JPEG after another.
 fn output_options(format: FrameFormat) -> Vec<String> {
     match format {
         FrameFormat::Bgra => ["-f", "rawvideo", "-pix_fmt", "bgra", "pipe:1"]
@@ -128,9 +118,6 @@ impl FrameStream for Frames {
     }
 }
 
-/// One JPEG from a stream of them: up to and with its end marker. Inside
-/// a JPEG's data a 0xFF byte is always followed by 0x00 or a restart
-/// marker, so 0xFF 0xD9 is only ever the end.
 pub fn next_jpeg(input: &mut impl BufRead) -> Option<Vec<u8>> {
     let mut jpeg = Vec::new();
     loop {

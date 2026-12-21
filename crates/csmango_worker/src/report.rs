@@ -62,7 +62,6 @@ pub(crate) fn write_rejection(
     write_log_line(console.err, now(), &rejected)
 }
 
-/// A library's or the system's own words for a failure. Shown, never logged.
 pub(crate) fn write_diagnostics(err: &mut dyn Write, diagnostics: &[String]) -> io::Result<()> {
     for said in diagnostics {
         writeln!(err, "  diagnostics: {said}")?;

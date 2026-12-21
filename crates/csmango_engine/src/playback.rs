@@ -7,7 +7,6 @@ use crate::constants::{ROUND_LEAD_IN, TICKS_PER_SECOND};
 use crate::facts::RoundFact;
 use crate::types::Tick;
 
-/// How fast a replay runs against the match's own time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum Speed {
@@ -29,13 +28,9 @@ pub fn speed_factor(speed: Speed) -> f64 {
     }
 }
 
-/// Where a replay is: a round, a moment in it, and how it moves on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Playback {
-    /// Counted from 1.
     pub round: u16,
-    /// The moment shown, in ticks. The fraction is how far the moment is
-    /// past that tick on the way to the next one.
     pub tick: f64,
     pub speed: Speed,
     pub playing: bool,
@@ -45,29 +40,17 @@ pub struct Playback {
 pub enum PlaybackCommand {
     TogglePlaying,
     SetSpeed(Speed),
-    /// To a share of the round, from 0 at its start to 1 at its end.
     Scrub(f32),
     GoToRound(u16),
     NextRound,
     PreviousRound,
-    /// To a tick of a round, playing from there: how a flag is gone to.
-    PlayFrom {
-        round: u16,
-        tick: Tick,
-    },
-    /// A whole number of ticks on, or back when negative, and paused
-    /// there: how a duel is stepped through.
+    PlayFrom { round: u16, tick: Tick },
     Step(i32),
-    /// A whole number of seconds on, or back when negative, playing or
-    /// paused as it was: how the arrow keys move through a round.
     Skip(i32),
-    /// One speed up, or down. At the fastest and the slowest nothing
-    /// changes.
     Faster,
     Slower,
 }
 
-/// The speed one step up, the fastest for itself.
 fn speed_above(speed: Speed) -> Speed {
     match speed {
         Speed::Quarter => Speed::Half,
@@ -77,7 +60,6 @@ fn speed_above(speed: Speed) -> Speed {
     }
 }
 
-/// The speed one step down, the slowest for itself.
 fn speed_below(speed: Speed) -> Speed {
     match speed {
         Speed::Quarter | Speed::Half => Speed::Quarter,
@@ -94,7 +76,6 @@ fn round_opening(round: &RoundFact) -> f64 {
     (f64::from(round.freeze_end.0) - lead_in).max(f64::from(round.start.0))
 }
 
-/// The opening of a round, paused. `None` if the match has no such round.
 pub fn playback_at_round(round: u16, rounds: &[RoundFact]) -> Option<Playback> {
     let round = round_numbered(round, rounds)?;
     Some(Playback {
@@ -109,8 +90,6 @@ fn round_numbered(number: u16, rounds: &[RoundFact]) -> Option<&RoundFact> {
     rounds.iter().find(|round| round.number == number)
 }
 
-/// The replay after `elapsed` of real time. A playing replay runs on into
-/// the next round and stops at the end of the last one.
 pub fn advance(playback: Playback, elapsed: Duration, rounds: &[RoundFact]) -> Playback {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return playback;
@@ -165,8 +144,6 @@ pub fn apply(playback: Playback, command: PlaybackCommand, rounds: &[RoundFact])
     }
 }
 
-/// Some seconds of the match away from the moment shown and inside the
-/// round, playing or paused as it was.
 fn skipped(playback: Playback, seconds: i32, rounds: &[RoundFact]) -> Playback {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return playback;
@@ -178,8 +155,6 @@ fn skipped(playback: Playback, seconds: i32, rounds: &[RoundFact]) -> Playback {
     }
 }
 
-/// Paused on a whole tick, `ticks` away from the one shown and inside
-/// the round.
 fn stepped(playback: Playback, ticks: i32, rounds: &[RoundFact]) -> Playback {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return playback;
@@ -195,8 +170,6 @@ fn stepped(playback: Playback, ticks: i32, rounds: &[RoundFact]) -> Playback {
     }
 }
 
-/// A tick of a round, held inside the round, and playing. A round the
-/// match does not have changes nothing.
 fn played_from(playback: Playback, from: (u16, Tick), rounds: &[RoundFact]) -> Playback {
     let (round, tick) = from;
     match round_numbered(round, rounds) {
@@ -210,8 +183,6 @@ fn played_from(playback: Playback, from: (u16, Tick), rounds: &[RoundFact]) -> P
     }
 }
 
-/// The opening of another round, keeping the speed and whether it plays. A
-/// round the match does not have changes nothing.
 fn at_round(playback: Playback, round: u16, rounds: &[RoundFact]) -> Playback {
     match round_numbered(round, rounds) {
         Some(round) => Playback {
@@ -235,7 +206,6 @@ fn scrubbed(playback: Playback, share: f32, rounds: &[RoundFact]) -> Playback {
     }
 }
 
-/// How far through its round a replay is, from 0 to 1.
 pub fn round_share(playback: &Playback, rounds: &[RoundFact]) -> f32 {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return 0.0;
@@ -243,8 +213,6 @@ pub fn round_share(playback: &Playback, rounds: &[RoundFact]) -> f32 {
     share_of_round(playback.tick, round)
 }
 
-/// How far through `round` a tick is, from 0 at its start to 1 at its last
-/// tick: the place of that tick on the scrub bar.
 pub(crate) fn share_of_round(tick: f64, round: &RoundFact) -> f32 {
     let (start, last) = (f64::from(round.start.0), f64::from(round.last.0));
     if last <= start {
@@ -253,7 +221,6 @@ pub(crate) fn share_of_round(tick: f64, round: &RoundFact) -> f32 {
     (((tick - start) / (last - start)).clamp(0.0, 1.0)) as f32
 }
 
-/// The time into the round, for a clock beside the scrub bar.
 pub fn round_time(playback: &Playback, rounds: &[RoundFact]) -> Duration {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return Duration::ZERO;

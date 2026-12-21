@@ -1,7 +1,6 @@
 use csmango_engine::{FailureClass, Problem, failure_class, problem_message};
 use strum::IntoEnumIterator;
 
-/// A key is stored with failed jobs. Add a key at the end; never change one.
 const KEYS_EVER_SHIPPED: &[&str] = &[
     "demo_unreadable",
     "not_a_demo",

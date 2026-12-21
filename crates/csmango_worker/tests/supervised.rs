@@ -1,5 +1,3 @@
-//! The worker as the app runs it: its own process, followed by its lines.
-
 mod common;
 
 use std::path::{Path, PathBuf};
@@ -30,8 +28,6 @@ fn job_for(demo: &str) -> JobRow {
     }
 }
 
-/// The test's library, and a settings file that is never there: the
-/// rules run at their defaults.
 fn places_of(library: &Path) -> WorkerPlaces<'_> {
     WorkerPlaces {
         library,
@@ -39,8 +35,6 @@ fn places_of(library: &Path) -> WorkerPlaces<'_> {
     }
 }
 
-/// Runs one job to its end the way the app does. `kill_at` stops the worker
-/// from outside the moment it names that stage, as a crash would.
 fn run_job(job: JobRow, library: &Path, kill_at: Option<ImportStage>) -> JobState {
     let started = Instant::now();
     let mut worker = open_worker_driver(WORKER.as_ref())
@@ -110,7 +104,6 @@ fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() 
     assert_eq!(again, JobState::Done { match_id }, "the job ends done");
 }
 
-/// The worker as the app starts it, with the app's end of its input kept.
 fn started_by_an_app(library: &Path) -> std::process::Child {
     std::process::Command::new(WORKER)
         .args(import_arguments(
@@ -139,7 +132,6 @@ fn a_worker_whose_app_is_gone_stops_at_once_and_stores_no_match() {
         first_line.contains("stage"),
         "it is importing: {first_line}"
     );
-    // An app that ends, however it ends, closes its end of the input.
     drop(worker.stdin.take());
     let asked = Instant::now();
     let ended = loop {

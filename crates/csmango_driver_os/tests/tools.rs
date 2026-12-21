@@ -1,7 +1,3 @@
-//! HLAE and FFmpeg as the app keeps them, and clips read back through
-//! FFmpeg. Reading a clip needs FFmpeg on the path; without it that test
-//! says so and passes.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -70,7 +66,6 @@ fn ffmpeg_runs() -> bool {
         .is_ok_and(|status| status.success())
 }
 
-/// One second of FFmpeg's test picture at 60 frames a second, 640 by 360.
 fn test_clip(folder: &Path) -> PathBuf {
     let clip = folder.join("clip.mp4");
     let made = Command::new("ffmpeg")
@@ -112,7 +107,6 @@ fn a_clip_is_read_back_small_and_at_the_rate_asked() {
         panic!("raw pixels were asked for");
     };
     assert_eq!(bgra.len(), 160 * 120 * 4);
-    // A wide picture in a squarer box sits between black bars.
     assert_eq!(&bgra[..4], &[0, 0, 0, 255]);
 }
 
@@ -139,8 +133,6 @@ fn a_file_that_is_not_a_clip_gives_no_frames() {
     assert!(matches!(frames, Ok(None) | Err(_)));
 }
 
-/// One second of a white 4:3 picture between black bars in a 16:9
-/// frame, as a stretched game in a borderless window records.
 fn barred_clip(folder: &Path) -> PathBuf {
     let clip = folder.join("barred.mp4");
     let made = Command::new("ffmpeg")
@@ -190,7 +182,6 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
         .open(&ask)
         .expect("the clip opens");
     let first = stream.next_frame().expect("a frame");
-    // White at the left edge, where a bar was.
     assert!(
         matches!(&first.pixels, FramePixels::Bgra(bgra) if bgra[..3].iter().all(|&channel| channel > 100)),
         "no bar left"

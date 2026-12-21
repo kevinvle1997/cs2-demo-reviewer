@@ -5,16 +5,10 @@ use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Sty
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
 
-/// The commit CI built this copy from, set by the release build on GitHub.
-/// A copy built anywhere else has none.
 const BUILD_COMMIT: Option<&str> = option_env!("CSMANGO_BUILD_COMMIT");
-/// A commit is named by its first seven characters, as GitHub shows it.
 const SHORT_COMMIT: usize = 7;
 
-/// The Updates card of Settings: which build this is, and a button that
-/// starts the update script beside the app.
 pub(crate) struct UpdatesPanel {
-    /// How starting the updater went.
     said: Option<String>,
 }
 

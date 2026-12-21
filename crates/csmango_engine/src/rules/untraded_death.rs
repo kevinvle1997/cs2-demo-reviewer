@@ -8,16 +8,11 @@ use crate::model::Death;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// A death to an enemy that no teammate answered in time, although
-/// teammates were alive. It is split by whether one of them was near
-/// enough to have answered.
 pub(crate) struct UntradedDeath;
 
 static READS: [&TableSpec; 2] = [&KILLS, &TICKS];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
-    // Five seconds is the trade window public stats sites use, and the one
-    // the scoreboard's KAST counts with.
     ThresholdSpec {
         key: "trade_window",
         default: 5.0,

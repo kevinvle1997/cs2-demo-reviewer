@@ -9,7 +9,6 @@ use crate::frames::{Frame, FramePlan, Redraw, percentile, plan_frames, sorted};
 use crate::machine::MachineFacts;
 use crate::types::Bytes;
 
-/// What the frame-time check does at one moment of its run.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckStep {
     Settle,
@@ -30,17 +29,12 @@ pub fn check_step(elapsed: Duration) -> CheckStep {
     }
 }
 
-/// Whether the window was in front while a frame was drawn. A window behind
-/// others can be slowed down by the system, so its late frames say little
-/// about the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WindowPlace {
     InFront,
     Behind,
 }
 
-/// Whether the PC was saving power (energy saver, battery saver) while a
-/// frame was drawn. The window redraws less often then, on purpose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PowerUse {
     Normal,
@@ -58,7 +52,6 @@ pub struct CheckFrame {
     pub power: PowerUse,
 }
 
-/// The frames of one check run, kept whole so the percentiles cover the run.
 #[derive(Debug, Default, PartialEq)]
 pub struct FrameCheck {
     every_refresh: Vec<CheckFrame>,
@@ -76,8 +69,6 @@ impl FrameCheck {
         }
     }
 
-    /// `None` until the every-refresh phase has a frame: the budget is judged
-    /// on that phase.
     pub fn result(&self, reported_refresh: Option<Duration>) -> Option<CheckResult> {
         let (refresh, refresh_source) = match reported_refresh {
             Some(reported) => (reported, RefreshSource::System),
@@ -113,21 +104,16 @@ pub enum RefreshSource {
     FrameGaps,
 }
 
-/// What the check concludes. Drawing fast enough is not enough: the frames
-/// also have to reach the display on time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CheckVerdict {
     WithinBudget,
-    /// The slow frame (1 in 100) costs more than the budget.
     OverBudget,
-    /// Drawing fits the budget, but more than 1 frame in 100 came late.
     FramesLate,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PhaseResult {
     pub frames: u32,
-    /// How many frames the phase would have drawn had none come late.
     pub expected_frames: u32,
     pub measured: Duration,
     pub cost_p50: Duration,
@@ -139,8 +125,6 @@ pub struct PhaseResult {
     pub gap_p50: Duration,
     pub gap_p99: Duration,
     pub late_frames: u32,
-    /// Frames drawn less than half a wanted gap after the one before: a
-    /// second draw inside one refresh. They don't fail the check.
     pub early_frames: u32,
     pub frames_behind: u32,
     pub frames_saving_power: u32,
@@ -156,7 +140,6 @@ impl PhaseResult {
 pub struct CheckResult {
     pub refresh: Duration,
     pub refresh_source: RefreshSource,
-    /// The budget, and whether the every-refresh phase held it.
     pub plan: FramePlan,
     pub verdict: CheckVerdict,
     pub every_refresh: PhaseResult,
@@ -227,7 +210,6 @@ fn verdict(
     CheckVerdict::WithinBudget
 }
 
-/// Everything the report prints. The shell fills in what only it knows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CheckReport<'a> {
     pub app_version: &'a str,
@@ -238,20 +220,12 @@ pub struct CheckReport<'a> {
     pub result: &'a CheckResult,
 }
 
-/// How the window is put on the screen, which decides whether lines and
-/// letters are sharp.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowPixels {
-    /// Screen pixels to one layout pixel, as the window sees it: 1.5 at 150%.
     pub scale: f32,
-    /// Whether the window is drawn at the screen's own pixels. When it is
-    /// not, a display set above 100% gets a 100% drawing stretched to fit,
-    /// and every line and letter comes out soft.
     pub screen_pixels: bool,
 }
 
-/// Plain text, made to be pasted into a message: numbers only, nothing that
-/// names the person or their files.
 pub fn write_check_report(out: &mut dyn Write, report: &CheckReport<'_>) -> fmt::Result {
     let result = report.result;
     writeln!(out, "CsMango frame-time check (Spike A)")?;
@@ -387,8 +361,6 @@ fn late_counts(result: &CheckResult) -> String {
     counts
 }
 
-/// Why frames may have come late for reasons outside the app, so a run that
-/// was disturbed is not read as the app's own result.
 fn write_conditions(out: &mut dyn Write, result: &CheckResult) -> fmt::Result {
     let phases = [
         Some(&result.every_refresh),

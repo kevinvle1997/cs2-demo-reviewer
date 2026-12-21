@@ -1,7 +1,3 @@
-//! The command line: demos in, their summaries or their stored matches out.
-//! It calls the engine directly and is the only program that links the
-//! demo driver.
-
 mod catch_up;
 mod import;
 mod import_report;
@@ -39,16 +35,13 @@ catch-up  brings stored matches, named by their match IDs, up to this
         tables, or the stored demo is decoded again when this build would
         decode it differently. It takes the same flags as import.";
 
-/// The library folder inside CsMango's data folder.
 const LIBRARY_FOLDER: &str = "library";
 
-/// Where the command writes: summaries to `out`, failures and log lines to `err`.
 pub struct Console<'a> {
     pub out: &'a mut dyn Write,
     pub err: &'a mut dyn Write,
 }
 
-/// One field per outside thing, each opened once at this edge.
 pub struct Openers {
     pub demo: fn() -> Result<Box<dyn DemoDriver>, DriverError>,
     pub library: fn(&Path) -> Result<Box<dyn LibraryDriver>, DriverError>,
@@ -103,17 +96,13 @@ fn parse_command(
     Ok(exit_for(every_demo_parsed))
 }
 
-/// What an import or catch-up command line asks for.
 struct StoreRequest<'a> {
     library: Option<&'a Path>,
     settings: Option<&'a Path>,
-    /// Whether to print worker lines for the app in place of sentences.
     lines: bool,
-    /// Demos to import, or match IDs to catch up.
     items: &'a [String],
 }
 
-/// The flags come first, in any order, and at least one item follows.
 fn store_request(arguments: &[String]) -> Option<StoreRequest<'_>> {
     let mut request = StoreRequest {
         library: None,
@@ -189,7 +178,6 @@ fn catch_up_command(
     Ok(exit_for(every_match_caught_up))
 }
 
-/// The drivers, or `None` once the reason they could not be opened is written.
 fn opened_or_reported(
     request: &StoreRequest<'_>,
     openers: &Openers,
@@ -222,8 +210,6 @@ fn open_for_store(request: &StoreRequest<'_>, openers: &Openers) -> Result<Opene
     })
 }
 
-/// The thresholds a settings file holds. A file that is missing or cannot
-/// be read gives the defaults, as it does for the app.
 fn kept_tuning(file: &Path) -> Tuning {
     let text = std::fs::read_to_string(file).unwrap_or_default();
     settings_from_json(&text).thresholds

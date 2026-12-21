@@ -13,12 +13,10 @@ use crate::import_report;
 use crate::parse::{Rejection, read_demo};
 use crate::report;
 
-/// The drivers an import needs, opened once for every demo on the command line.
 pub(crate) struct Opened {
     pub(crate) demo: Box<dyn DemoDriver>,
     pub(crate) library: Box<dyn LibraryDriver>,
     pub(crate) tables: Box<dyn TableDriver>,
-    /// The thresholds the rules run with.
     pub(crate) tuning: Tuning,
 }
 
@@ -35,19 +33,15 @@ pub(crate) struct ImportSummary {
     pub(crate) imported: Imported,
     pub(crate) demo_bytes: u64,
     pub(crate) read_ms: u32,
-    /// `None` when the library already held the match.
     pub(crate) read_back: Option<ReadBack>,
 }
 
-/// How long the stored match takes to read, as the app will read it.
 #[derive(Clone, Copy)]
 pub(crate) struct ReadBack {
     pub(crate) first_round: Duration,
     pub(crate) whole_match: Duration,
 }
 
-/// Whether the demo is in the library now. The summary or the failure is
-/// already written.
 pub(crate) fn import_one(
     path: &Path,
     opened: &Opened,
@@ -65,7 +59,6 @@ pub(crate) fn import_one(
     }
 }
 
-/// `stage` is told each stage of the import as it starts.
 pub(crate) fn import(
     path: &Path,
     opened: &Opened,
@@ -106,8 +99,6 @@ pub(crate) fn import(
     })
 }
 
-/// The file read and, if it came packed, unpacked: the demo itself.
-/// Reading time covers both.
 fn read_unpacked(path: &Path, library: &dyn LibraryDriver) -> Result<(Vec<u8>, u32), Rejection> {
     let started = Instant::now();
     let (file, _) = read_demo(path)?;

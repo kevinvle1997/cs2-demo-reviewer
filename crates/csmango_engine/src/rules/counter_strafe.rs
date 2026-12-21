@@ -11,8 +11,6 @@ use crate::shots::Shot;
 use crate::table::TableSpec;
 use crate::weapons::WeaponClass;
 
-/// C1 and C5: how many of a player's bullets were fired slowly enough to
-/// be accurate, and the lost fights in which too many were not.
 pub(crate) struct CounterStrafe;
 
 static READS: [&TableSpec; 3] = [&SHOTS, &TICKS, &KILLS];
@@ -73,8 +71,6 @@ impl Rule for CounterStrafe {
     }
 }
 
-/// Submachine guns and shotguns are made to be fired on the move, so a
-/// bullet from one is no mistake for moving.
 fn should_stand_still(shot: &Shot) -> bool {
     match shot.class {
         WeaponClass::Pistol

@@ -1,7 +1,3 @@
-//! The review of one match: the rule list, the runner that runs it, the
-//! ranker that orders what the rules found, and what the queue and the
-//! timeline show of it.
-
 use std::cmp::Ordering;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
@@ -22,8 +18,6 @@ use crate::scoreboard::PlayerRound;
 use crate::tuning::{Tuning, rule_limits};
 use crate::types::{PlayerSlot, Tick};
 
-/// Every rule the app runs, one line each. A new rule is a file, a line
-/// here, its flags, its words and its scenario tests.
 pub static RULES: &[&dyn Rule] = &[
     &UntradedDeath,
     &TeamFlash,
@@ -40,7 +34,6 @@ pub static RULES: &[&dyn Rule] = &[
     &OffGuard,
 ];
 
-/// What made a match's findings: each rule's version and the limits it ran with.
 pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
     let stamp = |rule: &&dyn Rule| RuleStamp {
         key: rule.spec().key.to_owned(),
@@ -58,18 +51,14 @@ pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
     stamps
 }
 
-/// The stamp of the runner's own part of the flags: their places.
 const PLACES_STAMP: &str = "places";
 const PLACES_VERSION: u16 = 1;
 
-/// The rule that raises a flag.
 pub fn rule_of(flag: Flag, rules: &[&dyn Rule]) -> Option<&'static str> {
     let raises = |rule: &&&dyn Rule| rule.spec().flags.contains(&flag);
     rules.iter().find(raises).map(|rule| rule.spec().key)
 }
 
-/// What names a finding for good: notes and "seen" marks hang on it, so
-/// it holds the event's place in its round and never a tick.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FindingKey {
     pub rule: &'static str,
@@ -87,21 +76,15 @@ pub fn finding_key(finding: &Finding, rules: &[&dyn Rule]) -> Option<FindingKey>
     })
 }
 
-/// What running the rules over one match gave.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RuleRun {
     /// Ranked, and sorted by key, so that the same match always gives the
     /// same list.
     pub findings: Vec<Finding>,
-    /// Sorted by kind, then player.
     pub metrics: Vec<Metric>,
-    /// The rules that broke. A broken rule costs its own findings and
-    /// metrics and nobody else's.
     pub failed: Vec<&'static str>,
 }
 
-/// Runs every rule with the user's thresholds. A rule that panics is named
-/// in `failed` and the others still run.
 pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> RuleRun {
     let model = match_model(facts);
     let input = RuleInput {
@@ -156,7 +139,6 @@ fn add_place(finding: &mut Finding, facts: &MatchFacts) {
     }
 }
 
-/// The callout a finding happened at, if it knows.
 pub fn finding_place(finding: &Finding) -> Option<&str> {
     finding
         .evidence
@@ -167,9 +149,6 @@ pub fn finding_place(finding: &Finding) -> Option<&str> {
         })
 }
 
-/// How much one flag weighs against another before anything is known
-/// about the round. Dying is worse than wasting a grenade, and a death
-/// nobody could have traded is worse than one a teammate stood by for.
 pub fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
@@ -192,8 +171,6 @@ pub fn flag_weight(flag: Flag) -> f32 {
     }
 }
 
-/// The first ranker: a fixed weight per flag, raised in a round the
-/// player's team lost.
 fn severity(finding: &Finding, player_rounds: &[PlayerRound]) -> f32 {
     let at = player_rounds.binary_search_by_key(&(finding.round, finding.player), |row| {
         (row.round, row.slot)
@@ -205,14 +182,10 @@ fn severity(finding: &Finding, player_rounds: &[PlayerRound]) -> f32 {
     flag_weight(finding.flag) * if lost { LOST_ROUND_WEIGHT } else { 1.0 }
 }
 
-/// What the queue shows of a match's findings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FindingFilter {
-    /// `None` shows every player's.
     pub player: Option<PlayerSlot>,
-    /// `None` shows every flag.
     pub flag: Option<Flag>,
-    /// `None` shows every topic.
     pub topic: Option<FlagTopic>,
 }
 
@@ -224,8 +197,6 @@ pub fn shows(filter: &FindingFilter, finding: &Finding) -> bool {
             .is_none_or(|topic| topic == flag_topic(finding.flag))
 }
 
-/// The queue: the findings a filter shows, the gravest first, as places
-/// in `findings`. Equal ones come in match order.
 pub fn queue_order(findings: &[Finding], filter: &FindingFilter) -> Vec<usize> {
     let mut order: Vec<usize> = (0..findings.len())
         .filter(|at| {
@@ -249,8 +220,6 @@ pub fn queue_order(findings: &[Finding], filter: &FindingFilter) -> Vec<usize> {
     order
 }
 
-/// Where the replay goes for a flag: a lead-in before it, and never
-/// before its round starts.
 pub fn flag_start(finding: &Finding, rounds: &[RoundFact]) -> Tick {
     let lead_in = (FLAG_LEAD_IN.as_secs_f64() * TICKS_PER_SECOND) as i32;
     let round_start = rounds
@@ -260,7 +229,6 @@ pub fn flag_start(finding: &Finding, rounds: &[RoundFact]) -> Tick {
     Tick((finding.tick.0 - lead_in).max(round_start.0))
 }
 
-/// The marks one round's flags put on its timeline.
 pub fn flag_markers(
     round: &RoundFact,
     findings: &[Finding],

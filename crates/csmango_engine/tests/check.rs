@@ -203,8 +203,6 @@ Result        Within budget. The 99th percentile frame cost is 26% of the budget
     );
 }
 
-/// A real 240 Hz Windows run: cheap frames, but a third of them 33 ms apart,
-/// which once read "Within budget".
 fn check_held_to_30_fps_at_240_hz(window: WindowPlace) -> FrameCheck {
     let mut check = FrameCheck::default();
     let held = CheckFrame {

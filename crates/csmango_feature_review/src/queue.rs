@@ -5,32 +5,22 @@ use csmango_engine::{
 
 use crate::constants::SHORT_LIST;
 
-/// Which way a step through the queue goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
     Next,
     Previous,
 }
 
-/// The review queue of one open match. Plain state the window holds:
-/// nothing here reads the disk. A finding is named by its place in the
-/// match's findings.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReviewQueue {
     filter: FindingFilter,
-    /// The findings the filter shows, a kind at a time: the kind with the
-    /// gravest flag first, and inside a kind, the place it happened most.
     order: Vec<usize>,
     selected: Option<usize>,
-    /// The findings the user set aside as not a mistake. The queue leaves
-    /// them out until asked to show them.
     set_aside: Vec<usize>,
     shows_set_aside: bool,
 }
 
 impl ReviewQueue {
-    /// The queue as it opens: on the user's own flags when the user is in
-    /// this match, and on everyone's when not.
     pub fn new(open: &OpenMatch, settings: &Settings) -> Self {
         let filter = FindingFilter {
             player: me_in(open, settings),
@@ -45,8 +35,6 @@ impl ReviewQueue {
         }
     }
 
-    /// The order of what a filter shows, less what is set aside unless
-    /// that is shown too.
     fn order_of(&self, filter: &FindingFilter, open: &OpenMatch) -> Vec<usize> {
         let mut order = queue_order(&open.findings, filter);
         if !self.shows_set_aside {
@@ -55,8 +43,6 @@ impl ReviewQueue {
         grouped(order, &open.findings)
     }
 
-    /// How many flags of a kind the queue shows, and the place most of
-    /// them happened at when that is two or more.
     pub fn pattern(&self, kind: Flag, open: &OpenMatch) -> Pattern {
         let of_kind: Vec<&Finding> = self
             .order
@@ -75,7 +61,6 @@ impl ReviewQueue {
         }
     }
 
-    /// The flags of a kind the queue shows, in its order.
     pub fn of_kind(&self, kind: Flag, open: &OpenMatch) -> Vec<usize> {
         self.order
             .iter()
@@ -104,7 +89,6 @@ impl ReviewQueue {
         self.selected = next.or_else(|| self.order.last().copied());
     }
 
-    /// Shows the flags set aside among the rest, or leaves them out again.
     pub fn toggle_set_aside(&mut self, open: &OpenMatch) {
         self.shows_set_aside = !self.shows_set_aside;
         self.set_filter(self.filter, open);
@@ -114,7 +98,6 @@ impl ReviewQueue {
         self.shows_set_aside
     }
 
-    /// How many of the flags the filter shows were set aside.
     pub fn set_aside_count(&self, open: &OpenMatch) -> usize {
         let shown = queue_order(&open.findings, &self.filter);
         shown
@@ -127,23 +110,17 @@ impl ReviewQueue {
         self.filter
     }
 
-    /// Shows what another filter shows. The selected flag stays selected
-    /// if it is still shown.
     pub fn set_filter(&mut self, filter: FindingFilter, open: &OpenMatch) {
         self.filter = filter;
         self.order = self.order_of(&filter, open);
         self.selected = self.selected.filter(|finding| self.order.contains(finding));
     }
 
-    /// The match's findings were made again with other thresholds, so a
-    /// place among them names another flag now: nothing stays selected.
     pub fn findings_changed(&mut self, open: &OpenMatch) {
         self.set_filter(self.filter, open);
         self.selected = None;
     }
 
-    /// How many flags the queue would show on one topic, or on all of
-    /// them, for the player it shows now and whatever kind is picked.
     pub fn count_on(&self, topic: Option<FlagTopic>, open: &OpenMatch) -> usize {
         let filter = FindingFilter {
             player: self.filter.player,
@@ -153,7 +130,6 @@ impl ReviewQueue {
         self.order_of(&filter, open).len()
     }
 
-    /// The findings shown, the gravest first.
     pub fn order(&self) -> &[usize] {
         &self.order
     }
@@ -162,15 +138,12 @@ impl ReviewQueue {
         self.selected
     }
 
-    /// Selects a finding the queue shows. One it does not show changes
-    /// nothing.
     pub fn select(&mut self, finding: usize) {
         if self.order.contains(&finding) {
             self.selected = Some(finding);
         }
     }
 
-    /// Where the selected flag stands in the queue, counted from 0.
     pub fn place(&self) -> Option<usize> {
         let selected = self.selected?;
         self.order.iter().position(|shown| *shown == selected)
@@ -187,9 +160,6 @@ impl ReviewQueue {
         &self.order[..SHORT_LIST.min(self.order.len())]
     }
 
-    /// Selects the flag after or before the selected one and returns it.
-    /// With none selected, the first step goes to the top of the queue.
-    /// At either end the selection stays where it is.
     pub fn step(&mut self, step: Step) -> Option<usize> {
         let at = self
             .selected
@@ -205,16 +175,12 @@ impl ReviewQueue {
     }
 }
 
-/// A kind of flag that came back: how often, and where most.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pattern {
     pub count: usize,
-    /// The place it happened most, and how often there, when twice or more.
     pub place: Option<(String, usize)>,
 }
 
-/// Places in order of how many of the findings happened there, most first,
-/// then in the order the findings come.
 fn places_by_count<'a>(findings: &[&'a Finding]) -> Vec<(&'a str, usize)> {
     let mut places: Vec<(&str, usize)> = Vec::new();
     for place in findings.iter().filter_map(|finding| finding_place(finding)) {
@@ -263,8 +229,6 @@ fn grouped(order: Vec<usize>, findings: &[Finding]) -> Vec<usize> {
     grouped
 }
 
-/// The rounds that hold one of these findings, as the strip of rounds
-/// marks them. A round with two of them is named twice.
 pub fn flagged_rounds(findings: &[usize], open: &OpenMatch) -> Vec<u16> {
     findings
         .iter()
@@ -272,22 +236,17 @@ pub fn flagged_rounds(findings: &[usize], open: &OpenMatch) -> Vec<u16> {
         .collect()
 }
 
-/// The roster slot of the user in this match, if the user played in it.
 pub(crate) fn me_in(open: &OpenMatch, settings: &Settings) -> Option<PlayerSlot> {
     let me = settings.my_steam_id?;
     let player = open.players.iter().find(|player| player.steam_id == me)?;
     Some(player.slot)
 }
 
-/// The player filter after this one: everyone, then each player in roster
-/// order, then everyone again.
 pub fn player_after(player: Option<PlayerSlot>, open: &OpenMatch) -> Option<PlayerSlot> {
     let next = player.map_or(0, |slot| usize::from(slot.0) + 1);
     open.players.get(next).map(|player| player.slot)
 }
 
-/// The flag filter after this one: every flag, then each flag in the order
-/// of the rule list, then every flag again.
 pub fn flag_after(flag: Option<Flag>) -> Option<Flag> {
     let mut flags = RULES
         .iter()
@@ -298,24 +257,17 @@ pub fn flag_after(flag: Option<Flag>) -> Option<Flag> {
     }
 }
 
-/// A flag's name, in the user's language.
 pub fn flag_title(flag: Flag, words: &Words) -> String {
     words.sentence(&plain(format!("flag_{}", flag_key(flag))))
 }
 
-/// One row of the queue, in the user's language.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueLine {
-    /// What was flagged.
     pub title: String,
-    /// Whom it is about.
     pub who: String,
-    /// The round and the time into it.
     pub when: String,
-    /// The same, apart, for a row that sets them in columns.
     pub round: u16,
     pub clock: String,
-    /// Where it happened, as the map's callout names it.
     pub place: Option<String>,
 }
 
@@ -339,7 +291,6 @@ pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLi
     }
 }
 
-/// Why a flag matters, then each piece of its evidence, as sentences.
 pub fn evidence_sentences(finding: &Finding, open: &OpenMatch, words: &Words) -> Vec<String> {
     let why = plain(format!("flag_{}_why", flag_key(finding.flag)));
     let evidence = finding

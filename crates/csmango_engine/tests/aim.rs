@@ -1,6 +1,3 @@
-//! The angle math, the weapon table, and the shots and engagements the
-//! model builds from a fight written out by hand.
-
 mod common;
 
 use common::duel::{DEATH, FIRST_SHOT, SEEN_FROM, duel_demo};

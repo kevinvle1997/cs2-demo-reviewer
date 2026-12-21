@@ -4,18 +4,13 @@ use gpui_kit::{
     AnyElement, Context, Div, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
 };
 
-use crate::store_thread::{Ask, RecorderShown, StoreHandle};
+use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
-/// The Clips card of Settings: whether the tools that record clips are
-/// here, whether clips record by themselves, and where the clips are.
-/// The Deaths screen of a match has the same set-up button, but a user
-/// who looks for clips in Settings finds them here too.
 pub(crate) struct RecordingPanel {
     store: StoreHandle,
     recorder: RecorderShown,
     clips: ClipSettings,
-    /// How the last set-up or recording run went.
     said: Option<String>,
 }
 
@@ -46,7 +41,7 @@ impl RecordingPanel {
 
     fn set_up(&mut self, cx: &mut Context<Self>) {
         self.said = None;
-        self.store.ask(Ask::SetUpRecorder);
+        self.store.ask(StoreRequest::SetUpRecorder);
         cx.notify();
     }
 
@@ -55,11 +50,10 @@ impl RecordingPanel {
             ClipSwitch::RecordByItself => self.clips.record_by_itself = on,
             ClipSwitch::FillWide => self.clips.fill_wide = on,
         }
-        self.store.ask(Ask::ClipSwitch(switch, on));
+        self.store.ask(StoreRequest::ClipSwitch(switch, on));
         cx.notify();
     }
 
-    /// Set up, being set up, or ready.
     fn tools(&self, cx: &Context<Self>) -> AnyElement {
         if self.recorder.setting_up {
             return style::fact_value("Downloading tools", cx).into_any_element();
@@ -76,7 +70,6 @@ impl RecordingPanel {
         .into_any_element()
     }
 
-    /// On and Off for one switch, the one in use marked.
     fn on_off(&self, ids: [&'static str; 2], switch: ClipSwitch, cx: &Context<Self>) -> Div {
         let on = match switch {
             ClipSwitch::RecordByItself => self.clips.record_by_itself,

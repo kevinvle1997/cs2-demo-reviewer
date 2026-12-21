@@ -2,13 +2,11 @@ use csmango_engine::{
     MeGuess, Problem, Reply, Settings, SettingsDriver, SteamId, read_settings, save_settings,
 };
 
-/// The user says which player they are, or that they are none of them.
 pub struct SetMeController<'a> {
     pub settings: &'a dyn SettingsDriver,
 }
 
 impl SetMeController<'_> {
-    /// Keeps the answer and returns the settings as they now are.
     pub fn set(&self, me: Option<SteamId>) -> Result<Reply<Settings>, Problem> {
         self.change(|settings| {
             settings.my_steam_id = me;
@@ -17,7 +15,6 @@ impl SetMeController<'_> {
         })
     }
 
-    /// Keeps who the app worked out the user is, and how.
     pub fn found(&self, guess: MeGuess) -> Result<Reply<Settings>, Problem> {
         self.change(|settings| {
             settings.my_steam_id = Some(guess.steam_id);
@@ -26,8 +23,6 @@ impl SetMeController<'_> {
         })
     }
 
-    /// The user says the app's guess is not them: it is forgotten, and the
-    /// app guesses no more until the user says who they are.
     pub fn not_me(&self) -> Result<Reply<Settings>, Problem> {
         self.change(|settings| {
             settings.my_steam_id = None;
@@ -48,7 +43,6 @@ impl SetMeController<'_> {
     }
 }
 
-/// The settings as the last run of the app left them.
 pub fn kept_settings(settings: &dyn SettingsDriver) -> Result<Settings, Problem> {
     read_settings(settings, &mut Vec::new())
 }

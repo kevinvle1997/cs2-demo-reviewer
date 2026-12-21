@@ -96,7 +96,6 @@ fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
     assert_eq!(notes.of_match(id).len(), 1);
     let kept = MemoryFile::default();
     save_notes(&notes, &kept, &mut Vec::new()).expect("kept");
-    // A rebuild of the library touches no user file.
     let _rebuilt = imported();
     assert_eq!(read_notes(&kept, &mut Vec::new()), Ok(notes));
 }

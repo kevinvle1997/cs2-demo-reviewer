@@ -7,10 +7,9 @@ use gpui_kit::{
     Window,
 };
 
-use crate::frame_loop::{Check, FrameLoop, Shown};
+use crate::frame_loop::{Check, FrameLoop, FrameStats};
 use crate::style;
 
-/// What a frame costs on this PC, next to the budget it has to fit in.
 pub(crate) struct FramesPanel {
     frame_loop: Entity<FrameLoop>,
 }
@@ -72,7 +71,7 @@ impl Render for FramesPanel {
     }
 }
 
-fn reading_facts(column: Div, shown: &Shown, cx: &Context<FramesPanel>) -> Div {
+fn reading_facts(column: Div, shown: &FrameStats, cx: &Context<FramesPanel>) -> Div {
     let redraw = match shown.plan.redraw {
         Redraw::EveryRefresh => "Every refresh",
         Redraw::EverySecondRefresh => "Every second refresh",
@@ -101,8 +100,6 @@ fn reading_facts(column: Div, shown: &Shown, cx: &Context<FramesPanel>) -> Div {
         .child(style::fact("Scene redraws", redraw, cx))
 }
 
-/// The few numbers that answer the check's question. The full report is
-/// what "Copy report" copies.
 fn check_summary(body: Div, result: Option<&CheckResult>, cx: &Context<FramesPanel>) -> Div {
     let Some(result) = result else {
         return body.child(style::note(

@@ -17,17 +17,13 @@ use crate::style;
 
 const DOT_OUTLINE: f32 = 1.5;
 
-/// Ten dots moving over a radar image: what a replay frame will draw, with
-/// no demo behind it yet.
 pub(crate) struct ScenePanel {
     frame_loop: Entity<FrameLoop>,
     radar: Option<Arc<RenderImage>>,
-    /// Filled again every frame and never reallocated.
     draw_list: Rc<RefCell<DrawList>>,
     tick_requested: bool,
 }
 
-/// Everything one frame's paint needs, gathered before the canvas runs.
 struct ScenePaint {
     at: Duration,
     radar: Option<Arc<RenderImage>>,
@@ -49,8 +45,6 @@ impl ScenePanel {
         }
     }
 
-    /// Asks for the next frame while the scene plays. A paused scene asks for
-    /// nothing, so an idle window draws nothing.
     fn request_tick(&mut self, window: &Window, cx: &mut Context<Self>) {
         let frame_loop = self.frame_loop.read(cx);
         if self.tick_requested || !frame_loop.is_playing() {
@@ -156,8 +150,6 @@ fn paint_dot(paint: &ScenePaint, dot: &DotMark, origin: Point<Pixels>, window: &
     ));
 }
 
-/// The engine places things relative to the panel; GPUI paints in window
-/// coordinates.
 fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
     Bounds::new(
         point(origin.x + px(top_left.x), origin.y + px(top_left.y)),

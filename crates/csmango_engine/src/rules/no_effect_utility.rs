@@ -8,16 +8,11 @@ use crate::model::GrenadeEffect;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
-/// A flash that blinded no enemy for long enough to matter, or an HE
-/// grenade that hurt no enemy. "No effect" is all it says: a flash thrown
-/// to make an enemy turn away did its job and is flagged all the same.
 pub(crate) struct NoEffectUtility;
 
 static READS: [&TableSpec; 3] = [&GRENADES, &BLINDS, &DAMAGES];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
-    // Leetify's cutoff for a flash that counts, the same one the team
-    // flash rule uses.
     ThresholdSpec {
         key: "enemy_blind_seconds",
         default: 1.1,
@@ -25,8 +20,6 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         max: 3.0,
         unit: Unit::Seconds,
     },
-    // Any damage at all is an effect. Raise it to flag grenades that only
-    // scratched someone.
     ThresholdSpec {
         key: "he_damage",
         default: 1.0,

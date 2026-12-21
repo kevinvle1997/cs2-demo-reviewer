@@ -41,7 +41,6 @@ pub(crate) fn projectiles(output: &DemoOutput) -> Result<ProjectileSamples, Driv
     Ok(samples)
 }
 
-/// The kind of thing in each row, from the game's class name for it.
 struct Kinds<'a> {
     codes: &'a [u32],
     kinds: Vec<Option<GrenadeKind>>,
@@ -72,7 +71,6 @@ impl<'a> Kinds<'a> {
     }
 }
 
-/// A class that is not a thrown grenade, such as the fire itself, has no kind.
 fn kind_of(class: &str) -> Option<GrenadeKind> {
     match class {
         "CFlashbangProjectile" => Some(GrenadeKind::Flash),

@@ -1,6 +1,3 @@
-//! The one crate that touches Parquet. It writes and reads columns as the
-//! engine declares them and knows nothing of what a table means.
-
 mod failure;
 mod read;
 mod schema;

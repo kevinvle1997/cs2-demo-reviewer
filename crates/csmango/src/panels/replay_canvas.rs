@@ -1,6 +1,3 @@
-//! What the replay's canvas paints: the radar image, the areas grenades
-//! cover, the players, the grenades in the air and the bomb.
-
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,17 +16,11 @@ use gpui_kit::{
 use crate::style;
 
 const DOT_OUTLINE: f32 = 1.5;
-/// A dead player's mark, against a living one's.
 const DEAD_DOT_SCALE: f32 = 0.6;
 const DEAD_DOT_OPACITY: f32 = 0.4;
-/// The mark that shows where a player looks, against the player's dot.
 const FACING_MARK_SCALE: f32 = 0.4;
-/// The area a smoke or a fire covers lets the map and the players show
-/// through.
 const AREA_OPACITY: f32 = 0.45;
-/// The corners of the bomb's mark: a small box, not another dot.
 const BOMB_CORNER: f32 = 2.0;
-/// An explosion's mark, against the bomb's own.
 const EXPLOSION_SCALE: f32 = 4.0;
 
 /// A name beside its dot: the type, the space from the dot, the patch
@@ -41,23 +32,17 @@ const NAME_PAD_X: f32 = 4.0;
 const NAME_PAD_Y: f32 = 1.0;
 const NAME_CORNER: f32 = 3.0;
 const NAME_STACK_GAP: f32 = 1.0;
-/// A stacked name keeps its side by a short bar of the side's colour on
-/// the patch's left edge, not by a frame around it.
 const NAME_SIDE_BAR: f32 = 2.0;
 const OWN_RING_GAP: f32 = 5.0;
 /// One pixel at 100%, two at 175% and up: as thin as the dots' outline.
 const OWN_RING_WIDTH: f32 = 1.5;
-/// While a flag is on show, the players it is not about fade back.
 const BYSTANDER_OPACITY: f32 = 0.3;
-/// The lines a flag draws: from the enemy to the player, and to the
-/// nearest teammate; and the ring of the rule's distance.
 const FIGHT_LINE_WIDTH: f32 = 2.0;
 const MATE_LINE_WIDTH: f32 = 1.5;
 const LIMIT_RING_WIDTH: f32 = 1.5;
 const LIMIT_RING_OPACITY: f32 = 0.8;
 const LIMIT_AREA_OPACITY: f32 = 0.08;
 
-/// Everything one frame's paint needs, gathered before the canvas runs.
 pub(crate) struct ReplayPaintJob {
     pub(crate) replay: Rc<RefCell<Option<Replay>>>,
     pub(crate) radar: Option<Arc<RenderImage>>,
@@ -68,9 +53,7 @@ pub(crate) struct ReplayPaintJob {
     pub(crate) floor: Hsla,
     pub(crate) good: Hsla,
     pub(crate) warn: Hsla,
-    /// Each player's name by slot, written beside their dot.
     pub(crate) names: Rc<Vec<SharedString>>,
-    /// The user's own slot, ringed on the map.
     pub(crate) me: Option<PlayerSlot>,
     pub(crate) label: Hsla,
     pub(crate) label_back: Hsla,
@@ -138,7 +121,6 @@ fn paint_spot(job: &ReplayPaintJob, spot: &SpotMarks, origin: Point<Pixels>, win
     }
 }
 
-/// A straight line between two points of the panel.
 fn paint_line(
     window: &mut Window,
     (origin, from, to): (Point<Pixels>, ScreenPos, ScreenPos),
@@ -154,7 +136,6 @@ fn paint_line(
     }
 }
 
-/// A short label on a patch, under a point: the distance to a teammate.
 fn paint_tag(
     job: &ReplayPaintJob,
     (text, under): (&str, ScreenPos),
@@ -193,21 +174,16 @@ fn paint_tag(
         .ok();
 }
 
-/// Whether a player's dot is drawn in full: always, unless a flag is on
-/// show that is about someone else.
 fn stands_out(spot: Option<&SpotMarks>, slot: PlayerSlot) -> bool {
     spot.is_none_or(|spot| spot.involved.contains(&slot))
 }
 
-/// A living player's name with where it goes on the canvas.
 struct NameLabel<'a> {
     dot: &'a DotMark,
     line: ShapedLine,
     at: LabelBox,
 }
 
-/// The names of the living beside their dots, each on a patch that keeps it
-/// readable over the map. Names that would cover each other stack.
 fn paint_names(
     job: &ReplayPaintJob,
     list: &DrawList,
@@ -215,7 +191,6 @@ fn paint_names(
     window: &mut Window,
     cx: &mut App,
 ) {
-    // While a flag is on show, only its players and the user are named.
     let named =
         |dot: &&DotMark| stands_out(list.spot.as_ref(), dot.slot) || job.me == Some(dot.slot);
     let mut labels: Vec<NameLabel<'_>> = list
@@ -293,7 +268,6 @@ fn paint_name(
         .ok();
 }
 
-/// The ring that tells the user's own dot from the nine others.
 fn paint_own_ring(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
     let radius = dot.radius + OWN_RING_GAP;
     window.paint_quad(quad(
@@ -306,7 +280,6 @@ fn paint_own_ring(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, wi
     ));
 }
 
-/// Areas lie under the players; what flies, and the bomb, lie over them.
 fn paint_marks(job: &ReplayPaintJob, list: &DrawList, origin: Point<Pixels>, window: &mut Window) {
     for mark in list.grenades.iter().filter(|mark| !mark.flying) {
         paint_grenade(job, mark, origin, window);
@@ -423,8 +396,6 @@ fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixel
     square(origin, top_left, radius * 2.0)
 }
 
-/// The engine places things relative to the panel; GPUI paints in window
-/// coordinates.
 fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
     Bounds::new(
         point(origin.x + px(top_left.x), origin.y + px(top_left.y)),

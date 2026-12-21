@@ -1,6 +1,3 @@
-//! What the replay's panels read from one round: timeline marks, the
-//! roster, the kill feed, and the grenade and bomb marks of one moment.
-
 mod common;
 
 use common::{eventful_demo, facts_of, kill};
@@ -178,7 +175,6 @@ fn the_bomb_is_carried_from_a_pick_up_until_it_is_dropped_or_planted() {
 #[test]
 fn a_grenade_flies_along_its_rows_then_marks_where_it_went_off() {
     let facts = facts(|demo| {
-        // The flash of the demo moves two units east at every tick.
         for (nth, x) in demo.projectiles.x.iter_mut().enumerate() {
             *x = 10.0 + 2.0 * nth as f32;
         }
