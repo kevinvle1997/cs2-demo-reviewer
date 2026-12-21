@@ -1,5 +1,3 @@
-//! One file per rule. `RULES` in `review.rs` lists the order they run in.
-
 mod bad_buy;
 mod bomb_clock;
 mod counter_strafe;

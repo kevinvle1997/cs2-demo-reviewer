@@ -1,7 +1,3 @@
-//! A finding: one moment a rule flags for one player, with the evidence
-//! that made the rule flag it. Findings are stored beside the fact tables,
-//! so the table's declaration and both directions are here too.
-
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -15,8 +11,6 @@ use crate::table::{
 use crate::types::{PlayerSlot, Tick};
 use crate::words::Message;
 
-/// What a finding says happened. Each flag belongs to one rule. A flag's
-/// name is stored with the match and in notes later, so it is never renamed.
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, EnumIter,
 )]
@@ -65,17 +59,11 @@ pub fn flag_key(flag: Flag) -> &'static str {
     }
 }
 
-/// What a flag is about, for a reader who works on one kind of mistake
-/// at a time. Every flag has one topic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
 pub enum FlagTopic {
-    /// Where the player stood when it went wrong.
     Positioning,
-    /// What a grenade did, or failed to do.
     Utility,
-    /// The crosshair, the movement and the bullets of a fight.
     Aim,
-    /// What was bought, and what was done with the bomb and the clock.
     Decisions,
 }
 
@@ -104,7 +92,6 @@ fn flag_named(key: &str) -> Option<Flag> {
     Flag::iter().find(|flag| flag_key(*flag) == key)
 }
 
-/// What one piece of evidence measures.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, EnumIter)]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceKind {
@@ -184,31 +171,24 @@ pub fn evidence_key(kind: EvidenceKind) -> &'static str {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Measure {
-    /// A length of time in thousandths of a second.
     Millis(u32),
-    /// A distance in the game's units.
     Units(u32),
     Count(u32),
     Health(u32),
     Player(PlayerSlot),
-    /// The game's own name for something: a place.
     Text(String),
     Rounds(Vec<u16>),
-    /// An angle in tenths of a degree.
     Degrees(u32),
 }
 
-/// A length of time as evidence. Rounded to the thousandth of a second.
 pub fn seconds_measure(seconds: f32) -> Measure {
     Measure::Millis((seconds.max(0.0) * 1000.0).round() as u32)
 }
 
-/// An angle as evidence. Rounded to the tenth of a degree.
 pub fn degrees_measure(degrees: f32) -> Measure {
     Measure::Degrees((degrees.max(0.0) * 10.0).round() as u32)
 }
 
-/// A distance as evidence. Rounded to the unit.
 pub fn units_measure(units: f32) -> Measure {
     Measure::Units(units.max(0.0).round() as u32)
 }
@@ -240,17 +220,14 @@ pub(crate) fn evidence_against(what: EvidenceKind, value: Measure, limit: Measur
     }
 }
 
-/// A number of things as a measure. Past `u32::MAX` it stays there.
 pub(crate) fn count_measure(number: usize) -> Measure {
     Measure::Count(u32::try_from(number).unwrap_or(u32::MAX))
 }
 
-/// A number of things as evidence, held against no limit.
 pub(crate) fn count_evidence(what: EvidenceKind, number: usize) -> Evidence {
     evidence(what, count_measure(number))
 }
 
-/// A player as evidence: the killer, or whom a bullet was meant for.
 pub(crate) fn player_evidence(what: EvidenceKind, player: PlayerSlot) -> Evidence {
     evidence(what, Measure::Player(player))
 }
@@ -258,21 +235,14 @@ pub(crate) fn player_evidence(what: EvidenceKind, player: PlayerSlot) -> Evidenc
 #[derive(Clone, Debug, PartialEq)]
 pub struct Finding {
     pub flag: Flag,
-    /// Whom it is about.
     pub player: PlayerSlot,
     pub round: u16,
-    /// Which of the round's events it hangs on, counted from 0: a kill's
-    /// place among the round's kills, a grenade's among its grenades, or
-    /// a shot's among its shots.
     pub event: u16,
-    /// When it happened, for the replay to go to.
     pub tick: Tick,
-    /// Set by the ranker: the higher, the nearer the top of the queue.
     pub severity: f32,
     pub evidence: Vec<Evidence>,
 }
 
-/// The sentence that states one piece of evidence, for the user's language.
 pub fn evidence_message(evidence: &Evidence, players: &[PlayerFact]) -> Message {
     let mut facts = BTreeMap::new();
     let value = measure_text(&evidence.value, players);

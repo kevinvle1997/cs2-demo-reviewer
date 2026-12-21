@@ -7,21 +7,15 @@ use gpui_kit::{
 };
 
 use super::library::{import_state, job_file_name};
-use crate::store_thread::{ActivityShown, Ask, Ended, StoreHandle, sentence};
+use crate::store_thread::{ActivityShown, Ended, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 
-/// The page reads as one column of lines up to here.
 const PAGE_WIDTH: f32 = 880.0;
-/// The jobs in line listed by name. The rest are counted.
 const IN_LINE_SHOWN: usize = 20;
 const MINUTE_MS: u64 = 60_000;
 
-/// The Activity screen: what the app does by itself. Imports running and
-/// waiting, and what each waits for; failed ones with why and a way to try
-/// again; the folders it watches; the imports that ended lately.
 pub(crate) struct ActivityPanel {
     store: StoreHandle,
-    /// Every import that is not done.
     jobs: Vec<JobRow>,
     shown: ActivityShown,
 }
@@ -45,7 +39,6 @@ impl ActivityPanel {
         cx.notify();
     }
 
-    /// How many imports are not done, for the sidebar.
     pub(crate) fn open_count(&self) -> usize {
         self.jobs.len()
     }
@@ -55,7 +48,6 @@ impl ActivityPanel {
         self.jobs.iter().map(move |job| (job, job_wait(job, &when)))
     }
 
-    /// What is watched, and whether CS2 holds work back.
     fn watching(&self, cx: &Context<Self>) -> Div {
         let folders = &self.shown.watched;
         let text = match folders.len() {
@@ -86,7 +78,6 @@ impl ActivityPanel {
             .children(game)
     }
 
-    /// Failed imports, each with why and a way to try it again.
     fn needs_you(&self, cx: &Context<Self>) -> Option<Div> {
         let failed: Vec<&JobRow> = self
             .waits()
@@ -102,7 +93,7 @@ impl ActivityPanel {
             .map(|(place, job)| self.failed_row(place, job, cx));
         let store = self.store.clone();
         let clear = style::small(style::ghost_button("activity-clear-failed", "Clear all"))
-            .on_click(move |_, _, _| store.ask(Ask::ClearFailedImports));
+            .on_click(move |_, _, _| store.ask(StoreRequest::ClearFailedImports));
         Some(
             section("Needs you", failed.len(), rows.collect(), cx).child(style::row().child(clear)),
         )
@@ -122,14 +113,13 @@ impl ActivityPanel {
             "Try again",
         ))
         .icon(Ic::RotateCw)
-        .on_click(move |_, _, _| store.ask(Ask::TryAgain(id)));
+        .on_click(move |_, _, _| store.ask(StoreRequest::TryAgain(id)));
         activity_row(("activity-failed", place), cx)
             .child(style::icon(Ic::TriangleAlert, style::warn_color(cx)).small())
             .child(name_and_note(job_file_name(job), why, cx))
             .child(again)
     }
 
-    /// Running and waiting imports, in the order they run.
     fn in_line(&self, cx: &Context<Self>) -> Option<Div> {
         let waiting: Vec<(&JobRow, JobWait)> = self
             .waits()
@@ -215,7 +205,6 @@ impl Render for ActivityPanel {
     }
 }
 
-/// A group of lines under its name and count.
 fn section(name: &'static str, count: usize, rows: Vec<Stateful<Div>>, cx: &App) -> Div {
     let head = style::row()
         .gap_2()
@@ -287,7 +276,6 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
         .child(style::note(ago(now_ms, ended.at.0), cx).text_xs())
 }
 
-/// What a job that is not done waits for, as a sentence.
 fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {
     match wait {
         JobWait::Running => import_state(&job.state),
@@ -301,7 +289,6 @@ fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {
     }
 }
 
-/// "in 9 minutes", rounded up, so a wait never reads as over early.
 fn from_now(now_ms: u64, at_ms: u64) -> String {
     let minutes = at_ms.saturating_sub(now_ms).div_ceil(MINUTE_MS);
     match minutes {
@@ -311,7 +298,6 @@ fn from_now(now_ms: u64, at_ms: u64) -> String {
     }
 }
 
-/// "3 minutes ago", rounded down.
 fn ago(now_ms: u64, at_ms: u64) -> String {
     let minutes = now_ms.saturating_sub(at_ms) / MINUTE_MS;
     match minutes {

@@ -1,5 +1,3 @@
-//! The download driver on archives built here, and once on the real one.
-
 use std::io::{Cursor, Write};
 use std::time::Duration;
 
@@ -103,7 +101,6 @@ fn an_address_that_is_not_https_is_refused_before_anything_is_sent() {
     );
 }
 
-/// Needs the network, so it runs only when asked for: `cargo test -- --ignored`.
 #[test]
 #[ignore = "fetches the real radar archive over the network"]
 fn the_real_radar_archive_arrives_with_the_maps_of_the_pool() {

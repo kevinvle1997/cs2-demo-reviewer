@@ -1,4 +1,3 @@
-//! Repository tooling, run as `cargo xtask <task>`.
 #![allow(
     clippy::print_stdout,
     clippy::print_stderr,

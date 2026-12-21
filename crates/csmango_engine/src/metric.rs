@@ -1,8 +1,3 @@
-//! A metric: one number a rule measures for one player over a whole
-//! match, kept as the two counts it is a share of. Metrics are stored
-//! beside the findings, so the table's declaration and both directions
-//! are here too.
-
 use strum::{EnumIter, IntoEnumIterator};
 
 use crate::facts::column;
@@ -11,15 +6,10 @@ use crate::table::{
 };
 use crate::types::PlayerSlot;
 
-/// What a metric counts. A kind's name is stored with the match, so it is
-/// never renamed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, EnumIter)]
 pub enum MetricKind {
-    /// Bullets fired slowly enough to be accurate, of all bullets fired.
     AccurateSpeedShots,
-    /// First bullets that landed, of first bullets meant for an enemy.
     FirstBulletHits,
-    /// Later bullets of a spray that landed, of those meant for an enemy.
     SprayHits,
 }
 
@@ -46,14 +36,11 @@ pub struct Metric {
 }
 
 impl Metric {
-    /// From 0 to 1. `None` when there was nothing to count.
     pub fn share(&self) -> Option<f32> {
         (self.whole > 0).then(|| self.part as f32 / self.whole as f32)
     }
 }
 
-/// One metric for each player who has something to count, from a list of
-/// what each counted thing was: whose it was, and whether it is in the part.
 pub(crate) fn metric_per_player(
     kind: MetricKind,
     counted: impl Iterator<Item = (PlayerSlot, bool)>,

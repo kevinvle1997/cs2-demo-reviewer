@@ -1,8 +1,5 @@
 use std::fmt;
 
-/// How a stored table is declared: its file and its columns, in order. The
-/// table driver builds the file's schema from this and nothing else, so the
-/// writer, the reader and the manifest cannot drift apart.
 #[derive(Debug, PartialEq)]
 pub struct TableSpec {
     pub file: &'static str,
@@ -25,19 +22,14 @@ pub enum ColumnKind {
     Texts,
 }
 
-/// How a column's values are packed on disk, picked for how they repeat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Packing {
     Plain,
-    /// For floats that drift from row to row: positions, angles.
     SplitBytes,
-    /// For whole numbers that step by small amounts: ticks.
     Deltas,
-    /// For a few values in long runs: names, weapons, health.
     Dictionary,
 }
 
-/// One column's values for one group of rows.
 #[derive(Clone, PartialEq)]
 pub enum Column {
     Floats(Vec<f32>),
@@ -75,11 +67,8 @@ impl fmt::Debug for Column {
     }
 }
 
-/// A group of rows, one column per entry of the table's declaration. A group
-/// is read from disk on its own, so the tick table keeps one per round.
 pub type RowGroup = Vec<Column>;
 
-/// A table as it goes to disk.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StoredTable {
     pub spec: &'static TableSpec,
@@ -96,12 +85,9 @@ impl StoredTable {
     }
 }
 
-/// Why a stored table could not be turned back into what it holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Damage(pub &'static str);
 
-/// Hands out a group's columns in declared order, each as the kind its
-/// reader expects.
 pub(crate) struct Reading {
     columns: std::vec::IntoIter<Column>,
 }

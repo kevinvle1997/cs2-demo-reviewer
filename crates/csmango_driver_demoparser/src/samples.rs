@@ -17,8 +17,6 @@ pub(crate) const STEAM_ID: &str = "steamid";
 const T_TEAM: u32 = 2;
 const CT_TEAM: u32 = 3;
 
-/// The tick pass's columns as the engine's: one row per player per tick, in
-/// the parser's order, which is by tick.
 pub(crate) fn samples(output: &DemoOutput) -> Result<TickSamples, DriverError> {
     let mut samples = TickSamples::default();
     let columns = Columns::of(output, &mut samples)?;
@@ -87,8 +85,6 @@ impl<'a> Columns<'a> {
         })
     }
 
-    /// Who has the row's player on their radar, as bits of the samples'
-    /// own list of spotters.
     fn spotted_by(&self, row: usize, samples: &mut TickSamples) -> u32 {
         let spotters = self.spotted_by.get(row).map_or(&[][..], Vec::as_slice);
         spotters
@@ -97,7 +93,6 @@ impl<'a> Columns<'a> {
             .fold(0, |bits, bit| bits | bit)
     }
 
-    /// The keys held down in a row, one bit each in the engine's order.
     fn keys(&self, row: usize) -> u8 {
         let held = |(place, key): (usize, &&[Option<bool>])| {
             at(key, row).unwrap_or(false).then_some(1_u8 << place)
@@ -106,7 +101,6 @@ impl<'a> Columns<'a> {
         bits.fold(0, |keys, bit| keys | bit)
     }
 
-    /// One row as the engine's, unless the row has no tick.
     fn sample(&self, row: usize) -> Option<TickSample> {
         let position = self.position.map(|axis| at(axis, row));
         Some(TickSample {
@@ -131,20 +125,15 @@ impl<'a> Columns<'a> {
             airborne: at(self.airborne, row).unwrap_or(false),
             walking: at(self.walking, row).unwrap_or(false),
             keys: self.keys(row),
-            // Set by the caller, who holds the list the bits point into.
             spotted_by: 0,
         })
     }
 }
 
-/// The game's crouch amount, from 0 to 1, as the engine's 0 to 255.
 fn duck(amount: Option<f32>) -> u8 {
     (amount.unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8
 }
 
-/// A whole number as the narrower type the engine keeps it in. What does
-/// not fit is pinned to the nearest end: health, armor and money never
-/// leave their range in a sound demo.
 fn narrow<T: TryFrom<i32> + Default>(number: Option<i32>) -> T {
     let number = number.unwrap_or(0).clamp(0, i32::from(u16::MAX));
     T::try_from(number)
@@ -152,15 +141,12 @@ fn narrow<T: TryFrom<i32> + Default>(number: Option<i32>) -> T {
         .unwrap_or_default()
 }
 
-/// A column of names as indexes into the samples' own list of names.
 struct NameColumn<'a> {
     codes: &'a [u32],
-    /// For each of the parser's codes, the index in the samples' names.
     indexes: Vec<u16>,
 }
 
 impl NameColumn<'_> {
-    /// A row without a name points at the empty name.
     fn at(&self, row: usize) -> u16 {
         let code = self.codes.get(row).copied().unwrap_or(StrDict::NONE);
         self.indexes.get(code as usize).copied().unwrap_or(0)
@@ -171,7 +157,6 @@ pub(crate) fn at<T: Copy>(column: &[Option<T>], row: usize) -> Option<T> {
     column.get(row).copied().flatten()
 }
 
-/// A player with a side but no position has no pawn in the world yet.
 fn presence(team: Option<u32>, position: &[Option<f32>; 3]) -> Presence {
     let has_position = position.iter().all(Option::is_some);
     if !has_position {
@@ -184,9 +169,6 @@ fn presence(team: Option<u32>, position: &[Option<f32>; 3]) -> Presence {
     }
 }
 
-/// The parser's columns by the name each was asked for. A column in which no
-/// row ever had a value has no data: it reads as an empty slice here, and
-/// every row of it as `None`.
 pub(crate) struct Named<'a> {
     pub(crate) columns: AHashMap<&'a str, &'a VarVec>,
 }
@@ -237,8 +219,6 @@ impl<'a> Named<'a> {
         }
     }
 
-    /// A text column, with each of its values given a place in the samples'
-    /// list of names.
     fn names(&self, name: &str, samples: &mut TickSamples) -> Result<NameColumn<'a>, DriverError> {
         match self.columns.get(name) {
             None => Ok(NameColumn {
@@ -273,7 +253,6 @@ impl<'a> Named<'a> {
         Ok(keys)
     }
 
-    /// A column that holds a list of Steam IDs in each row.
     fn id_lists(&self, name: &str) -> Result<&'a [Vec<u64>], DriverError> {
         match self.columns.get(name) {
             None => Ok(&[]),

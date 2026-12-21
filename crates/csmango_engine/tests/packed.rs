@@ -1,5 +1,3 @@
-//! A demo that arrives packed is unpacked before anything reads it.
-
 mod common;
 
 use common::store::MemoryStore;

@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use csmango_engine::{DriverError, Reason, RunningWorker, WorkerDriver, WorkerEvent};
 
-/// Runs the worker program at `program`, one process per start.
 pub fn open_worker_driver(program: &Path) -> Box<dyn WorkerDriver> {
     Box::new(WorkerProgram {
         program: program.to_owned(),
@@ -33,8 +32,6 @@ impl WorkerDriver for WorkerProgram {
         let mut child = command.spawn().map_err(|error| not_started(self, &error))?;
         let said = child.stdout.take().expect("the worker's output is piped");
         let (send, lines) = channel();
-        // The thread ends when the worker closes its output, which a worker
-        // that exits or is killed always does.
         thread::spawn(move || pass_lines_on(said, &send));
         Ok(Box::new(WorkerProcess {
             held_open: child.stdin.take(),
@@ -50,12 +47,9 @@ fn not_started(worker: &WorkerProgram, error: &std::io::Error) -> DriverError {
     }
 }
 
-/// On Windows a console program started by a window program opens a console
-/// window of its own unless it is told not to.
 #[cfg(windows)]
 pub(crate) fn without_a_console_window(command: &mut Command) {
     use std::os::windows::process::CommandExt;
-    /// `CREATE_NO_WINDOW` from the Windows process creation flags.
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     command.creation_flags(CREATE_NO_WINDOW);
 }
@@ -78,8 +72,6 @@ fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
 struct WorkerProcess {
     child: Child,
     lines: Receiver<String>,
-    /// The worker's input. It closes when this process ends, even one
-    /// that ends without running `drop`, and the worker stops when it does.
     held_open: Option<ChildStdin>,
 }
 
@@ -98,13 +90,11 @@ impl RunningWorker for WorkerProcess {
     }
 
     fn kill(&mut self) {
-        // Killing a worker that has already ended fails, which is fine.
         let _ = self.child.kill();
     }
 }
 
 impl Drop for WorkerProcess {
-    /// A worker never outlives whoever started it.
     fn drop(&mut self) {
         self.held_open = None;
         let _ = self.child.kill();

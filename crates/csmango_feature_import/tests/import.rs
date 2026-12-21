@@ -16,8 +16,8 @@ use csmango_engine::{
     WorkerLine, WorkerPlaces, worker_line_text,
 };
 use csmango_feature_import::{
-    ClearFailedImportsController, ImportDemosController, JobRun, Looked, StartedJob,
-    TryAgainController, WatchController, jobs_at_start, record_job, run_import_job, start_next_job,
+    ClearFailedImportsController, ImportDemosController, JobRun, StartedJob, TryAgainController,
+    WatchController, WatchScan, jobs_at_start, record_job, run_import_job, start_next_job,
 };
 
 fn job(id: u64, state: JobState) -> JobRow {
@@ -29,7 +29,6 @@ fn job(id: u64, state: JobState) -> JobRow {
     }
 }
 
-/// A worker that says what the test wrote for it and then ends.
 struct ScriptedWorker {
     lines: Vec<WorkerLine>,
     started_with: RefCell<Vec<OsString>>,
@@ -134,7 +133,6 @@ fn found(path: &str, size: u64) -> FileSeen {
     }
 }
 
-/// A folder driver that lists what the test put in each folder.
 struct Folders(Vec<(PathBuf, Vec<FileSeen>)>);
 
 impl FolderDriver for Folders {
@@ -150,8 +148,7 @@ impl FolderDriver for Folders {
     }
 }
 
-/// One look at the replays folder and at one that is not there.
-fn looked_in(folders: &Folders, index: &MemoryIndex, before: &[FileSeen]) -> Looked {
+fn looked_in(folders: &Folders, index: &MemoryIndex, before: &[FileSeen]) -> WatchScan {
     let controller = WatchController { folders, index };
     let watched = [PathBuf::from("replays"), PathBuf::from("unplugged")];
     controller

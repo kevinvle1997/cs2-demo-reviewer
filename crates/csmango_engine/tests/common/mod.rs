@@ -1,4 +1,3 @@
-//! A small demo written out by hand, shared by the tests that need one.
 #![allow(
     dead_code,
     reason = "each test file uses its own share of these builders"
@@ -15,7 +14,6 @@ use csmango_engine::{
     SteamId, Tick, TickSample, TickSamples, demo_facts,
 };
 
-/// A demo driver that hands over a demo written out in the test.
 pub(crate) struct Scripted(pub(crate) DecodedDemo);
 
 impl DemoDriver for Scripted {
@@ -62,8 +60,6 @@ pub(crate) fn end(winner: Side) -> RoundEventKind {
     }
 }
 
-/// One round: it starts at `start`, goes live 10 ticks later and ends 30
-/// ticks after that, as round `number`.
 pub(crate) fn round(start: i32, number: u16) -> Vec<RoundEvent> {
     vec![
         event(start, number - 1, RoundEventKind::Start),
@@ -73,8 +69,6 @@ pub(crate) fn round(start: i32, number: u16) -> Vec<RoundEvent> {
     ]
 }
 
-/// Players 1 and 2 on T, 3 and 4 on CT, at every tick of `ticks`. A
-/// player's x is its Steam ID and its y is the tick.
 pub(crate) fn samples(ticks: std::ops::RangeInclusive<i32>) -> TickSamples {
     let mut samples = TickSamples::default();
     for tick in ticks {
@@ -118,8 +112,6 @@ pub(crate) fn two_round_demo() -> DecodedDemo {
     }
 }
 
-/// The two-round demo with one of everything else that can happen, all of
-/// it in round 1, which is what the stores in these tests are filled with.
 pub(crate) fn eventful_demo() -> DecodedDemo {
     let mut demo = two_round_demo();
     let at = |tick: i32| Tick(tick);
@@ -156,7 +148,6 @@ pub(crate) fn eventful_demo() -> DecodedDemo {
     demo
 }
 
-/// A bullet from player 2's AK, as the demo tells where it left and how.
 fn an_ak_shot(tick: Tick) -> DecodedShot {
     DecodedShot {
         tick,
@@ -174,7 +165,6 @@ fn an_ak_shot(tick: Tick) -> DecodedShot {
     }
 }
 
-/// A flash seen for four ticks, which goes off at the last of them.
 fn add_a_flash(demo: &mut DecodedDemo) {
     let at = |tick: i32| Tick(tick);
     for tick in 112..=115 {

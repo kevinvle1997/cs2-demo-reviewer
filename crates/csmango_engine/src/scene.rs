@@ -7,14 +7,12 @@ use crate::facts::RoundTicks;
 use crate::maps::{MapProjection, radar_pos};
 use crate::types::{PlayerSlot, Side, Tick};
 
-/// A position in pixels of the map image.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RadarPos {
     pub x: f32,
     pub y: f32,
 }
 
-/// A position in window pixels, relative to the panel's top left corner.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ScreenPos {
     pub x: f32,
@@ -33,7 +31,6 @@ pub struct PanelSize {
     pub height: f32,
 }
 
-/// Radar pixels to window pixels: scale, then shift.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ViewTransform {
     pub scale: f32,
@@ -47,7 +44,6 @@ pub fn screen_pos(radar: RadarPos, view: &ViewTransform) -> ScreenPos {
     }
 }
 
-/// The view that shows the whole radar image, centered in the panel.
 pub fn view_fitting(panel: PanelSize) -> ViewTransform {
     let scale = panel.width.min(panel.height) / RADAR_IMAGE_SIDE;
     let shown_side = RADAR_IMAGE_SIDE * scale;
@@ -60,16 +56,12 @@ pub fn view_fitting(panel: PanelSize) -> ViewTransform {
     }
 }
 
-/// A part of the radar image, in its pixels: what a zoomed view shows.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RadarBox {
     pub min: RadarPos,
     pub max: RadarPos,
 }
 
-/// The view that shows `focus` as large as the panel allows, centered,
-/// never smaller than the whole image fitted and never more than
-/// `most_zoom` times that.
 pub fn view_focusing(panel: PanelSize, focus: RadarBox, most_zoom: f32) -> ViewTransform {
     let fitted = view_fitting(panel);
     let side = (focus.max.x - focus.min.x)
@@ -90,8 +82,6 @@ pub fn view_focusing(panel: PanelSize, focus: RadarBox, most_zoom: f32) -> ViewT
     }
 }
 
-/// Ten dots that move the way players do, with no demo behind them. It
-/// stands in for a round until a real one can be loaded.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TestScene<'a> {
     pub at: Duration,
@@ -100,29 +90,22 @@ pub struct TestScene<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DotMark {
-    /// Whose mark it is, so the window can write the player's name by it.
     pub slot: PlayerSlot,
     pub center: ScreenPos,
     pub radius: f32,
     pub side: Side,
     pub alive: bool,
-    /// Where the player looks, as a direction on screen: x to the right and
-    /// y downward, of length 1.
     pub facing: ScreenPos,
 }
 
-/// A grenade at one moment: on its way, or doing what it does where it
-/// landed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GrenadeMark {
     pub center: ScreenPos,
-    /// The size of the thing in the air, or of the area it covers.
     pub radius: f32,
     pub kind: GrenadeKind,
     pub flying: bool,
 }
 
-/// What a bomb that nobody carries is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BombShown {
     Dropped,
@@ -138,7 +121,6 @@ pub struct BombMark {
     pub shown: BombShown,
 }
 
-/// The room a player's name takes beside their dot.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct LabelBox {
     pub left: f32,
@@ -160,9 +142,6 @@ impl LabelBox {
     }
 }
 
-/// Moves labels down until none lies over another, so the names of players
-/// who stand together read as a list. The highest label keeps its place and
-/// each one after it goes under whatever it would cover, `gap` apart.
 pub fn stack_labels(labels: &mut [LabelBox], gap: f32) {
     let mut order: Vec<usize> = (0..labels.len()).collect();
     order.sort_by(|a, b| labels[*a].top.total_cmp(&labels[*b].top));
@@ -178,16 +157,12 @@ pub fn stack_labels(labels: &mut [LabelBox], gap: f32) {
     }
 }
 
-/// What the canvas draws, in order: the radar image, the areas grenades
-/// cover, the dots, the grenades in the air, then the bomb.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DrawList {
     pub radar: ScreenRect,
     pub dots: Vec<DotMark>,
     pub grenades: Vec<GrenadeMark>,
-    /// `None` while a player carries it.
     pub bomb: Option<BombMark>,
-    /// The moment under review, while the replay is in it.
     pub spot: Option<SpotMarks>,
 }
 
@@ -195,18 +170,12 @@ pub struct DrawList {
 /// the rule measured, in panel pixels.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SpotMarks {
-    /// Drawn in full and named; everyone else is dimmed.
     pub involved: Vec<PlayerSlot>,
-    /// From each enemy in the fight to the player.
     pub lines: Vec<(ScreenPos, ScreenPos)>,
-    /// The distance the rule held the nearest teammate to, as a ring
-    /// around the player: its center and radius.
     pub ring: Option<(ScreenPos, f32)>,
-    /// To the nearest living teammate, and how far that is in game units.
     pub teammate: Option<(ScreenPos, ScreenPos, f32)>,
 }
 
-/// Refills `out` in place, so a playing replay allocates nothing per frame.
 pub fn fill_draw_list(scene: &TestScene<'_>, out: &mut DrawList) {
     out.radar = ScreenRect {
         top_left: screen_pos(RadarPos::default(), scene.view),
@@ -235,7 +204,6 @@ fn test_dot_side(dot: usize) -> Side {
     if first_half { Side::T } else { Side::Ct }
 }
 
-/// Each dot circles its own point at its own pace, all inside the image.
 fn test_dot_pos(dot: usize, at: Duration) -> RadarPos {
     const ORBIT_RADIUS: f32 = 110.0;
     const SLOWEST_LAP_SECONDS: f32 = 12.0;
@@ -250,11 +218,9 @@ fn test_dot_pos(dot: usize, at: Duration) -> RadarPos {
     }
 }
 
-/// One moment of a stored round: where every player is at `tick`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ReplayScene<'a> {
     pub ticks: &'a RoundTicks,
-    /// The moment shown, with a fraction between two ticks.
     pub tick: f64,
     pub projection: &'a MapProjection,
     pub view: &'a ViewTransform,
@@ -275,8 +241,6 @@ pub fn fill_replay_draw_list(scene: &ReplayScene<'_>, out: &mut DrawList) {
     }
 }
 
-/// A player's mark at the scene's moment: between two ticks it stands part
-/// of the way from one to the other, so motion is smooth at any refresh rate.
 fn replay_dot(slot: PlayerSlot, scene: &ReplayScene<'_>) -> Option<DotMark> {
     let ticks = scene.ticks;
     let whole = scene.tick.floor();
@@ -301,7 +265,6 @@ fn replay_dot(slot: PlayerSlot, scene: &ReplayScene<'_>) -> Option<DotMark> {
         radius: PLAYER_DOT_RADIUS * scene.view.scale,
         side,
         alive: ticks.alive[row],
-        // Yaw turns counter-clockwise from east, and screen y points down.
         facing: ScreenPos {
             x: yaw.cos(),
             y: -yaw.sin(),

@@ -1,17 +1,14 @@
-//! The clip planner against matches written out by hand, the trigger
-//! list against its promises, and the recorder's passes and checks.
-
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
 
 use csmango_engine::{
-    ArchiveFile, ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipView, Death, DriverError,
-    Engagement, Evidence, EvidenceKind, Fighter, Finding, Flag, Follows, Language, MatchId,
-    MatchModel, Measure, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecordingJob,
-    RecordingPlan, RoundFact, Settings, Side, Spot, TRIGGERS, Take, Team, Then, Tick, WatchRequest,
-    clip_file, clip_stem, plan_clips, record_clips, recording_passes, recording_time_limit,
-    rule_of, words_in,
+    ArchiveFile, ClipAnchor, ClipInput, ClipOutcome, ClipRequest, ClipSettings, ClipView, Death,
+    DriverError, Engagement, Evidence, EvidenceKind, Fighter, Finding, Flag, Language, MatchId,
+    MatchModel, Measure, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecorderStep,
+    RecordingJob, RecordingPlan, RoundFact, Settings, Side, Spot, TRIGGERS, Team, Tick,
+    TriggerSource, WatchRequest, clip_file, clip_stem, plan_clips, record_clips, recording_passes,
+    recording_time_limit, rule_of, words_in,
 };
 
 const ME: PlayerSlot = PlayerSlot(0);
@@ -32,7 +29,6 @@ fn round() -> RoundFact {
     }
 }
 
-/// My death in round 3, to the killer, at the death tick.
 fn death() -> Death {
     Death {
         round: 3,
@@ -63,7 +59,6 @@ fn fighter(player: PlayerSlot) -> Fighter {
     }
 }
 
-/// The fight I lost, whose first bullet came at `first`.
 fn lost_fight(first: i32) -> Engagement {
     Engagement {
         round: 3,
@@ -244,7 +239,7 @@ fn every_trigger_has_its_own_key_its_words_and_a_rule_behind_its_flag() {
     for trigger in TRIGGERS {
         let name = format!("clip_trigger_{}", trigger.key);
         assert!(words.placeholders(&name).is_some(), "{name} has its words");
-        if let Follows::Flag(flag) = trigger.follows {
+        if let TriggerSource::Flag(flag) = trigger.follows {
             assert!(
                 rule_of(flag, RULES).is_some(),
                 "a rule in the list raises the flag {} follows",
@@ -277,8 +272,6 @@ fn a_clips_file_is_named_by_match_player_round_kill_and_view() {
     );
 }
 
-/// Two deaths of mine: one in round 3, and one `gap` ticks after its
-/// clip ends.
 fn two_deaths(gap: i32) -> RecordingPlan {
     let second = Death {
         order: 6,
@@ -314,12 +307,12 @@ fn the_two_views_of_a_death_are_recorded_in_two_passes_through_the_demo() {
     );
     assert_eq!(
         first.takes[1].then,
-        Then::NextPass,
+        RecorderStep::NextPass,
         "then the demo is gone through again"
     );
     assert_eq!(
         passes[1].takes[1].then,
-        Then::Quit,
+        RecorderStep::Quit,
         "the last take closes the game"
     );
 }
@@ -331,12 +324,12 @@ fn the_recorder_skips_ahead_to_a_far_clip_and_plays_on_to_a_near_one() {
     let next_look = DEATH + 128 + 2_000 - 64;
     assert_eq!(
         far[0].takes[0].then,
-        Then::JumpTo(Tick(next_look - 16)),
+        RecorderStep::JumpTo(Tick(next_look - 16)),
         "more than three seconds to the next clip is worth a jump"
     );
     assert_eq!(
         near[0].takes[0].then,
-        Then::PlayOn,
+        RecorderStep::PlayOn,
         "a clip that starts within three seconds is reached by playing on"
     );
 }
@@ -360,8 +353,11 @@ impl RecorderDriver for Recorder {
         Ok(self.0)
     }
 
-    fn record(&self, job: &RecordingJob<'_>, _: Duration) -> Result<Vec<Take>, DriverError> {
-        Ok(vec![Take::Recorded { bytes: 1 }; job.plan.clips.len()])
+    fn record(&self, job: &RecordingJob<'_>, _: Duration) -> Result<Vec<ClipOutcome>, DriverError> {
+        Ok(vec![
+            ClipOutcome::Recorded { bytes: 1 };
+            job.plan.clips.len()
+        ])
     }
 
     fn watch(&self, _: &WatchRequest<'_>) -> Result<(), DriverError> {
@@ -373,7 +369,7 @@ impl RecorderDriver for Recorder {
     }
 }
 
-fn recorded_with(facts: RecorderFacts) -> Result<Vec<Take>, Problem> {
+fn recorded_with(facts: RecorderFacts) -> Result<Vec<ClipOutcome>, Problem> {
     let plan = RecordingPlan {
         clips: default_plan(&model(vec![death()], Vec::new())),
     };
@@ -396,7 +392,7 @@ fn the_recorder_starts_only_with_the_game_found_closed_and_its_program_there() {
         game_running: false,
     };
     let cases = [
-        (ready, Ok(vec![Take::Recorded { bytes: 1 }; 2])),
+        (ready, Ok(vec![ClipOutcome::Recorded { bytes: 1 }; 2])),
         (
             RecorderFacts {
                 game_found: false,

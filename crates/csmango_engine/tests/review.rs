@@ -20,8 +20,6 @@ fn killed_by(tick: i32, victim: u64, attacker: u64) -> DecodedKill {
     }
 }
 
-/// The eventful demo, in which a CT dies untraded in a round the CTs win,
-/// with a T dying untraded five ticks later in the same round.
 fn two_deaths() -> MatchFacts {
     let mut demo = eventful_demo();
     demo.kills.insert(2, killed_by(125, 1, 4));
@@ -175,7 +173,6 @@ fn the_model_joins_a_flash_to_the_blinds_it_caused() {
     );
 }
 
-/// A rule that always breaks.
 struct Broken;
 
 static BROKEN: RuleSpec = RuleSpec {

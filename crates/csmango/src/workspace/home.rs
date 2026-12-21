@@ -19,7 +19,7 @@ use gpui_kit::{
 
 use super::{Library, Screen, Workspace};
 use crate::panels::library::{Reviewed, result, reviewed};
-use crate::store_thread::Ask;
+use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
 /// Home reads as one board up to here; wider, the tiles drift apart.
@@ -160,7 +160,7 @@ impl Workspace {
         let store = library.store.clone();
         let start = style::main_button("home-start-review", "Start review")
             .icon(Ic::Play)
-            .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)));
+            .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
         let all = style::quiet_button("home-all-matches", "All matches").on_click(
             cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
         );
@@ -218,7 +218,7 @@ impl Workspace {
                 let store = library.store.clone();
                 let match_id = row.match_id;
                 recent_row(place, row, cx)
-                    .on_click(move |_, _, _| store.ask(Ask::OpenMatch(match_id)))
+                    .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .child(how_it_went(row, board.me, judgments, cx))
             });
         let all = style::small(style::ghost_button("home-recent-all", "All matches")).on_click(

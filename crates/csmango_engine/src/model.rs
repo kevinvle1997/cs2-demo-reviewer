@@ -15,34 +15,23 @@ use crate::shots::{AimRound, Shot, round_shots};
 use crate::types::{PlayerSlot, Side, Team, Tick};
 use crate::weapons::{WeaponTable, weapon_table};
 
-/// One kill, seen from the player who died, with what the rules ask of it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Death {
     pub round: u16,
-    /// The kill's place among its round's kills, from 0. It names the kill
-    /// in a finding's key, where a tick would change with every re-decode.
     pub order: u16,
     pub tick: Tick,
     pub victim: PlayerSlot,
     pub side: Side,
-    /// The enemy who did it. `None` for a teammate, a fall or the bomb.
     pub killer: Option<PlayerSlot>,
     pub spot: Spot,
-    /// Where the enemy stood.
     pub killer_spot: Option<Spot>,
-    /// An index into the match's names: where the victim stood.
     pub place: u16,
-    /// Ticks until the killer died to the victim's team, in the same round.
     pub traded_after: Option<i32>,
-    /// Teammates alive at the tick of the death.
     pub teammates_alive: u8,
-    /// How far the nearest of them stood.
     pub nearest_teammate: Option<f32>,
-    /// The round was already won or lost.
     pub after_the_end: bool,
 }
 
-/// Someone a flash blinded, other than its thrower.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Blinded {
     pub player: PlayerSlot,
@@ -50,44 +39,30 @@ pub struct Blinded {
     pub teammate: bool,
 }
 
-/// A flash or an HE grenade that went off, with what it did to whom.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GrenadeEffect {
     pub round: u16,
-    /// The grenade's place among its round's grenades, from 0.
     pub order: u16,
     pub kind: GrenadeKind,
     pub thrower: PlayerSlot,
-    /// When it went off.
     pub tick: Tick,
     pub blinded: Vec<Blinded>,
-    /// Health taken off enemies, as the game reports each hit.
     pub enemy_damage: u16,
     pub team_damage: u16,
-    /// The round was already won or lost.
     pub after_the_end: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchModel {
-    /// Each roster slot's team.
     pub teams: Vec<Team>,
-    /// By round, then slot.
     pub player_rounds: Vec<PlayerRound>,
-    /// In the order of the kill table.
     pub deaths: Vec<Death>,
-    /// In the order of the grenade table.
     pub grenades: Vec<GrenadeEffect>,
-    /// Every bullet from a gun, by round, then in the order fired.
     pub shots: Vec<Shot>,
-    /// By round, then by when each began.
     pub engagements: Vec<Engagement>,
-    /// What each player had, by round then slot.
     pub gear: Vec<Gear>,
 }
 
-/// A fight that ended with one of the two killing the other, seen from
-/// the one who died.
 #[derive(Clone, Copy, Debug)]
 pub struct LostDuel<'a> {
     pub engagement: &'a Engagement,
@@ -97,7 +72,6 @@ pub struct LostDuel<'a> {
 }
 
 impl MatchModel {
-    /// Every fight somebody lost, in the order of the engagements.
     pub fn lost_duels(&self) -> impl Iterator<Item = LostDuel<'_>> {
         self.engagements.iter().filter_map(|engagement| {
             let died = usize::from(engagement.died?);
@@ -114,7 +88,6 @@ impl MatchModel {
         })
     }
 
-    /// The bullets one fighter of an engagement meant for the other.
     pub fn bullets_at<'a>(
         &'a self,
         engagement: &'a Engagement,
@@ -151,7 +124,6 @@ pub fn match_model(facts: &MatchFacts) -> MatchModel {
     }
 }
 
-/// The shots and the engagements of every round.
 fn aim_model(
     facts: &MatchFacts,
     teams: &[Team],
@@ -178,7 +150,6 @@ fn aim_model(
     (shots, engagements)
 }
 
-/// One round's kills with what places them.
 struct RoundScene<'a> {
     round: &'a RoundFact,
     kills: &'a [KillFact],
@@ -212,8 +183,6 @@ pub(crate) fn round_ticks(ticks: &[RoundTicks], round: u16) -> Option<&RoundTick
         .or_else(|| ticks.iter().find(|ticks| ticks.round == round))
 }
 
-/// A kill whose victim has no sample at its tick is left out: the rules
-/// would have nowhere to put it.
 fn death(scene: &RoundScene<'_>, index: usize) -> Option<Death> {
     let kill = scene.kills.get(index)?;
     let team = team_of(scene.teams, kill.victim)?;
@@ -251,9 +220,6 @@ fn spot_at(ticks: &RoundTicks, row: usize) -> Spot {
     }
 }
 
-/// How many of the victim's teammates were alive at the kill, and how far
-/// the nearest stood. The victim's own sample is already a dead one at
-/// that tick, and so is that of a teammate who died in the same tick.
 fn teammates(scene: &RoundScene<'_>, kill: &KillFact, spot: Spot) -> (u8, Option<f32>) {
     let team = team_of(scene.teams, kill.victim);
     let mut alive = 0;
@@ -306,7 +272,6 @@ fn grenade_effects(facts: &MatchFacts, teams: &[Team]) -> Vec<GrenadeEffect> {
     effects
 }
 
-/// What a grenade is joined to.
 struct Joined<'a> {
     facts: &'a MatchFacts,
     teams: &'a [Team],
@@ -336,7 +301,6 @@ fn grenade_effect(grenade: &GrenadeFact, joined: &Joined<'_>) -> Option<GrenadeE
     })
 }
 
-/// Who threw a grenade and when it went off.
 struct Thrown {
     thrower: PlayerSlot,
     tick: Tick,
@@ -355,7 +319,6 @@ fn blinded(thrown: &Thrown, joined: &Joined<'_>) -> Vec<Blinded> {
         .collect()
 }
 
-/// The health an HE grenade took off enemies, then off teammates.
 fn he_damage(thrown: &Thrown, joined: &Joined<'_>) -> (u16, u16) {
     let team = team_of(joined.teams, thrown.thrower);
     let hits = damages_at(&joined.facts.events.damages, thrown.tick)
@@ -373,17 +336,14 @@ fn he_damage(thrown: &Thrown, joined: &Joined<'_>) -> (u16, u16) {
     (enemy, own_team)
 }
 
-/// The game's own name for an HE grenade in a damage row.
 const HE_DAMAGE_NAME: &str = "hegrenade";
 
-/// The blinds within a moment of a tick. Blinds are stored in tick order.
 fn blinds_at(blinds: &[BlindFact], tick: Tick) -> &[BlindFact] {
     let first = blinds.partition_point(|blind| blind.tick.0 < tick.0 - EFFECT_JOIN_TICKS);
     let end = blinds.partition_point(|blind| blind.tick.0 <= tick.0 + EFFECT_JOIN_TICKS);
     blinds.get(first..end).unwrap_or_default()
 }
 
-/// The hits within a moment of a tick. Hits are stored in tick order.
 fn damages_at(damages: &[DamageFact], tick: Tick) -> &[DamageFact] {
     let first = damages.partition_point(|hit| hit.tick.0 < tick.0 - EFFECT_JOIN_TICKS);
     let end = damages.partition_point(|hit| hit.tick.0 <= tick.0 + EFFECT_JOIN_TICKS);

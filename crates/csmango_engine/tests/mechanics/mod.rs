@@ -1,7 +1,3 @@
-//! The mechanics rules against fights written out by hand: slot 0 shoots
-//! at slot 2 and loses to them at the tick of the death the other
-//! scenarios use.
-
 use csmango_engine::{
     Aim, Death, Engagement, Fighter, Flag, Hit, MatchModel, Metric, MetricKind, PlayerSlot,
     RuleInput, Shot, Tick, WeaponClass, match_model,
@@ -10,8 +6,6 @@ use csmango_engine::{
 use super::common::{facts_of, two_round_demo};
 use super::{Scenario, death, rule_named, scenario, spot};
 
-/// A rifle bullet slot 0 fired at slot 2 standing still, the `order`th of
-/// a spray, which passed close and did not land.
 fn bullet(order: u8) -> Shot {
     Shot {
         round: 1,
@@ -61,7 +55,6 @@ fn fighter(player: u8) -> Fighter {
     }
 }
 
-/// A fight slot 0 lost to slot 2, in which slot 0 was this fighter.
 fn lost(loser: Fighter) -> Engagement {
     Engagement {
         round: 1,
@@ -119,8 +112,6 @@ fn counter_strafe_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// A spray of `bullets` whose first three pass `opening` degrees from the
-/// enemy and whose later ones pass `later` degrees from them.
 fn spray(bullets: u8, opening: f32, later: f32) -> Vec<Shot> {
     let off = |order| if order < 3 { opening } else { later };
     let shot = |order| Shot {
@@ -209,7 +200,6 @@ pub(crate) fn scenarios() -> Vec<Scenario> {
     all
 }
 
-/// What a rule measures over these shots, at its default thresholds.
 fn measured(rule: &str, shots: Vec<Shot>) -> Vec<Metric> {
     let (facts, _) = facts_of(two_round_demo());
     let facts = facts.expect("the two-round demo passes the gate");

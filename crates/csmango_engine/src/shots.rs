@@ -1,8 +1,3 @@
-//! The shots-and-hits model: every bullet fired from a gun, with how fast
-//! its shooter was moving, whom it was meant for and whether it landed.
-//! Built from one round's stored facts, so the aim view builds it for the
-//! round on screen and the rules for every round of a match.
-
 use crate::aim::{Aim, Body, Spot, angle_off_body, eye};
 use crate::constants::{SPRAY_GAP_TICKS, TARGET_CONE_DEGREES};
 use crate::event_facts::{DamageFact, ShotFact};
@@ -11,68 +6,47 @@ use crate::scoreboard::team_of;
 use crate::types::{PlayerSlot, Team, Tick};
 use crate::weapons::{Gun, WeaponClass, WeaponTable};
 
-/// Everything the aim model reads of one round.
 #[derive(Clone, Copy)]
 pub struct AimRound<'a> {
     pub guns: &'a WeaponTable,
-    /// Each roster slot's team.
     pub teams: &'a [Team],
     pub round: &'a RoundFact,
-    /// The round's own rows of each table, in tick order.
     pub kills: &'a [KillFact],
     pub shots: &'a [ShotFact],
     pub damages: &'a [DamageFact],
     pub ticks: &'a RoundTicks,
 }
 
-/// What a bullet did to the first enemy it hit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Hit {
     pub victim: PlayerSlot,
     pub head: bool,
-    /// Health taken off, as the game reports it.
     pub damage: u16,
 }
 
-/// One bullet from a gun.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Shot {
     pub round: u16,
-    /// The shot's place among its round's shots, from 0. It names the
-    /// shot in a finding's key.
     pub order: u16,
     pub tick: Tick,
     pub shooter: PlayerSlot,
     pub class: WeaponClass,
-    /// The shooter's eye.
     pub eye: Spot,
-    /// The way the bullet left: the view with the recoil added.
     pub aim: Aim,
-    /// How fast the shooter moved over the ground, in units a second.
     pub speed: f32,
-    /// The fastest the shooter can move with that gun, scoped or not.
     pub top_speed: f32,
     pub airborne: bool,
-    /// How many bullets the shooter had fired just before it without a
-    /// pause: 0 for a first bullet.
     pub spray: u8,
-    /// The enemy it hit, or else the enemy nearest to its way, if any
-    /// was near enough to have been meant.
     pub target: Option<PlayerSlot>,
-    /// How far the bullet's way was from the target's body, in degrees.
     pub off: Option<f32>,
     pub hit: Option<Hit>,
 }
 
 impl Shot {
-    /// Whether the shooter was moving too fast for the gun to be accurate:
-    /// in the air, or over the ground faster than a share of the fastest
-    /// the gun lets them run.
     pub fn moving(&self, accurate_share: f32) -> bool {
         self.airborne || self.speed > self.accurate_speed(accurate_share)
     }
 
-    /// The speed under which the gun is accurate, in units a second.
     pub fn accurate_speed(&self, accurate_share: f32) -> f32 {
         self.top_speed * accurate_share
     }
@@ -95,14 +69,12 @@ pub fn round_shots(input: &AimRound<'_>) -> Vec<Shot> {
     shots
 }
 
-/// A shot fact with what is known of it before the ticks are read.
 struct Fired<'a> {
     fact: &'a ShotFact,
     gun: &'a Gun,
     order: u16,
 }
 
-/// A shot whose shooter has no sample at its tick is left out.
 fn shot(input: &AimRound<'_>, fired: &Fired<'_>) -> Option<Shot> {
     let fact = fired.fact;
     let ticks = input.ticks;
@@ -136,8 +108,6 @@ fn shot(input: &AimRound<'_>, fired: &Fired<'_>) -> Option<Shot> {
     })
 }
 
-/// A shot the demo gives no bullet for is taken to leave the shooter's
-/// eye along their view.
 fn eye_and_aim(ticks: &RoundTicks, row: usize, fact: &ShotFact) -> (Spot, Aim) {
     match fact.bullet {
         Some(bullet) => (
@@ -161,8 +131,6 @@ fn eye_and_aim(ticks: &RoundTicks, row: usize, fact: &ShotFact) -> (Spot, Aim) {
     }
 }
 
-/// A sniper's scope drops in the tick of the shot, so the tick before
-/// counts too.
 fn scoped(ticks: &RoundTicks, row: usize) -> bool {
     let before = row
         .checked_sub(1)
@@ -185,8 +153,6 @@ fn body_at(ticks: &RoundTicks, row: usize) -> Body {
     }
 }
 
-/// How many bullets the shooter fired just before this one without a
-/// pause longer than a spray allows.
 fn spray_index(earlier: &[Shot], fact: &ShotFact) -> u8 {
     let last = earlier
         .iter()
@@ -196,8 +162,6 @@ fn spray_index(earlier: &[Shot], fact: &ShotFact) -> u8 {
     in_the_same_spray.map_or(0, |last| last.spray.saturating_add(1))
 }
 
-/// What the bullet did: the gun hits its shooter landed on an enemy in the
-/// tick of the shot. The first enemy hit counts, with all it took from them.
 fn hit(input: &AimRound<'_>, fact: &ShotFact) -> Option<Hit> {
     let team = team_of(input.teams, fact.shooter);
     let first = input.damages.partition_point(|hit| hit.tick < fact.tick);
@@ -215,10 +179,8 @@ fn hit(input: &AimRound<'_>, fact: &ShotFact) -> Option<Hit> {
     })
 }
 
-/// The game's own word for a hit to the head.
 const HEAD_HIT_GROUP: &str = "head";
 
-/// The living enemy whose body is nearest to the bullet's way.
 fn nearest_enemy(input: &AimRound<'_>, fact: &ShotFact, from: (Spot, Aim)) -> Option<PlayerSlot> {
     let ticks = input.ticks;
     let team = team_of(input.teams, fact.shooter);

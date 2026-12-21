@@ -32,19 +32,16 @@ pub fn plan_frames(refresh: Duration, cost_p99: Duration) -> FramePlan {
     FramePlan { budget, redraw }
 }
 
-/// One frame as the frame loop saw it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Frame {
     /// Time since the frame before it.
     pub gap: Duration,
-    /// UI-thread time spent producing it.
     pub cost: Duration,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameReading {
     pub frames: u32,
-    /// The usual gap between frames.
     pub refresh: Duration,
     pub cost_p50: Duration,
     pub cost_p99: Duration,
@@ -67,7 +64,6 @@ pub fn refresh_interval(
     }
 }
 
-/// The most recent frames, bounded at `FRAMES_REMEMBERED`.
 #[derive(Debug, Default, PartialEq)]
 pub struct FrameTimes {
     frames: VecDeque<Frame>,

@@ -1,6 +1,3 @@
-//! Catching stored matches up: as sentences for a person, or as worker
-//! lines for the app, the same lines an import prints.
-
 use std::cell::RefCell;
 use std::io::{self, Write};
 use std::time::Instant;
@@ -16,19 +13,16 @@ use crate::lines::{write_failed, write_line};
 use crate::report::{now, write_diagnostics};
 use crate::{Console, sentence_for};
 
-/// One catch-up command line's drivers, and whether it prints worker lines.
 pub(crate) struct CatchUpRun<'a> {
     pub(crate) opened: &'a Opened,
     pub(crate) lines: bool,
 }
 
-/// One match caught up, and how.
 struct CaughtUp<'a> {
     match_id: MatchId,
     outcome: &'a CatchUpOutcome,
 }
 
-/// Whether the match is current now. What it did is already written.
 pub(crate) fn catch_up_one(
     item: &str,
     run: &CatchUpRun<'_>,
@@ -66,8 +60,6 @@ pub(crate) fn catch_up_one(
     }
 }
 
-/// Catches the match up. With worker lines on, each stage is written as
-/// it starts; the first failure to write one is returned after the run.
 fn caught_up_with_stages(
     match_id: MatchId,
     run: &CatchUpRun<'_>,
@@ -97,7 +89,6 @@ fn caught_up_with_stages(
     })
 }
 
-/// How a catch-up went, with what the system said along the way.
 struct Attempt {
     caught_up: Result<CatchUpOutcome, Problem>,
     diagnostics: Vec<String>,

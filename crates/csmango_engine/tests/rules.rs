@@ -1,7 +1,3 @@
-//! Every rule against scenarios written out by hand: one that it flags,
-//! ones that it does not, and one just to each side of every threshold.
-//! The structural tests hold the rule list itself to its promises.
-
 use std::collections::BTreeSet;
 
 use csmango_engine::{
@@ -17,7 +13,6 @@ mod mechanics;
 
 use common::{facts_of, two_round_demo};
 
-/// Which side of a threshold a scenario sits on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Edge {
     Under,
@@ -27,15 +22,12 @@ enum Edge {
 struct Scenario {
     rule: &'static str,
     what: &'static str,
-    /// The threshold this scenario sits just to one side of.
     edge: Option<(&'static str, Edge)>,
     deaths: Vec<Death>,
     grenades: Vec<GrenadeEffect>,
     shots: Vec<Shot>,
     engagements: Vec<Engagement>,
-    /// The demo the facts come from, when not the two-round demo.
     demo: Option<DecodedDemo>,
-    /// The players' gear, when not what the demo gives.
     gear: Option<Vec<Gear>>,
     flags: Vec<Flag>,
 }
@@ -44,7 +36,6 @@ fn spot(x: f32) -> Spot {
     Spot { x, y: 0.0, z: 0.0 }
 }
 
-/// A death the untraded-death rule flags as isolated.
 fn death() -> Death {
     Death {
         round: 1,
@@ -63,7 +54,6 @@ fn death() -> Death {
     }
 }
 
-/// A flash by slot 0 that blinded nobody.
 fn flash() -> GrenadeEffect {
     GrenadeEffect {
         round: 1,
@@ -287,7 +277,6 @@ fn no_effect_scenarios() -> Vec<Scenario> {
     ]
 }
 
-/// A death at `x` to a killer at `killer_x`, in a round.
 fn dies(round: u16, x: f32, killer_x: f32) -> Death {
     Death {
         round,
@@ -297,7 +286,6 @@ fn dies(round: u16, x: f32, killer_x: f32) -> Death {
     }
 }
 
-/// Two deaths in one spot to one angle, then a third.
 fn twice_then(third: Death) -> Vec<Death> {
     vec![dies(1, 0.0, 1000.0), dies(2, 0.0, 1000.0), third]
 }

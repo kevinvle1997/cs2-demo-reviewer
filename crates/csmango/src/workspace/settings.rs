@@ -13,9 +13,9 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 
-use super::{SETTINGS_PARTS, SettingsPart, Shows, Workspace};
+use super::{SETTINGS_PARTS, SettingsPart, WindowContent, Workspace};
 use crate::panels::this_build;
-use crate::store_thread::Ask;
+use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
 /// The list of parts beside the page.
@@ -213,7 +213,7 @@ impl Workspace {
 
     /// How each part stands, at a glance.
     fn overview_tiles(&self, cx: &Context<Self>) -> Div {
-        let Shows::Library(library) = &self.shows else {
+        let WindowContent::Library(library) = &self.shows else {
             return div();
         };
         let tiles = overview_facts(library, cx);
@@ -239,16 +239,16 @@ impl Workspace {
             return div();
         };
         let body: AnyElement = match (part, &self.shows) {
-            (SettingsPart::Account, Shows::Library(library)) => {
+            (SettingsPart::Account, WindowContent::Library(library)) => {
                 self.account_group(library, cx).into_any_element()
             }
-            (SettingsPart::Library, Shows::Library(library)) => {
+            (SettingsPart::Library, WindowContent::Library(library)) => {
                 library.folders.clone().into_any_element()
             }
-            (SettingsPart::Clips, Shows::Library(library)) => {
+            (SettingsPart::Clips, WindowContent::Library(library)) => {
                 library.recording.clone().into_any_element()
             }
-            (SettingsPart::Thresholds, Shows::Library(library)) => {
+            (SettingsPart::Thresholds, WindowContent::Library(library)) => {
                 library.thresholds.clone().into_any_element()
             }
             (SettingsPart::Appearance, _) => self.appearance(cx).into_any_element(),
@@ -259,7 +259,7 @@ impl Workspace {
                 facts_card(cx).child(self.frames.clone()).into_any_element()
             }
             (SettingsPart::Updates, _) => self.updates.clone().into_any_element(),
-            (_, Shows::Check(_)) => div().into_any_element(),
+            (_, WindowContent::Check(_)) => div().into_any_element(),
         };
         let head = style::row()
             .gap_2p5()
@@ -297,7 +297,7 @@ impl Workspace {
         };
         let store = library.store.clone();
         let not_me = style::small(style::quiet_button("settings-not-me", "Not you?"))
-            .on_click(move |_, _, _| store.ask(Ask::NotMe));
+            .on_click(move |_, _, _| store.ask(StoreRequest::NotMe));
         group.child(
             style::group_row(cx)
                 .child(account_badge(cx))

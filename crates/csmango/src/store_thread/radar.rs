@@ -1,6 +1,3 @@
-//! Radar images on the store thread: read from the maps folder, fetched
-//! once on a thread of their own, and told to the window per map.
-
 use std::path::PathBuf;
 use std::thread;
 use std::time::Instant;
@@ -11,7 +8,7 @@ use csmango_feature_replay::FetchRadarImagesController;
 
 use crate::log_file::append_log;
 
-use super::{MAPS_FOLDER, RadarFetch, Store, Told, Work};
+use super::{MAPS_FOLDER, RadarFetch, Store, StoreEvent, StoreMessage};
 
 impl Store {
     fn radar_file(&self, map: &str) -> Option<PathBuf> {
@@ -19,7 +16,6 @@ impl Store {
         Some(self.data_folder.join(MAPS_FOLDER).join(name))
     }
 
-    /// Each map's radar image once, the first time a listed match is on it.
     pub(super) fn new_map_art(&mut self, matches: &[MatchRow]) -> Vec<(String, Vec<u8>)> {
         let mut art = Vec::new();
         for row in matches {
@@ -38,8 +34,6 @@ impl Store {
         std::fs::read(self.radar_file(map)?).ok()
     }
 
-    /// The download runs on a thread of its own and reports back here, so
-    /// opening the match does not wait for it.
     pub(super) fn fetch_radar_images_once(&mut self) {
         if self.radar_images_asked {
             return;
@@ -56,7 +50,7 @@ impl Store {
                 fetched: controller.fetch().map(|reply| reply.value),
                 took: started.elapsed(),
             };
-            let _ = work.send(Work::RadarImagesFetched(fetch));
+            let _ = work.send(StoreMessage::RadarImagesFetched(fetch));
         });
     }
 
@@ -73,15 +67,12 @@ impl Store {
         match fetch.fetched {
             Ok(images) => {
                 self.keep_radar_images(&images);
-                // The list of matches shows the maps it had no image for.
                 self.list_matches();
             }
             Err(problem) => self.say(&problem),
         }
     }
 
-    /// Writes the images the maps folder does not have yet, and shows the
-    /// one the open match was waiting for.
     fn keep_radar_images(&self, images: &[RadarImage]) {
         // A folder that cannot be made shows up as the images not being kept.
         let _ = std::fs::create_dir_all(self.data_folder.join(MAPS_FOLDER));
@@ -98,7 +89,7 @@ impl Store {
             return;
         };
         if let Some(png) = self.radar_png(map) {
-            self.tell(Told::Radar {
+            self.tell(StoreEvent::Radar {
                 map: map.clone(),
                 png,
             });

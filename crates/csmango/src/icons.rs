@@ -1,14 +1,3 @@
-//! The app's icons: Phosphor's, in place of the Kit's Lucide.
-//!
-//! The Kit asks for its icons by Lucide name (`icons/search.svg`). Each name
-//! the Kit or the app uses is answered here with the Phosphor icon that means
-//! the same thing, drawn in Phosphor's Regular weight: its strokes sit on
-//! whole pixels at 16 px, where Lucide's 2-unit strokes come out 1.33 px wide
-//! and soft. The files and their licence are in `crates/csmango/icons/`.
-//!
-//! A Lucide name with no Phosphor icon below still loads from the Kit, its
-//! strokes thinned to 1.5 units, which is exactly one pixel at 16 px.
-
 use std::borrow::Cow;
 
 use gpui_kit::assets::AllAssets;
@@ -19,7 +8,6 @@ const SVG: &str = ".svg";
 const KIT_STROKE: &str = "stroke-width=\"2\"";
 const THIN_STROKE: &str = "stroke-width=\"1.5\"";
 
-/// Lucide's name for an icon, and the Phosphor icon drawn in its place.
 const PHOSPHOR: &[(&str, &[u8])] = &[
     ("a-large-small", include_bytes!("../icons/text-aa.svg")),
     ("arrow-down", include_bytes!("../icons/arrow-down.svg")),
@@ -217,7 +205,6 @@ const PHOSPHOR: &[(&str, &[u8])] = &[
     ("x", include_bytes!("../icons/x.svg")),
 ];
 
-/// Every asset the Kit ships, with its icons drawn from Phosphor.
 pub(crate) struct Icons;
 
 impl AssetSource for Icons {
@@ -245,8 +232,6 @@ fn phosphor(path: &str) -> Option<&'static [u8]> {
         .map(|(_, svg)| *svg)
 }
 
-/// The same SVG with its 2-unit strokes made 1.5. An icon drawn some other
-/// way is left as it is.
 fn thin_strokes(svg: Cow<'static, [u8]>) -> Cow<'static, [u8]> {
     match std::str::from_utf8(&svg) {
         Ok(text) if text.contains(KIT_STROKE) => {
@@ -284,7 +269,6 @@ mod tests {
         assert!(missing.is_empty(), "no Phosphor icon for {missing:?}");
     }
 
-    /// Every icon the app names itself.
     const APP_ICONS: [Ic; 33] = [
         Ic::Bookmark,
         Ic::ChevronRight,

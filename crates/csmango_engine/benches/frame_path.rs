@@ -1,5 +1,3 @@
-//! The pure part of a replay frame. CI has no graphics card, so this is the
-//! share of the frame budget it can hold.
 use std::hint::black_box;
 use std::time::Duration;
 
@@ -29,7 +27,6 @@ fn scene_builder(criterion: &mut Criterion) {
     });
 }
 
-/// Two minutes of ten players walking: as many rows as a long round stores.
 fn long_round() -> RoundTicks {
     let round = RoundFact {
         number: 1,

@@ -12,15 +12,12 @@ use csmango_engine::{
 
 use super::{Scripted, eventful_demo};
 
-/// A library and its table files, kept in memory.
 #[derive(Default)]
 pub(crate) struct MemoryStore {
     pub(crate) demos: RefCell<Vec<MatchId>>,
     pub(crate) manifests: RefCell<BTreeMap<MatchId, String>>,
     pub(crate) files: RefCell<BTreeMap<PathBuf, Vec<RowGroup>>>,
-    /// When set, every flag column reads back inverted.
     pub(crate) misreads: bool,
-    /// Where demos were unpacked to, in the order they were asked for.
     pub(crate) unpacked: RefCell<Vec<PathBuf>>,
 }
 
@@ -67,8 +64,6 @@ impl LibraryDriver for MemoryStore {
         Ok(DEMO.to_vec())
     }
 
-    /// A packed file here is its packing's first bytes and then the demo
-    /// itself, so unpacking takes the first bytes off.
     fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError> {
         let magic = match packing_of(file) {
             DemoPacking::Plain => 0,
@@ -95,8 +90,6 @@ impl LibraryDriver for MemoryStore {
         Ok(Path::new("staging").join(id.hex()))
     }
 
-    /// A file is described by the shape of what it holds, so a table
-    /// that loses rows no longer matches what a manifest says of it.
     fn file_facts(&self, file: &Path) -> Result<FileFacts, DriverError> {
         let files = self.files.borrow();
         let groups = files.get(file).ok_or_else(|| DriverError {
@@ -165,7 +158,6 @@ fn inverted_if_flags(column: Column) -> Column {
     }
 }
 
-/// The scripted demo under a driver build of the test's choosing.
 pub(crate) struct BuiltBy {
     pub(crate) demo: Scripted,
     pub(crate) driver_version: &'static str,
@@ -201,7 +193,6 @@ pub(crate) fn import(
     import_of(store, eventful_demo(), driver_version)
 }
 
-/// A demo of the test's own under a driver build of its choosing.
 pub(crate) fn import_of(
     store: &MemoryStore,
     demo: DecodedDemo,
@@ -232,7 +223,6 @@ pub(crate) fn match_id(store: &MemoryStore) -> MatchId {
     store.match_id(DEMO)
 }
 
-/// An index kept in memory.
 #[derive(Default)]
 pub(crate) struct MemoryIndex {
     pub(crate) matches: RefCell<Vec<MatchRow>>,
@@ -300,7 +290,6 @@ impl IndexDriver for MemoryIndex {
     }
 }
 
-/// A user file kept in memory, where the app keeps it on disk.
 #[derive(Default)]
 pub(crate) struct MemoryFile(pub(crate) RefCell<Option<String>>);
 

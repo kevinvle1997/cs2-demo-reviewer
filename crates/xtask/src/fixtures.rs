@@ -6,14 +6,12 @@ use std::process::Command;
 
 use sha2::{Digest, Sha256};
 
-/// One sample demo, kept in `fixtures/cache` under `name`.
 struct Fixture {
     name: &'static str,
     url: &'static str,
     sha256: &'static str,
 }
 
-// The URLs and sums are those of manifest.json in github.com/pnxenopoulos/awpy-fixtures.
 const FIXTURES: &[Fixture] = &[Fixture {
     name: "valve-de_mirage-472514809.dem",
     url: "https://github.com/pnxenopoulos/awpy-fixtures/releases/download/valve-de_mirage-472514809/valve-de_mirage-472514809.dem",

@@ -1,7 +1,3 @@
-//! The recorder's config files as HLAE and CS2 are given them, and the
-//! small texts the recorder reads to find Steam, the game and whether it
-//! runs. Nothing here starts a program.
-
 use std::path::{Path, PathBuf};
 
 use csmango_driver_os::{
@@ -23,7 +19,6 @@ fn player(slot: u8, name: &str) -> PlayerFact {
     }
 }
 
-/// My death in round 3 from ticks 4000 to 4400, through `viewer`'s eyes.
 fn clip(view: ClipView, viewer: u8) -> ClipRequest {
     ClipRequest {
         round: 3,
@@ -319,7 +314,6 @@ fn the_frame_size_and_the_bars_are_read_from_what_ffmpeg_prints() {
     assert_eq!(crop_in("no box here"), None);
 }
 
-/// A box as `cropdetect` prints it: width, height, left, top.
 fn crop([width, height, x, y]: [u32; 4]) -> Option<Crop> {
     Some(Crop {
         width,

@@ -1,6 +1,3 @@
-//! The scoreboard of the open match: each team's players, best first,
-//! under a band in the colour of the side the team started on.
-
 use csmango_engine::{PlayerFact, ScoreLine, Side, SteamId, Team, score};
 use csmango_feature_replay::Replay;
 use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
@@ -9,13 +6,11 @@ use crate::style;
 
 /// Wide enough for "100.0" and for the widest column title.
 const NUMBER_WIDTH: f32 = 64.0;
-/// The band over a team is a tint of its starting side's colour.
 const BAND_TINT: f32 = 0.1;
 const BAND_BAR: f32 = 3.0;
 
 const COLUMNS: [&str; 6] = ["K", "D", "A", "ADR", "HS %", "KAST %"];
 
-/// Each team under its band. The user's own row, once known, is marked.
 pub(crate) fn scoreboard_table(replay: &Replay, me: Option<SteamId>, cx: &App) -> Div {
     let open = replay.open();
     let score = score(&open.rounds);
@@ -35,7 +30,6 @@ pub(crate) fn scoreboard_table(replay: &Replay, me: Option<SteamId>, cx: &App) -
     })
 }
 
-/// "STARTED AS T" and the rounds the team won, on a tint of that side.
 fn team_band(side: Side, won: u16, cx: &App) -> Div {
     let color = style::side_color(side, cx);
     let started = match side {
@@ -64,7 +58,6 @@ fn team_band(side: Side, won: u16, cx: &App) -> Div {
         )
 }
 
-/// A team's players with their lines, the most kills first.
 fn team_lines(replay: &Replay, team: Team) -> Vec<(&PlayerFact, &ScoreLine)> {
     let players = replay.open().players.iter();
     let mut lines: Vec<_> = players

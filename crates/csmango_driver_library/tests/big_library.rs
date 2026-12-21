@@ -1,6 +1,3 @@
-//! Budget: the matches a library of 5,000 holds are listed
-//! from its folders in under 50 ms, without opening a manifest.
-
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 

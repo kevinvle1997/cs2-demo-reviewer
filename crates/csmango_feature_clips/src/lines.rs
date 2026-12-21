@@ -1,22 +1,15 @@
-use csmango_engine::{AimAsk, ClipRequest, ClipView, Take, Tick};
+use csmango_engine::{AimAsk, ClipOutcome, ClipRequest, ClipView, Tick};
 
 use crate::plan::MatchClips;
 
-/// One moment of the list: a death with its one or two clips.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ClipLine {
-    /// "Round 7, killed by HObbit".
     pub title: String,
-    /// "6.3 s".
     pub length: String,
-    /// The clip from the player's own eyes, by its place in the plan.
     pub own: usize,
-    /// The clip from the killer's eyes, when there is one.
     pub killer: Option<usize>,
     pub round: u16,
-    /// Where the clips start, and where the replay of the moment does.
     pub from: Tick,
-    /// The fight the Aim view shows for it.
     pub fight: AimAsk,
 }
 
@@ -31,7 +24,6 @@ fn title(clip: &ClipRequest, killer: Option<&ClipRequest>, clips: &MatchClips) -
     }
 }
 
-/// The plan as the list shows it: a line per moment, in match order.
 pub fn clip_lines(clips: &MatchClips) -> Vec<ClipLine> {
     let all = &clips.plan.clips;
     let own = |(place, clip): (usize, &ClipRequest)| (clip.view == ClipView::Own).then_some(place);
@@ -64,7 +56,6 @@ pub fn clip_lines(clips: &MatchClips) -> Vec<ClipLine> {
         .collect()
 }
 
-/// What the list says of one clip's file: its size once it is there.
 pub fn clip_state(kept_bytes: Option<u64>) -> String {
     const MEGABYTE: f64 = 1024.0 * 1024.0;
     match kept_bytes {
@@ -73,8 +64,6 @@ pub fn clip_state(kept_bytes: Option<u64>) -> String {
     }
 }
 
-/// What the list says under a moment's title: its length, and which of
-/// its clips are recorded. `kept` holds each planned clip's file size.
 pub fn line_state(line: &ClipLine, kept: &[Option<u64>]) -> String {
     let of = |clip: usize| kept.get(clip).copied().flatten();
     let (own, killer) = (of(line.own), line.killer.map(of));
@@ -91,8 +80,6 @@ pub fn line_state(line: &ClipLine, kept: &[Option<u64>]) -> String {
     }
 }
 
-/// The line over the list: how many clips there are and how many of them
-/// are recorded.
 pub fn clips_summary(clips: &MatchClips, kept: &[Option<u64>]) -> String {
     let planned = clips.plan.clips.len();
     let recorded = kept.iter().flatten().count();
@@ -100,12 +87,11 @@ pub fn clips_summary(clips: &MatchClips, kept: &[Option<u64>]) -> String {
     format!("{recorded} of {planned} clips, {seconds:.0} s")
 }
 
-/// How a run came out, for a sentence: recorded, missing, skipped.
-pub(crate) fn tally(takes: &[Take]) -> (usize, usize, usize) {
-    let count = |wanted: fn(&Take) -> bool| takes.iter().filter(|take| wanted(take)).count();
+pub(crate) fn tally(takes: &[ClipOutcome]) -> (usize, usize, usize) {
+    let count = |wanted: fn(&ClipOutcome) -> bool| takes.iter().filter(|take| wanted(take)).count();
     (
-        count(|take| matches!(take, Take::Recorded { .. })),
-        count(|take| matches!(take, Take::Missing)),
-        count(|take| matches!(take, Take::Skipped)),
+        count(|take| matches!(take, ClipOutcome::Recorded { .. })),
+        count(|take| matches!(take, ClipOutcome::Missing)),
+        count(|take| matches!(take, ClipOutcome::Skipped)),
     )
 }

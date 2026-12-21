@@ -138,7 +138,6 @@ fn a_match_that_cannot_be_read_is_left_out_with_a_reason_and_the_rest_are_listed
     assert_eq!(refresh.rows.len(), 1, "the sound match is still listed");
 }
 
-/// The match as the review opens it, and its scoreboard.
 fn opened_with_board(store: &MemoryStore, match_id: MatchId) -> (OpenMatch, Vec<ScoreLine>) {
     let ask = MatchAsk {
         match_id,
@@ -207,8 +206,6 @@ fn played(id: u8, score: (u16, u16), line: PlayerLine) -> MatchRow {
     }
 }
 
-/// Three matches the user played, one won, one lost and one tied, and
-/// one they did not.
 fn my_matches() -> [MatchRow; 4] {
     [
         played(1, (13, 9), my_line(Team::A, 4)),
@@ -221,7 +218,6 @@ fn my_matches() -> [MatchRow; 4] {
     ]
 }
 
-/// Two of the first match's flags, judged.
 fn two_judged() -> Judgments {
     let judged = |round: u16| Judgment {
         match_id: MatchId([1; 32]),

@@ -1,12 +1,10 @@
 use crate::demo::DemoHeader;
 use crate::types::{Side, SteamId, Tick};
 
-/// What the demo driver hands over: the demo's own rows, typed and unjudged.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecodedDemo {
     pub header: DemoHeader,
     pub players: Vec<DecodedPlayer>,
-    /// In tick order.
     pub round_events: Vec<RoundEvent>,
     pub kills: Vec<DecodedKill>,
     pub samples: TickSamples,
@@ -14,7 +12,6 @@ pub struct DecodedDemo {
     pub projectiles: ProjectileSamples,
 }
 
-/// Everything else that happened, each list in tick order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct DecodedEvents {
     pub damages: Vec<DecodedDamage>,
@@ -34,7 +31,6 @@ pub struct DecodedPlayer {
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundEvent {
     pub tick: Tick,
-    /// The game's own count of scored rounds when the event fired.
     pub rounds_played: u16,
     pub kind: RoundEventKind,
 }
@@ -58,7 +54,6 @@ pub struct DecodedKill {
     pub assister: Option<SteamId>,
     pub weapon: String,
     pub headshot: bool,
-    /// The assister's part was a flash, not damage.
     pub flash_assist: bool,
 }
 
@@ -68,37 +63,28 @@ pub struct DecodedDamage {
     pub victim: SteamId,
     pub attacker: Option<SteamId>,
     pub weapon: String,
-    /// As the game reports it, which can be more than the victim had left.
     pub health_damage: u16,
     pub armor_damage: u16,
-    /// The game's own word for where the hit landed.
     pub hit_group: String,
     pub health_left: u8,
 }
 
-/// A weapon used: a bullet fired, a knife swung, a grenade let go.
 #[derive(Clone, Debug, PartialEq)]
 pub struct DecodedShot {
     pub tick: Tick,
     pub shooter: SteamId,
     pub weapon: String,
-    /// Where the bullet went, when the weapon fired one and the demo says.
     pub bullet: Option<Bullet>,
 }
 
-/// One bullet as the game fired it, before its random spread.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Bullet {
-    /// The shooter's eye.
     pub x: f32,
     pub y: f32,
     pub z: f32,
-    /// The way the bullet left: the shooter's view with the recoil added.
     pub pitch: f32,
     pub yaw: f32,
-    /// How far the game let the bullet stray, as it reports it.
     pub inaccuracy: f32,
-    /// How deep into a spray the bullet was: 0 for a first bullet.
     pub recoil_index: f32,
 }
 
@@ -115,18 +101,13 @@ pub enum GrenadeKind {
     Flash,
     He,
     Smoke,
-    /// A molotov or an incendiary grenade: the demo's entities do not tell
-    /// them apart.
     Fire,
     Decoy,
 }
 
-/// What a grenade did, or stopped doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrenadeMoment {
-    /// It went off: a flash or HE burst, a smoke or fire or decoy started.
     Effect,
-    /// A smoke, fire or decoy ended.
     Ended,
 }
 
@@ -135,8 +116,6 @@ pub struct DecodedGrenadeEvent {
     pub tick: Tick,
     pub kind: GrenadeKind,
     pub moment: GrenadeMoment,
-    /// The game's number for the thing in the world. It is used again for
-    /// other things later in the match.
     pub entity: i32,
     pub thrower: Option<SteamId>,
     pub x: f32,
@@ -166,15 +145,11 @@ pub struct DecodedBombEvent {
 pub struct DecodedPurchase {
     pub tick: Tick,
     pub buyer: SteamId,
-    /// The game's display name for the item.
     pub item: String,
     pub cost: u16,
-    /// The item was sold back, not bought.
     pub sold: bool,
 }
 
-/// Where each thrown grenade was at each tick it was in the air or lying
-/// in the world, as columns, in tick order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ProjectileSamples {
     pub tick: Vec<Tick>,
@@ -186,17 +161,14 @@ pub struct ProjectileSamples {
     pub z: Vec<f32>,
 }
 
-/// Whether a player was in the game at a tick, and on which side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Presence {
-    /// Not connected, or watching.
     #[default]
     Absent,
     T,
     Ct,
 }
 
-/// One row per player per tick the demo recorded, as columns, in tick order.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TickSamples {
     pub tick: Vec<Tick>,
@@ -214,32 +186,21 @@ pub struct TickSamples {
     pub helmet: Vec<bool>,
     pub defuser: Vec<bool>,
     pub money: Vec<u16>,
-    /// An index into `names`: the weapon in the player's hands.
     pub weapon: Vec<u16>,
-    /// How long the flash that last hit the player lasts, in seconds.
     pub flash_seconds: Vec<f32>,
     pub scoped: Vec<bool>,
-    /// An index into `names`: the game's name for where the player stands.
     pub place: Vec<u16>,
     pub alive: Vec<bool>,
     pub presence: Vec<Presence>,
-    /// How far down the player is crouched, from 0 (standing) to 255.
     pub duck: Vec<u8>,
     pub airborne: Vec<bool>,
     pub walking: Vec<bool>,
-    /// The movement and fire keys held down: see `Keys`.
     pub keys: Vec<u8>,
-    /// Who has the player on their radar: bit `n` is set for the player
-    /// at place `n` of `spotters`.
     pub spotted_by: Vec<u32>,
-    /// Every weapon and place name the two index columns point into. The
-    /// first entry is the empty name.
     pub names: Vec<String>,
-    /// The players the `spotted_by` bits stand for.
     pub spotters: Vec<SteamId>,
 }
 
-/// The keys a tick's `keys` holds, one bit each.
 pub struct Keys;
 
 impl Keys {
@@ -253,7 +214,6 @@ impl Keys {
     pub const WALK: u8 = 1 << 7;
 }
 
-/// One row of `TickSamples`, for adding to it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TickSample {
     pub tick: Tick,
@@ -310,7 +270,6 @@ impl TickSamples {
         self.spotted_by.push(sample.spotted_by);
     }
 
-    /// One row, as it was added.
     pub fn sample(&self, row: usize) -> TickSample {
         TickSample {
             tick: self.tick[row],
@@ -342,8 +301,6 @@ impl TickSamples {
         }
     }
 
-    /// The bit that stands for a player in `spotted_by`, added if the
-    /// player is new. `None` past the thirty-second player: a match has ten.
     pub fn spotter_bit(&mut self, steam_id: SteamId) -> Option<u32> {
         let known = self.spotters.iter().position(|known| *known == steam_id);
         let place = known.unwrap_or_else(|| {
@@ -353,7 +310,6 @@ impl TickSamples {
         1_u32.checked_shl(u32::try_from(place).ok()?)
     }
 
-    /// The index of a name in `names`, added if it is new.
     pub fn name_index(&mut self, name: &str) -> u16 {
         if self.names.is_empty() {
             self.names.push(String::new());
@@ -368,7 +324,6 @@ impl TickSamples {
     }
 }
 
-/// One row of the decoded samples.
 #[derive(Clone, Copy)]
 pub struct SampleAt<'a> {
     pub samples: &'a TickSamples,

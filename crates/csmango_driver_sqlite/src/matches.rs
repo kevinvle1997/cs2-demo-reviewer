@@ -5,7 +5,6 @@ use rusqlite::{Connection, Row, params};
 
 use crate::failure::not_ours;
 
-/// A match already listed keeps the time it was first added.
 const PUT: &str = "
     INSERT INTO matches (match_id, map, game_build, rounds, score_a, score_b, players, kills,
                          manifest_digest, added_ms, analysis)
@@ -36,7 +35,6 @@ const ALL_LINES: &str = "
     ORDER BY match_id, slot
 ";
 
-/// The match's row and its players' lines are written together or not at all.
 pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<()> {
     let writing = connection.unchecked_transaction()?;
     let added_ms = i64::try_from(row.added.0).unwrap_or(i64::MAX);
@@ -98,9 +96,6 @@ pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<MatchRow>> {
     Ok(rows)
 }
 
-/// Every player's line, by the match it belongs to, in slot order. The
-/// lines come grouped by match, so a match's ID is read as text once per
-/// match, not once per line: at 5,000 matches that is most of the time.
 fn all_lines(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<PlayerLine>>> {
     let mut query = connection.prepare(ALL_LINES)?;
     let mut lines: HashMap<String, Vec<PlayerLine>> = HashMap::new();

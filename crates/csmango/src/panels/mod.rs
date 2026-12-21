@@ -1,5 +1,3 @@
-//! The panels a screen is made of: each draws one thing and owns its state.
-
 mod activity;
 mod aim;
 mod aim_canvas;

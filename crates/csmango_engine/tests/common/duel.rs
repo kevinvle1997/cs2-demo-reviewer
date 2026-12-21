@@ -1,11 +1,3 @@
-//! One round with one fight in it, written out by hand: player 1 sprays
-//! three AK bullets at player 3, lands the second, and dies to their AWP.
-//!
-//! Player 1 stands at the origin and player 3 stands 500 units along the
-//! x axis, looking back. Players 2 and 4 stand far off and look away.
-//! Player 1 looks 30 degrees to the side until tick 140, has player 3 on
-//! the radar from then on, and runs at 100 units a second until tick 152.
-
 use csmango_engine::{
     Bullet, DecodedDamage, DecodedDemo, DecodedEvents, DecodedKill, DecodedPlayer, DecodedShot,
     DemoHeader, GameBuild, Keys, Presence, ProjectileSamples, RoundEventKind, Side, SteamId, Tick,
@@ -39,7 +31,6 @@ fn sample(tick: i32, steam_id: u8) -> TickSample {
         } else {
             Presence::Ct
         },
-        // The AWP's scope drops in the tick of its shot.
         scoped: steam_id == 3 && (160..DEATH).contains(&tick),
         keys: if runs { Keys::FORWARD } else { 0 },
         spotted_by: u32::from(steam_id == 3 && tick >= SEEN_FROM),
@@ -82,8 +73,6 @@ fn damage(tick: i32, pair: (u64, u64), weapon: &str) -> DecodedDamage {
     }
 }
 
-/// The third AK bullet leaves 2 degrees to the right of the first and 1
-/// degree below it, as the demo tells it.
 fn third_bullet() -> DecodedShot {
     DecodedShot {
         bullet: Some(Bullet {

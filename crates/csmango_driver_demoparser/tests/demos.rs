@@ -142,8 +142,6 @@ fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
     assert_the_rules_flag_what_they_flagged_before(&facts);
 }
 
-/// What the aim view is built from: where each bullet left and how, the
-/// keys held, who crouched, and who had whom on the radar.
 fn assert_the_aim_facts_are_there(facts: &MatchFacts) {
     let shots = &facts.events.shots;
     let with_a_bullet = shots.iter().filter(|shot| shot.bullet.is_some()).count();
@@ -223,7 +221,6 @@ fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
     );
 }
 
-/// The numbers the awpy fixtures list for this match, from csstats.gg.
 fn assert_the_scoreboard_matches_the_known_one(facts: &MatchFacts) {
     let lines = scoreboard(ScoreFacts {
         players: &facts.players,
@@ -245,12 +242,10 @@ fn assert_the_scoreboard_matches_the_known_one(facts: &MatchFacts) {
     assert_eq!(bottom.kast_rounds, 3, "three of thirteen rounds: 23.1%");
 }
 
-/// Kills, deaths, assists and headshots.
 fn counts(line: &ScoreLine) -> (u16, u16, u16, u16) {
     (line.kills, line.deaths, line.assists, line.headshots)
 }
 
-/// Counted once in the demo's own events with a separate reading of it.
 fn assert_the_events_of_the_match_are_all_there(facts: &MatchFacts) {
     let events = &facts.events;
     let went_off = |kind: GrenadeKind| {

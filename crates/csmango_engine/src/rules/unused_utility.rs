@@ -8,9 +8,6 @@ use crate::round_view::of_round;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
-/// A death with grenades still in hand that were bought this round.
-/// Grenades kept from an earlier round are not known to be held, so
-/// they are left out; a grenade thrown is taken off the oldest bought.
 pub(crate) struct UnusedUtility;
 
 static READS: [&TableSpec; 3] = [&PURCHASES, &GRENADES, &KILLS];
@@ -64,7 +61,6 @@ impl Rule for UnusedUtility {
     }
 }
 
-/// Grenades bought this round and not thrown, and what they cost.
 struct Unused {
     count: u32,
     cost: u32,
@@ -100,7 +96,6 @@ fn thrown_before(thrown: &[GrenadeFact], death: &Death, kind: GrenadeKind) -> us
         .count()
 }
 
-/// How many of a kind a player can carry: two flashes, one of the rest.
 fn carried(kind: GrenadeKind) -> usize {
     match kind {
         GrenadeKind::Flash => 2,
@@ -108,7 +103,6 @@ fn carried(kind: GrenadeKind) -> usize {
     }
 }
 
-/// A grenade by the name the buy menu gives it.
 pub(crate) fn grenade_bought(item: &str) -> Option<GrenadeKind> {
     match item {
         "Flashbang" => Some(GrenadeKind::Flash),

@@ -1,8 +1,3 @@
-//! Judgments: the user's own word on whether a flag was right. They are
-//! the first tuning data for the thresholds, and they are the user's, so
-//! they are kept apart from everything worked out from a demo and
-//! survive every re-decode.
-
 use serde::{Deserialize, Serialize};
 
 use crate::driver::SettingsDriver;
@@ -18,8 +13,6 @@ pub enum Verdict {
     Wrong,
 }
 
-/// Why a flag was not on the user, when they say. "The flag is wrong"
-/// is the one that counts against the rule's thresholds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotOnMe {
@@ -29,7 +22,6 @@ pub enum NotOnMe {
     FlagIsWrong,
 }
 
-/// Every reason, in the order they are offered.
 pub const NOT_ON_ME: [NotOnMe; 4] = [
     NotOnMe::TeammatesJob,
     NotOnMe::InfoPlay,
@@ -51,19 +43,16 @@ pub struct Judgment {
     /// What the rule measured when the flag was judged, so that the
     /// judgment still says what it was about after the rule changes.
     pub evidence: Vec<Evidence>,
-    /// Why it was not on the user, if they said. Only a "not on me" has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<NotOnMe>,
 }
 
-/// Every judgment the user has made, in the order first made.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Judgments {
     #[serde(default)]
     pub judged: Vec<Judgment>,
 }
 
-/// A finding of a match, with the Steam ID of the player it is about.
 #[derive(Clone, Copy, Debug)]
 pub struct Judged<'a> {
     pub match_id: MatchId,
@@ -95,8 +84,6 @@ impl Judgments {
         Some(judgment.verdict)
     }
 
-    /// Keeps the user's word on a finding in place of any earlier one.
-    /// `None` takes the judgment back.
     pub fn judge(&mut self, of: &Judged<'_>, verdict: Option<Verdict>) {
         if let Some(place) = self.place(of) {
             self.judged.remove(place);
@@ -116,8 +103,6 @@ impl Judgments {
         });
     }
 
-    /// Says why a flag set aside as not on the user was not; `None` takes
-    /// the reason back. A flag without that verdict keeps no reason.
     pub fn give_reason(&mut self, of: &Judged<'_>, reason: Option<NotOnMe>) {
         let place = self.place(of);
         let judgment = place.and_then(|place| self.judged.get_mut(place));
@@ -131,7 +116,6 @@ impl Judgments {
         judgment.reason
     }
 
-    /// How many flags of a kind the user said the rule got wrong.
     pub fn wrong_flags(&self, flag: Flag) -> usize {
         self.judged
             .iter()
@@ -141,7 +125,6 @@ impl Judgments {
             .count()
     }
 
-    /// How many flags of a kind were judged right, and how many wrong.
     pub fn tally(&self, flag: Flag) -> (usize, usize) {
         let of_flag = || self.judged.iter().filter(|judgment| judgment.flag == flag);
         let right = of_flag()
@@ -151,7 +134,6 @@ impl Judgments {
     }
 }
 
-/// The judgments as kept.
 pub fn read_judgments(
     driver: &dyn SettingsDriver,
     diagnostics: &mut Vec<String>,

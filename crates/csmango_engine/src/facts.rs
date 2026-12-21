@@ -6,17 +6,14 @@ use crate::table::{
 };
 use crate::types::{PlayerSlot, Side, SteamId, Team, Tick};
 
-/// The fact tables of one match: what the demo says, shaped for storage.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchFacts {
     pub header: DemoHeader,
     pub players: Vec<PlayerFact>,
     pub rounds: Vec<RoundFact>,
     pub kills: Vec<KillFact>,
-    /// One entry per round, in round order.
     pub ticks: Vec<RoundTicks>,
     pub events: EventFacts,
-    /// The weapon and place names the tick columns point into.
     pub names: Vec<String>,
 }
 
@@ -30,22 +27,14 @@ pub struct PlayerFact {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundFact {
-    /// Counted from 1.
     pub number: u16,
     pub start: Tick,
     pub freeze_end: Tick,
     pub end: Tick,
-    /// The last tick that belongs to this round: the tick before the next
-    /// round starts.
     pub last: Tick,
     pub winner: Side,
-    /// The team on the T side this round. With it a round's score and each
-    /// player's side are known without reading a tick.
     pub t_team: Team,
-    /// Who was in the round when it went live: bit `n` is set for the
-    /// player in slot `n`.
     pub lineup: u16,
-    /// The game's own word for how the round ended.
     pub reason: String,
 }
 
@@ -70,7 +59,6 @@ impl RoundFact {
     }
 }
 
-/// Rounds won by each team.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Score {
     pub team_a: u16,
@@ -93,19 +81,13 @@ pub struct KillFact {
     pub round: u16,
     pub tick: Tick,
     pub victim: PlayerSlot,
-    /// `None` when the world did it: a fall, the bomb.
     pub attacker: Option<PlayerSlot>,
     pub assister: Option<PlayerSlot>,
-    /// The game's own name for the weapon, until the weapon table exists.
     pub weapon: String,
     pub headshot: bool,
-    /// The assister's part was a flash, not damage.
     pub flash_assist: bool,
 }
 
-/// Every tick of one round for every player, as columns. There is a row for
-/// each player at each tick whether or not the player was there, sorted by
-/// player then tick, so a sample is found by arithmetic: see `row`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RoundTicks {
     pub round: u16,
@@ -125,28 +107,20 @@ pub struct RoundTicks {
     pub helmet: Vec<bool>,
     pub defuser: Vec<bool>,
     pub money: Vec<u16>,
-    /// An index into the match's names: the weapon in the player's hands.
     pub weapon: Vec<u16>,
-    /// How long the flash that last hit the player lasts, in seconds.
     pub flash_seconds: Vec<f32>,
     pub scoped: Vec<bool>,
-    /// An index into the match's names: where the player stands.
     pub place: Vec<u16>,
     pub alive: Vec<bool>,
     pub presence: Vec<Presence>,
-    /// How far down the player is crouched, from 0 (standing) to 255.
     pub duck: Vec<u8>,
     pub airborne: Vec<bool>,
     pub walking: Vec<bool>,
-    /// The movement and fire keys held down: see `Keys`.
     pub keys: Vec<u8>,
-    /// Who has the player on their radar: bit `n` is set for the player
-    /// in slot `n`. The game's own rough check, a few ticks behind.
     pub spotted_by: Vec<u16>,
 }
 
 impl RoundTicks {
-    /// A round in which nobody has been seen yet.
     pub fn absent(round: &RoundFact, players: u8) -> Self {
         let ticks = (round.last.0 - round.start.0 + 1).max(0).cast_unsigned();
         let rows = ticks as usize * usize::from(players);
@@ -182,7 +156,6 @@ impl RoundTicks {
         }
     }
 
-    /// Copies one decoded sample into a row of every column.
     pub fn put(&mut self, row: usize, sample: SampleAt<'_>) {
         let SampleAt { samples, index } = sample;
         self.x[row] = samples.x[index];
@@ -210,8 +183,6 @@ impl RoundTicks {
         self.keys[row] = samples.keys[index];
     }
 
-    /// Where a player's sample at a tick sits in every column, or `None`
-    /// outside the round.
     pub fn row(&self, slot: PlayerSlot, tick: Tick) -> Option<usize> {
         let offset = u32::try_from(tick.0 - self.first.0).ok()?;
         let inside = offset < self.ticks && slot.0 < self.players;
@@ -304,14 +275,11 @@ pub(crate) static TICKS: TableSpec = TableSpec {
     ],
 };
 
-/// The weapon and place names the tick table's two index columns point
-/// into, in index order.
 pub(crate) static NAMES: TableSpec = TableSpec {
     file: "names.parquet",
     columns: &[column("name", ColumnKind::Texts, Packing::Plain)],
 };
 
-/// In a column that names a player, the world.
 const NO_PLAYER: i32 = -1;
 
 pub(crate) fn player_rows(players: &[PlayerFact]) -> RowGroup {
@@ -459,7 +427,6 @@ pub(crate) fn round_tick_rows(round: &RoundTicks) -> RowGroup {
     ]
 }
 
-/// A round's tick columns as they are read, before they are checked.
 struct TickColumns {
     round: Vec<i32>,
     player: Vec<i32>,
@@ -513,7 +480,6 @@ fn tick_columns(group: RowGroup) -> Result<TickColumns, Damage> {
     })
 }
 
-/// The round, its first tick, and how many players and ticks it has.
 fn tick_shape(columns: &TickColumns) -> Result<(u16, Tick, u8, u32), Damage> {
     let (Some(round), Some(first), Some(last_player)) = (
         columns.round.first(),
@@ -575,7 +541,6 @@ pub(crate) fn round_ticks_from(group: RowGroup) -> Result<RoundTicks, Damage> {
     })
 }
 
-/// A column of whole numbers as the narrower type it is kept in.
 fn narrowed<T: TryFrom<i32>>(numbers: Vec<i32>, damage: &'static str) -> Result<Vec<T>, Damage> {
     let narrow = |number| T::try_from(number).map_err(|_| Damage(damage));
     numbers.into_iter().map(narrow).collect()

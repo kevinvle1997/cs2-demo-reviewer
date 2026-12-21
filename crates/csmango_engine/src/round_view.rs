@@ -1,6 +1,3 @@
-//! What the replay's panels show of one round: the marks on its timeline,
-//! and at one moment its roster, its kill feed, its grenades and its bomb.
-
 use crate::constants::{
     BOMB_MARK_RADIUS, BURST_RADIUS, BURST_TICKS, DECOY_LIFE_TICKS, DECOY_RADIUS, FIRE_LIFE_TICKS,
     FIRE_RADIUS, GRENADE_DOT_RADIUS, KILL_FEED_ROWS, SMOKE_LIFE_TICKS, SMOKE_RADIUS,
@@ -14,7 +11,6 @@ use crate::playback::share_of_round;
 use crate::scene::{BombMark, BombShown, DrawList, GrenadeMark, ViewTransform, screen_pos};
 use crate::types::{PlayerSlot, Side, Tick};
 
-/// The rows of the event tables that belong to one round.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoundEvents<'a> {
     pub kills: &'a [KillFact],
@@ -22,12 +18,9 @@ pub struct RoundEvents<'a> {
     pub damages: &'a [DamageFact],
     pub grenades: &'a [GrenadeFact],
     pub bomb: &'a [BombFact],
-    /// Every round's flights: a grenade names its rows.
     pub paths: &'a GrenadePaths,
 }
 
-/// Each table is stored in round order, so a round's rows are found by
-/// halving and never by reading the match through.
 pub fn round_events<'a>(
     kills: &'a [KillFact],
     events: &'a EventFacts,
@@ -51,30 +44,22 @@ pub(crate) fn of_round<T>(rows: &[T], round: u16, round_of: impl Fn(&T) -> u16) 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MarkerKind {
-    /// The freeze time ends and the round goes live.
     Live,
-    /// Someone dies. The side is the one that lost the player.
     Kill(Side),
     BombPlanted,
     BombDefused,
     BombExploded,
-    /// The round is decided.
     End,
-    /// A rule flagged this moment.
     Flag(Flag),
-    /// The user marked this moment.
     Bookmark,
 }
 
-/// A mark on a round's timeline, placed as the scrub bar places a moment.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RoundMarker {
-    /// From 0 at the round's start to 1 at its last tick.
     pub share: f32,
     pub kind: MarkerKind,
 }
 
-/// The marks of one round, from left to right.
 pub fn round_markers(
     round: &RoundFact,
     events: &RoundEvents<'_>,
@@ -108,7 +93,6 @@ pub fn round_markers(
     marks.into_iter().map(marker).collect()
 }
 
-/// The marks of the moments the user marked in one round.
 pub fn bookmark_markers(round: &RoundFact, bookmarks: &[(u16, Tick)]) -> Vec<RoundMarker> {
     bookmarks
         .iter()
@@ -120,20 +104,17 @@ pub fn bookmark_markers(round: &RoundFact, bookmarks: &[(u16, Tick)]) -> Vec<Rou
         .collect()
 }
 
-/// The kills the feed shows at `tick`: the round's latest, oldest first.
 pub fn kill_feed(kills: &[KillFact], tick: Tick) -> &[KillFact] {
     let seen = kills.partition_point(|kill| kill.tick <= tick);
     let first = seen.saturating_sub(KILL_FEED_ROWS);
     kills.get(first..seen).unwrap_or_default()
 }
 
-/// The last thing that happened to the bomb by `tick`.
 fn bomb_event_at(bomb: &[BombFact], tick: Tick) -> Option<&BombFact> {
     let seen = bomb.partition_point(|event| event.tick <= tick);
     bomb.get(seen.checked_sub(1)?)
 }
 
-/// Who has the bomb in hand at `tick`, if anyone.
 pub fn bomb_carrier(bomb: &[BombFact], tick: Tick) -> Option<PlayerSlot> {
     let event = bomb_event_at(bomb, tick)?;
     match event.moment {
@@ -146,7 +127,6 @@ pub fn bomb_carrier(bomb: &[BombFact], tick: Tick) -> Option<PlayerSlot> {
     }
 }
 
-/// One player's line of the roster at one moment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RosterLine {
     pub slot: PlayerSlot,
@@ -157,12 +137,10 @@ pub struct RosterLine {
     pub helmet: bool,
     pub defuser: bool,
     pub money: u16,
-    /// The weapon in hand, as an index into the match's names.
     pub weapon: u16,
     pub bomb: bool,
 }
 
-/// The moment a roster is read at.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RosterAt<'a> {
     pub ticks: &'a RoundTicks,
@@ -170,8 +148,6 @@ pub struct RosterAt<'a> {
     pub bomb: &'a [BombFact],
 }
 
-/// Refills `out` with everyone who is in the round at that moment, in
-/// slot order.
 pub fn fill_roster(at: &RosterAt<'_>, out: &mut Vec<RosterLine>) {
     out.clear();
     let carrier = bomb_carrier(at.bomb, at.tick);
@@ -206,17 +182,14 @@ fn roster_line(
     })
 }
 
-/// One moment of a round's grenades and bomb.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EventScene<'a> {
     pub events: RoundEvents<'a>,
-    /// The moment shown, with a fraction between two ticks.
     pub tick: f64,
     pub projection: &'a MapProjection,
     pub view: &'a ViewTransform,
 }
 
-/// Refills the grenades and the bomb of `out` in place.
 pub fn fill_event_marks(scene: &EventScene<'_>, out: &mut DrawList) {
     out.grenades.clear();
     let grenades = scene.events.grenades.iter();
@@ -242,7 +215,6 @@ fn bomb_mark(scene: &EventScene<'_>) -> Option<BombMark> {
     })
 }
 
-/// How long a grenade does what it does when the demo names no end.
 fn life_ticks(kind: GrenadeKind) -> i32 {
     match kind {
         GrenadeKind::Smoke => SMOKE_LIFE_TICKS,
@@ -252,7 +224,6 @@ fn life_ticks(kind: GrenadeKind) -> i32 {
     }
 }
 
-/// The size of a grenade's mark once it went off, in world units.
 fn effect_radius(kind: GrenadeKind) -> f32 {
     match kind {
         GrenadeKind::Smoke => SMOKE_RADIUS,
@@ -284,9 +255,6 @@ fn grenade_mark(grenade: &GrenadeFact, scene: &EventScene<'_>) -> Option<Grenade
     })
 }
 
-/// A grenade on its way: between two rows of its flight it is part of the
-/// way from one to the other. One that never went off is gone after its
-/// last row.
 fn flying_mark(grenade: &GrenadeFact, scene: &EventScene<'_>) -> Option<GrenadeMark> {
     let paths = scene.events.paths;
     let start = usize::try_from(grenade.path_start).ok()?;

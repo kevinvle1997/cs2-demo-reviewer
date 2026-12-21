@@ -1,16 +1,11 @@
-//! The sheet of keys: every key the app answers to, by where it works.
-
 use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
 
 use crate::keys::{SHEET_SCOPES, SHORTCUTS, Scope, key_label, scope_name};
 use crate::style;
 
-/// Two columns of keys fit a window of any sensible size without a scroll.
 const SHEET_WIDTH: f32 = 760.0;
-/// The scopes of the left column. The rest, which are about a match, go right.
 const LEFT_SCOPES: usize = 3;
 
-/// The keys of one scope under its name.
 fn scope_keys(scope: Scope, cx: &App) -> Div {
     let rows = SHORTCUTS
         .iter()
@@ -45,7 +40,6 @@ fn column(scopes: &[Scope], cx: &App) -> Div {
     style::column().flex_1().min_w_0().gap_5().children(groups)
 }
 
-/// The card that lies over the screen while the sheet is up.
 pub(crate) fn key_sheet(cx: &App) -> Div {
     let (left, right) = SHEET_SCOPES.split_at(LEFT_SCOPES);
     style::surface(cx)

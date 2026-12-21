@@ -1,18 +1,8 @@
-//! Packed demos: a demo can arrive compressed, the way Valve, FACEIT and
-//! people who share demos send them. Which packing it is comes from its
-//! first bytes, never from its name, and it is unpacked before anything
-//! else reads it.
-
-/// How a demo file is packed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DemoPacking {
-    /// A demo as the game writes it.
     Plain,
-    /// `.dem.zst`: the library's own copies, and FACEIT's downloads.
     Zstd,
-    /// `.dem.gz`.
     Gzip,
-    /// `.dem.bz2`: Valve's match downloads.
     Bzip2,
 }
 

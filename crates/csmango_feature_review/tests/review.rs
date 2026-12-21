@@ -18,8 +18,6 @@ use csmango_feature_review::{
     verdict_of,
 };
 
-/// The hand-written demo, stored and opened: its one finding is the CT in
-/// slot 2 dying untraded beside a teammate in round 1.
 fn opened() -> OpenMatch {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
@@ -166,7 +164,6 @@ fn an_opened_flag_shows_its_numbers_as_tiles_and_its_names_as_lines() {
     );
 }
 
-/// A settings file kept in memory, or one that cannot be written.
 #[derive(Default)]
 struct KeptSettings {
     text: RefCell<Option<String>>,

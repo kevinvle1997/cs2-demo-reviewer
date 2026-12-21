@@ -1,14 +1,11 @@
-//! One-click setup: which files of HLAE's and FFmpeg's archives are kept,
-//! and what the user hears when a download fails.
-
 use std::cell::RefCell;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use csmango_engine::{
-    ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE,
-    HLAE_RELEASE_URL, Problem, Reason, RecorderDriver, RecorderFacts, RecordingJob, SetupDrivers,
-    Take, WatchRequest, ffmpeg_file, hlae_archive_url, hlae_files, set_up_recorder,
+    ArchiveFile, ArchiveRequest, ClipOutcome, DownloadDriver, DriverError, FFMPEG_ARCHIVE_URL,
+    FFMPEG_IN_HLAE, HLAE_RELEASE_URL, Problem, Reason, RecorderDriver, RecorderFacts, RecordingJob,
+    SetupDrivers, WatchRequest, ffmpeg_file, hlae_archive_url, hlae_files, set_up_recorder,
 };
 
 const HLAE_ZIP: &str = "https://example.org/hlae_2_190_0.zip";
@@ -92,7 +89,6 @@ fn ffmpeg_is_taken_alone_and_put_where_hlae_looks() {
     );
 }
 
-/// Serves the release and the two archives, or fails on one address.
 struct Downloads {
     failing: Option<&'static str>,
     asked: RefCell<Vec<(String, Duration)>>,
@@ -134,7 +130,6 @@ impl DownloadDriver for Downloads {
     }
 }
 
-/// Keeps the names of the files it was handed.
 #[derive(Default)]
 struct Recorder {
     installed: Mutex<Vec<String>>,
@@ -149,7 +144,7 @@ impl RecorderDriver for Recorder {
         })
     }
 
-    fn record(&self, _: &RecordingJob<'_>, _: Duration) -> Result<Vec<Take>, DriverError> {
+    fn record(&self, _: &RecordingJob<'_>, _: Duration) -> Result<Vec<ClipOutcome>, DriverError> {
         Ok(Vec::new())
     }
 

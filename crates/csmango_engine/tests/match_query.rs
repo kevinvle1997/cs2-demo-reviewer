@@ -5,10 +5,8 @@ use csmango_engine::{
 
 const ME: SteamId = SteamId(7);
 
-/// A map, the score won to lost, and the user's kills and flags.
 struct Game(&'static str, (u16, u16), (u16, u16));
 
-/// A match the user played on team A, added at `id`.
 fn played(id: u8, game: Game) -> MatchRow {
     let Game(map, score, (kills, flags)) = game;
     MatchRow {
@@ -37,8 +35,6 @@ fn played(id: u8, game: Game) -> MatchRow {
     }
 }
 
-/// Four matches, the newest last: a Mirage win, an Inferno loss, a
-/// Mirage loss without flags, and a match the user did not play.
 fn library() -> Vec<MatchRow> {
     let watched = MatchRow {
         lines: Vec::new(),

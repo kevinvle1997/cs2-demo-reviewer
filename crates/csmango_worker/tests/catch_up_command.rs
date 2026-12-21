@@ -13,7 +13,6 @@ fn scratch_folder(test: &str) -> PathBuf {
     folder
 }
 
-/// The match ID the import printed.
 fn match_id_in(out: &str) -> String {
     out.lines()
         .find_map(|line| line.trim().strip_prefix("Match"))

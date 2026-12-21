@@ -1,8 +1,3 @@
-//! Holds the layer rules of CONVENTIONS.md ("Layout and seams") against `cargo metadata`.
-//!
-//! A rule about what a crate names reads every dependency its manifest declares: normal, dev and
-//! build. A rule about what a program links follows normal dependencies only, at every level.
-
 use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -25,15 +20,11 @@ const TOOLING: &str = "xtask";
 const ASYNC_RUNTIMES: &[&str] = &["tokio", "async-std", "smol"];
 const DATABASE_PACKAGES: &[&str] = &["rusqlite", "csmango_driver_sqlite"];
 
-/// The packages one row of the owned-library table covers.
 enum Library {
     Package(&'static str),
-    /// `gpui` and every `gpui_*` and `gpui-*` package: GPUI and GPUI Kit.
     GpuiFamily,
 }
 
-/// An outside library that one crate of ours may name. Every other crate reaches it through that
-/// crate or not at all.
 struct OwnedLibrary {
     library: Library,
     owner: &'static str,
@@ -103,13 +94,11 @@ static WORKSPACE: LazyLock<Metadata> = LazyLock::new(|| {
         .expect("cargo metadata reads this workspace")
 });
 
-/// One dependency as a manifest declares it, of any kind.
 struct Named<'a> {
     krate: &'a str,
     dependency: &'a str,
 }
 
-/// A package linked into a program, and the package whose manifest brought it in.
 struct Linked<'a> {
     package: &'a PackageId,
     brought_by: &'a PackageId,
@@ -275,7 +264,6 @@ fn broken_links(
         .collect()
 }
 
-/// Our crates are the workspace members under `crates/`. xtask is tooling: the rules don't read it.
 fn our_crates() -> Vec<&'static Package> {
     let crates_folder = WORKSPACE.workspace_root.join("crates");
     WORKSPACE
@@ -305,7 +293,6 @@ fn is_driver(package: &str) -> bool {
     package.starts_with(DRIVER_PREFIX)
 }
 
-/// One crate per feature, each named `csmango_feature_<feature>`.
 fn is_feature(package: &str) -> bool {
     package.starts_with(FEATURE_PREFIX)
 }
@@ -325,7 +312,6 @@ fn covers(library: &Library, package: &str) -> bool {
     }
 }
 
-/// The shortest way a banned package is linked into `krate`, as a sentence.
 fn chain_to_banned(krate: &'static Package, banned: &impl Fn(&str) -> bool) -> Option<String> {
     let linked = linked_into(&krate.id);
     let found = linked
@@ -340,7 +326,6 @@ fn chain_to_banned(krate: &'static Package, banned: &impl Fn(&str) -> bool) -> O
     ))
 }
 
-/// Every package linked into `start`, nearest first.
 fn linked_into(start: &'static PackageId) -> Vec<Linked<'static>> {
     let mut linked: Vec<Linked<'static>> = Vec::new();
     let mut unread = VecDeque::from([start]);
@@ -360,7 +345,6 @@ fn linked_into(start: &'static PackageId) -> Vec<Linked<'static>> {
     linked
 }
 
-/// A proc macro's own dependencies run in the compiler, not in the program, so the walk stops there.
 fn linked_dependencies(package: &'static PackageId) -> Vec<&'static PackageId> {
     let is_proc_macro = WORKSPACE[package]
         .targets

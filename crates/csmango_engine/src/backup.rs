@@ -1,30 +1,21 @@
-//! Daily backups of what the user wrote: settings, thresholds,
-//! judgments, notes and habits. One copy a day, the last few days kept.
-
 use crate::log::UnixMillis;
 
-/// How many daily copies are kept.
 pub const KEPT_BACKUPS: usize = 7;
 
 const MILLIS_A_DAY: u64 = 24 * 60 * 60 * 1000;
 
-/// What to do with the backups: the copy to make today, if there is none
-/// yet, and the old copies to remove.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackupPlan {
     pub make: Option<String>,
     pub remove: Vec<String>,
 }
 
-/// The day a moment falls on, in UTC, as `YYYY-MM-DD`: a name that sorts
-/// in the order of the days.
 pub fn day_name(at: UnixMillis) -> String {
     let days = i64::try_from(at.0 / MILLIS_A_DAY).unwrap_or(i64::MAX);
     let (year, month, day) = civil_from_days(days);
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-/// The day a moment falls on, in UTC, as a list shows it: "Dec 19".
 pub fn short_day(at: UnixMillis) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
@@ -58,7 +49,6 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-/// Given the copies there are, named by their day, the plan for today.
 pub fn backup_plan(existing: &[String], today: &str) -> BackupPlan {
     let make = (!existing.iter().any(|day| day == today)).then(|| today.to_owned());
     let mut days: Vec<&String> = existing.iter().chain(make.iter()).collect();

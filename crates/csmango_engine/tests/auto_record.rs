@@ -1,6 +1,3 @@
-//! Recording by itself: what a run waits for, and what the Clips screen
-//! says about it.
-
 use std::time::Duration;
 
 use csmango_engine::{

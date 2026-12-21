@@ -1,5 +1,3 @@
-//! The replay feature: one stored match, opened and played back.
-
 mod fetch_radar_images;
 mod open_match;
 mod replay;

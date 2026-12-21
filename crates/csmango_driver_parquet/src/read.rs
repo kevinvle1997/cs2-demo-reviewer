@@ -31,8 +31,6 @@ fn read_groups(file: File, read: &TableRead<'_>) -> Result<Vec<RowGroup>, Parque
         .collect()
 }
 
-/// Where each declared column sits in the file. Columns are found by name
-/// and type, so a file may hold more columns than a reader knows of.
 fn places_of(schema: &SchemaDescriptor, spec: &TableSpec) -> Result<Vec<usize>, ParquetError> {
     let place = |declared: &ColumnSpec| {
         let is_the_column = |column: &ColumnDescPtr| {
@@ -56,8 +54,6 @@ fn read_group(rows: &dyn RowGroupReader, places: &[usize]) -> Result<RowGroup, P
         .collect()
 }
 
-/// A column's type was matched to its declared kind when it was found, so
-/// the three types no kind maps to cannot arrive here from a sound file.
 fn read_column(reader: ColumnReader, rows: usize) -> Result<Column, ParquetError> {
     match reader {
         ColumnReader::FloatColumnReader(reader) => Ok(Column::Floats(all_values(reader, rows)?)),

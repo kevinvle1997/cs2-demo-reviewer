@@ -6,14 +6,12 @@ use gpui_kit::{
     px,
 };
 
-use crate::store_thread::{Ask, StoreHandle};
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 
-/// The Library card of Settings: which folders are watched for new demos.
 pub(crate) struct FoldersPanel {
     store: StoreHandle,
     watch: WatchSettings,
-    /// CS2's replays folder, once the app has looked for CS2.
     game_replays: Option<PathBuf>,
 }
 
@@ -38,19 +36,16 @@ impl FoldersPanel {
         }
     }
 
-    /// How many folders are watched for demos, CS2's own included.
     pub(crate) fn watched_count(&self) -> usize {
         self.watch.folders.len() + usize::from(self.watch.game_replays)
     }
 
-    /// Shown at once, kept by the store thread.
     fn change(&mut self, change: WatchChange, cx: &mut Context<Self>) {
         self.watch = csmango_engine::watch_changed(self.watch.clone(), change.clone());
-        self.store.ask(Ask::Watch(change));
+        self.store.ask(StoreRequest::Watch(change));
         cx.notify();
     }
 
-    /// Asks the system for a folder and watches the one picked.
     fn add_folder(&mut self, cx: &mut Context<Self>) {
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: false,
@@ -59,7 +54,6 @@ impl FoldersPanel {
             prompt: Some("Watch".into()),
         });
         cx.spawn(async move |panel, cx| {
-            // Nothing picked, or no dialog on this system, leaves the list as it was.
             let Ok(Ok(Some(folders))) = picked.await else {
                 return;
             };

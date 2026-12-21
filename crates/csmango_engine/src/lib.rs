@@ -1,6 +1,3 @@
-//! The engine: pure logic with no window, no file and no clock.
-//! Modules depend in one order, lowest first, as listed here.
-
 mod types;
 mod video;
 
@@ -102,8 +99,8 @@ pub use check::{
     PowerUse, RefreshSource, WindowPixels, WindowPlace, check_step, write_check_report,
 };
 pub use clips::{
-    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, Follows,
-    RecordingPlan, TRIGGERS, clip_stem, plan_clips,
+    ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipTrigger, ClipView, RecordingPlan,
+    TRIGGERS, TriggerSource, clip_stem, plan_clips,
 };
 pub use decoded::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
@@ -147,11 +144,11 @@ pub use index::{
     plan_index, refresh_index, stale_in_index, todays_analysis,
 };
 pub use jobs::{
-    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, RunConditions, Supervised,
-    Supervision, Until, WorkerLine, WorkerPlaces, after_failure, catch_up_arguments, catch_up_job,
-    found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait, may_run, new_jobs,
-    next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
-    worker_line_text,
+    Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, RetryWhen, RunConditions,
+    Supervised, Supervision, WorkerLine, WorkerPlaces, after_failure, catch_up_arguments,
+    catch_up_job, found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait,
+    may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again, tries_of,
+    worker_line_from, worker_line_text,
 };
 pub use judgment::{
     Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict, read_judgments, save_judgments,
@@ -181,8 +178,8 @@ pub use recorder_setup::{
     hlae_archive_url, hlae_files, set_up_recorder,
 };
 pub use recording::{
-    Pass, RecorderDriver, RecorderFacts, RecordingJob, Take, TakeSteps, Then, WatchRequest,
-    clip_file, record_clips, recorder_ready, recording_passes, recording_time_limit,
+    ClipOutcome, Pass, RecorderDriver, RecorderFacts, RecorderStep, RecordingJob, TakeSteps,
+    WatchRequest, clip_file, record_clips, recorder_ready, recording_passes, recording_time_limit,
 };
 pub use resources::{ResourcePlan, WorkerPlan, plan_resources};
 pub use review::{

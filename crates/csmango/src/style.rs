@@ -1,7 +1,3 @@
-//! The one place that names GPUI Kit's widgets, themes and colours. Panels
-//! ask for "a heading" or "the T side's colour" here, so the look of the app
-//! is changed in this file and nowhere else.
-
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -87,24 +83,17 @@ const EXPLOSION: u32 = 0x00c0_392b;
 const DECOY: u32 = 0x007a_7a7a;
 const BOMB: u32 = 0x00d7_2638;
 
-/// A panel that lies over the radar lets a little of it show through.
 const OVERLAY_OPACITY: f32 = 0.85;
 
-// The map's stage is dark in both themes: the radar art is dark, and a
-// dark ground makes it the one thing the eye goes to. These are Mango
-// Night's background, raised surface, text, quiet text and line.
 const STAGE: u32 = 0x0017_120d;
 const STAGE_RAISED: u32 = 0x0020_1b15;
 const STAGE_TEXT: u32 = 0x00f2_e5da;
 const STAGE_QUIET: u32 = 0x00b0_a295;
 const STAGE_LINE: u32 = 0x0033_2c26;
-/// A list or a name over the stage lets the map show through a little.
 const STAGE_OVERLAY_OPACITY: f32 = 0.72;
-/// The two sides on the dark stage: Mango Night's own, in both themes.
 const T_ON_STAGE: u32 = T_ON_NIGHT;
 const CT_ON_STAGE: u32 = CT_ON_NIGHT;
 
-/// Mango Cream by day and Mango Night by night, following the system.
 pub(crate) fn install_themes(cx: &mut App) {
     let registry = ThemeRegistry::global_mut(cx);
     for theme_file in [MANGO_CREAM, MANGO_NIGHT] {
@@ -123,8 +112,6 @@ pub(crate) fn install_themes(cx: &mut App) {
     show_fonts(FontChoice::default(), cx);
 }
 
-/// The look's own typefaces travel with the program, so headings, text and
-/// numbers keep their voices on a PC that has none of them installed.
 pub(crate) fn install_fonts(cx: &mut App) {
     let fonts = FONT_FILES.iter().map(|file| Cow::Borrowed(*file)).collect();
     cx.text_system()
@@ -132,10 +119,8 @@ pub(crate) fn install_fonts(cx: &mut App) {
         .expect("the font files built into the app load");
 }
 
-/// Which of the two themes the window wears.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ThemeChoice {
-    /// Mango Cream by day and Mango Night by night, as the system says.
     System,
     Cream,
     Night,
@@ -149,8 +134,6 @@ pub(crate) fn theme_choice_name(choice: ThemeChoice) -> &'static str {
     }
 }
 
-/// Wears the chosen theme now. The window calls this again when the system
-/// changes its appearance, which only the first choice follows.
 pub(crate) fn show_theme(choice: ThemeChoice, window: &mut Window, cx: &mut App) {
     match choice {
         ThemeChoice::System => Theme::sync_system_appearance(Some(window), cx),
@@ -159,21 +142,13 @@ pub(crate) fn show_theme(choice: ThemeChoice, window: &mut Window, cx: &mut App)
     }
 }
 
-/// The typefaces the window wears: one for text, one for headings and one
-/// for numbers that line up. Every choice travels inside the program.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum FontChoice {
-    /// Figtree text under Outfit headings: round and friendly.
     #[default]
     Figtree,
-    /// Geist and Geist Mono: plain and sharp.
     Geist,
-    /// Barlow under Barlow Semi Condensed: the narrow, squared letters of a
-    /// game's own screens.
     Barlow,
-    /// Figtree text under Pixelify Sans headings, to go with the mark.
     Pixel,
-    /// DM Sans under Bricolage Grotesque, the app's first typefaces.
     DmSans,
 }
 
@@ -185,7 +160,6 @@ pub(crate) const FONT_CHOICES: [FontChoice; 5] = [
     FontChoice::DmSans,
 ];
 
-/// One choice's three family names, as the font files name them.
 struct Typefaces {
     text: &'static str,
     heading: &'static str,
@@ -217,13 +191,10 @@ pub(crate) fn font_choice_name(choice: FontChoice) -> &'static str {
     }
 }
 
-/// The typeface a font choice sets headings in, to show the choice in.
 pub(crate) fn font_choice_heading(choice: FontChoice) -> &'static str {
     typefaces(choice).heading
 }
 
-/// The colours a small picture of a theme is drawn in, so a theme can be
-/// shown before it is worn.
 #[derive(Clone, Copy)]
 pub(crate) struct ThemeSwatch {
     pub(crate) ground: Hsla,
@@ -234,7 +205,6 @@ pub(crate) struct ThemeSwatch {
     pub(crate) mark: Hsla,
 }
 
-/// Mango Cream's and Mango Night's own colours, as their theme files set them.
 pub(crate) fn theme_swatch(dark: bool) -> ThemeSwatch {
     let hex = |cream: u32, night: u32| -> Hsla { rgb(if dark { night } else { cream }).into() };
     ThemeSwatch {
@@ -247,7 +217,6 @@ pub(crate) fn theme_swatch(dark: bool) -> ThemeSwatch {
     }
 }
 
-/// The font choice in use, kept where every heading can read it.
 #[derive(Default)]
 struct ChosenFonts(FontChoice);
 
@@ -258,8 +227,6 @@ fn heading_font(cx: &App) -> &'static str {
     typefaces(choice.unwrap_or_default()).heading
 }
 
-/// Wears the chosen typefaces now. Both themes are given them, so a later
-/// change of theme keeps them.
 pub(crate) fn show_fonts(choice: FontChoice, cx: &mut App) {
     cx.set_global(ChosenFonts(choice));
     let faces = typefaces(choice);
@@ -308,18 +275,14 @@ pub(crate) fn bomb_color() -> Hsla {
     rgb(BOMB).into()
 }
 
-/// A moment a rule flagged, on the timeline and in the queue.
 pub(crate) fn flag_color(cx: &App) -> Hsla {
     by_theme(FLAG_ON_CREAM, FLAG_ON_NIGHT, cx)
 }
 
-/// What is said quietly beside the thing it belongs to.
-/// The thing under review: this match, this kind, the newest step of a trend.
 pub(crate) fn this_color(cx: &App) -> Hsla {
     by_theme(T_ON_CREAM, T_ON_NIGHT, cx)
 }
 
-/// What the thing under review is measured against: the user's usual.
 pub(crate) fn usual_color(cx: &App) -> Hsla {
     by_theme(CT_ON_CREAM, CT_ON_NIGHT, cx)
 }
@@ -328,7 +291,6 @@ pub(crate) fn quiet_color(cx: &App) -> Hsla {
     cx.theme().muted_foreground
 }
 
-/// The background of a list that lies over the radar.
 pub(crate) fn overlay_color(cx: &App) -> Hsla {
     cx.theme().background.opacity(OVERLAY_OPACITY)
 }
@@ -341,12 +303,10 @@ pub(crate) fn warn_color(cx: &App) -> Hsla {
     by_theme(WARN_ON_CREAM, WARN_ON_NIGHT, cx)
 }
 
-/// A lost match.
 pub(crate) fn loss_color(cx: &App) -> Hsla {
     cx.theme().danger
 }
 
-/// The window's own background, behind every panel.
 pub(crate) fn background_color(cx: &App) -> Hsla {
     cx.theme().background
 }
@@ -355,12 +315,10 @@ pub(crate) fn line_color(cx: &App) -> Hsla {
     cx.theme().border
 }
 
-/// The ring around a player dot, so a dot stays readable on any map colour.
 pub(crate) fn dot_outline_color(cx: &App) -> Hsla {
     cx.theme().background
 }
 
-/// One filled button a screen: the thing to do next.
 pub(crate) fn main_button(id: &'static str, label: impl Into<SharedString>) -> Button {
     Button::new(id).primary().label(label)
 }
@@ -369,7 +327,6 @@ pub(crate) fn quiet_button(id: impl Into<ElementId>, label: impl Into<SharedStri
     Button::new(id).outline().label(label)
 }
 
-/// One of a few choices side by side, the one in use outlined.
 pub(crate) fn choice_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,
@@ -383,30 +340,15 @@ pub(crate) fn choice_button(
     small(button)
 }
 
-/// The app's mark: a mango drawn on a 16 by 16 grid, one letter for each
+/// The app's mark: a mango drawn on an 8 by 8 grid, one letter for each
 /// square. A dot is left clear.
-const MANGO: [&str; 16] = [
-    "...........sGG..",
-    "..........sGggG.",
-    ".......oooo.GG..",
-    ".....ooyyYYoo...",
-    "....oywYYYYYYo..",
-    "...oywwYYYYOOOo.",
-    "..oywYYYYYOOOOo.",
-    ".oYYYYYYOOOOOOo.",
-    ".oYYYYOOOOOORRo.",
-    ".oYYYOOOOORRRRo.",
-    ".oYOOOOOORRRRo..",
-    ".oOOOOORRRRRro..",
-    ".oOOORRRRRrro...",
-    "..oORRRRRroo....",
-    "..ooRRRooo......",
-    "....ooo.........",
+const MANGO: [&str; 8] = [
+    "......sG", "....oosG", "..ooyYOo", ".oywYOOo", ".oyYOORo", "oYOORRo.", "oORRro..", ".ooo....",
 ];
 
 /// How wide one of the mark's squares is meant to be, before it is fitted
-/// to whole screen pixels.
-const MARK_SQUARE: f32 = 2.;
+/// to whole screen pixels: 8 squares make a 32 px mark.
+const MARK_SQUARE: f32 = 4.;
 
 fn mango_color(letter: u8) -> Option<u32> {
     let hex = match letter {
@@ -425,8 +367,6 @@ fn mango_color(letter: u8) -> Option<u32> {
     Some(hex)
 }
 
-/// One row of the mark as runs of the same letter, so a row is a few
-/// boxes rather than sixteen.
 fn runs(row: &str) -> Vec<(u8, u16)> {
     let mut runs: Vec<(u8, u16)> = Vec::new();
     for letter in row.bytes() {
@@ -438,8 +378,6 @@ fn runs(row: &str) -> Vec<(u8, u16)> {
     runs
 }
 
-/// The app's mark. Each square is a whole number of screen pixels at the
-/// display's scale, so the mango's edges stay sharp at 125 % and 150 % too.
 pub(crate) fn app_mark(scale: f32) -> Div {
     let scale = scale.max(1.);
     let square = (MARK_SQUARE * scale).round().max(1.) / scale;
@@ -493,8 +431,6 @@ pub(crate) fn fact_value(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// A row of a list that can be clicked. It has no line around it: the
-/// tint under the pointer is what says it can be picked.
 pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     let under_pointer = cx.theme().sidebar_accent;
     h_flex()
@@ -510,7 +446,6 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .hover(move |row| row.bg(under_pointer))
 }
 
-/// What the app has to say about the thing above it, once, where it applies.
 pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .mx_4()
@@ -521,9 +456,6 @@ pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
         .child(note(said, cx))
 }
 
-/// A setting's name and what it does on the left, its control on the right.
-/// Rows of one group are parted by a line; the group's own edge hides the
-/// first one.
 pub(crate) fn setting_row(
     name: &'static str,
     does: impl Into<SharedString>,
@@ -543,8 +475,6 @@ pub(crate) fn setting_row(
         .child(control)
 }
 
-/// One row of a group of settings, with the line that parts it from the
-/// row above.
 pub(crate) fn group_row(cx: &App) -> Div {
     row()
         .w_full()
@@ -557,8 +487,6 @@ pub(crate) fn group_row(cx: &App) -> Div {
         .border_color(cx.theme().border)
 }
 
-/// The card a group of settings rows sits on. The rows' first line is
-/// pulled under the card's own edge.
 pub(crate) fn settings_group(cx: &App) -> Div {
     surface(cx)
         .w_full()
@@ -568,12 +496,10 @@ pub(crate) fn settings_group(cx: &App) -> Div {
         .child(div().mt(px(-1.)))
 }
 
-/// An on and off switch for one setting.
 pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Switch {
     Switch::new(id).checked(on)
 }
 
-/// A short state in a soft pill: "Ready", "Watching", "11 waiting".
 pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .flex_none()
@@ -589,7 +515,6 @@ pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
         .child(text.into())
 }
 
-/// A name on the left and its value on the right.
 pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>, cx: &App) -> Div {
     h_flex()
         .w_full()
@@ -608,8 +533,6 @@ pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>
         )
 }
 
-/// A short status in the colour that carries its meaning, with the words
-/// saying the same thing for anyone who cannot tell the colours apart.
 pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .gap_2()
@@ -623,7 +546,6 @@ pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
         )
 }
 
-/// The surface the thing under review sits on: the one raised area a screen has.
 pub(crate) fn surface(cx: &App) -> Div {
     div()
         .bg(cx.theme().group_box)
@@ -632,9 +554,6 @@ pub(crate) fn surface(cx: &App) -> Div {
         .border_color(cx.theme().border)
 }
 
-/// The dark ground the map is played on, in both themes. In Mango Night
-/// the window is as dark as the stage, so the stage keeps a line of its
-/// own around it.
 pub(crate) fn stage(cx: &App) -> Div {
     div()
         .bg(stage_color())
@@ -664,12 +583,10 @@ pub(crate) fn stage_line_color() -> Hsla {
     rgb(STAGE_LINE).into()
 }
 
-/// What lies over the map: a kill feed line, a roster, a name.
 pub(crate) fn stage_overlay_color() -> Hsla {
     stage_color().opacity(STAGE_OVERLAY_OPACITY)
 }
 
-/// A side's colour on the dark stage.
 pub(crate) fn stage_side_color(side: Side) -> Hsla {
     match side {
         Side::T => rgb(T_ON_STAGE).into(),
@@ -677,7 +594,6 @@ pub(crate) fn stage_side_color(side: Side) -> Hsla {
     }
 }
 
-/// A small capital label over a group: "UNTRADED DEATHS", "OPEN MATCH".
 pub(crate) fn group_label(text: impl Into<SharedString>, cx: &App) -> Div {
     let text: SharedString = text.into();
     div()
@@ -687,8 +603,6 @@ pub(crate) fn group_label(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(SharedString::from(text.to_uppercase()))
 }
 
-/// A match's score in fixed-width digits, the winner's number in full
-/// colour and the other's quiet: "13 : 0" never reads "13 : O".
 pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
     let (first, second) = if won >= lost {
         (cx.theme().foreground, cx.theme().muted_foreground)
@@ -704,8 +618,6 @@ pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
         .child(div().text_color(second).child(lost.to_string()))
 }
 
-/// A measure's number in fixed-width digits, its unit after it in quieter
-/// type: "777 u" reads as a measure, not as two words.
 pub(crate) fn measure(value: &str, cx: &App) -> Div {
     let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
     h_flex()
@@ -724,7 +636,6 @@ pub(crate) fn measure(value: &str, cx: &App) -> Div {
         )
 }
 
-/// A number in a row of numbers: fixed-width digits, in the text's colour.
 pub(crate) fn digits(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(cx.theme().mono_font_family.clone())
@@ -740,7 +651,6 @@ pub(crate) fn text_color(cx: &App) -> Hsla {
     cx.theme().foreground
 }
 
-/// A screen's own title.
 pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
@@ -750,7 +660,6 @@ pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// The title of the thing a panel is about.
 pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
@@ -761,7 +670,6 @@ pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
         .child(text.into())
 }
 
-/// A number that has to line up or be read while it changes.
 pub(crate) fn mono(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(cx.theme().mono_font_family.clone())
@@ -774,12 +682,10 @@ pub(crate) fn icon(name: Ic, color: Hsla) -> Icon {
     Icon::new(name).text_color(color)
 }
 
-/// A control that is only its icon; its name is in its tooltip.
 pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
     Button::new(id).ghost().icon(name).tooltip(tip)
 }
 
-/// A control that steps back until it is wanted: words, no outline.
 pub(crate) fn ghost_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
     Button::new(id).ghost().label(label)
 }
@@ -788,7 +694,6 @@ pub(crate) fn small(button: Button) -> Button {
     button.small()
 }
 
-/// A key and what it does, for the one line of hints a screen has.
 pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
     h_flex()
         .gap_1()
@@ -799,12 +704,10 @@ pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
         .child(does)
 }
 
-/// One key as a small cap, for the palette and the sheet of keys.
 pub(crate) fn key_cap(key: impl Into<SharedString>) -> Kbd {
     Kbd::label(key).outline()
 }
 
-/// How many things a sidebar entry leads to, said quietly beside it.
 pub(crate) fn count(count: usize, cx: &App) -> Div {
     div()
         .font_family(cx.theme().mono_font_family.clone())
@@ -813,8 +716,6 @@ pub(crate) fn count(count: usize, cx: &App) -> Div {
         .child(count.to_string())
 }
 
-/// The count of the list a sidebar entry leads to when it is work to do:
-/// in the accent, on a soft pill.
 pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
     div()
         .px_1p5()
@@ -826,7 +727,6 @@ pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
         .child(count.to_string())
 }
 
-/// A panel's content when the screen, not the panel, owns the padding.
 pub(crate) fn plain_body(cx: &App) -> Div {
     v_flex().w_full().gap_2().text_color(cx.theme().foreground)
 }
@@ -836,10 +736,10 @@ mod tests {
     use super::{MANGO, mango_color, runs};
 
     #[test]
-    fn the_mark_is_sixteen_squares_each_way_in_known_colours() {
-        assert_eq!(MANGO.len(), 16);
+    fn the_mark_is_eight_squares_each_way_in_known_colours() {
+        assert_eq!(MANGO.len(), 8);
         for row in MANGO {
-            assert_eq!(row.len(), 16, "{row}");
+            assert_eq!(row.len(), 8, "{row}");
             for letter in row.bytes().filter(|letter| *letter != b'.') {
                 assert!(mango_color(letter).is_some(), "{}", char::from(letter));
             }

@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ArchiveFile, ClipView, DriverError, MatchAsk, PlayerSlot, Problem, RecorderDriver,
-    RecorderFacts, RecordingJob, Settings, SettingsDriver, SteamId, Take, Tick, UNTUNED,
+    AimAsk, ArchiveFile, ClipOutcome, ClipView, DriverError, MatchAsk, PlayerSlot, Problem,
+    RecorderDriver, RecorderFacts, RecordingJob, Settings, SettingsDriver, SteamId, Tick, UNTUNED,
     WatchRequest, open_match, read_settings,
 };
 use csmango_feature_clips::{
@@ -19,9 +19,6 @@ use csmango_feature_clips::{
     line_state, plan_request, recorded_sentence, unpacked_demo,
 };
 
-/// The clips of the hand-written demo for the player with this Steam ID.
-/// Player 3 is killed by player 2 at tick 120 of round 1, which starts at
-/// tick 100.
 fn clips_of(steam_id: u64) -> MatchClips {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
@@ -134,7 +131,6 @@ fn the_list_says_what_is_recorded_and_how_much_there_is() {
     );
 }
 
-/// A recorder that notes what it was asked and records every other clip.
 struct Recorder {
     facts: RecorderFacts,
     asked: Mutex<Vec<String>>,
@@ -172,12 +168,12 @@ impl RecorderDriver for Recorder {
         Ok(self.facts)
     }
 
-    fn record(&self, job: &RecordingJob<'_>, _: Duration) -> Result<Vec<Take>, DriverError> {
+    fn record(&self, job: &RecordingJob<'_>, _: Duration) -> Result<Vec<ClipOutcome>, DriverError> {
         let note = format!("record {} into {}", job.demo.display(), job.clips.display());
         self.note(note);
         let take = |place: usize| match place % 2 {
-            0 => Take::Recorded { bytes: 10 },
-            _ => Take::Missing,
+            0 => ClipOutcome::Recorded { bytes: 10 },
+            _ => ClipOutcome::Missing,
         };
         Ok((0..job.plan.clips.len()).map(take).collect())
     }
@@ -210,7 +206,7 @@ fn a_run_hands_the_recorder_the_demo_and_the_clips_folder_and_says_how_it_went()
     let reply = controller.record(&request).expect("the recorder is ready");
     assert_eq!(
         reply.value,
-        [Take::Recorded { bytes: 10 }, Take::Missing],
+        [ClipOutcome::Recorded { bytes: 10 }, ClipOutcome::Missing],
         "one take per planned clip"
     );
     assert_eq!(
@@ -262,7 +258,6 @@ fn nothing_is_recorded_or_watched_while_the_game_is_open() {
     );
 }
 
-/// The hand-written match's round 1, watched through player 3's eyes.
 fn moment(store: &MemoryStore) -> WatchInGame {
     import(store, "1").expect("the demo is sound");
     WatchInGame {
@@ -297,7 +292,7 @@ fn watching_a_moment_names_the_player_and_the_tick_to_the_recorder() {
 
 #[test]
 fn a_skipped_clip_is_said_with_its_reason() {
-    let takes = [Take::Recorded { bytes: 1 }, Take::Skipped];
+    let takes = [ClipOutcome::Recorded { bytes: 1 }, ClipOutcome::Skipped];
     assert_eq!(
         recorded_sentence(&takes),
         "Recorded 1 of 2 clips. 1 skipped: player name not supported.",
@@ -319,7 +314,6 @@ fn the_demo_is_unpacked_under_a_short_name_in_the_recording_folder() {
     );
 }
 
-/// A settings file kept in memory.
 #[derive(Default)]
 struct KeptSettings {
     text: Mutex<Option<String>>,

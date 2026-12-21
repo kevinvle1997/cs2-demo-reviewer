@@ -24,8 +24,6 @@ pub(crate) fn kills(events: &[GameEvent]) -> Vec<DecodedKill> {
         .collect()
 }
 
-/// The game's own count of scored rounds when the event fired, or 0 when the
-/// event does not carry it.
 pub(crate) fn rounds_played_at(event: &GameEvent) -> u16 {
     let rounds = whole_number(event, ROUNDS_PLAYED_FIELD).unwrap_or(0);
     u16::try_from(rounds).unwrap_or(0)
@@ -74,8 +72,6 @@ fn kill(event: &GameEvent) -> DecodedKill {
     }
 }
 
-/// Everything but rounds and kills, each list in the demo's order, which
-/// is tick order.
 pub(crate) fn other_events(events: &[GameEvent]) -> DecodedEvents {
     let mut decoded = DecodedEvents::default();
     let mut bullets = Vec::new();
@@ -96,7 +92,6 @@ pub(crate) fn other_events(events: &[GameEvent]) -> DecodedEvents {
     decoded
 }
 
-/// A bullet with who fired it and when.
 struct FiredBullet {
     tick: Tick,
     shooter: SteamId,
@@ -119,8 +114,6 @@ fn bullet(event: &GameEvent) -> Option<FiredBullet> {
     })
 }
 
-/// Gives each shot the bullet its shooter fired in the same tick. Both
-/// lists are in tick order. A shotgun's pellets are one bullet here.
 fn give_bullets(shots: &mut [DecodedShot], bullets: &[FiredBullet]) {
     for shot in shots {
         let first = bullets.partition_point(|fired| fired.tick < shot.tick);
@@ -132,7 +125,6 @@ fn give_bullets(shots: &mut [DecodedShot], bullets: &[FiredBullet]) {
     }
 }
 
-/// A hit on nobody the demo names is a hit on a bot, and is left out.
 fn damage(event: &GameEvent) -> Option<DecodedDamage> {
     Some(DecodedDamage {
         tick: Tick(event.tick),
@@ -164,7 +156,6 @@ fn blind(event: &GameEvent) -> Option<DecodedBlind> {
     })
 }
 
-/// demoparser2 builds this event itself, with its own field names.
 fn purchase(event: &GameEvent) -> Option<DecodedPurchase> {
     Some(DecodedPurchase {
         tick: Tick(event.tick),
@@ -217,7 +208,6 @@ fn bomb_event(event: &GameEvent, name: &str) -> Option<DecodedBombEvent> {
     })
 }
 
-/// A count the game never lets go below zero: damage, a price, health.
 fn small(event: &GameEvent, name: &str) -> u16 {
     let number = whole_number(event, name).unwrap_or(0);
     u16::try_from(number.max(0)).unwrap_or(u16::MAX)
@@ -256,8 +246,6 @@ fn flag(event: &GameEvent, name: &str) -> bool {
     matches!(field(event, name), Some(Variant::Bool(true)))
 }
 
-/// demoparser2 writes the Steam IDs of an event's players as text. A bot's
-/// is zero, which names nobody.
 fn steam_id(event: &GameEvent, name: &str) -> Option<SteamId> {
     let id = if let Some(Variant::U64(id)) = field(event, name) {
         *id

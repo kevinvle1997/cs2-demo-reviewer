@@ -1,12 +1,3 @@
-//! A recorded clip made to fill a 16:9 screen, the way a stretched game
-//! looks while it is played: black bars around the game's picture are cut
-//! away, and a picture narrower than 16:9 (a 4:3 game) is widened.
-//!
-//! The game draws a stretched 4:3 picture either alone (a 4:3 frame) or
-//! between black bars inside a 16:9 frame, depending on how it runs, and
-//! HLAE records exactly that. FFmpeg's `cropdetect` finds the bars over
-//! the whole clip; a second run re-encodes the clip without them.
-
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -15,8 +6,6 @@ use csmango_engine::{DriverError, Reason};
 
 use crate::worker::without_a_console_window;
 
-/// A bar thinner than this share of the frame is left alone: a dark edge
-/// of the map, not a bar.
 const LEAST_BAR_SHARE: f64 = 0.02;
 /// 16:9, and how far below it a picture counts as narrower.
 const WIDE: f64 = 16.0 / 9.0;
@@ -29,7 +18,6 @@ const ENCODER: [&str; 8] = [
     "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
 ];
 
-/// The part of the frame that holds the picture, as `cropdetect` says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Crop {
     pub width: u32,
@@ -38,8 +26,6 @@ pub struct Crop {
     pub y: u32,
 }
 
-/// The frame size FFmpeg prints for the clip's video stream, such as
-/// `Stream #0:0(und): Video: h264 (High), yuv420p, 1920x1080 [SAR 1:1 DAR 16:9]`.
 pub fn frame_size_in(ffmpeg_said: &str) -> Option<(u32, u32)> {
     let line = ffmpeg_said
         .lines()
@@ -52,7 +38,6 @@ pub fn frame_size_in(ffmpeg_said: &str) -> Option<(u32, u32)> {
         .find(|&(width, height): &(u32, u32)| width > 0 && height > 0)
 }
 
-/// The last box `cropdetect` printed, which covers every frame read.
 pub fn crop_in(ffmpeg_said: &str) -> Option<Crop> {
     let last = ffmpeg_said.rsplit("crop=").next()?;
     if !ffmpeg_said.contains("crop=") {
@@ -76,9 +61,6 @@ pub fn crop_in(ffmpeg_said: &str) -> Option<Crop> {
     }
 }
 
-/// The filter that makes a clip fill 16:9, or `None` when it does
-/// already: bars cut away, then a narrower picture widened at its own
-/// height. A picture wider than 16:9 is never squeezed.
 pub fn fill_filter(frame: (u32, u32), crop: Option<Crop>) -> Option<String> {
     let (frame_width, frame_height) = frame;
     let is_bar =
@@ -112,8 +94,6 @@ fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
     }
 }
 
-/// Makes one recorded clip fill 16:9, in place. Returns its size in bytes
-/// afterwards. A clip that fills 16:9 already is not touched.
 pub fn fill_clip(ffmpeg: &Path, clip: &Path) -> Result<u64, DriverError> {
     let mut looking = Command::new(ffmpeg);
     looking
@@ -150,7 +130,6 @@ pub fn fill_clip(ffmpeg: &Path, clip: &Path) -> Result<u64, DriverError> {
         .status()
         .map_err(|error| failed("starting FFmpeg", &error))?;
     if !made.success() || size(&filled) == 0 {
-        // The clip as recorded is still there and still plays.
         let _ = fs::remove_file(&filled);
         return Err(failed("filling a clip", &made));
     }

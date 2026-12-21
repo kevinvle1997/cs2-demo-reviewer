@@ -12,27 +12,18 @@ use gpui_kit::{
 };
 
 use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
-use crate::store_thread::{Ask, ClipsShown, RecorderShown, StoreHandle, WatchMoment};
+use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
 
-/// The user's deaths in the open match, each with its two clips: one
-/// from their own eyes and one from the killer's. Picking a death plays
-/// the replay of it and shows its fight in the Aim view.
 pub(crate) struct ClipsPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
-    /// The match on show, shared with the replay panel.
     replay: Rc<RefCell<Option<Replay>>>,
     settings: Settings,
-    /// The open match's clips, once the store thread has planned them.
     shown: Option<ClipsShown>,
-    /// The line picked, by its place in the list.
     selected: Option<usize>,
-    /// How the last run or the last look in the game went.
     said: Option<String>,
-    /// Keeps a death reached by key inside the part of the list on show.
     scroll: ScrollHandle,
-    /// Whether recording is set up, and what the queue waits for.
     recorder: RecorderShown,
 }
 
@@ -63,11 +54,10 @@ impl ClipsPanel {
 
     fn set_up_recording(&mut self, cx: &mut Context<Self>) {
         self.said = None;
-        self.store.ask(Ask::SetUpRecorder);
+        self.store.ask(StoreRequest::SetUpRecorder);
         cx.notify();
     }
 
-    /// The replay panel has a new match: its clips are asked for.
     pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
         self.shown = None;
         self.selected = None;
@@ -76,11 +66,7 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    /// The settings as kept. Who the user is decides whose clips these
-    /// are, so the plan is asked for again.
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
-        // The thresholds change on every move of a slider and do not
-        // decide whose clips these are.
         let changed = settings.my_steam_id != self.settings.my_steam_id
             || settings.clips != self.settings.clips;
         self.settings = settings;
@@ -90,8 +76,6 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    /// The open match's flags were made again: clips of whiffed duels
-    /// follow them.
     pub(crate) fn findings_changed(&mut self, _: &mut Context<Self>) {
         self.ask_for_the_plan();
     }
@@ -102,12 +86,10 @@ impl ClipsPanel {
             .as_ref()
             .and_then(|replay| plan_request(replay.open(), &self.settings));
         if let Some(request) = request {
-            self.store.ask(Ask::PlanClips(Box::new(request)));
+            self.store.ask(StoreRequest::PlanClips(Box::new(request)));
         }
     }
 
-    /// Clips as planned or as a recording run left them. Clips of a
-    /// match that is no longer the one on show are dropped.
     pub(crate) fn show_clips(&mut self, shown: ClipsShown, cx: &mut Context<Self>) {
         let open = self
             .replay
@@ -123,14 +105,11 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    /// How a run or a look in the game went, said under the button that
-    /// started it.
     pub(crate) fn show_said(&mut self, said: String, cx: &mut Context<Self>) {
         self.said = Some(said);
         cx.notify();
     }
 
-    /// Picks a death: the replay plays from where its clips start.
     fn select(&mut self, place: usize, line: &ClipLine, cx: &mut Context<Self>) {
         self.selected = Some(place);
         let moment = ReplayMoment {
@@ -143,8 +122,6 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    /// Picks the death after or before the one picked, the first one if
-    /// none is.
     pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
         let lines = self
             .shown
@@ -160,8 +137,6 @@ impl ClipsPanel {
         }
     }
 
-    /// In full screen: the next or previous death whose clip is recorded,
-    /// picked and played, still full screen. Stays put at either end.
     pub(crate) fn step_and_play(
         &mut self,
         step: ListStep,
@@ -198,7 +173,6 @@ impl ClipsPanel {
         self.play(&line, window, cx);
     }
 
-    /// Plays the picked death again from where its clips start.
     pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
         let line = self.selected_line();
         if let (Some(place), Some(line)) = (self.selected, line) {
@@ -206,7 +180,6 @@ impl ClipsPanel {
         }
     }
 
-    /// Opens the game on the picked death.
     pub(crate) fn watch_selected(&self) {
         if let (Some(line), Some(shown)) = (self.selected_line(), &self.shown) {
             self.watch(&line, shown);
@@ -222,32 +195,29 @@ impl ClipsPanel {
         self.said = None;
         if let Some(shown) = &self.shown {
             self.store
-                .ask(Ask::RecordClips(Box::new(shown.clips.clone())));
+                .ask(StoreRequest::RecordClips(Box::new(shown.clips.clone())));
         }
         cx.notify();
     }
 
-    /// Opens the game on the picked death, through the user's own eyes.
     fn watch(&self, line: &ClipLine, shown: &ClipsShown) {
         let me = shown.clips.players.get(usize::from(line.fight.player.0));
         if let Some(me) = me {
-            self.store.ask(Ask::WatchInGame(Box::new(WatchMoment {
-                match_id: shown.clips.match_id,
-                tick: line.from,
-                viewer: me.name.clone(),
-            })));
+            self.store
+                .ask(StoreRequest::WatchInGame(Box::new(WatchMoment {
+                    match_id: shown.clips.match_id,
+                    tick: line.from,
+                    viewer: me.name.clone(),
+                })));
         }
     }
 
-    /// How many deaths the list holds, for the sidebar to say beside Deaths.
     pub(crate) fn death_count(&self) -> Option<usize> {
         let shown = self.shown.as_ref()?;
         shown.clips.subject?;
         Some(clip_lines(&shown.clips).len())
     }
 
-    /// One line over the list: how many deaths, how many of their clips
-    /// are recorded, and the one way to record them.
     fn head(&self, shown: &ClipsShown, deaths: usize, cx: &Context<Self>) -> Div {
         let recorded = shown.kept.iter().flatten().count();
         let planned = shown.clips.plan.clips.len();
@@ -278,7 +248,6 @@ impl ClipsPanel {
             .children(said)
     }
 
-    /// The one thing to do about recording: set it up, or record.
     fn head_action(&self, shown: &ClipsShown, cx: &Context<Self>) -> gpui_kit::AnyElement {
         if shown.recording {
             return style::note("Recording in CS2", cx).into_any_element();
@@ -298,7 +267,6 @@ impl ClipsPanel {
             .into_any_element()
     }
 
-    /// Opens one of the picked death's clips, once it is recorded.
     fn clip_button(
         &self,
         id: &'static str,
@@ -310,11 +278,10 @@ impl ClipsPanel {
         let file = shown.files.get(clip).cloned()?;
         let store = self.store.clone();
         let button = style::small(style::quiet_button(id, label))
-            .on_click(move |_, _, _| store.ask(Ask::ShowClip(file.clone())));
+            .on_click(move |_, _, _| store.ask(StoreRequest::ShowClip(file.clone())));
         Some(button)
     }
 
-    /// Plays the picked death's recorded clips side by side over the map.
     fn play(&self, line: &ClipLine, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else {
             return;
@@ -340,7 +307,6 @@ impl ClipsPanel {
             .update(cx, |panel, cx| panel.play_clips(play, window, cx));
     }
 
-    /// What can be done with the picked death.
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let watched = line.clone();
         let watch = style::small(style::quiet_button("watch-in-cs2", "Watch in CS2"))
@@ -369,7 +335,6 @@ impl ClipsPanel {
             .child(watch)
     }
 
-    /// The picked death, opened in place: its clip and what to do with it.
     fn open_row(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let clip = if is_recorded(line.own, shown) {
             format!("{} clip", line.length)
@@ -392,7 +357,6 @@ impl ClipsPanel {
             .child(self.actions(line, shown, cx))
     }
 
-    /// A death in the list. The film is lit once its clip is recorded.
     fn closed_row(
         &self,
         place: usize,
