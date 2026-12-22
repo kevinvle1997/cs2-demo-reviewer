@@ -19,7 +19,7 @@ use crate::style::{self, Ic};
 const RAIL_WIDTH: Pixels = px(64.);
 const RAIL_ITEM_WIDTH: Pixels = px(52.);
 const RAIL_LABEL_SIZE: Pixels = px(11.);
-const PANEL_WIDTH: Pixels = px(208.);
+pub(super) const PANEL_WIDTH: Pixels = px(208.);
 const MATCH_CARD_THUMB: f32 = 34.;
 const RECENT_MATCHES: usize = 5;
 

@@ -201,8 +201,8 @@ impl Workspace {
             Screen::Focus => library.focus.clone().into_any_element(),
             Screen::Settings => self.settings_screen(cx),
         };
-        // Home and Settings are pages of their own: the panel of the open
-        // match would only crowd them.
+        // Home is a page of its own and Settings brings its own section list:
+        // the panel of the open match would only crowd them.
         let panel = !matches!(self.screen, Screen::Home | Screen::Settings);
         style::row()
             .size_full()
