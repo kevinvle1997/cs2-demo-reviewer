@@ -1,28 +1,40 @@
 use std::iter::successors;
 
-use csmango_engine::{Flag, Focus, FocusPlan, HabitChange, Habits, Language, Words, words_in};
+use csmango_engine::{
+    Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange, Habits,
+    Language, Words, focus_plan_for, focus_progress, recurring_habits, spot_title, suggest_focus,
+    words_in,
+};
 use csmango_feature_habits::{FocusLines, flag_name, focus_lines};
 use csmango_feature_review::flag_after;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Window,
-    px,
+    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Window, div, px, relative,
 };
 
+use crate::panels::LibraryPanel;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
 
 /// Wide enough for a habit in a sentence, narrow enough to read at a glance.
 const FOCUS_WIDTH: f32 = 640.0;
+const HABITS_LISTED: usize = 5;
+const SINCE_BAR_HEIGHT: f32 = 36.0;
+const SINCE_BAR_WIDTH: f32 = 14.0;
 
 pub(crate) struct FocusPanel {
     store: StoreHandle,
+    list: Entity<LibraryPanel>,
     habits: Habits,
     words: Words,
     inputs: Option<FocusInputs>,
     flag: Option<Flag>,
+    spot: Option<FocusSpot>,
+    /// Words to put in the form the next time it is drawn.
+    filling: Option<FocusPlan>,
 }
 
 struct FocusInputs {
@@ -30,14 +42,29 @@ struct FocusInputs {
     cue: Entity<InputState>,
 }
 
+/// What the user's flags across matches say, worked out once a draw.
+struct Reading {
+    suggestion: Option<FocusSuggestion>,
+    habits: Vec<Habit>,
+    progress: Option<FocusProgress>,
+}
+
 impl FocusPanel {
-    pub(crate) fn new(store: StoreHandle) -> Self {
+    pub(crate) fn new(
+        list: Entity<LibraryPanel>,
+        store: StoreHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        cx.observe(&list, |_, _, cx| cx.notify()).detach();
         Self {
             store,
+            list,
             habits: Habits::default(),
             words: words_in(Language::English),
             inputs: None,
             flag: None,
+            spot: None,
+            filling: None,
         }
     }
 
@@ -54,23 +81,60 @@ impl FocusPanel {
         })
     }
 
+    /// Puts a plan in the form, for the user to change or start.
+    pub(crate) fn fill(&mut self, plan: FocusPlan, cx: &mut Context<Self>) {
+        self.flag = plan.flag;
+        self.spot.clone_from(&plan.spot);
+        self.filling = Some(plan);
+        cx.notify();
+    }
+
+    fn reading(&self, cx: &App) -> Reading {
+        let list = self.list.read(cx);
+        let Some(flags) = list.my_flags() else {
+            return Reading {
+                suggestion: None,
+                habits: Vec::new(),
+                progress: None,
+            };
+        };
+        Reading {
+            suggestion: suggest_focus(&flags, &self.words),
+            habits: recurring_habits(&flags),
+            progress: self
+                .habits
+                .current()
+                .and_then(|focus| focus_progress(&flags, focus)),
+        }
+    }
+
     fn inputs(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Entity<InputState>, Entity<InputState>) {
-        if let Some(inputs) = &self.inputs {
-            return (inputs.habit.clone(), inputs.cue.clone());
+        let inputs = match &self.inputs {
+            Some(inputs) => (inputs.habit.clone(), inputs.cue.clone()),
+            None => {
+                let habit = cx.new(|cx| {
+                    InputState::new(window, cx).placeholder("Goal, e.g. stop before I shoot")
+                });
+                let cue = cx.new(|cx| {
+                    InputState::new(window, cx).placeholder("Cue, e.g. when I hear steps")
+                });
+                self.inputs = Some(FocusInputs {
+                    habit: habit.clone(),
+                    cue: cue.clone(),
+                });
+                (habit, cue)
+            }
+        };
+        if let Some(plan) = self.filling.take() {
+            let (habit, cue) = &inputs;
+            habit.update(cx, |input, cx| input.set_value(plan.habit, window, cx));
+            cue.update(cx, |input, cx| input.set_value(plan.cue, window, cx));
         }
-        let habit =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Goal, e.g. stop before I shoot"));
-        let cue =
-            cx.new(|cx| InputState::new(window, cx).placeholder("Cue, e.g. when I hear steps"));
-        self.inputs = Some(FocusInputs {
-            habit: habit.clone(),
-            cue: cue.clone(),
-        });
-        (habit, cue)
+        inputs
     }
 
     fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -86,6 +150,7 @@ impl FocusPanel {
             habit,
             cue,
             flag: self.flag,
+            spot: self.spot.take().filter(|_| self.flag.is_some()),
         };
         self.store
             .ask(StoreRequest::Habit(HabitChange::Start(plan)));
@@ -98,6 +163,9 @@ impl FocusPanel {
     }
 
     fn pick_flag(&mut self, flag: Option<Flag>, cx: &mut Context<Self>) {
+        if flag != self.flag {
+            self.spot = None;
+        }
         self.flag = flag;
         cx.notify();
     }
@@ -130,16 +198,71 @@ impl FocusPanel {
         self.habits.current()
     }
 
-    fn current(&self, cx: &Context<Self>) -> Div {
+    fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Div {
         let card = card(cx).child(style::fact_name("Your focus", cx));
         let Some(focus) = self.habits.current() else {
             return card.child(style::note("No focus yet. Pick one thing to work on.", cx));
         };
-        let end = style::small(style::quiet_button("end-focus", "End focus")).on_click(
+        let looks_done = progress.is_some_and(|progress| progress.looks_done);
+        let end = if looks_done {
+            style::main_button("end-focus", "End focus")
+        } else {
+            style::small(style::quiet_button("end-focus", "End focus"))
+        }
+        .on_click(
             cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::Habit(HabitChange::End))),
         );
         card.child(lines_of(focus_lines(focus, &self.words), cx))
+            .children(progress.map(|progress| progress_block(progress, cx)))
             .child(style::row().pt_2().child(end))
+    }
+
+    fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
+        let suggestion = suggestion?;
+        let current = self.habits.current().map(|focus| &focus.plan);
+        let same = current.is_some_and(|plan| {
+            plan.flag == suggestion.plan.flag && plan.spot == suggestion.plan.spot
+        });
+        if same {
+            return None;
+        }
+        let plan = suggestion.plan.clone();
+        let take = style::small(style::quiet_button("use-suggestion", "Use this"))
+            .on_click(cx.listener(move |panel, _, _, cx| panel.fill(plan.clone(), cx)));
+        Some(
+            card(cx)
+                .child(style::fact_name("Suggested focus", cx))
+                .child(style::subtitle(suggestion.plan.habit.clone(), cx))
+                .child(style::note(suggestion.why.clone(), cx))
+                .child(style::note(format!("Cue: {}", suggestion.plan.cue), cx))
+                .child(style::row().pt_2().child(take)),
+        )
+    }
+
+    fn habit_list(&self, habits: &[Habit], cx: &Context<Self>) -> Option<Div> {
+        if habits.is_empty() {
+            return None;
+        }
+        let rows = habits
+            .iter()
+            .take(HABITS_LISTED)
+            .enumerate()
+            .map(|(at, habit)| {
+                let plan = focus_plan_for(habit.flag, Some(habit.spot.clone()), &self.words);
+                let id = SharedString::from(format!("focus-habit-{at}"));
+                let work_on = style::small(style::ghost_button(id, "Work on this"))
+                    .on_click(cx.listener(move |panel, _, _, cx| panel.fill(plan.clone(), cx)));
+                habit_line(habit, &self.words, cx).child(work_on)
+            });
+        Some(
+            card(cx)
+                .child(style::fact_name("Your habits", cx))
+                .child(style::note(
+                    "The same flag at the same spot, in more than one of your last 20 matches.",
+                    cx,
+                ))
+                .children(rows),
+        )
     }
 
     fn form(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -151,6 +274,18 @@ impl FocusPanel {
             .current()
             .is_some()
             .then(|| style::note("This replaces your current focus.", cx));
+        let spot = self.spot.as_ref().map(|spot| {
+            let anywhere = style::small(style::ghost_button("focus-any-spot", "Anywhere"))
+                .on_click(cx.listener(|panel, _, _, cx| {
+                    panel.spot = None;
+                    cx.notify();
+                }));
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(style::note(format!("At {}", spot_title(spot)), cx))
+                .child(anywhere)
+        });
         card(cx)
             .child(style::fact_name("A new focus", cx))
             .child(Input::new(&habit))
@@ -162,6 +297,7 @@ impl FocusPanel {
                     .child(style::note("Track with flag:", cx))
                     .child(self.flag_menu(cx)),
             )
+            .children(spot)
             .children(replaces)
             .child(style::row().pt_2().child(start))
     }
@@ -176,6 +312,92 @@ impl FocusPanel {
     }
 }
 
+/// One habit in a line: the kind, where, and how often.
+pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
+    style::row()
+        .w_full()
+        .gap_3()
+        .items_center()
+        .child(
+            style::column()
+                .flex_1()
+                .min_w_0()
+                .child(div().text_sm().child(flag_name(habit.flag, words)))
+                .child(style::note(spot_title(&habit.spot), cx).text_xs()),
+        )
+        .child(style::digits(format!("{}×", habit.times), cx).text_sm())
+        .child(style::note(format!("in {} matches", habit.matches), cx).text_xs())
+}
+
+/// The watched flag per 10 rounds before the focus and since, in words.
+pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
+    let matches = |count: usize| {
+        if count == 1 {
+            "1 match".to_owned()
+        } else {
+            format!("{count} matches")
+        }
+    };
+    let mut lines = Vec::new();
+    match progress.before {
+        Some(before) => lines.push(format!(
+            "Before: {:.1} per 10 rounds, over {}.",
+            before.per_ten_rounds,
+            matches(before.matches)
+        )),
+        None => lines.push("Before: no matches from before you started.".to_owned()),
+    }
+    match progress.since {
+        Some(since) => lines.push(format!(
+            "Since: {:.1} per 10 rounds, over {}.",
+            since.per_ten_rounds,
+            matches(since.matches)
+        )),
+        None => lines.push("Since: play a match to see how it goes.".to_owned()),
+    }
+    if progress.looks_done {
+        lines.push("Under half your old rate for 5 matches. This one looks done.".to_owned());
+    }
+    lines
+}
+
+fn progress_block(progress: &FocusProgress, cx: &App) -> Div {
+    let top = progress
+        .each_since
+        .iter()
+        .copied()
+        .chain(progress.before.map(|before| before.per_ten_rounds))
+        .fold(0.0_f32, f32::max);
+    let bars = (top > 0.0 && !progress.each_since.is_empty()).then(|| {
+        progress.each_since.iter().fold(
+            style::row().gap_1().items_end().h(px(SINCE_BAR_HEIGHT)),
+            |row, rate| {
+                row.child(
+                    div()
+                        .w(px(SINCE_BAR_WIDTH))
+                        .h(relative((rate / top).max(0.04)))
+                        .rounded(px(2.))
+                        .bg(style::this_color(cx)),
+                )
+            },
+        )
+    });
+    let done = progress.looks_done;
+    let lines = progress_words(progress).into_iter().map(move |line| {
+        let note = style::note(line, cx);
+        if done {
+            note.text_color(style::good_color(cx))
+        } else {
+            note
+        }
+    });
+    style::column()
+        .pt_2()
+        .gap_1()
+        .children(lines)
+        .children(bars)
+}
+
 fn card(cx: &App) -> Div {
     style::surface(cx).w_full().p_5().gap_2().flex().flex_col()
 }
@@ -185,16 +407,21 @@ fn lines_of(lines: FocusLines, cx: &App) -> Div {
     let watches = lines
         .watches
         .map(|flag| style::note(format!("Watches: {flag}"), cx));
+    let spot = lines
+        .spot
+        .map(|spot| style::note(format!("At: {spot}"), cx));
     style::column()
         .gap_1()
         .child(style::subtitle(lines.habit, cx))
         .children(cue)
         .children(watches)
+        .children(spot)
         .child(style::note(lines.dates, cx))
 }
 
 impl Render for FocusPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let reading = self.reading(cx);
         let form = self.form(window, cx);
         style::column()
             .id("focus-screen")
@@ -209,7 +436,9 @@ impl Render for FocusPanel {
                     .max_w(px(FOCUS_WIDTH))
                     .gap_5()
                     .child(style::title("Focus", cx))
-                    .child(self.current(cx))
+                    .child(self.current(reading.progress.as_ref(), cx))
+                    .children(self.suggestion(reading.suggestion.as_ref(), cx))
+                    .children(self.habit_list(&reading.habits, cx))
                     .child(form)
                     .children(self.history(cx)),
             )

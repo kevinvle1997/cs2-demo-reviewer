@@ -4,6 +4,7 @@ use crate::bundle::{RuleStamp, manifest_from_json};
 use crate::constants::SCHEMA_VERSION;
 use crate::driver::{DriverError, IndexDriver, LibraryDriver, problem_from};
 use crate::facts::{Score, score};
+use crate::flag_marks::flag_marks;
 use crate::import::{OpenMatch, StoreDrivers, open_stored_match};
 use crate::log::UnixMillis;
 use crate::match_line::{PlayerLine, player_lines};
@@ -153,9 +154,10 @@ pub fn index_match(
         analysis,
     };
     let row = match_row(&open, stamps, now);
-    drivers
-        .index
+    let index = drivers.index;
+    index
         .put_match(&row)
+        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))
         .map_err(|error| problem_from(error, diagnostics))?;
     Ok(row)
 }

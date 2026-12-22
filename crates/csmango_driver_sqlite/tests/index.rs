@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    FileSeen, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow, JobState, MatchId,
-    MatchRow, PlayerLine, Problem, Reason, Score, SteamId, Team, UnixMillis,
+    FileSeen, Flag, FlagMark, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
+    JobState, MatchId, MatchRow, PlayerLine, Problem, Reason, Score, Side, SteamId, Team,
+    UnixMillis,
 };
 
 fn index_file(test: &str) -> PathBuf {
@@ -250,4 +251,75 @@ fn a_file_that_is_not_an_index_is_reported_with_sqlites_own_text() {
         matches!(&error.reason, Reason::IndexFailed(text) if text.contains("index")),
         "the failure is the index's and says what was being done, got {error:?}"
     );
+}
+
+/// A mark of one player in one match.
+fn mark((id, steam_id): (u8, u64), flag: Flag, round: u16) -> FlagMark {
+    FlagMark {
+        match_id: MatchId([id; 32]),
+        steam_id: SteamId(steam_id),
+        flag,
+        round,
+        event: round + 1,
+        side: if round.is_multiple_of(2) {
+            Side::T
+        } else {
+            Side::Ct
+        },
+        place: format!("Spot {round}"),
+    }
+}
+
+#[test]
+fn flag_marks_read_back_by_player_and_go_with_their_match() {
+    let file = index_file("flag_marks");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    index.put_match(&row(2, 200)).expect("the row is written");
+    let me = u64::MAX;
+    let first = [
+        mark((1, me), Flag::WhiffedDuel, 2),
+        mark((1, 5), Flag::TeamFlash, 3),
+    ];
+    index.put_marks(MatchId([1; 32]), &first).expect("written");
+    index
+        .put_marks(MatchId([2; 32]), &[mark((2, me), Flag::SprayDrift, 7)])
+        .expect("written");
+    let again = [mark((1, me), Flag::DiedFlashed, 4)];
+    index
+        .put_marks(MatchId([1; 32]), &again)
+        .expect("written over");
+    drop(index);
+    let index = open(&file);
+    assert_eq!(
+        index.marks_of(SteamId(me)),
+        Ok(vec![again[0].clone(), mark((2, me), Flag::SprayDrift, 7)]),
+        "every field reads back, and a match's marks put again replace its old ones"
+    );
+    assert_eq!(index.marks_of(SteamId(5)), Ok(Vec::new()));
+    index.remove_match(MatchId([2; 32])).expect("removed");
+    assert_eq!(index.marks_of(SteamId(me)), Ok(vec![again[0].clone()]));
+}
+
+#[test]
+fn an_index_of_version_3_keeps_its_matches_and_reads_them_again_for_their_marks() {
+    let file = index_file("version_3");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    drop(index);
+    let old = rusqlite::Connection::open(&file).expect("the file opens");
+    old.execute_batch("DROP TABLE flag_marks; PRAGMA user_version = 3;")
+        .expect("made a version 3 index");
+    drop(old);
+    let index = open(&file);
+    let expected = MatchRow {
+        manifest_digest: String::new(),
+        ..row(1, 100)
+    };
+    assert_eq!(
+        index.matches(),
+        Ok(vec![expected]),
+        "the match is kept with no digest, so it is read again"
+    );
+    assert_eq!(index.marks_of(SteamId(u64::MAX)), Ok(Vec::new()));
 }

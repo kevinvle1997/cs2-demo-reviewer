@@ -5,9 +5,10 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DemoPacking, DriverBuild,
-    DriverError, FileFacts, FileSeen, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId,
-    JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, SettingsDriver,
-    StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite, UNTUNED, import_demo, packing_of,
+    DriverError, FileFacts, FileSeen, FlagMark, Groups, ImportDrivers, ImportOutcome, IndexDriver,
+    JobId, JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, SettingsDriver,
+    SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite, UNTUNED, import_demo,
+    packing_of,
 };
 
 use super::{Scripted, eventful_demo};
@@ -228,6 +229,7 @@ pub(crate) struct MemoryIndex {
     pub(crate) matches: RefCell<Vec<MatchRow>>,
     pub(crate) jobs: RefCell<Vec<JobRow>>,
     pub(crate) taken: RefCell<Vec<FileSeen>>,
+    pub(crate) marks: RefCell<Vec<FlagMark>>,
 }
 
 impl IndexDriver for MemoryIndex {
@@ -251,7 +253,24 @@ impl IndexDriver for MemoryIndex {
 
     fn remove_match(&self, id: MatchId) -> Result<(), DriverError> {
         self.matches.borrow_mut().retain(|row| row.match_id != id);
+        self.marks.borrow_mut().retain(|mark| mark.match_id != id);
         Ok(())
+    }
+
+    fn put_marks(&self, id: MatchId, marks: &[FlagMark]) -> Result<(), DriverError> {
+        let mut kept = self.marks.borrow_mut();
+        kept.retain(|mark| mark.match_id != id);
+        kept.extend(marks.iter().cloned());
+        Ok(())
+    }
+
+    fn marks_of(&self, player: SteamId) -> Result<Vec<FlagMark>, DriverError> {
+        let marks = self.marks.borrow();
+        Ok(marks
+            .iter()
+            .filter(|mark| mark.steam_id == player)
+            .cloned()
+            .collect())
     }
 
     fn matches(&self) -> Result<Vec<MatchRow>, DriverError> {

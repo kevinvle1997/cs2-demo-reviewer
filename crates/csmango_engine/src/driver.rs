@@ -4,12 +4,13 @@ use std::time::Duration;
 
 use crate::decoded::DecodedDemo;
 use crate::demo::{DemoHeader, DemoOutline};
+use crate::flag_marks::FlagMark;
 use crate::index::MatchRow;
 use crate::jobs::{JobId, JobRow};
 use crate::machine::MachineFacts;
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
-use crate::types::{Bytes, MatchId};
+use crate::types::{Bytes, MatchId, SteamId};
 use crate::watch::FileSeen;
 
 pub trait DemoDriver {
@@ -73,6 +74,11 @@ pub trait IndexDriver {
     fn put_match(&self, row: &MatchRow) -> Result<(), DriverError>;
     fn remove_match(&self, id: MatchId) -> Result<(), DriverError>;
     fn matches(&self) -> Result<Vec<MatchRow>, DriverError>;
+    /// Writes over the marks the match had. Removing the match removes
+    /// them too.
+    fn put_marks(&self, id: MatchId, marks: &[FlagMark]) -> Result<(), DriverError>;
+    /// Every mark of one player, in every match.
+    fn marks_of(&self, player: SteamId) -> Result<Vec<FlagMark>, DriverError>;
     fn put_job(&self, job: &JobRow) -> Result<(), DriverError>;
     fn remove_job(&self, id: JobId) -> Result<(), DriverError>;
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;

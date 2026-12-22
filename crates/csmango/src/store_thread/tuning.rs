@@ -67,7 +67,12 @@ impl CatchUp {
 impl Store {
     pub(super) fn settings_changed(&mut self, settings: Settings) {
         self.tuning.clone_from(&settings.thresholds);
+        let me_changed = self.me != settings.my_steam_id;
+        self.me = settings.my_steam_id;
         self.tell(StoreEvent::Settings(settings));
+        if me_changed {
+            self.tell_marks();
+        }
     }
 
     pub(super) fn tune(&mut self, tune: Tune) {

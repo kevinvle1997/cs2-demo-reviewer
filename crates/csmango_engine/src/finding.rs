@@ -76,7 +76,7 @@ pub fn flag_topic(flag: Flag) -> FlagTopic {
     }
 }
 
-pub(crate) fn flag_named(key: &str) -> Option<Flag> {
+pub fn flag_named(key: &str) -> Option<Flag> {
     Flag::iter().find(|flag| flag_key(*flag) == key)
 }
 

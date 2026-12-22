@@ -220,6 +220,9 @@ impl Workspace {
             StoreEvent::ClipsSaid(said) => library.show_clips_said(said, cx),
             StoreEvent::Recorder(shown) => library.show_recorder(shown, cx),
             StoreEvent::Judgments(judgments) => library.show_judgments(judgments, cx),
+            StoreEvent::Marks(marks) => library
+                .list
+                .update(cx, |list, cx| list.show_marks(marks, cx)),
             StoreEvent::Round { request, ticks } => library
                 .replay
                 .update(cx, |replay, cx| replay.show_round(request, *ticks, cx)),

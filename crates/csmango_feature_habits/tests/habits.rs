@@ -45,6 +45,7 @@ fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
             habit: "Wait for a teammate".to_owned(),
             cue: "Before I peek".to_owned(),
             flag: Some(flag),
+            spot: None,
         }),
         at: UnixMillis(1_797_638_400_000),
     };

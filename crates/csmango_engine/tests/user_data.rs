@@ -105,6 +105,7 @@ fn plan(habit: &str) -> FocusPlan {
         habit: habit.to_owned(),
         cue: "when I hear steps".to_owned(),
         flag: Some(Flag::ShotWhileMoving),
+        spot: None,
     }
 }
 

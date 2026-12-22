@@ -214,8 +214,10 @@ fn open_library_panels(
     let (store, told) = start_store_thread();
     listen_to_the_store(told, window, cx);
     let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), store.clone(), cx));
+    let list = cx.new(|_| LibraryPanel::new(store.clone()));
     Library {
-        list: cx.new(|_| LibraryPanel::new(store.clone())),
+        focus: cx.new(|cx| FocusPanel::new(list.clone(), store.clone(), cx)),
+        list,
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
         clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
         recording: cx.new(|_| RecordingPanel::new(store.clone())),
@@ -223,7 +225,6 @@ fn open_library_panels(
         thresholds: cx
             .new(|cx| ThresholdsPanel::new(replay.read(cx).shared_replay(), store.clone(), cx)),
         notes: cx.new(|cx| NotesPanel::new(replay.clone(), store.clone(), cx)),
-        focus: cx.new(|_| FocusPanel::new(store.clone())),
         activity: cx.new(|_| ActivityPanel::new(store.clone())),
         folders: cx.new(|_| FoldersPanel::new(store.clone())),
         replay,

@@ -1,8 +1,9 @@
 use std::sync::Arc;
 
 use csmango_engine::{
-    Flag, FlagRate, Language, MatchId, MatchRow, MistakeCount, SteamId, UpNext, Words, flag_rates,
-    judged_in, map_title, mistakes_by_kind, my_record, short_day, up_next, usual_rate, words_in,
+    Flag, FlagRate, FocusProgress, Habit, Language, MatchId, MatchRow, MistakeCount, SteamId,
+    UpNext, Words, flag_rates, focus_plan_for, focus_progress, judged_in, map_title,
+    mistakes_by_kind, my_record, recurring_habits, short_day, up_next, usual_rate, words_in,
 };
 use csmango_feature_review::flag_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -13,6 +14,7 @@ use gpui_kit::{
 };
 
 use super::{Library, Screen, Workspace};
+use crate::panels::focus::{habit_line, progress_words};
 use crate::panels::library::{Reviewed, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
@@ -21,6 +23,7 @@ const PAGE_WIDTH: f32 = 1240.0;
 const RECENT_MATCHES: usize = 20;
 const LISTED_MATCHES: usize = 5;
 const KINDS_SHOWN: usize = 6;
+const HABITS_SHOWN: usize = 3;
 const STAGE_HEIGHT: f32 = 300.0;
 const MAP_SIZE: f32 = 280.0;
 const TREND_HEIGHT: f32 = 120.0;
@@ -41,11 +44,20 @@ struct Board<'a> {
     me: Option<SteamId>,
     rates: Vec<FlagRate>,
     mistakes: Vec<MistakeCount>,
+    habits: Vec<Habit>,
+    progress: Option<FocusProgress>,
 }
 
 impl<'a> Board<'a> {
     fn of(library: &'a Library, cx: &'a App) -> Self {
         let list = library.list.read(cx);
+        let flags = list.my_flags();
+        let habits = flags.as_ref().map(recurring_habits).unwrap_or_default();
+        let focus = library.focus.read(cx).current_focus();
+        let progress = flags
+            .as_ref()
+            .zip(focus)
+            .and_then(|(flags, focus)| focus_progress(flags, focus));
         let rows = list.matches();
         let me = list.me();
         let rates = flag_rates(rows, me, RECENT_MATCHES);
@@ -58,6 +70,8 @@ impl<'a> Board<'a> {
             me,
             rates,
             mistakes,
+            habits,
+            progress,
         }
     }
 }
@@ -84,7 +98,7 @@ impl Workspace {
             .child(self.up_next_tile(library, &board, cx))
             .child(right);
         let bottom = tile_row()
-            .child(mistakes_tile(&board, watched, cx))
+            .child(self.bottom_left(library, &board, watched, cx))
             .child(self.recent_tile(library, &board, cx));
         let page = style::column()
             .w_full()
@@ -169,7 +183,16 @@ impl Workspace {
                     ),
                 );
         };
-        let watched = focus.plan.flag.map(|flag| watched_words(flag, board, cx));
+        let watched = match &board.progress {
+            Some(progress) => Some(
+                progress_words(progress)
+                    .into_iter()
+                    .fold(style::column().gap_0p5(), |lines, line| {
+                        lines.child(style::note(line, cx).text_xs())
+                    }),
+            ),
+            None => focus.plan.flag.map(|flag| watched_words(flag, board, cx)),
+        };
         let cue = (!focus.plan.cue.is_empty()).then(|| style::note(focus.plan.cue.clone(), cx));
         tile.child(
             style::row()
@@ -184,6 +207,64 @@ impl Workspace {
         .child(style::fact_name(focus.plan.habit.clone(), cx).text_lg())
         .children(cue)
         .children(watched)
+    }
+
+    fn bottom_left(
+        &self,
+        library: &Library,
+        board: &Board<'_>,
+        watched: Option<Flag>,
+        cx: &Context<Self>,
+    ) -> Div {
+        style::column()
+            .w_1_2()
+            .flex_none()
+            .gap_4()
+            .child(mistakes_tile(board, watched, cx))
+            .children(self.habits_tile(library, board, cx))
+    }
+
+    fn habits_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Option<Div> {
+        if board.habits.is_empty() {
+            return None;
+        }
+        let words = words_in(Language::English);
+        let rows = board
+            .habits
+            .iter()
+            .take(HABITS_SHOWN)
+            .enumerate()
+            .map(|(at, habit)| {
+                let plan = focus_plan_for(habit.flag, Some(habit.spot.clone()), &words);
+                let focus = library.focus.clone();
+                let id = gpui_kit::SharedString::from(format!("home-habit-{at}"));
+                let work_on = style::small(style::ghost_button(id, "Work on this")).on_click(
+                    cx.listener(move |workspace, _, _, cx| {
+                        let plan = plan.clone();
+                        focus.update(cx, |focus, cx| focus.fill(plan, cx));
+                        workspace.show_screen(Screen::Focus, cx);
+                    }),
+                );
+                habit_line(habit, &words, cx).child(work_on)
+            });
+        Some(
+            tile(cx)
+                .w_full()
+                .p_5()
+                .gap_3()
+                .child(
+                    style::row()
+                        .w_full()
+                        .justify_between()
+                        .items_center()
+                        .child(style::group_label("Your habits", cx))
+                        .child(
+                            style::note(format!("last {} matches", board.rates.len()), cx)
+                                .text_xs(),
+                        ),
+                )
+                .children(rows),
+        )
     }
 
     fn recent_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
@@ -549,7 +630,7 @@ fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
 }
 
 fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
-    let tile = tile(cx).w_1_2().flex_none().p_5().gap_3();
+    let tile = tile(cx).w_full().p_5().gap_3();
     let label = style::row()
         .w_full()
         .justify_between()

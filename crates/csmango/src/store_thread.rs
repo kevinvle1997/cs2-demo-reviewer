@@ -23,13 +23,14 @@ use csmango_driver_os::{
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    ClipQueue, DriverError, FileSeen, Finding, HabitChange, Habits, ImportStage, IndexDriver,
-    IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent, MatchAsk,
-    MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage, RoundRequest,
-    RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, Tuning,
-    UnixMillis, WatchChange, problem_from, problem_message, words_in,
+    ClipQueue, DriverError, FileSeen, Finding, FlagMark, HabitChange, Habits, ImportStage,
+    IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent,
+    MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
+    RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick,
+    Tuning, UnixMillis, WatchChange, problem_from, problem_message, words_in,
 };
 use csmango_feature_clips::{ClipSwitch, ClipSwitchController, MatchClips, PlanRequest};
+use csmango_feature_habits::kept_marks;
 use csmango_feature_import::jobs_at_start;
 use csmango_feature_library::ListMatchesController;
 use csmango_feature_replay::{OpenMatchController, Opened, load_round};
@@ -113,6 +114,8 @@ pub(crate) enum StoreEvent {
     },
     Settings(Settings),
     Judgments(Judgments),
+    /// Where each of the user's flags happened, in every match.
+    Marks(Vec<FlagMark>),
     Clips(Box<ClipsShown>),
     ClipsSaid(String),
     Said(String),
@@ -220,6 +223,7 @@ struct Store {
     radar_images_asked: bool,
     maps_told: std::collections::BTreeSet<String>,
     tuning: Tuning,
+    me: Option<SteamId>,
     open_match: Option<MatchId>,
     open_facts: Option<MatchFacts>,
     catch_up: CatchUp,
@@ -238,7 +242,6 @@ impl Store {
         let library_folder = data_folder.join(LIBRARY_FOLDER);
         let library = open_library(&library_folder)?;
         let index = open_index(&data_folder.join(INDEX_FILE))?;
-        let _ = std::fs::remove_dir_all(data_folder.join(RECORDING_FOLDER));
         Ok(Self {
             settings: open_settings_driver(&data_folder),
             judgments: open_judgments_driver(&data_folder),
@@ -266,6 +269,7 @@ impl Store {
             radar_images_asked: false,
             maps_told: std::collections::BTreeSet::new(),
             tuning: Tuning::default(),
+            me: None,
             open_match: None,
             open_facts: None,
             catch_up: CatchUp::default(),
@@ -276,6 +280,8 @@ impl Store {
     }
 
     fn run(&mut self, work: &Receiver<StoreMessage>) {
+        // A recording left by a run that ended midway is never finished.
+        let _ = std::fs::remove_dir_all(self.data_folder.join(RECORDING_FOLDER));
         // The list shows what the index holds at once; the window's ask
         // to list the matches then brings the index in line with the
         // library, which lists every bundle folder.
@@ -457,6 +463,17 @@ impl Store {
         self.guess_me(&matches);
         let art = self.new_map_art(&matches);
         self.tell(StoreEvent::Matches { matches, art });
+        self.tell_marks();
+    }
+
+    fn tell_marks(&self) {
+        let Some(me) = self.me else {
+            return self.tell(StoreEvent::Marks(Vec::new()));
+        };
+        match kept_marks(self.index.as_ref(), me) {
+            Ok(marks) => self.tell(StoreEvent::Marks(marks)),
+            Err(problem) => self.say(&problem),
+        }
     }
 
     fn log_opened(&self, opened: &Opened, read_in: Duration) {
