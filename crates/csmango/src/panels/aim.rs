@@ -71,7 +71,7 @@ impl AimPanel {
             .unwrap_or_default();
         let replay_panel = self.replay_panel.clone();
         let slow = style::small(style::ghost_button("replay-fight", "Slow replay"))
-            .icon(Ic::Rewind)
+            .icon(style::small_button_icon(Ic::Rewind))
             .on_click(move |_, _, cx| replay_panel.update(cx, ReplayPanel::replay_fight_slowly));
         style::row()
             .w_full()

@@ -8,14 +8,13 @@ use gpui_kit::{
     Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
 };
 
+use super::sidebar::PANEL_WIDTH;
 use super::{SETTINGS_PARTS, SettingsPart, WindowContent, Workspace};
 use crate::panels::this_build;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
-const NAV_WIDTH: Pixels = px(220.);
 const NAV_ITEM_HEIGHT: Pixels = px(34.);
 const SECTION_WIDTH: Pixels = px(920.);
-const BODY_WIDTH: Pixels = px(220. + 32. + 920.);
 const SWATCH_HEIGHT: Pixels = px(84.);
 const SWATCH_SIDE: Pixels = px(20.);
 /// The sample of a font choice: big enough to see the letters' shapes.
@@ -104,31 +103,14 @@ impl Workspace {
         self.settings._typed = Some(typed);
     }
 
+    /// The section list sits right beside the rail, where the open match's
+    /// panel sits on other screens; the sections scroll in the space left.
     pub(super) fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
         let shown = self.settings.shown_parts();
-        let body = style::row()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .max_w(BODY_WIDTH)
-            .gap_8()
-            .items_start()
-            .child(self.settings_nav(&shown, cx))
-            .child(self.settings_sections(&shown, cx));
-        let head = style::column()
-            .w_full()
-            .max_w(BODY_WIDTH)
-            .gap_1()
-            .pb_5()
-            .child(style::title("Settings", cx))
-            .child(style::note("Saved as you go.", cx));
-        style::column()
+        style::row()
             .size_full()
-            .items_center()
-            .px_10()
-            .pt_8()
-            .child(head)
-            .child(body)
+            .child(self.settings_nav(&shown, cx))
+            .child(self.settings_sections(&shown, cx))
             .into_any_element()
     }
 
@@ -140,9 +122,11 @@ impl Workspace {
             .is_empty()
             .then(|| self.overview_tiles(cx));
         let sections = shown.iter().map(|part| self.section(*part, cx));
-        let nothing = shown
-            .is_empty()
-            .then(|| style::note("No setting has that name.", cx));
+        let nothing = shown.is_empty().then(|| {
+            style::note("No setting has that name.", cx)
+                .w_full()
+                .max_w(SECTION_WIDTH)
+        });
         style::column()
             .id("settings-page")
             .track_scroll(&self.settings.scroll)
@@ -150,7 +134,9 @@ impl Workspace {
             .min_w_0()
             .h_full()
             .overflow_y_scroll()
-            .pr_2()
+            .items_center()
+            .px_10()
+            .pt_8()
             .pb_10()
             .children(tiles)
             .children(sections)
@@ -179,10 +165,22 @@ impl Workspace {
                     }),
                 )
             });
+        let head = style::column()
+            .gap_1()
+            .pb_5()
+            .child(style::title("Settings", cx))
+            .child(style::note("Saved as you go.", cx));
         style::column()
-            .w(NAV_WIDTH)
+            .w(PANEL_WIDTH)
+            .h_full()
             .flex_none()
+            .px_3()
+            .pt_8()
             .gap_0p5()
+            .bg(style::background_color(cx))
+            .border_r_1()
+            .border_color(cx.theme().sidebar_border)
+            .child(head)
             .children(search.map(|search| div().pb_3().child(search)))
             .children(items)
     }

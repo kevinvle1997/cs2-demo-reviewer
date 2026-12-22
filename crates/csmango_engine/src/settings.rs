@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::clips::{ClipSettings, ClipSwitch};
 use crate::driver::SettingsDriver;
 use crate::kept::{read_with, save_kept};
+use crate::look::{FontChoice, Look, ThemeChoice};
 use crate::problem::Problem;
 use crate::steam_account::MeGuess;
 use crate::tuning::{ThresholdOf, Tuning};
@@ -25,6 +26,8 @@ pub struct Settings {
     pub thresholds: Tuning,
     #[serde(default)]
     pub watch: WatchSettings,
+    #[serde(default)]
+    pub look: Look,
 }
 
 pub fn settings_from_json(json: &str) -> Settings {
@@ -56,6 +59,8 @@ pub enum SettingsChange {
     ResetThresholds,
     Clips(ClipSwitch, bool),
     Watch(WatchChange),
+    Theme(ThemeChoice),
+    Fonts(FontChoice),
 }
 
 impl SettingsChange {
@@ -63,9 +68,13 @@ impl SettingsChange {
     pub fn retunes(&self) -> bool {
         match self {
             Self::Threshold { .. } | Self::ResetThresholds => true,
-            Self::Me(_) | Self::MeFound(_) | Self::NotMe | Self::Clips(..) | Self::Watch(_) => {
-                false
-            }
+            Self::Me(_)
+            | Self::MeFound(_)
+            | Self::NotMe
+            | Self::Clips(..)
+            | Self::Watch(_)
+            | Self::Theme(_)
+            | Self::Fonts(_) => false,
         }
     }
 }
@@ -91,6 +100,8 @@ impl Settings {
             }
             SettingsChange::ResetThresholds => self.thresholds.forget(),
             SettingsChange::Clips(switch, on) => self.clips.switch(switch, on),
+            SettingsChange::Theme(theme) => self.look.theme = theme,
+            SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }

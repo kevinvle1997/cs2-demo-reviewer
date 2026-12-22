@@ -4,7 +4,6 @@ use std::rc::Rc;
 use csmango_engine::{ListStep, place_after};
 use csmango_feature_clips::{ClipLine, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
     App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
@@ -261,12 +260,12 @@ impl ClipsPanel {
         }
         if !self.recorder.set_up {
             return style::small(style::main_button("set-up-recording", "Set up recording"))
-                .icon(Ic::Video)
+                .icon(style::small_button_icon(Ic::Video))
                 .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
                 .into_any_element();
         }
         style::small(style::quiet_button("record-clips", "Record clips"))
-            .icon(Ic::Video)
+            .icon(style::small_button_icon(Ic::Video))
             .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
             .into_any_element()
     }
@@ -314,7 +313,7 @@ impl ClipsPanel {
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let watched = line.clone();
         let watch = style::small(style::quiet_button("watch-in-cs2", "Watch in CS2"))
-            .icon(Ic::ExternalLink)
+            .icon(style::small_button_icon(Ic::ExternalLink))
             .on_click(cx.listener(move |panel, _, _, _| {
                 if let Some(shown) = &panel.shown {
                     panel.watch(&watched, shown);
@@ -326,7 +325,7 @@ impl ClipsPanel {
         let played = line.clone();
         let play = is_recorded(line.own, shown).then(|| {
             style::small(style::main_button("play-clips", "Play here"))
-                .icon(Ic::Play)
+                .icon(style::small_button_icon(Ic::Play))
                 .on_click(cx.listener(move |panel, _, window, cx| panel.play(&played, window, cx)))
         });
         style::row()
@@ -381,7 +380,7 @@ impl ClipsPanel {
             .child(line.title.clone());
         style::list_row(("clip", place), cx)
             .child(title)
-            .child(style::icon(Ic::Film, film_color).small())
+            .child(style::small_icon(Ic::Film, film_color))
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &line, cx)))
     }
 

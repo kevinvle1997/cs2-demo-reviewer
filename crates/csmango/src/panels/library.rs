@@ -239,7 +239,7 @@ impl LibraryPanel {
                 panel.update(cx, |panel, cx| panel.dismiss_arrival(cx));
             },
         );
-        let close = style::small(style::icon_button("arrival-close", Ic::X, "Dismiss"))
+        let close = style::small_icon_button("arrival-close", Ic::X, "Dismiss")
             .on_click(move |_, _, cx| closer.update(cx, |panel, cx| panel.dismiss_arrival(cx)));
         Some(
             style::surface(cx)
@@ -348,7 +348,7 @@ impl LibraryPanel {
             .flex_col()
             .items_center()
             .gap_2()
-            .child(style::icon(Ic::Upload, style::quiet_color(cx)).large())
+            .child(style::large_icon(Ic::Upload, style::quiet_color(cx)))
             .child(style::fact_name("Drop a demo file here", cx))
             .child(style::note("Anywhere on this window.", cx))
     }
@@ -379,7 +379,7 @@ impl LibraryPanel {
             .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
             .child(name)
             .children(self.result_cells(row, cx))
-            .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)).small())
+            .child(style::small_icon(Ic::ChevronRight, style::quiet_color(cx)))
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
     }
 
@@ -540,9 +540,7 @@ impl LibraryPanel {
         let failed = open.iter().filter(|job| is_failed(&job.state)).count();
         let text = imports_text(open.len(), failed);
         let lead = if failed > 0 {
-            style::icon(Ic::TriangleAlert, style::warn_color(cx))
-                .small()
-                .into_any_element()
+            style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element()
         } else {
             Spinner::new().small().into_any_element()
         };

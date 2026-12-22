@@ -71,7 +71,7 @@ impl LibraryPanel {
                 SortOrder::Descending => Ic::ArrowDown,
                 SortOrder::Ascending => Ic::ArrowUp,
             };
-            style::icon(icon, style::quiet_color(cx)).xsmall()
+            style::small_icon(icon, style::quiet_color(cx))
         });
         style::row()
             .id(sort.id)
@@ -233,7 +233,7 @@ impl LibraryPanel {
     fn flagged_switch(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let on = self.query.flagged_only;
         style::choice_button("flagged-only", "Has flags", on)
-            .icon(Ic::Flag)
+            .icon(style::small_button_icon(Ic::Flag))
             .on_click(cx.listener(move |panel, _, _, cx| {
                 let query = MatchQuery {
                     flagged_only: !on,

@@ -1,3 +1,4 @@
+pub(crate) use csmango_engine::{FontChoice, ThemeChoice};
 use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -15,6 +16,11 @@ use gpui_kit::{
     App, Div, ElementId, FontFeatures, FontWeight, Global, Hsla, InteractiveElement as _,
     IntoElement, ParentElement as _, Pixels, SharedString, Stateful, Styled as _, Window, div, px,
     rgb,
+};
+
+use crate::icons::{
+    BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_BUTTON_ICON_BOX,
+    SMALL_ICON_BOX, icon_path,
 };
 
 const MANGO_CREAM: &str = include_str!("../themes/csmango-warm-cream.json");
@@ -128,13 +134,6 @@ pub(crate) fn install_fonts(cx: &mut App) {
         .expect("the font files built into the app load");
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ThemeChoice {
-    System,
-    Cream,
-    Night,
-}
-
 pub(crate) fn theme_choice_name(choice: ThemeChoice) -> &'static str {
     match choice {
         ThemeChoice::System => "Match the system",
@@ -149,16 +148,6 @@ pub(crate) fn show_theme(choice: ThemeChoice, window: &mut Window, cx: &mut App)
         ThemeChoice::Cream => Theme::change(ThemeMode::Light, Some(window), cx),
         ThemeChoice::Night => Theme::change(ThemeMode::Dark, Some(window), cx),
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum FontChoice {
-    #[default]
-    Figtree,
-    Geist,
-    Barlow,
-    Pixel,
-    DmSans,
 }
 
 pub(crate) const FONT_CHOICES: [FontChoice; 5] = [
@@ -709,11 +698,53 @@ pub(crate) fn mono(text: impl Into<SharedString>, cx: &App) -> Div {
 }
 
 pub(crate) fn icon(name: Ic, color: Hsla) -> Icon {
-    Icon::new(name).text_color(color)
+    boxed_icon(name, ICON_BOX).text_color(color)
+}
+
+/// Beside small type; the drawing is the same size, its box is smaller.
+pub(crate) fn small_icon(name: Ic, color: Hsla) -> Icon {
+    boxed_icon(name, SMALL_ICON_BOX).text_color(color)
+}
+
+pub(crate) fn large_icon(name: Ic, color: Hsla) -> Icon {
+    boxed_icon(name, LARGE_ICON_BOX).text_color(color)
+}
+
+pub(crate) fn rail_icon(name: Ic, color: Hsla) -> Icon {
+    boxed_icon(name, RAIL_ICON_BOX).text_color(color)
+}
+
+/// Takes its colour from the row it is in.
+pub(crate) fn row_icon(name: Ic) -> Icon {
+    boxed_icon(name, ICON_BOX)
+}
+
+fn boxed_icon(name: Ic, box_px: u16) -> Icon {
+    Icon::new(name)
+        .path(icon_path(name, box_px))
+        .size(px(f32::from(box_px)))
+}
+
+/// The Kit sizes a button's icon itself, so the drawing is made for the box
+/// it will get.
+pub(crate) fn button_icon(name: Ic) -> Icon {
+    Icon::new(name).path(icon_path(name, BUTTON_ICON_BOX))
+}
+
+pub(crate) fn small_button_icon(name: Ic) -> Icon {
+    Icon::new(name).path(icon_path(name, SMALL_BUTTON_ICON_BOX))
 }
 
 pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
-    Button::new(id).ghost().icon(name).tooltip(tip)
+    Button::new(id).ghost().icon(button_icon(name)).tooltip(tip)
+}
+
+pub(crate) fn small_icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
+    Button::new(id)
+        .ghost()
+        .small()
+        .icon(small_button_icon(name))
+        .tooltip(tip)
 }
 
 pub(crate) fn ghost_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {

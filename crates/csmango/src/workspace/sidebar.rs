@@ -19,7 +19,7 @@ use crate::style::{self, Ic};
 const RAIL_WIDTH: Pixels = px(64.);
 const RAIL_ITEM_WIDTH: Pixels = px(52.);
 const RAIL_LABEL_SIZE: Pixels = px(11.);
-const PANEL_WIDTH: Pixels = px(208.);
+pub(super) const PANEL_WIDTH: Pixels = px(208.);
 const MATCH_CARD_THUMB: f32 = 34.;
 const RECENT_MATCHES: usize = 5;
 
@@ -100,7 +100,7 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> SidebarMenuItem {
         SidebarMenuItem::new(label)
-            .icon(icon)
+            .icon(style::row_icon(icon))
             .active(self.screen == screen)
             .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(screen, cx)))
     }
@@ -143,7 +143,7 @@ impl Workspace {
         });
         let item = SidebarMenuItem::new("Review")
             .id("review")
-            .icon(Ic::Inbox)
+            .icon(style::row_icon(Ic::Inbox))
             .active(on_show == Some(None))
             .default_open(true)
             .on_click(cx.listener(|workspace, _, _, cx| workspace.show_topic(None, cx)))
@@ -293,7 +293,7 @@ fn rail_item(entry: &RailEntry, on_show: bool, cx: &App) -> Stateful<Div> {
         .text_color(text)
         .cursor_pointer()
         .hover(move |item| item.bg(under_pointer))
-        .child(style::icon(entry.icon, text).size_5())
+        .child(style::rail_icon(entry.icon, text))
         .child(div().text_size(RAIL_LABEL_SIZE).child(entry.label))
 }
 
