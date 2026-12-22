@@ -5,7 +5,7 @@ mod screens;
 mod settings;
 mod sidebar;
 
-use csmango_engine::FlagTopic;
+use csmango_engine::{FlagTopic, Look, SettingsChange};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
     AppContext as _, Context, Entity, ExternalPaths, FocusHandle, InteractiveElement as _,
@@ -262,15 +262,46 @@ impl Workspace {
     }
 
     fn choose_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
+        self.show_theme(theme, window, cx);
+        self.keep(SettingsChange::Theme(theme), cx);
+    }
+
+    fn choose_fonts(&mut self, fonts: FontChoice, cx: &mut Context<Self>) {
+        self.show_fonts(fonts, cx);
+        self.keep(SettingsChange::Fonts(fonts), cx);
+    }
+
+    fn show_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
         self.theme = theme;
         style::show_theme(theme, window, cx);
         cx.notify();
     }
 
-    fn choose_fonts(&mut self, fonts: FontChoice, cx: &mut Context<Self>) {
+    fn show_fonts(&mut self, fonts: FontChoice, cx: &mut Context<Self>) {
         self.fonts = fonts;
         style::show_fonts(fonts, cx);
         cx.notify();
+    }
+
+    fn show_look(&mut self, look: Look, window: &mut Window, cx: &mut Context<Self>) {
+        if look.theme != self.theme {
+            self.show_theme(look.theme, window, cx);
+        }
+        if look.fonts != self.fonts {
+            self.show_fonts(look.fonts, cx);
+        }
+    }
+
+    fn keep(&self, change: SettingsChange, cx: &mut Context<Self>) {
+        match &self.shows {
+            WindowContent::Library(library) => {
+                let store = &library.store;
+                library
+                    .user
+                    .update(cx, |user, cx| user.change_settings(change, store, cx));
+            }
+            WindowContent::Check(_) => {}
+        }
     }
 }
 

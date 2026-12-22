@@ -70,7 +70,9 @@ function Get-GhToken {
 function Get-SavedToken {
     if (-not (Test-Path $TokenFile)) { return $null }
     try {
-        $secure = Get-Content $TokenFile -Raw | ConvertTo-SecureString
+        # Set-Content ends the file with a line break, and ConvertTo-SecureString
+        # turns down an encrypted string that carries one.
+        $secure = (Get-Content $TokenFile -Raw).Trim() | ConvertTo-SecureString
         return ConvertTo-PlainText $secure
     } catch {
         # Written by another Windows account, or damaged: ask again.
