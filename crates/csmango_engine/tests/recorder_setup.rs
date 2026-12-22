@@ -168,7 +168,7 @@ fn setting_up_downloads_both_and_installs_them_together() {
         recorder: &recorder,
     };
 
-    set_up_recorder(drivers, &mut Vec::new()).expect("set up");
+    set_up_recorder(drivers).expect("set up");
 
     let asked: Vec<String> = download
         .asked
@@ -195,11 +195,10 @@ fn a_failed_download_installs_nothing_and_says_why() {
         download: &download,
         recorder: &recorder,
     };
-    let mut diagnostics = Vec::new();
 
-    let result = set_up_recorder(drivers, &mut diagnostics);
+    let failed = set_up_recorder(drivers).expect_err("the download timed out");
 
-    assert_eq!(result, Err(Problem::RecorderSetupFailed));
+    assert_eq!(failed.problem, Problem::RecorderSetupFailed);
     assert!(recorder.installed.lock().expect("not poisoned").is_empty());
-    assert!(diagnostics.iter().any(|line| line.contains("timed out")));
+    assert!(failed.said.is_some_and(|said| said.contains("timed out")));
 }

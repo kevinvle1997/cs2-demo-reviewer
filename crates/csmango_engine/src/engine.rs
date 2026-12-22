@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::constants::DEMO_SIZE_CAP;
 use crate::demo::{DemoHeader, DemoOutline};
-use crate::driver::{DemoDriver, LibraryDriver, MachineDriver, problem_from};
+use crate::driver::{DemoDriver, Failed, LibraryDriver, MachineDriver};
 use crate::facts::MatchFacts;
 use crate::machine::MachineFacts;
 use crate::match_facts::match_facts;
@@ -22,54 +22,32 @@ pub fn check_demo_size(size: Bytes) -> Result<(), Problem> {
     Ok(())
 }
 
-pub fn unpacked_demo(
-    file: Vec<u8>,
-    library: &dyn LibraryDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Vec<u8>, Problem> {
+pub fn unpacked_demo(file: Vec<u8>, library: &dyn LibraryDriver) -> Result<Vec<u8>, Failed> {
     if packing_of(&file) == DemoPacking::Plain {
         return Ok(file);
     }
     let unpack = || library.unpacked(&file, DEMO_SIZE_CAP);
-    let demo = unpack().map_err(|error| problem_from(error, diagnostics))?;
+    let demo = unpack()?;
     check_demo_size(Bytes(demo.len() as u64))?;
     Ok(demo)
 }
 
-pub fn demo_header(
-    demo: &[u8],
-    driver: &dyn DemoDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<DemoHeader, Problem> {
+pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver) -> Result<DemoHeader, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    driver
-        .header(demo)
-        .map_err(|error| problem_from(error, diagnostics))
+    driver.header(demo).map_err(Failed::from)
 }
 
-pub fn demo_outline(
-    demo: &[u8],
-    driver: &dyn DemoDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<DemoOutline, Problem> {
+pub fn demo_outline(demo: &[u8], driver: &dyn DemoDriver) -> Result<DemoOutline, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    driver
-        .outline(demo)
-        .map_err(|error| problem_from(error, diagnostics))
+    driver.outline(demo).map_err(Failed::from)
 }
 
-pub fn demo_facts(
-    demo: &[u8],
-    driver: &dyn DemoDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<MatchFacts, Problem> {
+pub fn demo_facts(demo: &[u8], driver: &dyn DemoDriver) -> Result<MatchFacts, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    let decoded = driver
-        .decode(demo)
-        .map_err(|error| problem_from(error, diagnostics))?;
+    let decoded = driver.decode(demo)?;
     match_facts(decoded).map_err(|check| {
-        diagnostics.push(format!("the gate's check failed: {check:?}"));
-        Problem::DemoFailedChecks
+        let said = format!("the gate's check failed: {check:?}");
+        Failed::said(Problem::DemoFailedChecks, said)
     })
 }
 
@@ -80,16 +58,9 @@ pub struct Machine {
     pub plan: ResourcePlan,
 }
 
-pub fn read_machine(
-    driver: &dyn MachineDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Machine, Problem> {
-    let data_folder = driver
-        .data_folder()
-        .map_err(|error| problem_from(error, diagnostics))?;
-    let facts = driver
-        .facts(&data_folder)
-        .map_err(|error| problem_from(error, diagnostics))?;
+pub fn read_machine(driver: &dyn MachineDriver) -> Result<Machine, Failed> {
+    let data_folder = driver.data_folder()?;
+    let facts = driver.facts(&data_folder)?;
     let plan = plan_resources(&facts);
     Ok(Machine {
         data_folder,

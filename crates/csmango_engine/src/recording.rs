@@ -10,7 +10,7 @@ use crate::constants::{
     CAPTURE_LEAD_TICKS, CLIP_FILE_ENDING, GAME_LAUNCH_ALLOWANCE, JUMP_MARGIN_TICKS,
     RECORDING_SLOWDOWN, TICKS_PER_SECOND, WORTH_A_JUMP_TICKS,
 };
-use crate::driver::{ArchiveFile, DriverError, problem_from};
+use crate::driver::{ArchiveFile, DriverError, Failed};
 use crate::facts::PlayerFact;
 use crate::problem::Problem;
 use crate::types::{MatchId, Tick};
@@ -140,29 +140,23 @@ pub fn recording_time_limit(plan: &RecordingPlan) -> Duration {
 pub fn record_clips(
     job: &RecordingJob<'_>,
     recorder: &dyn RecorderDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Vec<ClipOutcome>, Problem> {
-    recorder_ready(recorder, diagnostics)?;
+) -> Result<Vec<ClipOutcome>, Failed> {
+    recorder_ready(recorder)?;
     recorder
         .record(job, recording_time_limit(job.plan))
-        .map_err(|error| problem_from(error, diagnostics))
+        .map_err(Failed::from)
 }
 
-pub fn recorder_ready(
-    recorder: &dyn RecorderDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    let facts = recorder
-        .facts()
-        .map_err(|error| problem_from(error, diagnostics))?;
+pub fn recorder_ready(recorder: &dyn RecorderDriver) -> Result<(), Failed> {
+    let facts = recorder.facts()?;
     if !facts.game_found {
-        return Err(Problem::GameNotFound);
+        return Err(Problem::GameNotFound.into());
     }
     if !facts.recorder_found {
-        return Err(Problem::RecorderNotFound);
+        return Err(Problem::RecorderNotFound.into());
     }
     if facts.game_running {
-        return Err(Problem::GameIsOpen);
+        return Err(Problem::GameIsOpen.into());
     }
     Ok(())
 }

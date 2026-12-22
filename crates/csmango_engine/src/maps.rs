@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use crate::constants::{RADAR_ARCHIVE_LIMIT, RADAR_ARCHIVE_URL, RADAR_IMAGE_SIDE};
 use crate::decoded::Presence;
-use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, problem_from};
+use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, Failed};
 use crate::facts::RoundTicks;
 use crate::problem::Problem;
 use crate::scene::RadarPos;
@@ -129,10 +129,7 @@ pub fn radar_file_name(map: &str) -> Option<String> {
     is_a_plain_name.then(|| format!("{map}.png"))
 }
 
-pub fn fetch_radar_images(
-    download: &dyn DownloadDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Vec<RadarImage>, Problem> {
+pub fn fetch_radar_images(download: &dyn DownloadDriver) -> Result<Vec<RadarImage>, Failed> {
     let request = ArchiveRequest {
         url: RADAR_ARCHIVE_URL,
         limit: RADAR_ARCHIVE_LIMIT,
@@ -140,14 +137,14 @@ pub fn fetch_radar_images(
         // connection and ends one that hangs.
         time_limit: Duration::from_secs(60),
     };
-    let files = download.archive(request).map_err(|error| {
-        problem_from(error, diagnostics);
-        Problem::RadarImagesNotFetched
+    let files = download.archive(request).map_err(|error| Failed {
+        problem: Problem::RadarImagesNotFetched,
+        said: Failed::from(error).said,
     })?;
     let images: Vec<RadarImage> = files.into_iter().filter_map(radar_image).collect();
     if images.is_empty() {
-        diagnostics.push("the radar archive holds no radar image".to_owned());
-        return Err(Problem::RadarImagesNotFetched);
+        let said = "the radar archive holds no radar image".to_owned();
+        return Err(Failed::said(Problem::RadarImagesNotFetched, said));
     }
     Ok(images)
 }

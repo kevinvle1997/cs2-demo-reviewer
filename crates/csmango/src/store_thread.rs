@@ -28,8 +28,8 @@ use csmango_engine::{
     IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent,
     MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
     RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId, StoreDrivers,
-    TableDriver, Tick, Tuning, UnixMillis, change_kept, problem_from, problem_message, read_kept,
-    read_settings, words_in,
+    TableDriver, Tick, Tuning, UnixMillis, change_kept, problem_message, read_kept, read_settings,
+    words_in,
 };
 use csmango_feature_clips::{MatchClips, PlanRequest};
 use csmango_feature_habits::kept_marks;
@@ -184,7 +184,7 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
     thread::spawn(move || match Store::open(for_jobs, told.clone()) {
         Ok(mut store) => store.run(&work_in),
         Err(error) => {
-            let problem = problem_from(error, &mut Vec::new());
+            let problem = Problem::from(error);
             let _ = told.unbounded_send(StoreEvent::Said(sentence(&problem)));
         }
     });
@@ -369,7 +369,7 @@ impl Store {
             StoreRequest::TryAgain(id) => self.try_again(id),
             StoreRequest::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
-                    self.say(&problem_from(error, &mut Vec::new()));
+                    self.say(&Problem::from(error));
                 }
             }
             StoreRequest::LoadRound(request) => match load_round(request, self.store()) {

@@ -23,7 +23,7 @@ const UNMOVED: ViewTransform = ViewTransform {
 fn facts(change: impl FnOnce(&mut DecodedDemo)) -> MatchFacts {
     let mut demo = eventful_demo();
     change(&mut demo);
-    facts_of(demo).0.expect("the demo is sound")
+    facts_of(demo).expect("the demo is sound")
 }
 
 fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {

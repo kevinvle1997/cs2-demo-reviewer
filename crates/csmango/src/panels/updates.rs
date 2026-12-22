@@ -1,5 +1,5 @@
 use csmango_driver_os::start_updater;
-use csmango_engine::problem_from;
+use csmango_engine::Problem;
 use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Window, div};
 
 use crate::store_thread::sentence;
@@ -20,7 +20,7 @@ impl UpdatesPanel {
     fn update(&mut self, cx: &mut Context<Self>) {
         self.said = Some(match start_updater() {
             Ok(()) => "Updater opened in a new window.".to_owned(),
-            Err(error) => sentence(&problem_from(error, &mut Vec::new())),
+            Err(error) => sentence(&Problem::from(error)),
         });
         cx.notify();
     }

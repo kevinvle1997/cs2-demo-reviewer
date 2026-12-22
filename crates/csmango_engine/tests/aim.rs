@@ -86,7 +86,7 @@ fn the_weapon_table_gives_each_gun_its_class_and_speeds_and_knows_no_knife() {
 }
 
 fn model() -> MatchModel {
-    let facts = facts_of(duel_demo()).0.expect("the duel passes the gate");
+    let facts = facts_of(duel_demo()).expect("the duel passes the gate");
     match_model(&facts)
 }
 

@@ -10,7 +10,7 @@ use csmango_engine::{
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
-    facts_of(demo).0.expect("the demo passes the gate")
+    facts_of(demo).expect("the demo passes the gate")
 }
 
 fn killed_by(tick: i32, victim: u64, attacker: u64) -> DecodedKill {
@@ -52,7 +52,6 @@ fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
             tuning: &UNTUNED,
         },
         drivers_of(&store),
-        &mut Vec::new(),
     );
     assert_eq!(
         open.map(|open| open.findings),
@@ -76,7 +75,6 @@ fn what_the_rules_measured_is_stored_and_read_back_with_the_match() {
             tuning: &UNTUNED,
         },
         drivers_of(&store),
-        &mut Vec::new(),
     );
     assert_eq!(
         open.map(|open| open.metrics),
@@ -111,7 +109,6 @@ fn a_match_stored_by_other_rules_gets_todays_findings_when_it_is_opened() {
             tuning: &UNTUNED,
         },
         drivers_of(&store),
-        &mut Vec::new(),
     );
     assert_eq!(
         open.map(|open| (open.findings, open.metrics)),

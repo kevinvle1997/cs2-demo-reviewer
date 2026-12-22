@@ -25,8 +25,8 @@ fn a_file_that_is_not_a_demo_is_reported_as_not_a_demo() {
     let driver = driver();
     for not_a_demo in [&b""[..], b"hello", b"HL2DEMO\0 and then some more bytes"] {
         assert_eq!(
-            demo_header(not_a_demo, driver.as_ref(), &mut Vec::new()),
-            Err(Problem::NotADemo),
+            demo_header(not_a_demo, driver.as_ref()),
+            Err(Problem::NotADemo.into()),
             "{} bytes without the CS2 demo magic are not a demo",
             not_a_demo.len()
         );
@@ -38,8 +38,8 @@ fn a_demo_cut_inside_its_first_bytes_is_reported_as_truncated() {
     let driver = driver();
     let ten_bytes = b"PBDEMS2\0\x01\x02";
     assert_eq!(
-        demo_outline(ten_bytes, driver.as_ref(), &mut Vec::new()),
-        Err(Problem::DemoTruncated { bytes_read: 10 }),
+        demo_outline(ten_bytes, driver.as_ref()),
+        Err(Problem::DemoTruncated { bytes_read: 10 }.into()),
         "the magic alone is a demo cut after ten bytes"
     );
 }
@@ -60,17 +60,14 @@ fn the_driver_build_names_the_vendored_parser_commit() {
 fn a_valve_matchmaking_demo_reports_its_map_build_rounds_and_players() {
     let driver = driver();
     let demo = valve_fixture();
-    let mut diagnostics = Vec::new();
-    let header =
-        demo_header(&demo, driver.as_ref(), &mut diagnostics).expect("the fixture's header reads");
+    let header = demo_header(&demo, driver.as_ref()).expect("the fixture's header reads");
     assert_eq!(header.map, "de_mirage", "the fixture was played on Mirage");
     assert_eq!(
         header.game_build,
         GameBuild(14169),
         "the CS2 build that wrote the fixture"
     );
-    let outline = demo_outline(&demo, driver.as_ref(), &mut diagnostics)
-        .expect("the fixture's outline reads");
+    let outline = demo_outline(&demo, driver.as_ref()).expect("the fixture's outline reads");
     assert_eq!(outline.rounds, 13, "the match ended 13-0");
     assert_eq!(outline.players.len(), 10, "five players a side");
     assert!(
@@ -81,7 +78,6 @@ fn a_valve_matchmaking_demo_reports_its_map_build_rounds_and_players() {
         "a player the fixture's scoreboard lists, got {:?}",
         outline.players
     );
-    assert!(diagnostics.is_empty(), "nothing unexpected happened");
 }
 
 #[test]
@@ -92,14 +88,15 @@ fn a_demo_cut_to_its_first_megabyte_is_reported_as_truncated() {
     let first_megabyte = &demo[..1024 * 1024];
     let cut_after_a_megabyte = Err(Problem::DemoTruncated {
         bytes_read: 1024 * 1024,
-    });
+    }
+    .into());
     assert_eq!(
-        demo_header(first_megabyte, driver.as_ref(), &mut Vec::new()).map(|_| ()),
+        demo_header(first_megabyte, driver.as_ref()).map(|_| ()),
         cut_after_a_megabyte,
         "the header pass says the download was cut and does not crash"
     );
     assert_eq!(
-        demo_outline(first_megabyte, driver.as_ref(), &mut Vec::new()).map(|_| ()),
+        demo_outline(first_megabyte, driver.as_ref()).map(|_| ()),
         cut_after_a_megabyte,
         "the outline pass says the download was cut and does not crash"
     );
@@ -110,9 +107,8 @@ fn a_demo_cut_to_its_first_megabyte_is_reported_as_truncated() {
 fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
     let driver = driver();
     let demo = valve_fixture();
-    let mut diagnostics = Vec::new();
-    let facts = demo_facts(&demo, driver.as_ref(), &mut diagnostics)
-        .unwrap_or_else(|problem| panic!("the fixture decodes, got {problem:?} {diagnostics:?}"));
+    let facts = demo_facts(&demo, driver.as_ref())
+        .unwrap_or_else(|failed| panic!("the fixture decodes, got {failed:?}"));
     assert_eq!(facts.rounds.len(), 13, "the match ended 13-0");
     let won_as_t = facts.rounds.iter().filter(|round| round.winner == Side::T);
     assert_eq!(

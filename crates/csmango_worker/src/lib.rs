@@ -10,8 +10,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use csmango_engine::{
-    DemoDriver, DriverError, Language, LibraryDriver, MachineDriver, Problem, TableDriver, Tuning,
-    problem_from, problem_message, settings_from_json, words_in,
+    DemoDriver, DriverError, Failed, Language, LibraryDriver, MachineDriver, Problem, TableDriver,
+    Tuning, problem_message, settings_from_json, words_in,
 };
 
 use crate::import::Opened;
@@ -183,17 +183,16 @@ fn opened_or_reported(
     openers: &Openers,
     console: &mut Console<'_>,
 ) -> io::Result<Option<Opened>> {
-    let mut diagnostics = Vec::new();
-    let error = match open_for_store(request, openers) {
+    let failed = match open_for_store(request, openers) {
         Ok(opened) => return Ok(Some(opened)),
-        Err(error) => error,
+        Err(error) => Failed::from(error),
     };
-    let problem = problem_from(error, &mut diagnostics);
+    let problem = failed.problem;
     if request.lines {
         lines::write_failed(console.out, &problem)?;
     }
     report::write_problem(console.err, &problem)?;
-    report::write_diagnostics(console.err, &diagnostics)?;
+    report::write_said(console.err, failed.said.as_deref())?;
     Ok(None)
 }
 

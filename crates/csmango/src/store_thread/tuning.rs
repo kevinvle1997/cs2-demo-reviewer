@@ -4,8 +4,8 @@ use std::time::Instant;
 
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    IndexRequest, JobRow, JobState, LogEvent, MatchId, Settings, SettingsChange, change_settings,
-    problem_from, stale_in_index, stored_match, todays_analysis,
+    IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, Settings, SettingsChange,
+    change_settings, stale_in_index, stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
@@ -92,9 +92,9 @@ impl Store {
             return;
         };
         if self.open.facts.is_none() {
-            match stored_match(match_id, self.store(), &mut Vec::new()) {
+            match stored_match(match_id, self.store()) {
                 Ok(facts) => self.open.facts = Some(facts),
-                Err(problem) => return self.say(&problem),
+                Err(failed) => return self.say(&failed.problem),
             }
         }
         let Some(facts) = &self.open.facts else {
@@ -122,7 +122,7 @@ impl Store {
         // reads no manifest: it runs after every import and every tick.
         let rows = match self.index.matches() {
             Ok(rows) => rows,
-            Err(error) => return self.say(&problem_from(error, &mut Vec::new())),
+            Err(error) => return self.say(&Problem::from(error)),
         };
         let today = todays_analysis(&self.tuning, self.library.as_ref());
         let stale = stale_in_index(&rows, &today);

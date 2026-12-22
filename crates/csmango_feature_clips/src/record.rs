@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use csmango_engine::{
     ClipOutcome, ClipSettings, LibraryDriver, MatchId, Problem, RecorderDriver, RecordingJob,
-    Reply, Tick, WatchRequest, problem_from, record_clips, recorder_ready,
+    Reply, Tick, WatchRequest, record_clips, recorder_ready,
 };
 
 use crate::lines::tally;
@@ -17,9 +17,7 @@ pub fn unpacked_demo(
     let hex = match_id.hex();
     let name = format!("{}.dem", hex.get(..16).unwrap_or(&hex));
     let demo = work_folder.join(name);
-    library
-        .unpack_demo(match_id, &demo)
-        .map_err(|error| problem_from(error, &mut Vec::new()))?;
+    library.unpack_demo(match_id, &demo)?;
     Ok(demo)
 }
 
@@ -45,9 +43,7 @@ impl RecordClipsController<'_> {
             plan: &request.clips.plan,
             settings: &request.settings,
         };
-        // A run has no job row to keep diagnostics beside yet, so the
-        // system's text stops here.
-        let takes = record_clips(&job, self.recorder, &mut Vec::new())?;
+        let takes = record_clips(&job, self.recorder)?;
         Ok(Reply {
             sentences: vec![recorded_sentence(&takes)],
             value: takes,
@@ -82,16 +78,14 @@ pub struct WatchClipController<'a> {
 
 impl WatchClipController<'_> {
     pub fn watch(&self, request: &WatchInGame) -> Result<Reply<()>, Problem> {
-        recorder_ready(self.recorder, &mut Vec::new())?;
+        recorder_ready(self.recorder)?;
         let demo = unpacked_demo(request.match_id, self.library, &request.work_folder)?;
         let watch = WatchRequest {
             demo: &demo,
             tick: request.tick,
             viewer: &request.viewer,
         };
-        self.recorder
-            .watch(&watch)
-            .map_err(|error| problem_from(error, &mut Vec::new()))?;
+        self.recorder.watch(&watch)?;
         Ok(Reply::of(()))
     }
 }

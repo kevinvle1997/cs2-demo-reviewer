@@ -28,7 +28,6 @@ fn clips_of(steam_id: u64) -> MatchClips {
             tuning: &UNTUNED,
         },
         drivers_of(&store),
-        &mut Vec::new(),
     )
     .expect("the match is stored");
     let settings = Settings {
@@ -86,7 +85,6 @@ fn nothing_is_planned_until_i_say_who_i_am_or_when_i_did_not_play() {
             tuning: &UNTUNED,
         },
         drivers_of(&store),
-        &mut Vec::new(),
     )
     .expect("the match is stored");
     assert_eq!(

@@ -173,36 +173,72 @@ pub enum Reason {
     Unclaimed(String),
 }
 
-/// An unclaimed failure is a bug: the user gets the generic sentence and the
-/// library's text goes to `diagnostics`, which is kept beside the job and
-/// never written to the log.
-pub fn problem_from(error: DriverError, diagnostics: &mut Vec<String>) -> Problem {
-    match error.reason {
-        Reason::NotADemo => Problem::NotADemo,
-        Reason::DemoTruncated { bytes_read } => Problem::DemoTruncated { bytes_read },
-        Reason::DataFolderMissing => Problem::DataFolderMissing,
-        Reason::DiskNotFound => Problem::DiskNotFound,
-        Reason::LibraryWriteFailed(text) => noted(text, Problem::LibraryWriteFailed, diagnostics),
-        Reason::LibraryReadFailed(text) => noted(text, Problem::LibraryReadFailed, diagnostics),
-        Reason::StoredMatchDamaged(text) => noted(text, Problem::StoredMatchDamaged, diagnostics),
-        Reason::IndexFailed(text) => noted(text, Problem::IndexFailed, diagnostics),
-        Reason::WorkerNotStarted(text) => noted(text, Problem::WorkerNotStarted, diagnostics),
-        Reason::DownloadFailed(text) => noted(text, Problem::DownloadFailed, diagnostics),
-        Reason::SettingsFailed(text) => noted(text, Problem::SettingsNotKept, diagnostics),
-        Reason::AlreadyRunning => Problem::AlreadyRunning,
-        Reason::ClipsNeedWindows => Problem::ClipsNeedWindows,
-        Reason::GameNotFound => Problem::GameNotFound,
-        Reason::RecorderNotFound => Problem::RecorderNotFound,
-        Reason::SteamNotRunning => Problem::SteamNotRunning,
-        Reason::RecorderFailed(text) => noted(text, Problem::RecordingFailed, diagnostics),
-        Reason::RecorderTimedOut => Problem::RecordingTimedOut,
-        Reason::PackedDemoBroken(text) => noted(text, Problem::PackedDemoBroken, diagnostics),
-        Reason::UpdaterNotStarted(text) => noted(text, Problem::UpdaterNotStarted, diagnostics),
-        Reason::Unclaimed(text) => noted(text, Problem::Unexpected, diagnostics),
+/// A problem with the system's own text beside it. The text is kept beside
+/// a job for a bug report, never shown to the user and never logged. Where
+/// nothing keeps it, `?` turns a failure into its problem and the text stops
+/// there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failed {
+    pub problem: Problem,
+    pub said: Option<String>,
+}
+
+impl Failed {
+    pub fn said(problem: Problem, said: String) -> Self {
+        Self {
+            problem,
+            said: Some(said),
+        }
     }
 }
 
-fn noted(text: String, problem: Problem, diagnostics: &mut Vec<String>) -> Problem {
-    diagnostics.push(text);
-    problem
+impl From<Problem> for Failed {
+    fn from(problem: Problem) -> Self {
+        Self {
+            problem,
+            said: None,
+        }
+    }
+}
+
+impl From<Failed> for Problem {
+    fn from(failure: Failed) -> Self {
+        failure.problem
+    }
+}
+
+impl From<DriverError> for Problem {
+    fn from(error: DriverError) -> Self {
+        Failed::from(error).problem
+    }
+}
+
+// An unclaimed failure is a bug: the user gets the generic sentence and the
+// library's text rides along for the report.
+impl From<DriverError> for Failed {
+    fn from(error: DriverError) -> Self {
+        match error.reason {
+            Reason::NotADemo => Problem::NotADemo.into(),
+            Reason::DemoTruncated { bytes_read } => Problem::DemoTruncated { bytes_read }.into(),
+            Reason::DataFolderMissing => Problem::DataFolderMissing.into(),
+            Reason::DiskNotFound => Problem::DiskNotFound.into(),
+            Reason::LibraryWriteFailed(text) => Self::said(Problem::LibraryWriteFailed, text),
+            Reason::LibraryReadFailed(text) => Self::said(Problem::LibraryReadFailed, text),
+            Reason::StoredMatchDamaged(text) => Self::said(Problem::StoredMatchDamaged, text),
+            Reason::IndexFailed(text) => Self::said(Problem::IndexFailed, text),
+            Reason::WorkerNotStarted(text) => Self::said(Problem::WorkerNotStarted, text),
+            Reason::DownloadFailed(text) => Self::said(Problem::DownloadFailed, text),
+            Reason::SettingsFailed(text) => Self::said(Problem::SettingsNotKept, text),
+            Reason::AlreadyRunning => Problem::AlreadyRunning.into(),
+            Reason::ClipsNeedWindows => Problem::ClipsNeedWindows.into(),
+            Reason::GameNotFound => Problem::GameNotFound.into(),
+            Reason::RecorderNotFound => Problem::RecorderNotFound.into(),
+            Reason::SteamNotRunning => Problem::SteamNotRunning.into(),
+            Reason::RecorderFailed(text) => Self::said(Problem::RecordingFailed, text),
+            Reason::RecorderTimedOut => Problem::RecordingTimedOut.into(),
+            Reason::PackedDemoBroken(text) => Self::said(Problem::PackedDemoBroken, text),
+            Reason::UpdaterNotStarted(text) => Self::said(Problem::UpdaterNotStarted, text),
+            Reason::Unclaimed(text) => Self::said(Problem::Unexpected, text),
+        }
+    }
 }
