@@ -1,6 +1,7 @@
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
 
 use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
 
@@ -8,6 +9,12 @@ use crate::failure::{damaged, read_failed, write_failed};
 
 /// Level 9 is the spec's pick for stored demos: written once, read rarely.
 const DEMO_COMPRESSION_LEVEL: i32 = 9;
+
+/// Compression splits a demo into pieces and packs them on this many threads
+/// at most, with the same level and nearly the same size as on one thread.
+/// Past eight, a demo has too few pieces to keep more busy, and each thread
+/// holds a piece in memory.
+const MOST_COMPRESSION_THREADS: usize = 8;
 
 pub(crate) fn size_if_present(file: &Path) -> Result<Option<Bytes>, DriverError> {
     match fs::metadata(file) {
@@ -68,12 +75,20 @@ pub(crate) fn write_file(file: &Path, contents: &[u8]) -> Result<(), DriverError
 
 pub(crate) fn compress_demo(demo: &[u8], file: &Path) -> Result<(), DriverError> {
     let compressed = File::create(file)
-        .and_then(|mut out| {
-            zstd::stream::copy_encode(demo, &mut out, DEMO_COMPRESSION_LEVEL)?;
-            Ok(out)
+        .and_then(|out| {
+            let mut encoder = zstd::stream::Encoder::new(out, DEMO_COMPRESSION_LEVEL)?;
+            encoder.multithread(compression_threads())?;
+            encoder.write_all(demo)?;
+            encoder.finish()
         })
         .and_then(|out| out.sync_all());
     compressed.map_err(|error| write_failed(file, &error))
+}
+
+fn compression_threads() -> u32 {
+    let cores = thread::available_parallelism().map_or(1, usize::from);
+    let threads = cores.min(MOST_COMPRESSION_THREADS);
+    u32::try_from(threads).unwrap_or(1)
 }
 
 pub(crate) fn unpack_demo(stored: &Path, to: &Path) -> Result<(), DriverError> {

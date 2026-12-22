@@ -1,3 +1,5 @@
+use std::thread;
+
 use ahash::AHashMap;
 use csmango_engine::{
     DecodedDemo, DecodedPlayer, DemoDriver, DemoHeader, DemoOutline, DemoPlayer, DriverBuild,
@@ -12,10 +14,10 @@ use crate::events::{kills, other_events, round_events, rounds_played_at};
 use crate::failure::{contained, failure, unclaimed};
 use crate::projectiles::projectiles;
 use crate::request::{
-    ROUND_END_EVENT, decode_events_request, decode_projectiles_request, decode_ticks_request,
-    header_request, outline_request,
+    ROUND_END_EVENT, decode_events_request, decode_piecewise_ticks_request,
+    decode_projectiles_request, decode_sequential_ticks_request, header_request, outline_request,
 };
-use crate::samples::samples;
+use crate::samples::{TickPasses, samples};
 
 /// The demoparser2 commit vendored in `third_party/demoparser`.
 const PARSER_COMMIT: &str = "2e83bd2b0308d7e04e45067b476441b2026ad3c4";
@@ -67,22 +69,61 @@ impl DemoDriver for Demoparser2Driver {
 
     fn decode(&self, demo: &[u8]) -> Result<DecodedDemo, DriverError> {
         let header = self.header(demo)?;
-        let events = decode_events_request(&self.huffman);
-        let events = contained(|| Parser::new(events, ParsingMode::Normal).parse_demo(demo))?;
-        let ticks = decode_ticks_request(&self.huffman)?;
-        let ticks = contained(|| Parser::new(ticks, ParsingMode::Normal).parse_demo(demo))?;
-        let thrown = decode_projectiles_request(&self.huffman);
-        let thrown = contained(|| Parser::new(thrown, ParsingMode::Normal).parse_demo(demo))?;
+        let passes = parse_passes(&self.huffman, demo)?;
+        let ticks = TickPasses {
+            piecewise: &passes.piecewise_ticks,
+            sequential: &passes.sequential_ticks,
+        };
         Ok(DecodedDemo {
             header,
-            players: named_players(&events),
-            round_events: round_events(&events.game_events),
-            kills: kills(&events.game_events),
+            players: named_players(&passes.events),
+            round_events: round_events(&passes.events.game_events),
+            kills: kills(&passes.events.game_events),
             samples: samples(&ticks)?,
-            events: other_events(&events.game_events),
-            projectiles: projectiles(&thrown)?,
+            events: other_events(&passes.events.game_events),
+            projectiles: projectiles(&passes.thrown)?,
         })
     }
+}
+
+/// What the four decode passes over one demo gave.
+struct DecodePasses {
+    events: DemoOutput,
+    piecewise_ticks: DemoOutput,
+    sequential_ticks: DemoOutput,
+    thrown: DemoOutput,
+}
+
+/// The parser fills events, players or projectiles in one pass, never two
+/// of them, so a demo is read four times. The passes run side by side: the
+/// sequential tick pass holds one core for most of the decode, and the
+/// others share what is left.
+fn parse_passes(huffman: &Vec<(u8, u8)>, demo: &[u8]) -> Result<DecodePasses, DriverError> {
+    let parse = |request| contained(|| Parser::new(request, ParsingMode::Normal).parse_demo(demo));
+    let sequential_request = decode_sequential_ticks_request(huffman)?;
+    let piecewise_request = decode_piecewise_ticks_request(huffman)?;
+    thread::scope(|scope| {
+        let sequential = scope.spawn(|| parse(sequential_request));
+        let events = scope.spawn(|| parse(decode_events_request(huffman)));
+        let thrown = scope.spawn(|| parse(decode_projectiles_request(huffman)));
+        let piecewise = parse(piecewise_request);
+        Ok(DecodePasses {
+            events: joined(events)?,
+            piecewise_ticks: piecewise?,
+            sequential_ticks: joined(sequential)?,
+            thrown: joined(thrown)?,
+        })
+    })
+}
+
+/// A pass's result once its thread ends. `contained` already turns a parser
+/// panic into an error, so a thread that panicked anyway is reported, not
+/// passed on.
+fn joined(
+    pass: thread::ScopedJoinHandle<'_, Result<DemoOutput, DriverError>>,
+) -> Result<DemoOutput, DriverError> {
+    pass.join()
+        .unwrap_or_else(|_| Err(unclaimed("a demo decode pass stopped".to_owned())))
 }
 
 fn check_file_header(demo: &[u8]) -> Result<(), DriverError> {
