@@ -30,10 +30,6 @@ pub fn aim_ask(finding: &Finding) -> Option<AimAsk> {
         | Flag::RepeatedDeathSpot
         | Flag::DiedFlashed
         | Flag::DiedWithUtility
-        | Flag::ForcedAlone
-        | Flag::RifleWithoutArmor
-        | Flag::DefuseTooLate
-        | Flag::LostOnTime
         | Flag::DiedGrenadeOut => false,
     };
     let opponent = finding.evidence.iter().find_map(|evidence| {

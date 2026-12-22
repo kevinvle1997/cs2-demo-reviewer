@@ -1,14 +1,11 @@
 use serde::{Deserialize, Serialize};
 
-use crate::constants::TICKS_PER_SECOND;
 use crate::event_facts::{EventFacts, PurchaseFact};
-use crate::facts::{MatchFacts, PlayerFact, RoundFact, RoundTicks};
-use crate::model::round_ticks;
+use crate::facts::{PlayerFact, RoundFact, RoundTicks};
 use crate::round_view::of_round;
 use crate::types::{PlayerSlot, Side, Team, Tick};
 use crate::weapons::{WeaponClass, WeaponTable};
 
-const BUY_SECONDS: f64 = 20.0;
 /// A held gun is looked at every this many ticks: a gun is held for
 /// seconds at a time, so a quarter second misses none worth counting.
 const GEAR_STEP: usize = 16;
@@ -22,8 +19,6 @@ pub struct Gear {
     pub side: Side,
     pub best: Option<WeaponClass>,
     pub spent: i32,
-    pub armor: Option<u8>,
-    pub rifle_bought: Option<String>,
 }
 
 impl Gear {
@@ -43,22 +38,6 @@ pub enum Buy {
 
 pub fn is_pistol_round(round: u16) -> bool {
     round == 1 || round == 13
-}
-
-pub(crate) fn match_gear(facts: &MatchFacts, guns: &WeaponTable) -> Vec<Gear> {
-    let mut gear = Vec::new();
-    for round in &facts.rounds {
-        let Some(ticks) = round_ticks(&facts.ticks, round.number) else {
-            continue;
-        };
-        let what = RoundWhat {
-            round,
-            ticks,
-            events: &facts.events,
-        };
-        gear.extend(round_gear(&what, (&facts.players, &facts.names, guns)));
-    }
-    gear
 }
 
 pub(crate) struct RoundWhat<'a> {
@@ -108,8 +87,6 @@ impl RoundShown<'_> {
             side: self.round.side_of(team),
             best: self.best_gun(slot),
             spent,
-            armor: self.armor_while_buying(slot),
-            rifle_bought: self.rifle_bought(slot),
         }
     }
 
@@ -126,33 +103,6 @@ impl RoundShown<'_> {
             })
             .filter(|class| *class != WeaponClass::Pistol)
             .max_by_key(|class| class_rank(*class))
-    }
-
-    fn armor_while_buying(&self, slot: PlayerSlot) -> Option<u8> {
-        let buy_ticks = (BUY_SECONDS * TICKS_PER_SECOND) as i32;
-        let from = self.round.freeze_end.0;
-        let to = (from + buy_ticks).min(self.round.end.0);
-        let ticks = self.ticks;
-        let rows = (from..=to)
-            .step_by(GEAR_STEP)
-            .filter_map(|tick| ticks.row(slot, Tick(tick)));
-        rows.filter(|row| ticks.alive.get(*row).copied().unwrap_or(false))
-            .filter_map(|row| ticks.armor.get(row).copied())
-            .max()
-    }
-
-    fn rifle_bought(&self, slot: PlayerSlot) -> Option<String> {
-        let is_rifle = |item: &str| {
-            let gun = self.guns.gun_shown(item);
-            gun.is_some_and(|gun| matches!(gun.class, WeaponClass::Rifle | WeaponClass::Sniper))
-        };
-        let mine = self
-            .bought
-            .iter()
-            .filter(|buy| buy.buyer == slot && !buy.sold);
-        mine.map(|buy| buy.item.as_str())
-            .rfind(|item| is_rifle(item))
-            .map(str::to_owned)
     }
 }
 

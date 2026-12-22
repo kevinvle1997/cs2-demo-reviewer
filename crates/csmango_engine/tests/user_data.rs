@@ -2,10 +2,10 @@ mod common;
 
 use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    BackupPlan, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Judged, Judgments, MatchAsk,
-    MatchId, Moment, NoteChange, Notes, OpenMatch, Tick, UNTUNED, UnixMillis, Verdict, backup_plan,
-    day_name, open_match, read_habits, read_judgments, read_notes, save_habits, save_judgments,
-    save_notes, short_day,
+    BackupPlan, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Judged, Judgment, Judgments,
+    MatchAsk, MatchId, Moment, NoteChange, Notes, OpenMatch, SteamId, Tick, UNTUNED, UnixMillis,
+    Verdict, backup_plan, day_name, open_match, read_habits, read_judgments, read_notes,
+    save_habits, save_judgments, save_notes, short_day,
 };
 
 fn imported() -> (MemoryStore, OpenMatch) {
@@ -182,4 +182,49 @@ fn one_backup_a_day_and_only_the_last_seven_days_are_kept() {
             remove: days(&["2026-12-12"]),
         }
     );
+}
+
+fn file_holding(json: &str) -> MemoryFile {
+    MemoryFile(std::cell::RefCell::new(Some(json.to_owned())))
+}
+
+fn kept_text(file: &MemoryFile) -> String {
+    file.0.borrow().clone().expect("written")
+}
+
+#[test]
+fn a_judgment_or_focus_on_a_kind_of_flag_no_longer_raised_is_left_out() {
+    let judgment = |flag| Judgment {
+        match_id: MatchId([7; 32]),
+        flag,
+        player: SteamId(1),
+        round: 3,
+        event: 1,
+        verdict: Verdict::Right,
+        evidence: Vec::new(),
+        reason: None,
+    };
+    let judgments = Judgments {
+        judged: vec![judgment(Flag::DiedFlashed), judgment(Flag::WhiffedDuel)],
+    };
+    let kept = MemoryFile::default();
+    save_judgments(&judgments, &kept, &mut Vec::new()).expect("kept");
+    let written = kept_text(&kept);
+    let older = written.replace("died_flashed", "lost_on_time");
+    let read = read_judgments(&file_holding(&older), &mut Vec::new()).expect("read");
+    let flags: Vec<Flag> = read.judged.iter().map(|judgment| judgment.flag).collect();
+    assert_eq!(flags, [Flag::WhiffedDuel], "the retired kind is dropped");
+    let unknown = written.replace("died_flashed", "no_such_flag");
+    assert!(
+        read_judgments(&file_holding(&unknown), &mut Vec::new()).is_err(),
+        "a kind never known is still an error, so the file is not written over"
+    );
+
+    let mut habits = Habits::default();
+    habits.change(at(HabitChange::Start(plan("buy with the team")), 10));
+    let kept = MemoryFile::default();
+    save_habits(&habits, &kept, &mut Vec::new()).expect("kept");
+    let older = kept_text(&kept).replace("shot_while_moving", "forced_alone");
+    let read = read_habits(&file_holding(&older), &mut Vec::new()).expect("read");
+    assert_eq!(read.current().map(|focus| focus.plan.flag), Some(None));
 }

@@ -1,5 +1,3 @@
-mod bad_buy;
-mod bomb_clock;
 mod counter_strafe;
 mod crosshair_far;
 mod died_flashed;
@@ -12,8 +10,6 @@ mod untraded_death;
 mod unused_utility;
 mod whiffed_duel;
 
-pub(crate) use bad_buy::BadBuy;
-pub(crate) use bomb_clock::BombClock;
 pub(crate) use counter_strafe::CounterStrafe;
 pub(crate) use crosshair_far::CrosshairFar;
 pub(crate) use died_flashed::DiedFlashed;

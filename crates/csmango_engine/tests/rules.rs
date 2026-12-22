@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use csmango_engine::{
-    Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, Gear, GrenadeEffect, GrenadeKind,
+    Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind,
     Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
     evidence_key, flag_key, match_model, metric_key, words_in,
 };
@@ -28,7 +28,6 @@ struct Scenario {
     shots: Vec<Shot>,
     engagements: Vec<Engagement>,
     demo: Option<DecodedDemo>,
-    gear: Option<Vec<Gear>>,
     flags: Vec<Flag>,
 }
 
@@ -87,7 +86,6 @@ fn scenario(rule: &'static str, what: &'static str) -> Scenario {
         shots: Vec::new(),
         engagements: Vec::new(),
         demo: None,
-        gear: None,
         flags: Vec::new(),
     }
 }
@@ -115,16 +113,6 @@ impl Scenario {
 
     fn demo(mut self, demo: DecodedDemo) -> Self {
         self.demo = Some(demo);
-        self
-    }
-
-    fn gear(mut self, gear: Vec<Gear>) -> Self {
-        self.gear = Some(gear);
-        self
-    }
-
-    fn flagged_each(mut self, flags: Vec<Flag>) -> Self {
-        self.flags = flags;
         self
     }
 
@@ -358,7 +346,6 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
             grenades: scenario.grenades,
             shots: scenario.shots,
             engagements: scenario.engagements,
-            gear: scenario.gear.unwrap_or(from_the_demo.gear.clone()),
             ..from_the_demo
         };
         let input = RuleInput {

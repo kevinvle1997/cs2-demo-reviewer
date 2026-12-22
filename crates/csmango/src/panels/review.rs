@@ -969,7 +969,6 @@ fn topic_color(topic: FlagTopic, cx: &App) -> Hsla {
         FlagTopic::Positioning => style::flag_color(cx),
         FlagTopic::Utility => style::warn_color(cx),
         FlagTopic::Aim => style::side_color(csmango_engine::Side::Ct, cx),
-        FlagTopic::Decisions => style::good_color(cx),
     }
 }
 
