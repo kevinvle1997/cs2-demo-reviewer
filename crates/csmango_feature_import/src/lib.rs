@@ -7,4 +7,4 @@ pub use import_demos::{
     jobs_at_start, record_job, start_next_job,
 };
 pub use run_job::{JobRun, run_catch_up, run_import_job};
-pub use watch::{WatchController, WatchScan, WatchSettingsController};
+pub use watch::{WatchController, WatchScan};

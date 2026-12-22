@@ -48,6 +48,22 @@ pub struct ClipSettings {
     pub fill_wide: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipSwitch {
+    RecordByItself,
+    FillWide,
+}
+
+impl ClipSettings {
+    pub fn switch(&mut self, switch: ClipSwitch, on: bool) {
+        let kept = match switch {
+            ClipSwitch::RecordByItself => &mut self.record_by_itself,
+            ClipSwitch::FillWide => &mut self.fill_wide,
+        };
+        *kept = on;
+    }
+}
+
 impl Default for ClipSettings {
     fn default() -> Self {
         Self {

@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use csmango_engine::{
     FindingFilter, Flag, FlagTopic, Focus, Judgments, Language, NOT_ON_ME, NotOnMe, OpenMatch,
-    PlayerFact, Settings, SteamId, Verdict, Words, flag_topic, shows, words_in,
+    PlayerFact, Settings, SettingsChange, SteamId, Verdict, Words, flag_topic, shows, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
@@ -344,7 +344,10 @@ impl ReviewPanel {
 
     pub(crate) fn say_this_is_me(&self) {
         if let Some(steam_id) = self.shown_stranger() {
-            self.store.ask(StoreRequest::SetMe(Some(steam_id)));
+            self.store
+                .ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
+                    steam_id,
+                ))));
         }
     }
 
@@ -513,8 +516,13 @@ impl ReviewPanel {
             return None;
         }
         let (store, steam_id) = (self.store.clone(), player.steam_id);
-        let button = style::small(style::quiet_button("this-is-me", "This is me"))
-            .on_click(move |_, _, _| store.ask(StoreRequest::SetMe(Some(steam_id))));
+        let button = style::small(style::quiet_button("this-is-me", "This is me")).on_click(
+            move |_, _, _| {
+                store.ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
+                    steam_id,
+                ))))
+            },
+        );
         Some(button)
     }
 

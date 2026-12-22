@@ -4,15 +4,13 @@ use std::time::Duration;
 use csmango_driver_download::open_download_driver;
 use csmango_driver_os::{idle_time, open_recorder_driver};
 use csmango_engine::{
-    AutoRecord, AutoRecordFacts, HLAE_PROGRAM, MatchAsk, MatchId, Problem, RecorderFacts, Settings,
-    SetupDrivers, auto_record, auto_record_line, open_match, read_clip_queue, save_clip_queue,
-    set_up_recorder,
+    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, MatchAsk, MatchId, Problem,
+    RecorderFacts, Settings, SetupDrivers, auto_record, auto_record_line, change_kept, open_match,
+    read_kept, read_settings, set_up_recorder,
 };
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
-use super::{
-    Store, StoreEvent, StoreMessage, TOOLS_FOLDER, kept_settings, recorder_places, sentence,
-};
+use super::{Store, StoreEvent, StoreMessage, TOOLS_FOLDER, recorder_places, sentence};
 
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
@@ -36,19 +34,16 @@ pub(super) fn start_the_clock(work: std::sync::mpsc::Sender<StoreMessage>) {
 
 impl Store {
     pub(super) fn read_the_clip_queue(&mut self) {
-        match read_clip_queue(self.clip_queue_file.as_ref(), &mut Vec::new()) {
-            Ok(queue) => self.clip_queue = queue,
+        match read_kept(self.files.clip_queue.as_ref()) {
+            Ok(queue) => self.recorder.queue = queue,
             Err(problem) => self.say(&problem),
         }
     }
 
-    fn save_the_clip_queue(&self) {
-        if let Err(problem) = save_clip_queue(
-            &self.clip_queue,
-            self.clip_queue_file.as_ref(),
-            &mut Vec::new(),
-        ) {
-            self.say(&problem);
+    fn change_the_clip_queue(&mut self, change: impl FnOnce(&mut ClipQueue)) {
+        match change_kept(self.files.clip_queue.as_ref(), change) {
+            Ok(queue) => self.recorder.queue = queue,
+            Err(problem) => self.say(&problem),
         }
     }
 
@@ -66,14 +61,14 @@ impl Store {
     }
 
     pub(super) fn set_up_recorder(&mut self) {
-        if self.setting_up {
+        if self.recorder.setting_up {
             return;
         }
-        let settings = match kept_settings(self.settings.as_ref()) {
+        let settings = match read_settings(self.files.settings.as_ref()) {
             Ok(settings) => settings,
             Err(problem) => return self.say_of_clips(&problem),
         };
-        self.setting_up = true;
+        self.recorder.setting_up = true;
         self.tell_recorder();
         let (work, places) = (
             self.work.clone(),
@@ -92,7 +87,7 @@ impl Store {
     }
 
     pub(super) fn recorder_set_up(&mut self, done: Result<(), Problem>) {
-        self.setting_up = false;
+        self.recorder.setting_up = false;
         match done {
             Ok(()) => self.tell(StoreEvent::ClipsSaid(SET_UP_DONE.to_owned())),
             Err(problem) => self.say_of_clips(&problem),
@@ -101,19 +96,17 @@ impl Store {
     }
 
     pub(super) fn queue_clips_of(&mut self, match_id: MatchId) {
-        let records = kept_settings(self.settings.as_ref())
+        let records = read_settings(self.files.settings.as_ref())
             .is_ok_and(|settings| settings.clips.record_by_itself);
         if records {
-            self.clip_queue.add(match_id);
-            self.save_the_clip_queue();
+            self.change_the_clip_queue(|queue| queue.add(match_id));
             self.tell_recorder();
         }
     }
 
     pub(super) fn clips_done_for(&mut self, match_id: MatchId) {
-        if self.clip_queue.matches.contains(&match_id) {
-            self.clip_queue.remove(match_id);
-            self.save_the_clip_queue();
+        if self.recorder.queue.matches.contains(&match_id) {
+            self.change_the_clip_queue(|queue| queue.remove(match_id));
         }
         self.tell_recorder();
     }
@@ -125,8 +118,8 @@ impl Store {
             on: settings.clips.record_by_itself,
             set_up: facts.recorder_found && facts.game_found,
             me_known: settings.my_steam_id.is_some(),
-            waiting: self.clip_queue.matches.len(),
-            recording: self.recording,
+            waiting: self.recorder.queue.matches.len(),
+            recording: self.recorder.recording,
             game_running: facts.game_running,
             idle: idle_time(),
             idle_needed,
@@ -135,20 +128,20 @@ impl Store {
     }
 
     pub(super) fn tell_recorder(&self) {
-        let Ok(settings) = kept_settings(self.settings.as_ref()) else {
+        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
             return;
         };
         let (state, idle_needed) = self.auto_record_now(&settings);
-        let waiting = self.clip_queue.matches.len();
+        let waiting = self.recorder.queue.matches.len();
         self.tell(StoreEvent::Recorder(RecorderShown {
             set_up: self.recorder_facts(&settings).recorder_found,
-            setting_up: self.setting_up,
+            setting_up: self.recorder.setting_up,
             waiting: auto_record_line(state, waiting, idle_needed),
         }));
     }
 
     pub(super) fn recording_tick(&mut self) {
-        let Ok(settings) = kept_settings(self.settings.as_ref()) else {
+        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
             return;
         };
         let (state, _) = self.auto_record_now(&settings);
@@ -159,7 +152,7 @@ impl Store {
     }
 
     fn record_the_next(&mut self, settings: &Settings) {
-        let Some(match_id) = self.clip_queue.next() else {
+        let Some(match_id) = self.recorder.queue.next() else {
             return;
         };
         let ask = MatchAsk {

@@ -2,12 +2,11 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::{
-    Language, RULES, Settings, ThresholdOf, Tuning, UNTUNED, Words, threshold_rows, words_in,
+    Language, RULES, Settings, SettingsChange, ThresholdOf, Tuning, UNTUNED, Words, threshold_rows,
+    words_in,
 };
 use csmango_feature_replay::Replay;
-use csmango_feature_review::{
-    RuleThresholds, ThresholdLine, Tune, rule_thresholds, threshold_step,
-};
+use csmango_feature_review::{RuleThresholds, ThresholdLine, rule_thresholds, threshold_step};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
@@ -94,14 +93,19 @@ impl ThresholdsPanel {
         }
         self.tuning.set(threshold, value);
         self.store
-            .ask(StoreRequest::Tune(Tune::Set { threshold, value }));
+            .ask(StoreRequest::ChangeSettings(SettingsChange::Threshold {
+                threshold,
+                value,
+            }));
         cx.notify();
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
         self.tuning.forget();
         self.sliders_are_stale = true;
-        self.store.ask(StoreRequest::Tune(Tune::Reset));
+        self.store.ask(StoreRequest::ChangeSettings(
+            SettingsChange::ResetThresholds,
+        ));
         cx.notify();
     }
 

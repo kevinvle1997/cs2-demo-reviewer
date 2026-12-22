@@ -3,19 +3,15 @@
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 
-use std::cell::RefCell;
-
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    DriverError, FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, OpenMatch,
-    PlayerSlot, Problem, RULES, Reason, Settings, SettingsDriver, SteamId, UNTUNED, Verdict,
-    open_match, words_in,
+    FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, OpenMatch, PlayerSlot, RULES,
+    Settings, SteamId, UNTUNED, Verdict, change_kept, open_match, read_kept, words_in,
 };
 use csmango_feature_review::{
-    EvidenceTile, JudgeController, MetricLine, ReviewQueue, SetMeController, Step,
-    evidence_sentences, flag_after, flag_detail, flagged_rounds, judge_request, judged_line,
-    kept_judgments, kept_settings, metric_lines, player_after, queue_line, set_aside_findings,
-    verdict_of,
+    EvidenceTile, MetricLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_detail,
+    flagged_rounds, judge, judge_request, judged_line, metric_lines, player_after, queue_line,
+    set_aside_findings, verdict_of,
 };
 
 fn opened() -> OpenMatch {
@@ -164,59 +160,6 @@ fn an_opened_flag_shows_its_numbers_as_tiles_and_its_names_as_lines() {
     );
 }
 
-#[derive(Default)]
-struct KeptSettings {
-    text: RefCell<Option<String>>,
-    read_only: bool,
-}
-
-impl SettingsDriver for KeptSettings {
-    fn read(&self) -> Result<Option<String>, DriverError> {
-        Ok(self.text.borrow().clone())
-    }
-
-    fn write(&self, settings: &str) -> Result<(), DriverError> {
-        if self.read_only {
-            return Err(DriverError {
-                reason: Reason::SettingsFailed("the disk is read-only".to_owned()),
-            });
-        }
-        *self.text.borrow_mut() = Some(settings.to_owned());
-        Ok(())
-    }
-}
-
-#[test]
-fn saying_who_i_am_is_kept_for_the_next_run_and_can_be_taken_back() {
-    let kept = KeptSettings::default();
-    let controller = SetMeController { settings: &kept };
-    let reply = controller
-        .set(Some(SteamId(3)))
-        .expect("the settings are kept");
-    assert_eq!(reply.value, i_am(3), "the reply holds the new settings");
-    assert_eq!(kept_settings(&kept), Ok(i_am(3)), "the next run reads them");
-    controller.set(None).expect("the settings are kept");
-    assert_eq!(
-        kept_settings(&kept),
-        Ok(Settings::default()),
-        "being nobody is kept too"
-    );
-}
-
-#[test]
-fn settings_that_cannot_be_written_are_a_problem_the_user_is_told() {
-    let kept = KeptSettings {
-        read_only: true,
-        ..KeptSettings::default()
-    };
-    let controller = SetMeController { settings: &kept };
-    assert_eq!(
-        controller.set(Some(SteamId(3))).map(|reply| reply.value),
-        Err(Problem::SettingsNotKept),
-        "the write failed"
-    );
-}
-
 #[test]
 fn the_filters_step_through_every_player_and_every_flag_and_back_to_all() {
     let open = opened();
@@ -250,45 +193,28 @@ fn the_filters_step_through_every_player_and_every_flag_and_back_to_all() {
 #[test]
 fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     let open = opened();
-    let kept = KeptSettings::default();
-    let controller = JudgeController { judgments: &kept };
+    let kept = MemoryFile::default();
     let right = judge_request(&open, 0, Some(Verdict::Right)).expect("the demo has a finding");
-    let reply = controller.judge(&right).expect("the judgment is kept");
+    let judged = change_kept(&kept, |judgments| judge(judgments, &right)).expect("kept");
     assert_eq!(
-        verdict_of(&reply.value, &open, 0),
+        verdict_of(&judged, &open, 0),
         Some(Verdict::Right),
-        "the reply holds the new word"
+        "the change holds the new word"
     );
-    let next_run = kept_judgments(&kept).expect("the judgments read");
-    assert_eq!(next_run, reply.value, "the next run reads the same");
+    let next_run = read_kept::<Judgments>(&kept).expect("the judgments read");
+    assert_eq!(next_run, judged, "the next run reads the same");
     assert_eq!(
         judged_line(&next_run),
         "1 my mistake, 0 not on me",
         "the count for under the queue"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
-    let reply = controller.judge(&taken_back).expect("the judgment is kept");
-    assert_eq!(reply.value, Judgments::default(), "nothing is judged again");
+    let judged = change_kept(&kept, |judgments| judge(judgments, &taken_back)).expect("kept");
+    assert_eq!(judged, Judgments::default(), "nothing is judged again");
     assert_eq!(
         judge_request(&open, 7, Some(Verdict::Wrong)),
         None,
         "a finding the match does not have cannot be judged"
-    );
-}
-
-#[test]
-fn a_verdict_that_cannot_be_written_is_a_problem_the_user_is_told() {
-    let open = opened();
-    let kept = KeptSettings {
-        read_only: true,
-        ..KeptSettings::default()
-    };
-    let controller = JudgeController { judgments: &kept };
-    let wrong = judge_request(&open, 0, Some(Verdict::Wrong)).expect("the demo has a finding");
-    assert_eq!(
-        controller.judge(&wrong).map(|reply| reply.value),
-        Err(Problem::SettingsNotKept),
-        "the write failed"
     );
 }
 

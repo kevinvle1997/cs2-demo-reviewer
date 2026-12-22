@@ -10,6 +10,7 @@ mod watch;
 pub(crate) use recording::RecorderShown;
 pub(crate) use watch::{ActivityShown, Ended};
 
+use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
@@ -26,17 +27,16 @@ use csmango_engine::{
     ClipQueue, DriverError, FileSeen, Finding, FlagMark, HabitChange, Habits, ImportStage,
     IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent,
     MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
-    RoundRequest, RoundTicks, Settings, SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick,
-    Tuning, UnixMillis, WatchChange, problem_from, problem_message, words_in,
+    RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId, StoreDrivers,
+    TableDriver, Tick, Tuning, UnixMillis, change_kept, problem_from, problem_message, read_kept,
+    read_settings, words_in,
 };
-use csmango_feature_clips::{ClipSwitch, ClipSwitchController, MatchClips, PlanRequest};
+use csmango_feature_clips::{MatchClips, PlanRequest};
 use csmango_feature_habits::kept_marks;
 use csmango_feature_import::jobs_at_start;
 use csmango_feature_library::ListMatchesController;
 use csmango_feature_replay::{OpenMatchController, Opened, load_round};
-use csmango_feature_review::{
-    JudgeController, JudgeRequest, SetMeController, Tune, kept_judgments, kept_settings,
-};
+use csmango_feature_review::{JudgeRequest, judge};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::log_file::append_log;
@@ -65,21 +65,17 @@ pub(crate) enum StoreRequest {
     ClearFailedImports,
     OpenMatch(MatchId),
     LoadRound(RoundRequest),
-    SetMe(Option<SteamId>),
-    NotMe,
+    ChangeSettings(SettingsChange),
     Judge(Box<JudgeRequest>),
     PlanClips(Box<PlanRequest>),
     RecordClips(Box<MatchClips>),
     WatchInGame(Box<WatchMoment>),
     ShowClip(PathBuf),
-    Tune(Tune),
     CatchUpNow,
     Note(NoteChange),
     Habit(HabitChange),
     SetUpRecorder,
-    ClipSwitch(ClipSwitch, bool),
     TryAgain(JobId),
-    Watch(WatchChange),
 }
 
 pub(crate) struct WatchMoment {
@@ -201,35 +197,77 @@ struct Store {
     library: Box<dyn LibraryDriver>,
     tables: Box<dyn TableDriver>,
     index: Box<dyn IndexDriver>,
-    settings: Box<dyn SettingsDriver>,
-    judgments: Box<dyn SettingsDriver>,
-    notes: Box<dyn SettingsDriver>,
-    habits: Box<dyn SettingsDriver>,
-    job_running: bool,
-    job_started: Instant,
-    running_tries: u32,
-    game_running: bool,
-    watch_listed: Vec<FileSeen>,
-    watched: Vec<PathBuf>,
-    game_replays: Option<PathBuf>,
-    /// The imports that ended since the app started, newest first.
-    recent: std::collections::VecDeque<Ended>,
+    files: UserFiles,
+    job: RunningJob,
+    activity: Activity,
+    recorder: Recorder,
+    radar: Radar,
+    open: OpenMatchState,
     started: Instant,
-    recording: bool,
-    setting_up: bool,
-    clip_queue: ClipQueue,
-    clip_queue_file: Box<dyn SettingsDriver>,
-    open_map: Option<String>,
-    radar_images_asked: bool,
-    maps_told: std::collections::BTreeSet<String>,
     tuning: Tuning,
     me: Option<SteamId>,
-    open_match: Option<MatchId>,
-    open_facts: Option<MatchFacts>,
     catch_up: CatchUp,
     work: Sender<StoreMessage>,
     told: UnboundedSender<StoreEvent>,
     _instance: InstanceLock,
+}
+
+/// The user's own files, each read and written whole.
+struct UserFiles {
+    settings: Box<dyn SettingsDriver>,
+    judgments: Box<dyn SettingsDriver>,
+    notes: Box<dyn SettingsDriver>,
+    habits: Box<dyn SettingsDriver>,
+    clip_queue: Box<dyn SettingsDriver>,
+}
+
+impl UserFiles {
+    fn open(data_folder: &Path) -> Self {
+        Self {
+            settings: open_settings_driver(data_folder),
+            judgments: open_judgments_driver(data_folder),
+            notes: open_notes_driver(data_folder),
+            habits: open_habits_driver(data_folder),
+            clip_queue: open_clip_queue_driver(data_folder),
+        }
+    }
+}
+
+/// The one worker job at a time: an import or a catch-up.
+struct RunningJob {
+    running: bool,
+    started: Instant,
+    tries: u32,
+}
+
+#[derive(Default)]
+struct Activity {
+    game_running: bool,
+    listed: Vec<FileSeen>,
+    watched: Vec<PathBuf>,
+    game_replays: Option<PathBuf>,
+    /// The imports that ended since the app started, newest first.
+    recent: VecDeque<Ended>,
+}
+
+#[derive(Default)]
+struct Recorder {
+    recording: bool,
+    setting_up: bool,
+    queue: ClipQueue,
+}
+
+#[derive(Default)]
+struct Radar {
+    open_map: Option<String>,
+    asked: bool,
+    maps_told: BTreeSet<String>,
+}
+
+#[derive(Default)]
+struct OpenMatchState {
+    match_id: Option<MatchId>,
+    facts: Option<MatchFacts>,
 }
 
 impl Store {
@@ -243,35 +281,24 @@ impl Store {
         let library = open_library(&library_folder)?;
         let index = open_index(&data_folder.join(INDEX_FILE))?;
         Ok(Self {
-            settings: open_settings_driver(&data_folder),
-            judgments: open_judgments_driver(&data_folder),
-            notes: open_notes_driver(&data_folder),
-            habits: open_habits_driver(&data_folder),
-            clip_queue_file: open_clip_queue_driver(&data_folder),
+            files: UserFiles::open(&data_folder),
             data_folder,
             library_folder,
             library,
             tables: open_table_driver(),
             index,
-            job_running: false,
-            job_started: Instant::now(),
-            running_tries: 0,
-            game_running: false,
-            watch_listed: Vec::new(),
-            watched: Vec::new(),
-            game_replays: None,
-            recent: std::collections::VecDeque::new(),
+            job: RunningJob {
+                running: false,
+                started: Instant::now(),
+                tries: 0,
+            },
+            activity: Activity::default(),
+            recorder: Recorder::default(),
+            radar: Radar::default(),
+            open: OpenMatchState::default(),
             started: Instant::now(),
-            recording: false,
-            setting_up: false,
-            clip_queue: ClipQueue::default(),
-            open_map: None,
-            radar_images_asked: false,
-            maps_told: std::collections::BTreeSet::new(),
             tuning: Tuning::default(),
             me: None,
-            open_match: None,
-            open_facts: None,
             catch_up: CatchUp::default(),
             work,
             told,
@@ -292,11 +319,11 @@ impl Store {
             Ok(_) => self.tell_imports(),
             Err(problem) => self.say(&problem),
         }
-        match kept_settings(self.settings.as_ref()) {
+        match read_settings(self.files.settings.as_ref()) {
             Ok(settings) => self.settings_changed(settings),
             Err(problem) => self.say(&problem),
         }
-        match kept_judgments(self.judgments.as_ref()) {
+        match read_kept::<Judgments>(self.files.judgments.as_ref()) {
             Ok(judgments) => self.tell(StoreEvent::Judgments(judgments)),
             Err(problem) => self.say(&problem),
         }
@@ -330,20 +357,16 @@ impl Store {
             StoreRequest::ImportDemos(demos) => self.import_demos(demos),
             StoreRequest::ClearFailedImports => self.clear_failed_imports(),
             StoreRequest::OpenMatch(match_id) => self.open_match(match_id),
-            StoreRequest::SetMe(me) => self.set_me(me),
-            StoreRequest::NotMe => self.not_me(),
+            StoreRequest::ChangeSettings(change) => self.change_settings(change),
             StoreRequest::Judge(request) => self.judge(&request),
             StoreRequest::PlanClips(request) => self.plan_clips(&request),
             StoreRequest::RecordClips(clips) => self.record_clips(*clips),
             StoreRequest::WatchInGame(moment) => self.watch_in_game(&moment),
-            StoreRequest::Tune(tune) => self.tune(tune),
             StoreRequest::CatchUpNow => self.catch_up_now(),
             StoreRequest::Note(change) => self.note(change),
             StoreRequest::Habit(change) => self.change_habit(change),
             StoreRequest::SetUpRecorder => self.set_up_recorder(),
-            StoreRequest::ClipSwitch(switch, on) => self.clip_switch(switch, on),
             StoreRequest::TryAgain(id) => self.try_again(id),
-            StoreRequest::Watch(change) => self.change_watch(change),
             StoreRequest::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&problem_from(error, &mut Vec::new()));
@@ -362,32 +385,11 @@ impl Store {
         }
     }
 
-    fn set_me(&mut self, me: Option<SteamId>) {
-        let controller = SetMeController {
-            settings: self.settings.as_ref(),
-        };
-        match controller.set(me) {
-            Ok(reply) => self.settings_changed(reply.value),
-            Err(problem) => self.say(&problem),
-        }
-    }
-
-    fn clip_switch(&mut self, switch: ClipSwitch, on: bool) {
-        let controller = ClipSwitchController {
-            settings: self.settings.as_ref(),
-        };
-        match controller.set(switch, on) {
-            Ok(reply) => self.settings_changed(reply.value),
-            Err(problem) => self.say(&problem),
-        }
-    }
-
     fn judge(&self, request: &JudgeRequest) {
-        let controller = JudgeController {
-            judgments: self.judgments.as_ref(),
-        };
-        match controller.judge(request) {
-            Ok(reply) => self.tell(StoreEvent::Judgments(reply.value)),
+        match change_kept(self.files.judgments.as_ref(), |judgments| {
+            judge(judgments, request);
+        }) {
+            Ok(judgments) => self.tell(StoreEvent::Judgments(judgments)),
             Err(problem) => self.say(&problem),
         }
         self.back_up();
@@ -441,15 +443,15 @@ impl Store {
         };
         match controller.open(ask) {
             Ok(reply) => {
-                self.open_match = Some(match_id);
-                self.open_facts = None;
+                self.open.match_id = Some(match_id);
+                self.open.facts = None;
                 self.log_opened(&reply.value, started.elapsed());
                 let map = reply.value.open.header.map.clone();
                 let radar_png = self.radar_png(&map);
                 if radar_png.is_none() {
                     self.fetch_radar_images_once();
                 }
-                self.open_map = Some(map);
+                self.radar.open_map = Some(map);
                 self.tell(StoreEvent::Opened(Box::new(OpenedMatch {
                     opened: reply.value,
                     radar_png,

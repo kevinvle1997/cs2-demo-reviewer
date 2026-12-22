@@ -1,11 +1,13 @@
 use serde::{Deserialize, Serialize};
 
-use crate::clips::ClipSettings;
-use crate::driver::{SettingsDriver, problem_from};
+use crate::clips::{ClipSettings, ClipSwitch};
+use crate::driver::SettingsDriver;
+use crate::kept::{read_with, save_kept};
 use crate::problem::Problem;
-use crate::tuning::Tuning;
+use crate::steam_account::MeGuess;
+use crate::tuning::{ThresholdOf, Tuning};
 use crate::types::SteamId;
-use crate::watch::WatchSettings;
+use crate::watch::{WatchChange, WatchSettings, watch_changed};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
@@ -25,29 +27,81 @@ pub struct Settings {
     pub watch: WatchSettings,
 }
 
-pub fn read_settings(
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<Settings, Problem> {
-    let kept = driver
-        .read()
-        .map_err(|error| problem_from(error, diagnostics))?;
-    Ok(kept.as_deref().map(settings_from_json).unwrap_or_default())
-}
-
 pub fn settings_from_json(json: &str) -> Settings {
     serde_json::from_str(json).unwrap_or_default()
 }
 
-pub fn save_settings(
-    settings: &Settings,
-    driver: &dyn SettingsDriver,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    let json = serde_json::to_string_pretty(settings).expect("settings hold only numbers and text");
-    driver
-        .write(&json)
-        .map_err(|error| problem_from(error, diagnostics))
+/// The settings as kept. Unlike the user's other files, settings that do
+/// not read are the defaults: they hold nothing the user wrote by hand.
+pub fn read_settings(file: &dyn SettingsDriver) -> Result<Settings, Problem> {
+    read_with(file, |json| Ok(settings_from_json(json)))
+}
+
+pub fn change_settings(
+    file: &dyn SettingsDriver,
+    change: SettingsChange,
+) -> Result<Settings, Problem> {
+    let mut settings = read_settings(file)?;
+    settings.change(change);
+    save_kept(&settings, file)?;
+    Ok(settings)
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingsChange {
+    Me(Option<SteamId>),
+    MeFound(MeGuess),
+    NotMe,
+    Threshold { threshold: ThresholdOf, value: f32 },
+    ResetThresholds,
+    Clips(ClipSwitch, bool),
+    Watch(WatchChange),
+}
+
+impl SettingsChange {
+    /// Whether the rules' findings change with it.
+    pub fn retunes(&self) -> bool {
+        match self {
+            Self::Threshold { .. } | Self::ResetThresholds => true,
+            Self::Me(_) | Self::MeFound(_) | Self::NotMe | Self::Clips(..) | Self::Watch(_) => {
+                false
+            }
+        }
+    }
+}
+
+impl Settings {
+    pub fn change(&mut self, change: SettingsChange) {
+        match change {
+            SettingsChange::Me(me) => {
+                self.forget_me();
+                self.my_steam_id = me;
+            }
+            SettingsChange::MeFound(guess) => {
+                self.my_steam_id = Some(guess.steam_id);
+                self.me_found = Some(guess.found);
+                self.me_name = guess.name;
+            }
+            SettingsChange::NotMe => {
+                self.forget_me();
+                self.me_guess_off = true;
+            }
+            SettingsChange::Threshold { threshold, value } => {
+                self.thresholds.set(threshold, value);
+            }
+            SettingsChange::ResetThresholds => self.thresholds.forget(),
+            SettingsChange::Clips(switch, on) => self.clips.switch(switch, on),
+            SettingsChange::Watch(change) => {
+                self.watch = watch_changed(std::mem::take(&mut self.watch), change);
+            }
+        }
+    }
+
+    fn forget_me(&mut self) {
+        self.my_steam_id = None;
+        self.me_found = None;
+        self.me_name = None;
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

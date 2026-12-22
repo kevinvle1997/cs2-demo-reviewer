@@ -8,8 +8,7 @@ use common::store::MemoryFile;
 use csmango_engine::{
     AimAnswer, AimAsk, AimRound, AimView, Evidence, EvidenceKind, FightEnd, Finding, Flag, Judged,
     Judgments, Keys, MatchFacts, MatchId, Measure, Playback, PlaybackCommand, PlayerSlot, Problem,
-    Speed, SteamId, Team, Tick, Verdict, aim_view, apply, read_judgments, save_judgments,
-    weapon_table,
+    Speed, SteamId, Team, Tick, Verdict, aim_view, apply, read_kept, save_kept, weapon_table,
 };
 
 fn facts() -> MatchFacts {
@@ -282,12 +281,12 @@ fn judgments_read_back_as_saved_with_the_evidence_they_were_made_on() {
     judgments.judge(&judged(&whiff), Some(Verdict::Right));
     let kept = MemoryFile::default();
     assert_eq!(
-        read_judgments(&kept, &mut Vec::new()),
+        read_kept::<Judgments>(&kept),
         Ok(Judgments::default()),
         "none before the first is kept"
     );
-    save_judgments(&judgments, &kept, &mut Vec::new()).expect("memory keeps anything");
-    let read = read_judgments(&kept, &mut Vec::new()).expect("what was saved reads");
+    save_kept(&judgments, &kept).expect("memory keeps anything");
+    let read = read_kept::<Judgments>(&kept).expect("what was saved reads");
     assert_eq!(read, judgments, "as saved");
     assert_eq!(read.judged[0].evidence, whiff.evidence, "evidence and all");
 }
@@ -295,11 +294,9 @@ fn judgments_read_back_as_saved_with_the_evidence_they_were_made_on() {
 #[test]
 fn a_judgments_file_that_cannot_be_read_is_never_taken_for_an_empty_one() {
     let kept = MemoryFile(RefCell::new(Some("not judgments".to_owned())));
-    let mut diagnostics = Vec::new();
     assert_eq!(
-        read_judgments(&kept, &mut diagnostics),
+        read_kept::<Judgments>(&kept),
         Err(Problem::SettingsNotKept),
         "so that the next save cannot write over what the user said"
     );
-    assert_eq!(diagnostics.len(), 1, "what was wrong with it is noted");
 }

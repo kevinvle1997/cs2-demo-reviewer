@@ -4,9 +4,8 @@
 use std::path::PathBuf;
 
 use csmango_engine::{
-    FileSeen, FolderDriver, IndexDriver, JobRow, Problem, Reply, Settings, SettingsDriver,
-    WatchChange, files_to_take, found_jobs, problem_from, read_settings, save_settings,
-    watch_changed,
+    FileSeen, FolderDriver, IndexDriver, JobRow, Problem, Reply, files_to_take, found_jobs,
+    problem_from,
 };
 
 pub struct WatchController<'a> {
@@ -43,21 +42,5 @@ impl WatchController<'_> {
             self.index.put_taken_file(file).map_err(&mut failed)?;
         }
         Ok(Reply::of(WatchScan { listed, queued }))
-    }
-}
-
-pub struct WatchSettingsController<'a> {
-    pub settings: &'a dyn SettingsDriver,
-}
-
-impl WatchSettingsController<'_> {
-    pub fn change(&self, change: WatchChange) -> Result<Reply<Settings>, Problem> {
-        // Settings have no job row to keep diagnostics beside, so the
-        // system's text stops here.
-        let mut diagnostics = Vec::new();
-        let mut settings = read_settings(self.settings, &mut diagnostics)?;
-        settings.watch = watch_changed(settings.watch, change);
-        save_settings(&settings, self.settings, &mut diagnostics)?;
-        Ok(Reply::of(settings))
     }
 }

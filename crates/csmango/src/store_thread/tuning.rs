@@ -4,12 +4,12 @@ use std::time::Instant;
 
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    IndexRequest, JobRow, JobState, LogEvent, MatchId, Settings, problem_from, stale_in_index,
-    stored_match, todays_analysis,
+    IndexRequest, JobRow, JobState, LogEvent, MatchId, Settings, SettingsChange, change_settings,
+    problem_from, stale_in_index, stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
-use csmango_feature_review::{Tune, TuneController, retuned};
+use csmango_feature_review::retuned;
 
 use super::imports::{PlacesForWorker, worker_program};
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
@@ -75,29 +75,29 @@ impl Store {
         }
     }
 
-    pub(super) fn tune(&mut self, tune: Tune) {
-        let controller = TuneController {
-            settings: self.settings.as_ref(),
-        };
-        match controller.tune(tune) {
-            Ok(reply) => self.settings_changed(reply.value),
+    pub(super) fn change_settings(&mut self, change: SettingsChange) {
+        let retunes = change.retunes();
+        match change_settings(self.files.settings.as_ref(), change) {
+            Ok(settings) => self.settings_changed(settings),
             Err(problem) => return self.say(&problem),
         }
-        self.catch_up.hold();
-        self.retune_open_match();
+        if retunes {
+            self.catch_up.hold();
+            self.retune_open_match();
+        }
     }
 
     fn retune_open_match(&mut self) {
-        let Some(match_id) = self.open_match else {
+        let Some(match_id) = self.open.match_id else {
             return;
         };
-        if self.open_facts.is_none() {
+        if self.open.facts.is_none() {
             match stored_match(match_id, self.store(), &mut Vec::new()) {
-                Ok(facts) => self.open_facts = Some(facts),
+                Ok(facts) => self.open.facts = Some(facts),
                 Err(problem) => return self.say(&problem),
             }
         }
-        let Some(facts) = &self.open_facts else {
+        let Some(facts) = &self.open.facts else {
             return;
         };
         let run = retuned(facts, &self.tuning);
@@ -115,7 +115,7 @@ impl Store {
 
     pub(super) fn start_a_catch_up(&mut self) {
         // A catch-up is the app's own work: it waits while CS2 runs.
-        if self.catch_up.held || self.game_running {
+        if self.catch_up.held || self.activity.game_running {
             return;
         }
         // The index keeps what each match's flags were made with, so this
@@ -137,8 +137,8 @@ impl Store {
         };
         self.catch_up.started(match_id, waiting.len());
         self.tell(StoreEvent::CatchUp(self.catch_up.shown));
-        self.job_running = true;
-        self.job_started = Instant::now();
+        self.job.running = true;
+        self.job.started = Instant::now();
         let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
         thread::spawn(move || catch_up_and_report(match_id, &places, started, &work));
     }
@@ -149,9 +149,9 @@ impl Store {
     }
 
     pub(super) fn catch_up_finished(&mut self, job: &JobRow) {
-        self.job_running = false;
+        self.job.running = false;
         self.catch_up.finished(job);
-        let ran_ms = u32::try_from(self.job_started.elapsed().as_millis()).unwrap_or(u32::MAX);
+        let ran_ms = u32::try_from(self.job.started.elapsed().as_millis()).unwrap_or(u32::MAX);
         let problem = match &job.state {
             JobState::Failed { problem } => Some(problem.clone()),
             JobState::Queued
