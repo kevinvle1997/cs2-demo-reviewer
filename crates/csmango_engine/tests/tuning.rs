@@ -11,9 +11,7 @@ use csmango_engine::{
 };
 
 fn facts() -> MatchFacts {
-    facts_of(eventful_demo())
-        .0
-        .expect("the demo passes the gate")
+    facts_of(eventful_demo()).expect("the demo passes the gate")
 }
 
 fn first_threshold() -> ThresholdOf {
@@ -60,7 +58,7 @@ fn catch_up(store: &MemoryStore, tuning: &Tuning) -> CatchUpOutcome {
         stage: &|_| {},
         tuning,
     };
-    catch_up_match(match_id(store), &drivers, &mut Vec::new()).expect("the match catches up")
+    catch_up_match(match_id(store), &drivers).expect("the match catches up")
 }
 
 #[test]
@@ -137,7 +135,7 @@ fn a_match_opens_with_the_findings_of_the_thresholds_it_is_asked_with() {
         match_id: match_id(&store),
         tuning: &tuning,
     };
-    let open = open_match(ask, drivers_of(&store), &mut Vec::new()).expect("the match opens");
+    let open = open_match(ask, drivers_of(&store)).expect("the match opens");
     assert_eq!(open.findings, run_rules(RULES, &facts(), &tuning).findings);
 }
 
@@ -147,13 +145,13 @@ fn a_stale_match_catches_up_by_running_the_rules_again_and_is_then_current() {
     import(&store, "1").expect("the demo is sound");
     let library: &dyn LibraryDriver = &store;
     assert_eq!(
-        stale_matches(library, &UNTUNED, &mut Vec::new()),
+        stale_matches(library, &UNTUNED),
         Ok(Vec::new()),
         "a fresh import is current"
     );
     let tuning = tuning_that_changes_findings();
     assert_eq!(
-        stale_matches(library, &tuning, &mut Vec::new()),
+        stale_matches(library, &tuning),
         Ok(vec![match_id(&store)]),
         "a moved threshold makes it stale"
     );
@@ -161,16 +159,13 @@ fn a_stale_match_catches_up_by_running_the_rules_again_and_is_then_current() {
         matches!(catch_up(&store, &tuning), CatchUpOutcome::Analyzed(_)),
         "same decode, so only the rules run"
     );
-    assert_eq!(
-        stale_matches(library, &tuning, &mut Vec::new()),
-        Ok(Vec::new())
-    );
+    assert_eq!(stale_matches(library, &tuning), Ok(Vec::new()));
     assert_eq!(catch_up(&store, &tuning), CatchUpOutcome::AlreadyCurrent);
     let ask = MatchAsk {
         match_id: match_id(&store),
         tuning: &tuning,
     };
-    let open = open_match(ask, drivers_of(&store), &mut Vec::new()).expect("the match opens");
+    let open = open_match(ask, drivers_of(&store)).expect("the match opens");
     assert_eq!(
         open.findings,
         run_rules(RULES, &facts(), &tuning).findings,
@@ -192,17 +187,10 @@ fn a_match_stored_by_an_older_schema_is_decoded_again_from_its_stored_demo() {
         .manifests
         .borrow_mut()
         .insert(id, manifest_json(&manifest));
-    assert_eq!(
-        stale_matches(&store, &UNTUNED, &mut Vec::new()),
-        Ok(vec![id]),
-        "it is stale"
-    );
+    assert_eq!(stale_matches(&store, &UNTUNED), Ok(vec![id]), "it is stale");
     assert!(
         matches!(catch_up(&store, &UNTUNED), CatchUpOutcome::Decoded { .. }),
         "its tables cannot be read, so its demo is decoded again"
     );
-    assert_eq!(
-        stale_matches(&store, &UNTUNED, &mut Vec::new()),
-        Ok(Vec::new())
-    );
+    assert_eq!(stale_matches(&store, &UNTUNED), Ok(Vec::new()));
 }

@@ -29,9 +29,7 @@ pub struct PlanClipsController<'a> {
 
 impl PlanClipsController<'_> {
     pub fn plan(&self, request: &PlanRequest) -> Result<Reply<MatchClips>, Problem> {
-        // A plan has no job row to keep diagnostics beside, so the
-        // system's text stops here.
-        let facts = stored_match(request.match_id, self.store, &mut Vec::new())?;
+        let facts = stored_match(request.match_id, self.store)?;
         let me = facts
             .players
             .iter()

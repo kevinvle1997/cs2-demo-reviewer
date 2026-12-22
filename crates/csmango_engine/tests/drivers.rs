@@ -87,20 +87,18 @@ impl MachineDriver for FixedMachine {
 
 #[test]
 fn what_the_driver_reports_about_a_demo_comes_back_unchanged() {
-    let mut diagnostics = Vec::new();
-    let header = demo_header(b"demo", &MirageDriver, &mut diagnostics);
+    let header = demo_header(b"demo", &MirageDriver);
     assert_eq!(
         header.map(|header| header.map),
         Ok("de_mirage".to_owned()),
         "the map the driver reported"
     );
-    let outline = demo_outline(b"demo", &MirageDriver, &mut diagnostics);
+    let outline = demo_outline(b"demo", &MirageDriver);
     assert_eq!(
         outline.map(|outline| outline.rounds),
         Ok(10),
         "the rounds the driver reported"
     );
-    assert!(diagnostics.is_empty(), "nothing went wrong");
 }
 
 #[test]
@@ -139,7 +137,7 @@ fn each_driver_failure_means_one_problem() {
             reason: reason.clone(),
         };
         assert_eq!(
-            demo_header(b"demo", &driver, &mut Vec::new()),
+            demo_header(b"demo", &driver).map_err(|failed| failed.problem),
             Err(problem),
             "{reason:?} reaches the user as its own Problem"
         );
@@ -151,17 +149,16 @@ fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
     let driver = FailingDemoDriver {
         reason: Reason::Unclaimed("parser said no".to_owned()),
     };
-    let mut diagnostics = Vec::new();
-    let outline = demo_outline(b"demo", &driver, &mut diagnostics);
+    let failed = demo_outline(b"demo", &driver).expect_err("the driver failed");
     assert_eq!(
-        outline,
-        Err(Problem::Unexpected),
+        failed.problem,
+        Problem::Unexpected,
         "the user gets the generic sentence"
     );
     assert_eq!(
-        diagnostics,
-        ["parser said no"],
-        "the library's own text is kept beside the job"
+        failed.said.as_deref(),
+        Some("parser said no"),
+        "the library's own text rides along for a bug report"
     );
 }
 
@@ -185,7 +182,7 @@ fn a_file_larger_than_any_demo_is_refused_before_it_is_read() {
 
 #[test]
 fn reading_the_machine_plans_its_resources_from_what_the_driver_found() {
-    let machine = read_machine(&FixedMachine, &mut Vec::new()).expect("the double never fails");
+    let machine = read_machine(&FixedMachine).expect("the double never fails");
     assert_eq!(machine.facts.threads, 8, "the driver's thread count");
     assert_eq!(
         machine.plan.in_use.workers, 4,

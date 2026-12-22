@@ -2,8 +2,8 @@ use std::ffi::OsString;
 use std::time::Duration;
 
 use csmango_engine::{
-    JobRow, JobState, MatchId, Supervision, WorkerDriver, WorkerPlaces, catch_up_arguments,
-    catch_up_job, import_arguments, problem_from, supervise, supervised,
+    JobRow, JobState, MatchId, Problem, Supervision, WorkerDriver, WorkerPlaces,
+    catch_up_arguments, catch_up_job, import_arguments, supervise, supervised,
 };
 
 const WORKER_WAIT: Duration = Duration::from_secs(1);
@@ -62,8 +62,7 @@ fn follow(
     let mut worker = match run.worker.start(arguments) {
         Ok(worker) => worker,
         Err(error) => {
-            // No job row keeps diagnostics yet, so the system's text stops here.
-            let problem = problem_from(error, &mut Vec::new());
+            let problem = Problem::from(error);
             let state = JobState::Failed { problem };
             return JobRow { state, ..job };
         }

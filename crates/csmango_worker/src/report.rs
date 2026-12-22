@@ -54,7 +54,7 @@ pub(crate) fn write_rejection(
         file_name(path),
         sentence_for(&rejection.problem)
     )?;
-    write_diagnostics(*err, &rejection.diagnostics)?;
+    write_said(*err, rejection.said.as_deref())?;
     let rejected = LogEvent::DemoRejected {
         demo_bytes: rejection.demo_bytes,
         problem: rejection.problem.clone(),
@@ -62,11 +62,11 @@ pub(crate) fn write_rejection(
     write_log_line(console.err, now(), &rejected)
 }
 
-pub(crate) fn write_diagnostics(err: &mut dyn Write, diagnostics: &[String]) -> io::Result<()> {
-    for said in diagnostics {
-        writeln!(err, "  diagnostics: {said}")?;
+pub(crate) fn write_said(err: &mut dyn Write, said: Option<&str>) -> io::Result<()> {
+    match said {
+        Some(said) => writeln!(err, "  diagnostics: {said}"),
+        None => Ok(()),
     }
-    Ok(())
 }
 
 pub(crate) fn write_problem(err: &mut dyn Write, problem: &Problem) -> io::Result<()> {

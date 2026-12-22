@@ -40,8 +40,7 @@ fn a_match_is_listed_with_what_its_bundle_says() {
         match_id: match_id(&store),
         now: UnixMillis(1000),
     };
-    let listed = index_match(request, drivers(&store, &index), &mut Vec::new())
-        .expect("the match is stored");
+    let listed = index_match(request, drivers(&store, &index)).expect("the match is stored");
     assert_eq!(
         (listed.map.as_str(), listed.rounds, listed.players),
         ("de_mirage", 2, 4),
@@ -82,8 +81,7 @@ fn a_listed_match_carries_today_s_stamp_until_the_thresholds_move() {
         match_id: match_id(&store),
         now: UnixMillis(7),
     };
-    let row = index_match(request, drivers(&store, &index), &mut Vec::new())
-        .expect("the match is listed");
+    let row = index_match(request, drivers(&store, &index)).expect("the match is listed");
     let today = todays_analysis(&UNTUNED, &store);
     assert!(
         stale_in_index(std::slice::from_ref(&row), &today).is_empty(),
@@ -108,8 +106,8 @@ fn an_index_that_was_thrown_away_is_built_again_from_the_library() {
     index
         .put_match(&row(9, "of a match that is gone"))
         .expect("the memory index takes any row");
-    let refresh = refresh_index(UnixMillis(7), drivers(&store, &index), &mut Vec::new())
-        .expect("the library can be read");
+    let refresh =
+        refresh_index(UnixMillis(7), drivers(&store, &index)).expect("the library can be read");
     let listed: Vec<MatchId> = refresh.rows.iter().map(|row| row.match_id).collect();
     assert_eq!(
         listed,
@@ -128,8 +126,8 @@ fn a_match_that_cannot_be_read_is_left_out_with_a_reason_and_the_rest_are_listed
         .manifests
         .borrow_mut()
         .insert(broken, "not a manifest".to_owned());
-    let refresh = refresh_index(UnixMillis(7), drivers(&store, &index), &mut Vec::new())
-        .expect("the library can be read");
+    let refresh =
+        refresh_index(UnixMillis(7), drivers(&store, &index)).expect("the library can be read");
     assert_eq!(
         refresh.left_out,
         [(broken, Problem::StoredMatchDamaged)],
@@ -143,7 +141,7 @@ fn opened_with_board(store: &MemoryStore, match_id: MatchId) -> (OpenMatch, Vec<
         match_id,
         tuning: &UNTUNED,
     };
-    let open = open_match(ask, drivers_of(store), &mut Vec::new()).expect("the match opens");
+    let open = open_match(ask, drivers_of(store)).expect("the match opens");
     let board = scoreboard(ScoreFacts {
         players: &open.players,
         rounds: &open.rounds,
@@ -161,8 +159,7 @@ fn a_listed_match_holds_each_players_scoreboard_line_and_flags() {
         match_id: match_id(&store),
         now: UnixMillis(1000),
     };
-    let listed = index_match(request, drivers(&store, &index), &mut Vec::new())
-        .expect("the match is stored");
+    let listed = index_match(request, drivers(&store, &index)).expect("the match is stored");
     let (open, board) = opened_with_board(&store, request.match_id);
     assert_eq!(listed.lines.len(), open.players.len(), "a line per player");
     for ((line, player), score) in listed.lines.iter().zip(&open.players).zip(&board) {
@@ -371,7 +368,7 @@ fn a_listed_match_keeps_where_each_flag_happened_for_each_player() {
         match_id: match_id(&store),
         now: UnixMillis(1000),
     };
-    index_match(request, drivers(&store, &index), &mut Vec::new()).expect("the match is stored");
+    index_match(request, drivers(&store, &index)).expect("the match is stored");
     let (open, _) = opened_with_board(&store, request.match_id);
     for player in &open.players {
         let marks = index.marks_of(player.steam_id).expect("read");

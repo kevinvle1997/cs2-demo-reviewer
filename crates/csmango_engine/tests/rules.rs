@@ -338,7 +338,7 @@ fn rule_named(key: &str) -> &'static dyn Rule {
 fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
     for scenario in scenarios() {
         let demo = scenario.demo.unwrap_or_else(two_round_demo);
-        let (facts, _) = facts_of(demo);
+        let facts = facts_of(demo);
         let facts = facts.expect("a scenario's demo passes the gate");
         let from_the_demo = match_model(&facts);
         let model = MatchModel {

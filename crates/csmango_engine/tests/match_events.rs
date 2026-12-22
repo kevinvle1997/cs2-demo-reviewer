@@ -60,7 +60,7 @@ fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {
 }
 
 fn events_of(demo: DecodedDemo) -> EventFacts {
-    facts_of(demo).0.expect("the demo is sound").events
+    facts_of(demo).expect("the demo is sound").events
 }
 
 fn grenades_of(demo: DecodedDemo) -> (Vec<GrenadeFact>, Vec<i32>) {
@@ -358,7 +358,7 @@ fn a_round_knows_who_was_in_it_when_it_went_live() {
             demo.samples.presence[row] = csmango_engine::Presence::Absent;
         }
     }
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     assert_eq!(facts.rounds[0].lineup, 0b1111, "all four play round 1");
     assert_eq!(
         facts.rounds[1].lineup, 0b0111,

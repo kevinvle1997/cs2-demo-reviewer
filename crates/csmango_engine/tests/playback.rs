@@ -10,7 +10,6 @@ use csmango_engine::{
 
 fn rounds() -> Vec<RoundFact> {
     facts_of(two_round_demo())
-        .0
         .expect("the demo is sound")
         .rounds
 }

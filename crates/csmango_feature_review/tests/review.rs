@@ -23,7 +23,6 @@ fn opened() -> OpenMatch {
             tuning: &UNTUNED,
         },
         drivers_of(&store),
-        &mut Vec::new(),
     )
     .expect("the match is stored")
 }

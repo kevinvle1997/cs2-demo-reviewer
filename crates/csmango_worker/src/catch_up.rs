@@ -3,14 +3,14 @@ use std::io::{self, Write};
 use std::time::Instant;
 
 use csmango_engine::{
-    Analysis, CatchUpOutcome, ImportDrivers, LogEvent, MatchId, Problem, WorkerLine,
+    Analysis, CatchUpOutcome, Failed, ImportDrivers, LogEvent, MatchId, Problem, WorkerLine,
     catch_up_match, write_log_line,
 };
 
 use crate::import::Opened;
 use crate::import_report::{imported, millis};
 use crate::lines::{write_failed, write_line};
-use crate::report::{now, write_diagnostics};
+use crate::report::{now, write_said};
 use crate::{Console, sentence_for};
 
 pub(crate) struct CatchUpRun<'a> {
@@ -36,11 +36,7 @@ pub(crate) fn catch_up_one(
         }
         return Ok(false);
     };
-    let Attempt {
-        caught_up,
-        diagnostics,
-    } = caught_up_with_stages(match_id, run, console.out)?;
-    match caught_up {
+    match caught_up_with_stages(match_id, run, console.out)? {
         Ok(outcome) => {
             let caught_up = CaughtUp {
                 match_id,
@@ -49,11 +45,11 @@ pub(crate) fn catch_up_one(
             write_outcome(console, &caught_up, lines)?;
             Ok(true)
         }
-        Err(problem) => {
-            writeln!(console.err, "{item}: {}", sentence_for(&problem))?;
-            write_diagnostics(console.err, &diagnostics)?;
+        Err(failed) => {
+            writeln!(console.err, "{item}: {}", sentence_for(&failed.problem))?;
+            write_said(console.err, failed.said.as_deref())?;
             if lines {
-                write_failed(console.out, &problem)?;
+                write_failed(console.out, &failed.problem)?;
             }
             Ok(false)
         }
@@ -64,8 +60,7 @@ fn caught_up_with_stages(
     match_id: MatchId,
     run: &CatchUpRun<'_>,
     out: &mut dyn Write,
-) -> io::Result<Attempt> {
-    let mut diagnostics = Vec::new();
+) -> io::Result<Result<CatchUpOutcome, Failed>> {
     let CatchUpRun { opened, lines } = *run;
     let written = RefCell::new((out, Ok(())));
     let started = Instant::now();
@@ -81,17 +76,9 @@ fn caught_up_with_stages(
         },
         tuning: &opened.tuning,
     };
-    let caught_up = catch_up_match(match_id, &drivers, &mut diagnostics);
+    let caught_up = catch_up_match(match_id, &drivers);
     written.into_inner().1?;
-    Ok(Attempt {
-        caught_up,
-        diagnostics,
-    })
-}
-
-struct Attempt {
-    caught_up: Result<CatchUpOutcome, Problem>,
-    diagnostics: Vec<String>,
+    Ok(caught_up)
 }
 
 fn write_outcome(

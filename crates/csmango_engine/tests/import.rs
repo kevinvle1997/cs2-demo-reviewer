@@ -18,7 +18,7 @@ fn an_imported_match_reads_back_from_the_library_as_it_was_decoded() {
         (2, 4, 2),
         "the report counts what was stored"
     );
-    let decoded = facts_of(eventful_demo()).0.expect("the demo is sound");
+    let decoded = facts_of(eventful_demo()).expect("the demo is sound");
     assert_eq!(
         (
             decoded.events.grenades.len(),
@@ -27,7 +27,7 @@ fn an_imported_match_reads_back_from_the_library_as_it_was_decoded() {
         (1, 4),
         "the demo has a grenade with a flight, so the event tables are not empty"
     );
-    let stored = stored_match(match_id(&store), drivers_of(&store), &mut Vec::new());
+    let stored = stored_match(match_id(&store), drivers_of(&store));
     assert_eq!(
         stored,
         Ok(decoded.clone()),
@@ -38,7 +38,7 @@ fn an_imported_match_reads_back_from_the_library_as_it_was_decoded() {
         round: 2,
     };
     assert_eq!(
-        stored_round(second_round, drivers_of(&store), &mut Vec::new()),
+        stored_round(second_round, drivers_of(&store)),
         Ok(decoded.ticks[1].clone()),
         "one round is read on its own"
     );
@@ -67,9 +67,9 @@ fn a_stored_match_with_a_damaged_table_is_decoded_again_and_reads_whole() {
         matches!(again, ImportOutcome::Stored(_)),
         "a manifest whose files no longer match it does not keep the bundle, got {again:?}"
     );
-    let decoded = facts_of(eventful_demo()).0.expect("the demo is sound");
+    let decoded = facts_of(eventful_demo()).expect("the demo is sound");
     assert_eq!(
-        stored_match(match_id(&store), drivers_of(&store), &mut Vec::new()),
+        stored_match(match_id(&store), drivers_of(&store)),
         Ok(decoded),
         "the match is whole again"
     );
@@ -110,15 +110,16 @@ fn tables_that_do_not_read_back_as_written_are_never_committed() {
 #[test]
 fn a_match_the_library_does_not_hold_is_reported_as_damaged() {
     let store = MemoryStore::default();
-    let mut diagnostics = Vec::new();
+    let failed = stored_match(MatchId([9; 32]), drivers_of(&store)).expect_err("nothing is stored");
     assert_eq!(
-        stored_match(MatchId([9; 32]), drivers_of(&store), &mut diagnostics),
-        Err(Problem::StoredMatchDamaged),
+        failed.problem,
+        Problem::StoredMatchDamaged,
         "a match without a manifest cannot be read"
     );
+    let said = failed.said.unwrap_or_default();
     assert!(
-        diagnostics.iter().any(|said| said.contains("manifest")),
-        "the diagnostics say what is missing, got {diagnostics:?}"
+        said.contains("manifest"),
+        "the system's text says what is missing, got {said:?}"
     );
 }
 
@@ -131,7 +132,7 @@ fn a_round_past_the_end_of_the_match_is_reported_as_damaged() {
         round: 3,
     };
     assert_eq!(
-        stored_round(third_round, drivers_of(&store), &mut Vec::new()),
+        stored_round(third_round, drivers_of(&store)).map_err(|failed| failed.problem),
         Err(Problem::StoredMatchDamaged),
         "the match has two rounds"
     );

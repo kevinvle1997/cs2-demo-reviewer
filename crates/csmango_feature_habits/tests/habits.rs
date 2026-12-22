@@ -15,7 +15,7 @@ fn opened() -> OpenMatch {
         match_id: match_id(&store),
         tuning: &UNTUNED,
     };
-    open_match(ask, drivers_of(&store), &mut Vec::new()).expect("the match is stored")
+    open_match(ask, drivers_of(&store)).expect("the match is stored")
 }
 
 #[test]

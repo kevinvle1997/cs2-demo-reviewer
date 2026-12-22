@@ -4,7 +4,7 @@ use std::thread;
 use std::time::Instant;
 
 use csmango_driver_os::{open_worker_driver, settings_file};
-use csmango_engine::{IndexRequest, JobRow, JobState, LogEvent, WorkerPlaces, problem_from};
+use csmango_engine::{IndexRequest, JobRow, JobState, LogEvent, Problem, WorkerPlaces};
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, record_job, run_import_job,
     start_next_job,
@@ -40,7 +40,7 @@ impl Store {
     pub(super) fn tell_imports(&self) {
         match self.index.jobs() {
             Ok(jobs) => self.tell(StoreEvent::Imports(jobs)),
-            Err(error) => self.say(&problem_from(error, &mut Vec::new())),
+            Err(error) => self.say(&Problem::from(error)),
         }
     }
 

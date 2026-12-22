@@ -16,7 +16,7 @@ fn imported() -> (MemoryStore, OpenMatch) {
         match_id: match_id(&store),
         tuning: &UNTUNED,
     };
-    let open = open_match(ask, drivers_of(&store), &mut Vec::new()).expect("the match opens");
+    let open = open_match(ask, drivers_of(&store)).expect("the match opens");
     (store, open)
 }
 

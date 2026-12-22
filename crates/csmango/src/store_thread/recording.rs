@@ -81,7 +81,7 @@ impl Store {
                 download: download.as_ref(),
                 recorder: recorder.as_ref(),
             };
-            let done = set_up_recorder(drivers, &mut Vec::new());
+            let done = set_up_recorder(drivers).map_err(Problem::from);
             let _ = work.send(StoreMessage::RecorderSetUp(done));
         });
     }
@@ -159,13 +159,15 @@ impl Store {
             match_id,
             tuning: &self.tuning,
         };
-        let planned = open_match(ask, self.store(), &mut Vec::new()).and_then(|open| {
-            let request = plan_request(&open, settings).ok_or(Problem::Unexpected)?;
-            let controller = PlanClipsController {
-                store: self.store(),
-            };
-            controller.plan(&request)
-        });
+        let planned = open_match(ask, self.store())
+            .map_err(Problem::from)
+            .and_then(|open| {
+                let request = plan_request(&open, settings).ok_or(Problem::Unexpected)?;
+                let controller = PlanClipsController {
+                    store: self.store(),
+                };
+                controller.plan(&request)
+            });
         match planned {
             Ok(reply) if !reply.value.plan.clips.is_empty() => self.record_clips(reply.value),
             Ok(_) => self.clips_done_for(match_id),

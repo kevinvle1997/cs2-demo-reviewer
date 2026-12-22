@@ -31,10 +31,9 @@ pub(crate) fn start_machine_reading(cx: &mut App) -> Entity<MachineReading> {
 }
 
 fn read_this_machine() -> MachineReading {
-    let mut diagnostics = Vec::new();
     let read = open_machine_driver()
         .map_err(|_| Problem::Unexpected)
-        .and_then(|driver| read_machine(driver.as_ref(), &mut diagnostics));
+        .and_then(|driver| read_machine(driver.as_ref()).map_err(Problem::from));
     match read {
         Ok(machine) => {
             append_log(&machine.data_folder, &machine_read_event(&machine));

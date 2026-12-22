@@ -1,7 +1,7 @@
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::driver::{SettingsDriver, problem_from};
+use crate::driver::SettingsDriver;
 use crate::problem::Problem;
 
 /// What a file of the user's holds. A file that was never written holds the
@@ -29,16 +29,11 @@ pub(crate) fn read_with<T: Default>(
     file: &dyn SettingsDriver,
     parse: impl FnOnce(&str) -> Result<T, Problem>,
 ) -> Result<T, Problem> {
-    // These files have no job row to keep diagnostics beside, so the
-    // system's text stops here.
-    let text = file
-        .read()
-        .map_err(|error| problem_from(error, &mut Vec::new()))?;
+    let text = file.read()?;
     text.as_deref().map_or_else(|| Ok(T::default()), parse)
 }
 
 pub fn save_kept<T: Serialize>(value: &T, file: &dyn SettingsDriver) -> Result<(), Problem> {
     let json = serde_json::to_string_pretty(value).expect("user data holds only text and numbers");
-    file.write(&json)
-        .map_err(|error| problem_from(error, &mut Vec::new()))
+    file.write(&json).map_err(Problem::from)
 }

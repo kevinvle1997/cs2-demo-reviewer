@@ -22,7 +22,7 @@ const UNMOVED: ViewTransform = ViewTransform {
 fn round_one(change: impl FnOnce(&mut DecodedDemo)) -> RoundTicks {
     let mut demo = two_round_demo();
     change(&mut demo);
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     facts.ticks[0].clone()
 }
 

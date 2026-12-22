@@ -65,7 +65,7 @@ impl Store {
     fn ready_to_record(&self, match_id: MatchId) -> Result<(Settings, PathBuf), Problem> {
         let settings = read_settings(self.files.settings.as_ref())?;
         let recorder = open_recorder_driver(recorder_places(&settings, &self.data_folder));
-        recorder_ready(recorder.as_ref(), &mut Vec::new())?;
+        recorder_ready(recorder.as_ref())?;
         let work_folder = self.data_folder.join(RECORDING_FOLDER);
         let demo = unpacked_demo(match_id, self.library.as_ref(), &work_folder)?;
         Ok((settings, demo))
