@@ -116,7 +116,7 @@ impl Render for FoldersPanel {
             .enumerate()
             .map(|(place, folder)| self.folder_row(place, folder, cx));
         let add = style::small(style::quiet_button("add-watched-folder", "Add folder"))
-            .icon(Ic::FolderPlus)
+            .icon(style::small_button_icon(Ic::FolderPlus))
             .on_click(cx.listener(|panel, _, _, cx| panel.add_folder(cx)));
         style::settings_group(cx)
             .child(self.game_row(cx))

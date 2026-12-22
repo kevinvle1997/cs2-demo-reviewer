@@ -30,7 +30,7 @@ impl UpdatesPanel {
             return style::fact_value("Windows only", cx).into_any_element();
         }
         style::small(style::main_button("settings-update", "Update CsMango"))
-            .icon(Ic::RotateCw)
+            .icon(style::small_button_icon(Ic::RotateCw))
             .on_click(cx.listener(|panel, _, _, cx| panel.update(cx)))
             .into_any_element()
     }

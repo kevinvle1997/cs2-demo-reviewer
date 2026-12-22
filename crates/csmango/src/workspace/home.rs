@@ -156,7 +156,7 @@ impl Workspace {
     fn up_next_actions(&self, library: &Library, match_id: MatchId, cx: &Context<Self>) -> Div {
         let store = library.store.clone();
         let start = style::main_button("home-start-review", "Start review")
-            .icon(Ic::Play)
+            .icon(style::button_icon(Ic::Play))
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
         let all = style::quiet_button("home-all-matches", "All matches").on_click(
             cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),

@@ -343,7 +343,7 @@ impl ClipPlayer {
         };
         let play = Button::new("clip-play")
             .outline()
-            .icon(icon)
+            .icon(style::button_icon(icon))
             .tooltip(tip)
             .on_click(cx.listener(|player, _, _, cx| player.toggle_playing(cx)));
         let restart = style::icon_button("clip-restart", Ic::RotateCcw, "Restart")

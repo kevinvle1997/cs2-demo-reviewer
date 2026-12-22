@@ -536,7 +536,7 @@ impl ReviewPanel {
         } else {
             (Ic::Focus, "One at a time (F)")
         };
-        let view = style::small(style::icon_button("toggle-one-at-a-time", icon, tip))
+        let view = style::small_icon_button("toggle-one-at-a-time", icon, tip)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_one_at_a_time(cx)));
         style::row()
             .w_full()
@@ -768,7 +768,7 @@ impl ReviewPanel {
             .w_full()
             .gap_2()
             .items_center()
-            .child(style::icon(Ic::Undo2, style::quiet_color(cx)).small())
+            .child(style::small_icon(Ic::Undo2, style::quiet_color(cx)))
             .child(style::note(what, cx).flex_1().min_w_0().truncate())
             .child(undo);
         let single = word.findings.len() == 1 && word.verdict == Verdict::Wrong;
