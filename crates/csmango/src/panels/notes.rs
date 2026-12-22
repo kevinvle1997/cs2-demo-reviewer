@@ -154,7 +154,7 @@ impl NotesPanel {
 
     fn moment_row(&self, index: usize, line: MomentLine, cx: &Context<Self>) -> impl IntoElement {
         let tick = line.tick;
-        let remove = style::small(style::icon_button("remove-note", Ic::Trash, "Remove"))
+        let remove = style::small_icon_button("remove-note", Ic::Trash, "Remove")
             .on_click(cx.listener(move |panel, _, _, _| panel.remove(tick)));
         let text = style::column()
             .flex_1()
@@ -196,7 +196,7 @@ impl Render for NotesPanel {
         }
         let input = self.input(window, cx);
         let bookmark = style::small(style::quiet_button("bookmark-here", "Bookmark (B)"))
-            .icon(Ic::Bookmark)
+            .icon(style::small_button_icon(Ic::Bookmark))
             .on_click(cx.listener(|panel, _, _, _| panel.bookmark_here()));
         let save = style::small(style::ghost_button("save-note", "Save note"))
             .on_click(cx.listener(|panel, _, window, cx| panel.write_here(window, cx)));

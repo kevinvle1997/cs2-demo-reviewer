@@ -552,7 +552,7 @@ impl ReplayPanel {
         };
         Button::new("play-pause")
             .outline()
-            .icon(icon)
+            .icon(style::button_icon(icon))
             .tooltip(tip)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_playing(cx)))
     }

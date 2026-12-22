@@ -77,7 +77,7 @@ impl RecordingPanel {
             "settings-set-up-recording",
             "Set up recording",
         ))
-        .icon(Ic::Video)
+        .icon(style::small_button_icon(Ic::Video))
         .on_click(cx.listener(|panel, _, _, cx| panel.set_up(cx)))
         .into_any_element()
     }

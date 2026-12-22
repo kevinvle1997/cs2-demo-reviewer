@@ -59,7 +59,7 @@ impl ActivityPanel {
             style::row()
                 .gap_2()
                 .items_center()
-                .child(style::icon(Ic::Gamepad2, style::flag_color(cx)).small())
+                .child(style::small_icon(Ic::Gamepad2, style::flag_color(cx)))
                 .child(style::note(
                     "CS2 is open. Found demos wait until it closes.",
                     cx,
@@ -72,7 +72,7 @@ impl ActivityPanel {
                 style::row()
                     .gap_2()
                     .items_center()
-                    .child(style::icon(Ic::Folder, style::quiet_color(cx)).small())
+                    .child(style::small_icon(Ic::Folder, style::quiet_color(cx)))
                     .child(style::mono(folder.display().to_string(), cx).text_xs())
             }))
             .children(game)
@@ -112,10 +112,10 @@ impl ActivityPanel {
             ("activity-try-again", place),
             "Try again",
         ))
-        .icon(Ic::RotateCw)
+        .icon(style::small_button_icon(Ic::RotateCw))
         .on_click(move |_, _, _| store.ask(StoreRequest::TryAgain(id)));
         activity_row(("activity-failed", place), cx)
-            .child(style::icon(Ic::TriangleAlert, style::warn_color(cx)).small())
+            .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
             .child(name_and_note(job_file_name(job), why, cx))
             .child(again)
     }
@@ -153,9 +153,9 @@ impl ActivityPanel {
             | JobWait::ForTime { .. }
             | JobWait::ForUpdate
             | JobWait::ForYou
-            | JobWait::Done => style::icon(Ic::Clock, style::quiet_color(cx))
-                .small()
-                .into_any_element(),
+            | JobWait::Done => {
+                style::small_icon(Ic::Clock, style::quiet_color(cx)).into_any_element()
+            }
         };
         let note = wait_text(job, wait, self.shown.now_ms);
         activity_row(("activity-waiting", place), cx)
@@ -249,21 +249,15 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
     let (lead, note): (AnyElement, String) = match &ended.job.state {
         JobState::Done { .. } => (
-            style::icon(Ic::Check, style::good_color(cx))
-                .small()
-                .into_any_element(),
+            style::small_icon(Ic::Check, style::good_color(cx)).into_any_element(),
             "Done".to_owned(),
         ),
         JobState::Failed { problem } => (
-            style::icon(Ic::TriangleAlert, style::warn_color(cx))
-                .small()
-                .into_any_element(),
+            style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element(),
             sentence(problem),
         ),
         JobState::Waiting { problem, .. } => (
-            style::icon(Ic::RotateCw, style::quiet_color(cx))
-                .small()
-                .into_any_element(),
+            style::small_icon(Ic::RotateCw, style::quiet_color(cx)).into_any_element(),
             format!("{} Retrying.", sentence(problem)),
         ),
         JobState::Queued | JobState::Running { .. } => {
