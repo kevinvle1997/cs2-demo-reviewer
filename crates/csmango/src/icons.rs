@@ -33,10 +33,10 @@ pub(crate) const LARGE_ICON_BOX: u16 = 32;
 /// The Kit's Medium button draws its icon 1 rem square: 14 px in the
 /// theme's 14 px type.
 pub(crate) const BUTTON_ICON_BOX: u16 = 14;
-/// The Kit's Small button: 0.875 rem, laid out to 12 px.
-pub(crate) const SMALL_BUTTON_ICON_BOX: u16 = 12;
 /// An icon the Kit asks for by its bare name is one of its own: a caret, a
-/// check, a close mark. Nearly all of them are drawn Small.
+/// check, a close mark. Nearly all of them are drawn Small, 0.875 rem, laid
+/// out to 12 px. The app's own small buttons put their icon in as a child
+/// instead (`style::small_button_with_icon`).
 const KIT_ICON_BOX: u16 = 12;
 
 pub(crate) struct PhosphorIcon {
@@ -909,18 +909,27 @@ impl<'a> IconAsk<'a> {
 }
 
 /// Phosphor's square cropped to `box_px` pixels at 16 units a pixel. A box
-/// the drawing does not fit in, and a box of 32 px or more, where every
-/// Phosphor edge already falls on a pixel, get the whole square scaled.
+/// of 32 px or more, where every Phosphor edge already falls on a pixel,
+/// gets the whole square scaled. A box the drawing does not fit in gets the
+/// smallest whole-pixel crop it does fit in, scaled down to the box: softer,
+/// but far less shrunk than the whole square would be.
 fn fit(icon: &PhosphorIcon, box_px: u16) -> Cow<'static, [u8]> {
-    let side = i32::from(box_px) * UNITS_PER_PIXEL;
-    if side >= 2 * PHOSPHOR_SIDE {
+    let asked = i32::from(box_px) * UNITS_PER_PIXEL;
+    if asked >= 2 * PHOSPHOR_SIDE {
         return Cow::Borrowed(icon.svg);
     }
     let [left, top, right, bottom] = icon.ink.map(i32::from);
     let [shift_x, shift_y] = icon.shift.map(i32::from);
-    let across = view_start(left, right, shift_x, side);
-    let down = view_start(top, bottom, shift_y, side);
-    let (Some(x), Some(y), Ok(text)) = (across, down, std::str::from_utf8(icon.svg)) else {
+    let ink = (right - left).max(bottom - top);
+    let shortest = i32::from(box_px).max((ink + UNITS_PER_PIXEL - 1) / UNITS_PER_PIXEL);
+    // A crop one pixel longer than the ink may be needed to keep the shift.
+    let crop = (shortest..=shortest + 1)
+        .map(|pixels| pixels * UNITS_PER_PIXEL)
+        .find_map(|side| {
+            let x = view_start(left, right, shift_x, side)?;
+            Some((x, view_start(top, bottom, shift_y, side)?, side))
+        });
+    let (Some((x, y, side)), Ok(text)) = (crop, std::str::from_utf8(icon.svg)) else {
         return Cow::Borrowed(icon.svg);
     };
     let view = format!("viewBox=\"{x} {y} {side} {side}\"");
@@ -1030,8 +1039,8 @@ mod tests {
 
     #[test]
     fn the_kit_sizes_its_button_icons_by_the_theme_type() {
-        // BUTTON_ICON_BOX and SMALL_BUTTON_ICON_BOX are 1 rem and 0.875 rem of
-        // this size; a new size needs new boxes.
+        // BUTTON_ICON_BOX and KIT_ICON_BOX are 1 rem and 0.875 rem of this
+        // size; a new size needs new boxes.
         for theme in [
             include_str!("../themes/csmango-warm-cream.json"),
             include_str!("../themes/csmango-warm-night.json"),

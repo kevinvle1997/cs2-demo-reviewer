@@ -259,15 +259,23 @@ impl ClipsPanel {
             return style::note("Downloading tools", cx).into_any_element();
         }
         if !self.recorder.set_up {
-            return style::small(style::main_button("set-up-recording", "Set up recording"))
-                .icon(style::small_button_icon(Ic::Video))
-                .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
-                .into_any_element();
+            return style::small_button_with_icon(
+                style::ButtonKind::Main,
+                "set-up-recording",
+                Ic::Video,
+                "Set up recording",
+            )
+            .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
+            .into_any_element();
         }
-        style::small(style::quiet_button("record-clips", "Record clips"))
-            .icon(style::small_button_icon(Ic::Video))
-            .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
-            .into_any_element()
+        style::small_button_with_icon(
+            style::ButtonKind::Quiet,
+            "record-clips",
+            Ic::Video,
+            "Record clips",
+        )
+        .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
+        .into_any_element()
     }
 
     fn clip_button(
@@ -312,21 +320,29 @@ impl ClipsPanel {
 
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let watched = line.clone();
-        let watch = style::small(style::quiet_button("watch-in-cs2", "Watch in CS2"))
-            .icon(style::small_button_icon(Ic::ExternalLink))
-            .on_click(cx.listener(move |panel, _, _, _| {
-                if let Some(shown) = &panel.shown {
-                    panel.watch(&watched, shown);
-                }
-            }));
+        let watch = style::small_button_with_icon(
+            style::ButtonKind::Quiet,
+            "watch-in-cs2",
+            Ic::ExternalLink,
+            "Watch in CS2",
+        )
+        .on_click(cx.listener(move |panel, _, _, _| {
+            if let Some(shown) = &panel.shown {
+                panel.watch(&watched, shown);
+            }
+        }));
         let killers = line
             .killer
             .and_then(|clip| self.clip_button("open-killer-clip", "Killer's view", clip, shown));
         let played = line.clone();
         let play = is_recorded(line.own, shown).then(|| {
-            style::small(style::main_button("play-clips", "Play here"))
-                .icon(style::small_button_icon(Ic::Play))
-                .on_click(cx.listener(move |panel, _, window, cx| panel.play(&played, window, cx)))
+            style::small_button_with_icon(
+                style::ButtonKind::Main,
+                "play-clips",
+                Ic::Play,
+                "Play here",
+            )
+            .on_click(cx.listener(move |panel, _, window, cx| panel.play(&played, window, cx)))
         });
         style::row()
             .pt_2()

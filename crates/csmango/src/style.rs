@@ -19,8 +19,7 @@ use gpui_kit::{
 };
 
 use crate::icons::{
-    BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_BUTTON_ICON_BOX,
-    SMALL_ICON_BOX, icon_path,
+    BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_ICON_BOX, icon_path,
 };
 
 const MANGO_CREAM: &str = include_str!("../themes/csmango-warm-cream.json");
@@ -340,24 +339,11 @@ pub(crate) fn dot_outline_color(cx: &App) -> Hsla {
 }
 
 pub(crate) fn main_button(id: &'static str, label: impl Into<SharedString>) -> Button {
-    Button::new(id).primary().label(label)
+    ButtonKind::Main.button(id).label(label)
 }
 
 pub(crate) fn quiet_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
-    Button::new(id).secondary().label(label)
-}
-
-pub(crate) fn choice_button(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    chosen: bool,
-) -> Button {
-    let button = if chosen {
-        quiet_button(id, label)
-    } else {
-        ghost_button(id, label)
-    };
-    small(button)
+    ButtonKind::Quiet.button(id).label(label)
 }
 
 /// The app's mark: a mango drawn on an 8 by 8 grid, one letter for each
@@ -731,24 +717,65 @@ pub(crate) fn button_icon(name: Ic) -> Icon {
     Icon::new(name).path(icon_path(name, BUTTON_ICON_BOX))
 }
 
-pub(crate) fn small_button_icon(name: Ic) -> Icon {
-    Icon::new(name).path(icon_path(name, SMALL_BUTTON_ICON_BOX))
+/// How a button reads: the one thing to do, a quiet choice, or barely there.
+#[derive(Clone, Copy)]
+pub(crate) enum ButtonKind {
+    Main,
+    Quiet,
+    Ghost,
+}
+
+impl ButtonKind {
+    pub(crate) fn choice(chosen: bool) -> Self {
+        if chosen { Self::Quiet } else { Self::Ghost }
+    }
+
+    fn button(self, id: impl Into<ElementId>) -> Button {
+        let button = Button::new(id);
+        match self {
+            Self::Main => button.primary(),
+            Self::Quiet => button.secondary(),
+            Self::Ghost => button.ghost(),
+        }
+    }
+}
+
+/// A small button with an icon before its label. The Kit draws a Small
+/// button's own icon 0.875 rem square, 12 px in 14 px type, and most Phosphor
+/// drawings are wider than that, so they would be scaled and soft. Here the
+/// icon is a child in a box it fits, at the same size it has everywhere.
+pub(crate) fn small_button_with_icon(
+    kind: ButtonKind,
+    id: impl Into<ElementId>,
+    name: Ic,
+    label: impl Into<SharedString>,
+) -> Button {
+    let label = label.into();
+    kind.button(id)
+        .small()
+        .accessibility_label(label.clone())
+        .child(row_icon(name))
+        .child(div().min_w_0().text_ellipsis().child(label))
 }
 
 pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
     Button::new(id).ghost().icon(button_icon(name)).tooltip(tip)
 }
 
+/// Square like the Kit's small icon button, with the icon as a child for the
+/// reason `small_button_with_icon` gives.
 pub(crate) fn small_icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
     Button::new(id)
         .ghost()
         .small()
-        .icon(small_button_icon(name))
+        .size_6()
+        .px_0()
+        .child(row_icon(name))
         .tooltip(tip)
 }
 
 pub(crate) fn ghost_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
-    Button::new(id).ghost().label(label)
+    ButtonKind::Ghost.button(id).label(label)
 }
 
 pub(crate) fn small(button: Button) -> Button {

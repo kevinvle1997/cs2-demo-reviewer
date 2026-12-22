@@ -232,15 +232,19 @@ impl LibraryPanel {
 
     fn flagged_switch(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let on = self.query.flagged_only;
-        style::choice_button("flagged-only", "Has flags", on)
-            .icon(style::small_button_icon(Ic::Flag))
-            .on_click(cx.listener(move |panel, _, _, cx| {
-                let query = MatchQuery {
-                    flagged_only: !on,
-                    ..panel.query.clone()
-                };
-                panel.change_query(query, cx);
-            }))
+        style::small_button_with_icon(
+            style::ButtonKind::choice(on),
+            "flagged-only",
+            Ic::Flag,
+            "Has flags",
+        )
+        .on_click(cx.listener(move |panel, _, _, cx| {
+            let query = MatchQuery {
+                flagged_only: !on,
+                ..panel.query.clone()
+            };
+            panel.change_query(query, cx);
+        }))
     }
 }
 
