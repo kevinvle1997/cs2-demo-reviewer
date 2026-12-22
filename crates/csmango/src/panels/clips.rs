@@ -1,25 +1,27 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::{ListStep, Settings, place_after};
+use csmango_engine::{ListStep, place_after};
 use csmango_feature_clips::{ClipLine, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::{
-    Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, ScrollHandle, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
+    App, Context, Div, Entity, FontWeight, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, ScrollHandle, Stateful, StatefulInteractiveElement as _,
+    Styled as _, Window, div,
 };
 
 use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
 use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
+use crate::user_state::{SettingsChanged, UserState};
 
 pub(crate) struct ClipsPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
     replay: Rc<RefCell<Option<Replay>>>,
-    settings: Settings,
+    user: Entity<UserState>,
     shown: Option<ClipsShown>,
     selected: Option<usize>,
     said: Option<String>,
@@ -30,15 +32,26 @@ pub(crate) struct ClipsPanel {
 impl ClipsPanel {
     pub(crate) fn new(
         replay_panel: Entity<ReplayPanel>,
+        user: Entity<UserState>,
         store: StoreHandle,
         cx: &mut Context<Self>,
     ) -> Self {
         let replay = replay_panel.read(cx).shared_replay();
+        cx.subscribe(&user, |clips, user, changed: &SettingsChanged, cx| {
+            let before = &changed.before;
+            let now = user.read(cx).settings();
+            let plan_changes = now.my_steam_id != before.my_steam_id || now.clips != before.clips;
+            if plan_changes {
+                clips.ask_for_the_plan(cx);
+            }
+            cx.notify();
+        })
+        .detach();
         Self {
             store,
             replay_panel,
             replay,
-            settings: Settings::default(),
+            user,
             shown: None,
             selected: None,
             said: None,
@@ -62,29 +75,20 @@ impl ClipsPanel {
         self.shown = None;
         self.selected = None;
         self.said = None;
-        self.ask_for_the_plan();
+        self.ask_for_the_plan(cx);
         cx.notify();
     }
 
-    pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
-        let changed = settings.my_steam_id != self.settings.my_steam_id
-            || settings.clips != self.settings.clips;
-        self.settings = settings;
-        if changed {
-            self.ask_for_the_plan();
-        }
-        cx.notify();
+    pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
+        self.ask_for_the_plan(cx);
     }
 
-    pub(crate) fn findings_changed(&mut self, _: &mut Context<Self>) {
-        self.ask_for_the_plan();
-    }
-
-    fn ask_for_the_plan(&self) {
+    fn ask_for_the_plan(&self, cx: &App) {
         let replay = self.replay.borrow();
+        let settings = self.user.read(cx).settings();
         let request = replay
             .as_ref()
-            .and_then(|replay| plan_request(replay.open(), &self.settings));
+            .and_then(|replay| plan_request(replay.open(), settings));
         if let Some(request) = request {
             self.store.ask(StoreRequest::PlanClips(Box::new(request)));
         }
@@ -420,7 +424,11 @@ impl Render for ClipsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = style::column().size_full().gap_3();
         let is_open = self.replay.borrow().is_some();
-        match (&self.shown, is_open, self.settings.my_steam_id) {
+        match (
+            &self.shown,
+            is_open,
+            self.user.read(cx).settings().my_steam_id,
+        ) {
             (_, false, _) => body.child(style::note("Open a match to see your death clips.", cx)),
             (_, true, None) => body.child(style::note(
                 "Pick yourself in Review and press This is me.",

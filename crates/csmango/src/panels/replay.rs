@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundRequest,
-    RoundTicks, Side, Speed, SteamId, Tick, round_share, round_time,
+    RoundTicks, Side, Speed, Tick, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -28,6 +28,7 @@ use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::placeholder_radar;
 use crate::store_thread::{OpenedMatch, RetunedFindings, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
+use crate::user_state::UserState;
 
 const SCRUB_STEP: f32 = 0.001;
 const ROUND_BOX_HEIGHT: f32 = 22.0;
@@ -51,6 +52,7 @@ const SPEEDS: [Speed; 5] = [
 pub(crate) struct ReplayPanel {
     frame_loop: Entity<FrameLoop>,
     store: StoreHandle,
+    user: Entity<UserState>,
     replay: Rc<RefCell<Option<Replay>>>,
     radar: Option<Arc<RenderImage>>,
     scrub: Entity<SliderState>,
@@ -60,7 +62,6 @@ pub(crate) struct ReplayPanel {
     tick_requested: bool,
     last_tick: Option<Instant>,
     asked_round: Option<u16>,
-    me: Option<SteamId>,
     shows_players: bool,
     flagged_rounds: Vec<u16>,
     clip_player: Option<(Entity<ClipPlayer>, Subscription)>,
@@ -70,10 +71,12 @@ pub(crate) struct ReplayPanel {
 impl ReplayPanel {
     pub(crate) fn new(
         frame_loop: Entity<FrameLoop>,
+        user: Entity<UserState>,
         store: StoreHandle,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
         let scrub = cx.new(|_| SliderState::new().min(0.).max(1.).step(SCRUB_STEP));
         let scrubbed = cx.subscribe(&scrub, |panel, _, event: &SliderEvent, cx| {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
@@ -82,6 +85,7 @@ impl ReplayPanel {
         Self {
             frame_loop,
             store,
+            user,
             replay: Rc::default(),
             radar: placeholder_radar(cx),
             scrub,
@@ -91,7 +95,6 @@ impl ReplayPanel {
             tick_requested: false,
             last_tick: None,
             asked_round: None,
-            me: None,
             shows_players: false,
             flagged_rounds: Vec::new(),
             clip_player: None,
@@ -160,11 +163,6 @@ impl ReplayPanel {
             }
         }
         self.asked_round = None;
-        cx.notify();
-    }
-
-    pub(crate) fn show_me(&mut self, me: Option<SteamId>, cx: &mut Context<Self>) {
-        self.me = me;
         cx.notify();
     }
 
@@ -269,7 +267,8 @@ impl ReplayPanel {
 
     pub(crate) fn scoreboard(&self, cx: &App) -> Option<Div> {
         let replay = self.replay.borrow();
-        Some(scoreboard_table(replay.as_ref()?, self.me, cx))
+        let me = self.user.read(cx).settings().my_steam_id;
+        Some(scoreboard_table(replay.as_ref()?, me, cx))
     }
 
     pub(crate) fn shared_replay(&self) -> Rc<RefCell<Option<Replay>>> {
@@ -611,7 +610,10 @@ impl ReplayPanel {
             .map(|player| SharedString::from(player.name.clone()))
             .collect();
         let my_place = self
-            .me
+            .user
+            .read(cx)
+            .settings()
+            .my_steam_id
             .and_then(|me| players.iter().position(|player| player.steam_id == me));
         let job = ReplayPaintJob {
             replay: self.replay.clone(),

@@ -1,7 +1,7 @@
 use std::iter::successors;
 
 use csmango_engine::{
-    Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange, Habits,
+    Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange,
     Language, Words, focus_plan_for, focus_progress, recurring_habits, spot_title, suggest_focus,
     words_in,
 };
@@ -18,6 +18,7 @@ use gpui_kit::{
 use crate::panels::LibraryPanel;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
+use crate::user_state::UserState;
 
 /// Wide enough for a habit in a sentence, narrow enough to read at a glance.
 const FOCUS_WIDTH: f32 = 640.0;
@@ -28,7 +29,7 @@ const SINCE_BAR_WIDTH: f32 = 14.0;
 pub(crate) struct FocusPanel {
     store: StoreHandle,
     list: Entity<LibraryPanel>,
-    habits: Habits,
+    user: Entity<UserState>,
     words: Words,
     inputs: Option<FocusInputs>,
     flag: Option<Flag>,
@@ -52,25 +53,22 @@ struct Reading {
 impl FocusPanel {
     pub(crate) fn new(
         list: Entity<LibraryPanel>,
+        user: Entity<UserState>,
         store: StoreHandle,
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&list, |_, _, cx| cx.notify()).detach();
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
         Self {
             store,
             list,
-            habits: Habits::default(),
+            user,
             words: words_in(Language::English),
             inputs: None,
             flag: None,
             spot: None,
             filling: None,
         }
-    }
-
-    pub(crate) fn show_habits(&mut self, habits: Habits, cx: &mut Context<Self>) {
-        self.habits = habits;
-        cx.notify();
     }
 
     pub(crate) fn is_typing(&self, window: &Window, cx: &App) -> bool {
@@ -91,7 +89,7 @@ impl FocusPanel {
 
     fn reading(&self, cx: &App) -> Reading {
         let list = self.list.read(cx);
-        let Some(flags) = list.my_flags() else {
+        let Some(flags) = list.my_flags(cx) else {
             return Reading {
                 suggestion: None,
                 habits: Vec::new(),
@@ -102,7 +100,9 @@ impl FocusPanel {
             suggestion: suggest_focus(&flags, &self.words),
             habits: recurring_habits(&flags),
             progress: self
-                .habits
+                .user
+                .read(cx)
+                .habits()
                 .current()
                 .and_then(|focus| focus_progress(&flags, focus)),
         }
@@ -194,13 +194,9 @@ impl FocusPanel {
             })
     }
 
-    pub(crate) fn current_focus(&self) -> Option<&Focus> {
-        self.habits.current()
-    }
-
     fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Div {
         let card = card(cx).child(style::fact_name("Your focus", cx));
-        let Some(focus) = self.habits.current() else {
+        let Some(focus) = self.user.read(cx).habits().current() else {
             return card.child(style::note("No focus yet. Pick one thing to work on.", cx));
         };
         let looks_done = progress.is_some_and(|progress| progress.looks_done);
@@ -219,7 +215,12 @@ impl FocusPanel {
 
     fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
         let suggestion = suggestion?;
-        let current = self.habits.current().map(|focus| &focus.plan);
+        let current = self
+            .user
+            .read(cx)
+            .habits()
+            .current()
+            .map(|focus| &focus.plan);
         let same = current.is_some_and(|plan| {
             plan.flag == suggestion.plan.flag && plan.spot == suggestion.plan.spot
         });
@@ -270,7 +271,9 @@ impl FocusPanel {
         let start = style::main_button("start-focus", "Start focus")
             .on_click(cx.listener(|panel, _, window, cx| panel.start(window, cx)));
         let replaces = self
-            .habits
+            .user
+            .read(cx)
+            .habits()
             .current()
             .is_some()
             .then(|| style::note("This replaces your current focus.", cx));
@@ -303,7 +306,7 @@ impl FocusPanel {
     }
 
     fn history(&self, cx: &Context<Self>) -> Option<Div> {
-        let mut past = self.habits.history().peekable();
+        let mut past = self.user.read(cx).habits().history().peekable();
         past.peek()?;
         let card = card(cx).child(style::fact_name("Before", cx));
         Some(past.fold(card, |card, focus: &Focus| {

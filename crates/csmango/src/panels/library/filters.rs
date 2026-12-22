@@ -60,7 +60,7 @@ struct Choice<T> {
 impl LibraryPanel {
     fn change_query(&mut self, query: MatchQuery, cx: &mut Context<Self>) {
         self.query = query;
-        self.refresh_shown();
+        self.refresh_shown(cx);
         cx.notify();
     }
 

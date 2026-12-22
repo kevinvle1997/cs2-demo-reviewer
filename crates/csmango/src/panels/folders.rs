@@ -1,32 +1,29 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{SettingsChange, WatchChange, WatchSettings};
+use csmango_engine::{SettingsChange, WatchChange};
 use gpui_kit::{
-    Context, Div, IntoElement, ParentElement as _, PathPromptOptions, Render, Styled as _, Window,
-    px,
+    App, Context, Div, Entity, IntoElement, ParentElement as _, PathPromptOptions, Render,
+    Styled as _, Window, px,
 };
 
-use crate::store_thread::{StoreHandle, StoreRequest};
+use crate::store_thread::StoreHandle;
 use crate::style::{self, Ic};
+use crate::user_state::UserState;
 
 pub(crate) struct FoldersPanel {
     store: StoreHandle,
-    watch: WatchSettings,
+    user: Entity<UserState>,
     game_replays: Option<PathBuf>,
 }
 
 impl FoldersPanel {
-    pub(crate) fn new(store: StoreHandle) -> Self {
+    pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
         Self {
             store,
-            watch: WatchSettings::default(),
+            user,
             game_replays: None,
         }
-    }
-
-    pub(crate) fn show_settings(&mut self, watch: WatchSettings, cx: &mut Context<Self>) {
-        self.watch = watch;
-        cx.notify();
     }
 
     pub(crate) fn show_game_replays(&mut self, found: Option<PathBuf>, cx: &mut Context<Self>) {
@@ -36,15 +33,16 @@ impl FoldersPanel {
         }
     }
 
-    pub(crate) fn watched_count(&self) -> usize {
-        self.watch.folders.len() + usize::from(self.watch.game_replays)
+    pub(crate) fn watched_count(&self, cx: &App) -> usize {
+        let watch = &self.user.read(cx).settings().watch;
+        watch.folders.len() + usize::from(watch.game_replays)
     }
 
     fn change(&mut self, change: WatchChange, cx: &mut Context<Self>) {
-        self.watch = csmango_engine::watch_changed(self.watch.clone(), change.clone());
-        self.store
-            .ask(StoreRequest::ChangeSettings(SettingsChange::Watch(change)));
-        cx.notify();
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::Watch(change), store, cx);
+        });
     }
 
     fn add_folder(&mut self, cx: &mut Context<Self>) {
@@ -68,7 +66,7 @@ impl FoldersPanel {
     }
 
     fn game_row(&self, cx: &Context<Self>) -> Div {
-        let on = self.watch.game_replays;
+        let on = self.user.read(cx).settings().watch.game_replays;
         let does = match &self.game_replays {
             Some(folder) => format!("Imports matches you download in CS2. {}", folder.display()),
             None => "Imports matches you download in CS2. CS2 not found yet.".to_owned(),
@@ -112,9 +110,8 @@ impl FoldersPanel {
 
 impl Render for FoldersPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let folders = self
-            .watch
-            .folders
+        let watched = self.user.read(cx).settings().watch.folders.clone();
+        let folders = watched
             .iter()
             .enumerate()
             .map(|(place, folder)| self.folder_row(place, folder, cx));

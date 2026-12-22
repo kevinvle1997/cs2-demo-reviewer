@@ -1,4 +1,4 @@
-use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, map_title, score};
+use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, SteamId, map_title, score};
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
 use super::{Screen, SettingsPart, Workspace, listen_to_the_store};
@@ -14,9 +14,11 @@ use crate::store_thread::{
     ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreHandle,
     StoreRequest, UserData, start_store_thread,
 };
+use crate::user_state::UserState;
 
 pub(super) struct Library {
     pub(super) store: StoreHandle,
+    pub(super) user: Entity<UserState>,
     pub(super) list: Entity<LibraryPanel>,
     pub(super) replay: Entity<ReplayPanel>,
     pub(super) review: Entity<ReviewPanel>,
@@ -67,42 +69,16 @@ impl Library {
     }
 
     pub(super) fn show_user_data(&self, data: UserData, cx: &mut Context<Workspace>) {
-        match data {
-            UserData::Notes(notes) => self
-                .notes
-                .update(cx, |panel, cx| panel.show_notes(notes, cx)),
-            UserData::Habits(habits) => {
-                let current = habits.current().cloned();
-                self.review
-                    .update(cx, |review, cx| review.show_focus(current, cx));
-                self.focus
-                    .update(cx, |focus, cx| focus.show_habits(habits, cx));
-            }
-        }
+        self.user.update(cx, |user, cx| match data {
+            UserData::Notes(notes) => user.show_notes(notes, cx),
+            UserData::Habits(habits) => user.show_habits(habits, cx),
+        });
     }
 
     pub(super) fn is_typing(&self, window: &Window, cx: &App) -> bool {
         self.notes.read(cx).is_typing(window, cx)
             || self.focus.read(cx).is_typing(window, cx)
             || self.list.read(cx).is_typing(window, cx)
-    }
-
-    pub(super) fn show_settings(&self, settings: &Settings, cx: &mut Context<Workspace>) {
-        self.folders.update(cx, |folders, cx| {
-            folders.show_settings(settings.watch.clone(), cx);
-        });
-        self.recording.update(cx, |recording, cx| {
-            recording.show_settings(settings.clips.clone(), cx);
-        });
-        self.clips
-            .update(cx, |clips, cx| clips.show_settings(settings.clone(), cx));
-        self.review
-            .update(cx, |review, cx| review.show_settings(settings.clone(), cx));
-        self.replay
-            .update(cx, |replay, cx| replay.show_me(settings.my_steam_id, cx));
-        self.list.update(cx, |list, cx| list.show_me(settings, cx));
-        self.thresholds
-            .update(cx, |thresholds, cx| thresholds.show_settings(settings, cx));
     }
 
     pub(super) fn show_imports(&self, imports: Vec<JobRow>, cx: &mut Context<Workspace>) {
@@ -121,14 +97,6 @@ impl Library {
             .update(cx, |activity, cx| activity.show_activity(shown, cx));
     }
 
-    pub(super) fn show_judgments(&self, judgments: Judgments, cx: &mut Context<Workspace>) {
-        let kept = judgments.clone();
-        self.list
-            .update(cx, |list, cx| list.show_judgments(kept, cx));
-        self.review
-            .update(cx, |review, cx| review.show_judgments(judgments, cx));
-    }
-
     pub(super) fn show_catch_up(&self, shown: CatchUpShown, cx: &mut Context<Workspace>) {
         self.list
             .update(cx, |list, cx| list.show_catch_up(shown, cx));
@@ -140,6 +108,20 @@ impl Library {
         self.review.update(cx, ReviewPanel::findings_changed);
         self.clips.update(cx, ClipsPanel::findings_changed);
         self.thresholds.update(cx, |_, cx| cx.notify());
+    }
+
+    pub(super) fn show_settings(&self, settings: Settings, cx: &mut Context<Workspace>) {
+        self.user
+            .update(cx, |user, cx| user.show_settings(settings, cx));
+    }
+
+    pub(super) fn show_judgments(&self, judgments: Judgments, cx: &mut Context<Workspace>) {
+        self.user
+            .update(cx, |user, cx| user.show_judgments(judgments, cx));
+    }
+
+    pub(super) fn me(&self, cx: &App) -> Option<SteamId> {
+        self.user.read(cx).settings().my_steam_id
     }
 
     pub(super) fn match_name(&self, cx: &App) -> Option<MatchName> {
@@ -195,6 +177,7 @@ pub(super) fn open_library(
     cx.observe(&library.activity, |_, _, cx| cx.notify())
         .detach();
     cx.observe(&library.list, |_, _, cx| cx.notify()).detach();
+    cx.observe(&library.user, |_, _, cx| cx.notify()).detach();
     let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
         workspace.show_screen(Screen::Activity, cx);
     });
@@ -213,21 +196,24 @@ fn open_library_panels(
 ) -> Library {
     let (store, told) = start_store_thread();
     listen_to_the_store(told, window, cx);
-    let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), store.clone(), cx));
-    let list = cx.new(|_| LibraryPanel::new(store.clone()));
+    let user = cx.new(|_| UserState::default());
+    let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), user.clone(), store.clone(), cx));
+    let list = cx.new(|cx| LibraryPanel::new(user.clone(), store.clone(), cx));
+    let shared_replay = replay.read(cx).shared_replay();
     Library {
-        focus: cx.new(|cx| FocusPanel::new(list.clone(), store.clone(), cx)),
+        focus: cx.new(|cx| FocusPanel::new(list.clone(), user.clone(), store.clone(), cx)),
         list,
-        review: cx.new(|cx| ReviewPanel::new(replay.clone(), store.clone(), cx)),
-        clips: cx.new(|cx| ClipsPanel::new(replay.clone(), store.clone(), cx)),
-        recording: cx.new(|_| RecordingPanel::new(store.clone())),
+        review: cx.new(|cx| ReviewPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
+        clips: cx.new(|cx| ClipsPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
+        recording: cx.new(|cx| RecordingPanel::new(user.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         thresholds: cx
-            .new(|cx| ThresholdsPanel::new(replay.read(cx).shared_replay(), store.clone(), cx)),
-        notes: cx.new(|cx| NotesPanel::new(replay.clone(), store.clone(), cx)),
+            .new(|cx| ThresholdsPanel::new(shared_replay, user.clone(), store.clone(), cx)),
+        notes: cx.new(|cx| NotesPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
         activity: cx.new(|_| ActivityPanel::new(store.clone())),
-        folders: cx.new(|_| FoldersPanel::new(store.clone())),
+        folders: cx.new(|cx| FoldersPanel::new(user.clone(), store.clone(), cx)),
         replay,
+        user,
         store,
     }
 }

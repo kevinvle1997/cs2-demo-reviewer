@@ -1,36 +1,34 @@
 use csmango_engine::{ClipSettings, ClipSwitch, SettingsChange};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
-    AnyElement, Context, Div, IntoElement, ParentElement as _, Render, Styled as _, Window, div,
+    AnyElement, App, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _,
+    Window, div,
 };
 
 use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
+use crate::user_state::UserState;
 
 pub(crate) struct RecordingPanel {
     store: StoreHandle,
     recorder: RecorderShown,
-    clips: ClipSettings,
+    user: Entity<UserState>,
     said: Option<String>,
 }
 
 impl RecordingPanel {
-    pub(crate) fn new(store: StoreHandle) -> Self {
+    pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
         Self {
             store,
             recorder: RecorderShown::default(),
-            clips: ClipSettings::default(),
+            user,
             said: None,
         }
     }
 
     pub(crate) fn show_recorder(&mut self, recorder: RecorderShown, cx: &mut Context<Self>) {
         self.recorder = recorder;
-        cx.notify();
-    }
-
-    pub(crate) fn show_settings(&mut self, clips: ClipSettings, cx: &mut Context<Self>) {
-        self.clips = clips;
         cx.notify();
     }
 
@@ -47,8 +45,12 @@ impl RecordingPanel {
         self.recorder.waiting.as_deref()
     }
 
-    pub(crate) fn records_by_itself(&self) -> bool {
-        self.clips.record_by_itself
+    pub(crate) fn records_by_itself(&self, cx: &App) -> bool {
+        self.clips(cx).record_by_itself
+    }
+
+    fn clips<'a>(&self, cx: &'a App) -> &'a ClipSettings {
+        &self.user.read(cx).settings().clips
     }
 
     fn set_up(&mut self, cx: &mut Context<Self>) {
@@ -58,12 +60,10 @@ impl RecordingPanel {
     }
 
     fn switch(&mut self, switch: ClipSwitch, on: bool, cx: &mut Context<Self>) {
-        self.clips.switch(switch, on);
-        self.store
-            .ask(StoreRequest::ChangeSettings(SettingsChange::Clips(
-                switch, on,
-            )));
-        cx.notify();
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::Clips(switch, on), store, cx);
+        });
     }
 
     fn tools(&self, cx: &Context<Self>) -> AnyElement {
@@ -84,8 +84,8 @@ impl RecordingPanel {
 
     fn on_off(&self, id: &'static str, switch: ClipSwitch, cx: &Context<Self>) -> Switch {
         let on = match switch {
-            ClipSwitch::RecordByItself => self.clips.record_by_itself,
-            ClipSwitch::FillWide => self.clips.fill_wide,
+            ClipSwitch::RecordByItself => self.clips(cx).record_by_itself,
+            ClipSwitch::FillWide => self.clips(cx).fill_wide,
         };
         let panel = cx.entity();
         style::switch(id, on).on_click(move |on, _, cx| {
@@ -97,7 +97,7 @@ impl RecordingPanel {
 
 impl RecordingPanel {
     fn by_itself_row(&self, cx: &Context<Self>) -> Div {
-        let idle = self.clips.idle_minutes;
+        let idle = self.clips(cx).idle_minutes;
         let minutes = if idle == 1 { "minute" } else { "minutes" };
         let does = format!(
             "Records new matches once CS2 is closed and the PC is idle for {idle} {minutes}."

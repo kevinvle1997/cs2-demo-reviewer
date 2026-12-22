@@ -229,6 +229,11 @@ More:
   saved one file were the same code seven times.
 - A UI command or handler is as thin as it can be: read the input, call the
   controller, hand back what it returns. No shaping in the handler.
+- The user's settings, judgments, notes and habits live once in the app, in
+  `UserState`. A panel holds the entity and reads it when it draws; it never
+  keeps its own copy. A panel whose own state follows from a change
+  subscribes to that change's event. Why: eleven panels kept copies, and the
+  window had to hand every new value to each of them.
 - **Nothing on the frame path goes through a controller**, and neither does
   plain view state (which panel is open, play or pause). A frame reads what
   is already in memory and calls engine functions.

@@ -1,19 +1,20 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::{NoteChange, Notes, PlaybackCommand, Tick};
+use csmango_engine::{NoteChange, PlaybackCommand, Tick};
 use csmango_feature_notes::{MomentLine, ReplayPosition, mark_here, marked_ticks, moment_lines};
 use csmango_feature_replay::Replay;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _, IntoElement,
-    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
-    div,
+    App, AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _,
+    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
+    Subscription, Window, div,
 };
 
 use crate::panels::ReplayPanel;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
+use crate::user_state::{NotesChanged, UserState};
 
 /// A note is gone to from a little before it, so what led up to it shows.
 const LEAD_IN_TICKS: i32 = 2 * 64;
@@ -22,7 +23,7 @@ pub(crate) struct NotesPanel {
     store: StoreHandle,
     replay_panel: Entity<ReplayPanel>,
     replay: Rc<RefCell<Option<Replay>>>,
-    notes: Notes,
+    user: Entity<UserState>,
     input: Option<Entity<InputState>>,
     _entered: Option<Subscription>,
 }
@@ -30,24 +31,24 @@ pub(crate) struct NotesPanel {
 impl NotesPanel {
     pub(crate) fn new(
         replay_panel: Entity<ReplayPanel>,
+        user: Entity<UserState>,
         store: StoreHandle,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> Self {
         let replay = replay_panel.read(cx).shared_replay();
+        cx.subscribe(&user, |notes, _, _: &NotesChanged, cx| {
+            notes.mark_timeline(cx);
+            cx.notify();
+        })
+        .detach();
         Self {
             store,
             replay_panel,
             replay,
-            notes: Notes::default(),
+            user,
             input: None,
             _entered: None,
         }
-    }
-
-    pub(crate) fn show_notes(&mut self, notes: Notes, cx: &mut Context<Self>) {
-        self.notes = notes;
-        self.mark_timeline(cx);
-        cx.notify();
     }
 
     pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
@@ -64,15 +65,15 @@ impl NotesPanel {
         let Some(match_id) = match_id else {
             return;
         };
-        let ticks = marked_ticks(&self.notes, match_id);
+        let ticks = marked_ticks(self.user.read(cx).notes(), match_id);
         self.replay_panel
             .update(cx, |replay, cx| replay.show_bookmarks(ticks, cx));
     }
 
-    pub(crate) fn moment_count(&self) -> Option<usize> {
+    pub(crate) fn moment_count(&self, cx: &App) -> Option<usize> {
         let replay = self.replay.borrow();
         let match_id = replay.as_ref()?.open().match_id;
-        Some(self.notes.of_match(match_id).len())
+        Some(self.user.read(cx).notes().of_match(match_id).len())
     }
 
     fn here(&self) -> Option<ReplayPosition> {
@@ -171,7 +172,7 @@ impl NotesPanel {
             let replay = self.replay.borrow();
             replay
                 .as_ref()
-                .map(|replay| moment_lines(&self.notes, replay.open()))
+                .map(|replay| moment_lines(self.user.read(cx).notes(), replay.open()))
                 .unwrap_or_default()
         };
         if lines.is_empty() {

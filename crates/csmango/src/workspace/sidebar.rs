@@ -116,7 +116,7 @@ impl Workspace {
         let notes = library
             .notes
             .read(cx)
-            .moment_count()
+            .moment_count(cx)
             .filter(|count| *count > 0);
         let menu = SidebarMenu::new()
             .child(self.review_item(library, cx))
@@ -200,7 +200,7 @@ impl Workspace {
         let row = list.matches().iter().find(|row| Some(row.match_id) == open);
         let art = row.and_then(|row| list.map_art(&row.map));
         let day = row.map(|row| short_day(row.added));
-        let judged = library.review.read(cx).judged_count();
+        let judged = library.review.read(cx).judged_count(cx);
         style::surface(cx)
             .w_full()
             .p_2()

@@ -11,6 +11,7 @@ mod panels;
 mod radar_image;
 mod store_thread;
 mod style;
+mod user_state;
 mod workspace;
 
 use std::ffi::OsString;

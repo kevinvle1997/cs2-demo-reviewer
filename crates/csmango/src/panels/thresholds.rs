@@ -2,8 +2,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::{
-    Language, RULES, Settings, SettingsChange, ThresholdOf, Tuning, UNTUNED, Words, threshold_rows,
-    words_in,
+    Language, RULES, SettingsChange, ThresholdOf, Tuning, UNTUNED, Words, threshold_rows, words_in,
 };
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{RuleThresholds, ThresholdLine, rule_thresholds, threshold_step};
@@ -14,8 +13,9 @@ use gpui_kit::{
     Styled as _, Subscription, Window, div, px,
 };
 
-use crate::store_thread::{StoreHandle, StoreRequest};
+use crate::store_thread::StoreHandle;
 use crate::style;
+use crate::user_state::UserState;
 
 /// Wide enough to drag a slider in fine steps, narrow enough to keep the
 /// value beside it in view.
@@ -26,7 +26,7 @@ const VALUE_WIDTH: f32 = 130.0;
 pub(crate) struct ThresholdsPanel {
     store: StoreHandle,
     replay: Rc<RefCell<Option<Replay>>>,
-    tuning: Tuning,
+    user: Entity<UserState>,
     sliders: Vec<ThresholdSlider>,
     sliders_are_stale: bool,
     words: Words,
@@ -41,9 +41,11 @@ struct ThresholdSlider {
 impl ThresholdsPanel {
     pub(crate) fn new(
         replay: Rc<RefCell<Option<Replay>>>,
+        user: Entity<UserState>,
         store: StoreHandle,
         cx: &mut Context<Self>,
     ) -> Self {
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
         let sliders: Vec<ThresholdSlider> = threshold_rows(RULES, &UNTUNED)
             .into_iter()
             .map(|row| ThresholdSlider {
@@ -73,7 +75,7 @@ impl ThresholdsPanel {
         Self {
             store,
             replay,
-            tuning: Tuning::default(),
+            user,
             sliders,
             sliders_are_stale: true,
             words: words_in(Language::English),
@@ -81,32 +83,27 @@ impl ThresholdsPanel {
         }
     }
 
-    pub(crate) fn show_settings(&mut self, settings: &Settings, cx: &mut Context<Self>) {
-        self.tuning.clone_from(&settings.thresholds);
-        cx.notify();
+    fn tuning<'a>(&self, cx: &'a App) -> &'a Tuning {
+        &self.user.read(cx).settings().thresholds
     }
 
     fn moved(&mut self, threshold: ThresholdOf, value: f32, cx: &mut Context<Self>) {
-        let was = self.tuning.value(threshold.rule, threshold.spec);
+        let was = self.tuning(cx).value(threshold.rule, threshold.spec);
         if was.to_bits() == value.to_bits() {
             return;
         }
-        self.tuning.set(threshold, value);
-        self.store
-            .ask(StoreRequest::ChangeSettings(SettingsChange::Threshold {
-                threshold,
-                value,
-            }));
-        cx.notify();
+        self.change(SettingsChange::Threshold { threshold, value }, cx);
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
-        self.tuning.forget();
         self.sliders_are_stale = true;
-        self.store.ask(StoreRequest::ChangeSettings(
-            SettingsChange::ResetThresholds,
-        ));
-        cx.notify();
+        self.change(SettingsChange::ResetThresholds, cx);
+    }
+
+    fn change(&self, change: SettingsChange, cx: &mut Context<Self>) {
+        let store = &self.store;
+        self.user
+            .update(cx, |user, cx| user.change_settings(change, store, cx));
     }
 
     fn put_sliders_in_place(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -116,7 +113,7 @@ impl ThresholdsPanel {
         self.sliders_are_stale = false;
         for slider in &self.sliders {
             let value = self
-                .tuning
+                .tuning(cx)
                 .value(slider.threshold.rule, slider.threshold.spec);
             slider
                 .state
@@ -185,7 +182,7 @@ impl ThresholdsPanel {
 
     fn reset_button(&self, cx: &mut Context<Self>) -> Div {
         let button = style::small(style::ghost_button("reset-thresholds", "Reset all"))
-            .disabled(self.tuning.is_untuned())
+            .disabled(self.tuning(cx).is_untuned())
             .on_click(cx.listener(|panel, _, _, cx| panel.reset(cx)));
         style::row().child(button)
     }
@@ -199,7 +196,7 @@ impl Render for ThresholdsPanel {
             let findings = replay
                 .as_ref()
                 .map(|replay| replay.open().findings.as_slice());
-            rule_thresholds(&self.tuning, findings, &self.words)
+            rule_thresholds(self.tuning(cx), findings, &self.words)
         };
         let blocks: Vec<Div> = rules.iter().map(|rule| self.rule_block(rule, cx)).collect();
         let head = style::row()
