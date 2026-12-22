@@ -1,3 +1,4 @@
+pub(crate) use csmango_engine::{FontChoice, ThemeChoice};
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -119,13 +120,6 @@ pub(crate) fn install_fonts(cx: &mut App) {
         .expect("the font files built into the app load");
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ThemeChoice {
-    System,
-    Cream,
-    Night,
-}
-
 pub(crate) fn theme_choice_name(choice: ThemeChoice) -> &'static str {
     match choice {
         ThemeChoice::System => "Match the system",
@@ -140,16 +134,6 @@ pub(crate) fn show_theme(choice: ThemeChoice, window: &mut Window, cx: &mut App)
         ThemeChoice::Cream => Theme::change(ThemeMode::Light, Some(window), cx),
         ThemeChoice::Night => Theme::change(ThemeMode::Dark, Some(window), cx),
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum FontChoice {
-    #[default]
-    Figtree,
-    Geist,
-    Barlow,
-    Pixel,
-    DmSans,
 }
 
 pub(crate) const FONT_CHOICES: [FontChoice; 5] = [

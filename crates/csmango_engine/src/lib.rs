@@ -69,6 +69,7 @@ mod spotlight;
 mod tuning;
 
 mod clips;
+mod look;
 mod settings;
 
 mod recorder_setup;
@@ -158,6 +159,7 @@ pub use judgment::{Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict};
 pub use kept::{change_kept, read_kept, save_kept};
 pub use list_place::{ListStep, place_after};
 pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
+pub use look::{FontChoice, Look, ThemeChoice};
 pub use machine::MachineFacts;
 pub use maps::{
     MapProjection, RadarImage, fetch_radar_images, map_projection, map_title, place_title,

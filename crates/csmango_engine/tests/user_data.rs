@@ -2,11 +2,11 @@ mod common;
 
 use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    BackupPlan, ClipSwitch, DriverError, Flag, FocusPlan, HabitChange, HabitChangeAt, Habits,
-    Judged, Judgment, Judgments, MatchAsk, MatchId, Moment, NoteChange, Notes, OpenMatch, Problem,
-    Reason, Settings, SettingsChange, SettingsDriver, SteamId, Tick, UNTUNED, UnixMillis, Verdict,
-    backup_plan, change_kept, change_settings, day_name, open_match, read_kept, read_settings,
-    save_kept, short_day,
+    BackupPlan, ClipSwitch, DriverError, Flag, FocusPlan, FontChoice, HabitChange, HabitChangeAt,
+    Habits, Judged, Judgment, Judgments, Look, MatchAsk, MatchId, Moment, NoteChange, Notes,
+    OpenMatch, Problem, Reason, Settings, SettingsChange, SettingsDriver, SteamId, ThemeChoice,
+    Tick, UNTUNED, UnixMillis, Verdict, backup_plan, change_kept, change_settings, day_name,
+    open_match, read_kept, read_settings, save_kept, settings_from_json, short_day,
 };
 
 fn imported() -> (MemoryStore, OpenMatch) {
@@ -275,6 +275,49 @@ fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_al
     let off = SettingsChange::Clips(ClipSwitch::FillWide, false);
     let both = change_settings(&kept, off).expect("kept");
     assert!(!both.clips.fill_wide, "the second switch turns off too");
+}
+
+#[test]
+fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
+    let kept = MemoryFile::default();
+    let first = read_settings(&kept).expect("no file reads as the defaults");
+    assert_eq!(
+        first.look,
+        Look {
+            theme: ThemeChoice::System,
+            fonts: FontChoice::Figtree,
+        },
+        "the system's theme and Figtree until the user picks"
+    );
+    change_settings(&kept, SettingsChange::Theme(ThemeChoice::Night)).expect("kept");
+    change_settings(&kept, SettingsChange::Fonts(FontChoice::Geist)).expect("kept");
+    let next = read_settings(&kept).expect("the file reads back");
+    assert_eq!(
+        next.look,
+        Look {
+            theme: ThemeChoice::Night,
+            fonts: FontChoice::Geist,
+        },
+        "the next run opens in the look the user picked"
+    );
+    assert_eq!(next.clips, first.clips, "nothing else changes");
+}
+
+#[test]
+fn settings_kept_before_the_look_was_saved_still_read_whole() {
+    let older = r#"{"my_steam_id": 76561199054916855, "clips": {"fill_wide": false}}"#;
+    let settings = settings_from_json(older);
+    assert_eq!(
+        settings.my_steam_id,
+        Some(SteamId(76561199054916855)),
+        "what the older file held is kept"
+    );
+    assert!(!settings.clips.fill_wide, "its switches too");
+    assert_eq!(
+        settings.look,
+        Look::default(),
+        "the look starts at the defaults"
+    );
 }
 
 struct ReadOnlyFile;

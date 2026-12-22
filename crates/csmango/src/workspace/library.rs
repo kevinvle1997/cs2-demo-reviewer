@@ -14,7 +14,7 @@ use crate::store_thread::{
     ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreHandle,
     StoreRequest, UserData, start_store_thread,
 };
-use crate::user_state::UserState;
+use crate::user_state::{SettingsChanged, UserState};
 
 pub(super) struct Library {
     pub(super) store: StoreHandle,
@@ -186,6 +186,17 @@ pub(super) fn open_library(
         workspace.show_settings(Some(SettingsPart::Thresholds), cx);
     });
     to_thresholds.detach();
+    let look_kept = cx.subscribe_in(
+        &library.user,
+        window,
+        |workspace, user, changed: &SettingsChanged, window, cx| {
+            let look = user.read(cx).settings().look;
+            if look != changed.before.look {
+                workspace.show_look(look, window, cx);
+            }
+        },
+    );
+    look_kept.detach();
     Box::new(library)
 }
 
