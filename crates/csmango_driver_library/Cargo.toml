@@ -9,7 +9,8 @@ license.workspace = true
 [dependencies]
 csmango_engine.workspace = true
 blake3 = "1"
-zstd = "0.14"
+# `zstdmt` packs a demo on several threads.
+zstd = { version = "0.14", features = ["zstdmt"] }
 # Unpacking the demos Valve (bzip2) and others (gzip) send. Both are pure
 # Rust and offered under MIT or Apache-2.0.
 bzip2-rs = "0.1"
