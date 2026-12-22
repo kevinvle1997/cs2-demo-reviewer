@@ -73,11 +73,12 @@ impl RecordingPanel {
         if self.recorder.set_up {
             return style::pill("Ready", style::good_color(cx)).into_any_element();
         }
-        style::small(style::main_button(
+        style::small_button_with_icon(
+            style::ButtonKind::Main,
             "settings-set-up-recording",
+            Ic::Video,
             "Set up recording",
-        ))
-        .icon(style::small_button_icon(Ic::Video))
+        )
         .on_click(cx.listener(|panel, _, _, cx| panel.set_up(cx)))
         .into_any_element()
     }

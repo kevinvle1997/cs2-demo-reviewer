@@ -195,9 +195,13 @@ impl Render for NotesPanel {
                 .child(style::note("Open a match to take notes.", cx));
         }
         let input = self.input(window, cx);
-        let bookmark = style::small(style::quiet_button("bookmark-here", "Bookmark (B)"))
-            .icon(style::small_button_icon(Ic::Bookmark))
-            .on_click(cx.listener(|panel, _, _, _| panel.bookmark_here()));
+        let bookmark = style::small_button_with_icon(
+            style::ButtonKind::Quiet,
+            "bookmark-here",
+            Ic::Bookmark,
+            "Bookmark (B)",
+        )
+        .on_click(cx.listener(|panel, _, _, _| panel.bookmark_here()));
         let save = style::small(style::ghost_button("save-note", "Save note"))
             .on_click(cx.listener(|panel, _, window, cx| panel.write_here(window, cx)));
         style::column()

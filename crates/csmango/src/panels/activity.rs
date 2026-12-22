@@ -108,11 +108,12 @@ impl ActivityPanel {
             | JobState::Done { .. }
             | JobState::Waiting { .. } => import_state(&job.state),
         };
-        let again = style::small(style::quiet_button(
+        let again = style::small_button_with_icon(
+            style::ButtonKind::Quiet,
             ("activity-try-again", place),
+            Ic::RotateCw,
             "Try again",
-        ))
-        .icon(style::small_button_icon(Ic::RotateCw))
+        )
         .on_click(move |_, _, _| store.ask(StoreRequest::TryAgain(id)));
         activity_row(("activity-failed", place), cx)
             .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
