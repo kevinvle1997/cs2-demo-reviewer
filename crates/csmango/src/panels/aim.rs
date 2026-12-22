@@ -129,7 +129,7 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
             .h(relative(share))
             .gap_0p5()
             .child(style::group_label(name, cx))
-            .child(style::mono(scale, cx).text_xs())
+            .child(style::mono(scale, cx).text_size(style::CAPTION))
     };
     let error = format!("0 to {:.0}\u{b0}", error_top(view));
     let speed = format!("0 to {:.0} u/s", speed_top(view));

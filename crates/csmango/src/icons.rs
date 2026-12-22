@@ -3,8 +3,8 @@
 //! The Kit asks for icons by Lucide name, so each name maps to the Phosphor
 //! icon that means the same thing. Phosphor draws on a 256-unit square, 16
 //! units to a pixel at 16 px. Drawn at any other size its lines fall between
-//! pixels and look fuzzy, and the Kit sizes icons by the theme's 15 px type:
-//! 13, 15 or 19 px. So an icon is never scaled: its square is cropped to the
+//! pixels and look fuzzy, and the Kit sizes icons by the theme's 14 px type:
+//! 12, 14 or 18 px. So an icon is never scaled: its square is cropped to the
 //! size of the box it is drawn in, 16 units to a pixel, and moved by the part
 //! of a pixel that puts most of its edges on whole pixels.
 
@@ -30,14 +30,14 @@ pub(crate) const SMALL_ICON_BOX: u16 = 13;
 pub(crate) const RAIL_ICON_BOX: u16 = 20;
 /// Twice the drawing's own size, where every Phosphor edge is on a pixel.
 pub(crate) const LARGE_ICON_BOX: u16 = 32;
-/// The Kit's Medium button draws its icon 1 rem square: 15 px in the
-/// theme's 15 px type.
-pub(crate) const BUTTON_ICON_BOX: u16 = 15;
-/// The Kit's Small button: 0.875 rem, laid out to 13 px.
-pub(crate) const SMALL_BUTTON_ICON_BOX: u16 = 13;
+/// The Kit's Medium button draws its icon 1 rem square: 14 px in the
+/// theme's 14 px type.
+pub(crate) const BUTTON_ICON_BOX: u16 = 14;
+/// The Kit's Small button: 0.875 rem, laid out to 12 px.
+pub(crate) const SMALL_BUTTON_ICON_BOX: u16 = 12;
 /// An icon the Kit asks for by its bare name is one of its own: a caret, a
 /// check, a close mark. Nearly all of them are drawn Small.
-const KIT_ICON_BOX: u16 = 13;
+const KIT_ICON_BOX: u16 = 12;
 
 pub(crate) struct PhosphorIcon {
     lucide: &'static str,
@@ -983,7 +983,7 @@ mod tests {
 
     #[test]
     fn an_icon_is_drawn_at_16_units_a_pixel_whatever_its_box() {
-        for box_px in [13, 15, 16, 20] {
+        for box_px in [12, 13, 14, 16, 20] {
             let path = icon_path(Ic::ChevronRight, box_px);
             assert_eq!(
                 view_box(&path)[2],
@@ -996,7 +996,7 @@ mod tests {
     #[test]
     fn an_icon_moves_by_its_measured_shift_and_keeps_its_ink_in_the_box() {
         for icon in PHOSPHOR {
-            for box_px in [13_u16, 15, 16, 20] {
+            for box_px in [12_u16, 13, 14, 16, 20] {
                 let path = format!("{ICON_FOLDER}{box_px}/{}{SVG}", icon.lucide);
                 let [x, y, side, _] = view_box(&path)[..] else {
                     panic!("{path} has four numbers in its view box");
@@ -1036,7 +1036,7 @@ mod tests {
             include_str!("../themes/csmango-warm-cream.json"),
             include_str!("../themes/csmango-warm-night.json"),
         ] {
-            assert!(theme.contains("\"font.size\": 15,"));
+            assert!(theme.contains("\"font.size\": 14,"));
         }
     }
 

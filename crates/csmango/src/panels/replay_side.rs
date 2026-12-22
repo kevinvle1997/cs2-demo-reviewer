@@ -75,10 +75,10 @@ pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
         .items_center()
         .child(
             div()
-                .text_xs()
+                .text_size(style::CAPTION)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(style::stage_quiet_color())
-                .child("ROUND"),
+                .child("Round"),
         )
         .child(
             style::digits(line.round.to_string(), cx)
@@ -113,7 +113,7 @@ fn side_tag(side: Side, cx: &App) -> Div {
         Side::Ct => "CT",
     };
     style::digits(name, cx)
-        .text_xs()
+        .text_size(style::CAPTION)
         .text_color(style::stage_side_color(side))
 }
 
@@ -286,7 +286,7 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
         .children(killer.map(named))
         .child(
             div()
-                .text_xs()
+                .text_size(style::CAPTION)
                 .text_color(style::stage_quiet_color())
                 .child(how),
         )
@@ -301,11 +301,11 @@ pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
         .fold(style::row().gap_1().flex_wrap(), |row, tag| {
             row.child(
                 div()
-                    .px_2()
+                    .px_1p5()
+                    .py_0p5()
                     .rounded(px(OVER_MAP_CORNER))
-                    .border_1()
-                    .border_color(style::line_color(cx))
-                    .text_xs()
+                    .bg(style::tint_color(cx))
+                    .text_size(style::CAPTION)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(style::text_color(cx))
                     .child(tag.clone()),

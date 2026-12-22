@@ -326,10 +326,10 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
                 .flex_1()
                 .min_w_0()
                 .child(div().text_sm().child(flag_name(habit.flag, words)))
-                .child(style::note(spot_title(&habit.spot), cx).text_xs()),
+                .child(style::note(spot_title(&habit.spot), cx).text_size(style::CAPTION)),
         )
         .child(style::digits(format!("{}×", habit.times), cx).text_sm())
-        .child(style::note(format!("in {} matches", habit.matches), cx).text_xs())
+        .child(style::note(format!("in {} matches", habit.matches), cx).text_size(style::CAPTION))
 }
 
 /// The watched flag per 10 rounds before the focus and since, in words.

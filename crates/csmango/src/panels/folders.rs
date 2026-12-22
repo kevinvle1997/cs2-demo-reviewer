@@ -102,7 +102,7 @@ impl FoldersPanel {
                 style::mono(folder.display().to_string(), cx)
                     .flex_1()
                     .min_w_0()
-                    .text_xs(),
+                    .text_size(style::CAPTION),
             )
             .child(remove)
     }

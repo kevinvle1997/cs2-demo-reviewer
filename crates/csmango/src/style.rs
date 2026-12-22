@@ -1,6 +1,7 @@
 pub(crate) use csmango_engine::{FontChoice, ThemeChoice};
 use std::borrow::Cow;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
@@ -12,8 +13,9 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, Div, ElementId, FontWeight, Global, Hsla, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, Stateful, Styled as _, Window, div, px, rgb,
+    App, Div, ElementId, FontFeatures, FontWeight, Global, Hsla, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, SharedString, Stateful, Styled as _, Window, div, px,
+    rgb,
 };
 
 use crate::icons::{
@@ -91,11 +93,18 @@ const BOMB: u32 = 0x00d7_2638;
 
 const OVERLAY_OPACITY: f32 = 0.85;
 
-const STAGE: u32 = 0x0017_120d;
-const STAGE_RAISED: u32 = 0x0020_1b15;
-const STAGE_TEXT: u32 = 0x00f2_e5da;
-const STAGE_QUIET: u32 = 0x00b0_a295;
-const STAGE_LINE: u32 = 0x0033_2c26;
+/// The smallest text in the app: captions, units, key hints. GPUI's
+/// `text_xs` is three quarters of the 14 px base (10.5 px), under the
+/// 11 px floor desktop guides give for text people read.
+pub(crate) const CAPTION: Pixels = px(11.5);
+
+// The map stage is Mango Night's ground in both themes: a near-neutral
+// dark with only a trace of warmth, so it reads as black and not brown.
+const STAGE: u32 = 0x0016_1513;
+const STAGE_RAISED: u32 = 0x001d_1b19;
+const STAGE_TEXT: u32 = 0x00f0_eeeb;
+const STAGE_QUIET: u32 = 0x00be_bab5;
+const STAGE_LINE: u32 = 0x002a_2724;
 const STAGE_OVERLAY_OPACITY: f32 = 0.72;
 const T_ON_STAGE: u32 = T_ON_NIGHT;
 const CT_ON_STAGE: u32 = CT_ON_NIGHT;
@@ -153,20 +162,25 @@ struct Typefaces {
     text: &'static str,
     heading: &'static str,
     numbers: &'static str,
+    /// Whether the text face has tabular figures (`tnum`). When it does,
+    /// numbers are set in it with every digit one width; when it does not,
+    /// they fall back to the numbers face.
+    tabular: bool,
 }
 
 fn typefaces(choice: FontChoice) -> Typefaces {
-    let (text, heading, numbers) = match choice {
-        FontChoice::Figtree => ("Figtree", "Outfit", "JetBrains Mono"),
-        FontChoice::Geist => ("Geist", "Geist", "Geist Mono"),
-        FontChoice::Barlow => ("Barlow", "Barlow Semi Condensed", "JetBrains Mono"),
-        FontChoice::Pixel => ("Figtree", "Pixelify Sans", "JetBrains Mono"),
-        FontChoice::DmSans => ("DM Sans", "Bricolage Grotesque", "IBM Plex Mono"),
+    let (text, heading, numbers, tabular) = match choice {
+        FontChoice::Figtree => ("Figtree", "Outfit", "JetBrains Mono", true),
+        FontChoice::Geist => ("Geist", "Geist", "Geist Mono", true),
+        FontChoice::Barlow => ("Barlow", "Barlow Semi Condensed", "JetBrains Mono", true),
+        FontChoice::Pixel => ("Figtree", "Pixelify Sans", "JetBrains Mono", true),
+        FontChoice::DmSans => ("DM Sans", "Bricolage Grotesque", "IBM Plex Mono", false),
     };
     Typefaces {
         text,
         heading,
         numbers,
+        tabular,
     }
 }
 
@@ -197,10 +211,10 @@ pub(crate) struct ThemeSwatch {
 pub(crate) fn theme_swatch(dark: bool) -> ThemeSwatch {
     let hex = |cream: u32, night: u32| -> Hsla { rgb(if dark { night } else { cream }).into() };
     ThemeSwatch {
-        ground: hex(0x00fb_f5ec, 0x0017_120d),
-        side: hex(0x00f5_ede3, 0x0012_0d09),
-        card: hex(0x00ff_fcf8, 0x0020_1b15),
-        line: hex(0x00e6_ded3, 0x0033_2c26),
+        ground: hex(0x00fa_f6f2, 0x0016_1513),
+        side: hex(0x00f4_efea, 0x0010_0f0e),
+        card: hex(0x00fd_fbf9, 0x001d_1b19),
+        line: hex(0x00e1_dbd4, 0x002a_2724),
         button: hex(0x00bf_5300, 0x00f5_ae39),
         mark: hex(T_ON_CREAM, T_ON_NIGHT),
     }
@@ -211,9 +225,26 @@ struct ChosenFonts(FontChoice);
 
 impl Global for ChosenFonts {}
 
-fn heading_font(cx: &App) -> &'static str {
+fn chosen_faces(cx: &App) -> Typefaces {
     let choice = cx.try_global::<ChosenFonts>().map(|chosen| chosen.0);
-    typefaces(choice.unwrap_or_default()).heading
+    typefaces(choice.unwrap_or_default())
+}
+
+fn heading_font(cx: &App) -> &'static str {
+    chosen_faces(cx).heading
+}
+
+/// Numbers in the text face with tabular figures, so columns line up and
+/// a score never jitters, without the code-editor look of a mono face.
+fn numbers_font(element: Div, cx: &App) -> Div {
+    let faces = chosen_faces(cx);
+    if faces.tabular {
+        element
+            .font_family(faces.text)
+            .font_features(FontFeatures(Arc::new(vec![("tnum".into(), 1)])))
+    } else {
+        element.font_family(faces.numbers)
+    }
 }
 
 pub(crate) fn show_fonts(choice: FontChoice, cx: &mut App) {
@@ -313,7 +344,7 @@ pub(crate) fn main_button(id: &'static str, label: impl Into<SharedString>) -> B
 }
 
 pub(crate) fn quiet_button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Button {
-    Button::new(id).outline().label(label)
+    Button::new(id).secondary().label(label)
 }
 
 pub(crate) fn choice_button(
@@ -426,11 +457,11 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .id(id)
         .w_full()
         .flex_none()
-        .px_4()
-        .py_2()
+        .px_3()
+        .py_1p5()
         .gap_3()
         .items_center()
-        .rounded(cx.theme().radius_lg)
+        .rounded(cx.theme().radius)
         .cursor_pointer()
         .hover(move |row| row.bg(under_pointer))
 }
@@ -467,9 +498,9 @@ pub(crate) fn setting_row(
 pub(crate) fn group_row(cx: &App) -> Div {
     row()
         .w_full()
-        .min_h(px(60.))
-        .px_5()
-        .py_3()
+        .min_h(px(52.))
+        .px_4()
+        .py_2p5()
         .gap_4()
         .items_center()
         .border_t_1()
@@ -492,14 +523,14 @@ pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Switch {
 pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .flex_none()
-        .h(px(24.))
-        .px_2p5()
+        .h(px(20.))
+        .px_1p5()
         .gap_1()
         .items_center()
-        .rounded_full()
-        .bg(color.opacity(0.14))
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
+        .rounded(px(4.))
+        .bg(color.opacity(0.12))
+        .text_size(CAPTION)
+        .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .child(text.into())
 }
@@ -526,7 +557,7 @@ pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .gap_2()
         .items_center()
-        .child(div().size(px(10.)).rounded_full().bg(color))
+        .child(div().size(px(8.)).rounded_full().bg(color))
         .child(
             div()
                 .font_weight(FontWeight::SEMIBOLD)
@@ -583,13 +614,14 @@ pub(crate) fn stage_side_color(side: Side) -> Hsla {
     }
 }
 
+/// A small label over a group. Sentence case, not capitals: GPUI cannot
+/// space letters out, and capitals without tracking read cramped.
 pub(crate) fn group_label(text: impl Into<SharedString>, cx: &App) -> Div {
-    let text: SharedString = text.into();
     div()
-        .text_xs()
-        .font_weight(FontWeight::SEMIBOLD)
+        .text_sm()
+        .font_weight(FontWeight::MEDIUM)
         .text_color(cx.theme().muted_foreground)
-        .child(SharedString::from(text.to_uppercase()))
+        .child(text.into())
 }
 
 pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
@@ -598,10 +630,9 @@ pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
     } else {
         (cx.theme().muted_foreground, cx.theme().foreground)
     };
-    h_flex()
+    numbers_font(h_flex(), cx)
         .flex_none()
         .gap_1()
-        .font_family(cx.theme().mono_font_family.clone())
         .child(div().text_color(first).child(won.to_string()))
         .child(div().text_color(cx.theme().muted_foreground).child(":"))
         .child(div().text_color(second).child(lost.to_string()))
@@ -619,15 +650,14 @@ pub(crate) fn measure(value: &str, cx: &App) -> Div {
         )
         .child(
             div()
-                .text_xs()
+                .text_size(CAPTION)
                 .text_color(cx.theme().muted_foreground)
                 .child(unit.to_owned()),
         )
 }
 
 pub(crate) fn digits(text: impl Into<SharedString>, cx: &App) -> Div {
-    div()
-        .font_family(cx.theme().mono_font_family.clone())
+    numbers_font(div(), cx)
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
@@ -643,8 +673,9 @@ pub(crate) fn text_color(cx: &App) -> Hsla {
 pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
-        .font_weight(FontWeight::BOLD)
-        .text_size(px(26.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(px(22.))
+        .line_height(px(28.))
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
@@ -652,16 +683,15 @@ pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
 pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
-        .font_weight(FontWeight::BOLD)
-        .text_size(px(20.))
-        .line_height(px(26.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(px(17.))
+        .line_height(px(22.))
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
 
 pub(crate) fn mono(text: impl Into<SharedString>, cx: &App) -> Div {
-    div()
-        .font_family(cx.theme().mono_font_family.clone())
+    numbers_font(div(), cx)
         .text_sm()
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
@@ -729,31 +759,29 @@ pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
     h_flex()
         .gap_1()
         .items_center()
-        .text_xs()
+        .text_size(CAPTION)
         .text_color(cx.theme().muted_foreground)
-        .child(Kbd::label(key).outline())
+        .child(Kbd::label(key))
         .child(does)
 }
 
 pub(crate) fn key_cap(key: impl Into<SharedString>) -> Kbd {
-    Kbd::label(key).outline()
+    Kbd::label(key)
 }
 
 pub(crate) fn count(count: usize, cx: &App) -> Div {
-    div()
-        .font_family(cx.theme().mono_font_family.clone())
-        .text_xs()
+    numbers_font(div(), cx)
+        .text_size(CAPTION)
         .text_color(cx.theme().muted_foreground)
         .child(count.to_string())
 }
 
 pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
-    div()
+    numbers_font(div(), cx)
         .px_1p5()
-        .rounded_full()
+        .rounded(px(4.))
         .bg(cx.theme().selection)
-        .font_family(cx.theme().mono_font_family.clone())
-        .text_xs()
+        .text_size(CAPTION)
         .text_color(cx.theme().primary)
         .child(count.to_string())
 }

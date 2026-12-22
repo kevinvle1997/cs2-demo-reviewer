@@ -126,7 +126,7 @@ impl Workspace {
                 self.sidebar_item("Notes", Ic::NotebookPen, Screen::Notes, cx),
                 notes,
             ));
-        Some(SidebarGroup::new("THIS MATCH").child(menu))
+        Some(SidebarGroup::new("This match").child(menu))
     }
 
     fn review_item(&self, library: &Library, cx: &Context<Self>) -> SidebarMenuItem {
@@ -176,13 +176,13 @@ impl Workspace {
                         style::row()
                             .gap_2()
                             .items_center()
-                            .child(style::score(won, lost, cx).text_xs())
-                            .child(style::note(day.clone(), cx).text_xs())
+                            .child(style::score(won, lost, cx).text_size(style::CAPTION))
+                            .child(style::note(day.clone(), cx).text_size(style::CAPTION))
                     })
             })
             .collect();
         (!rows.is_empty())
-            .then(|| SidebarGroup::new("RECENT").child(SidebarMenu::new().children(rows)))
+            .then(|| SidebarGroup::new("Recent").child(SidebarMenu::new().children(rows)))
     }
 
     fn match_card(&self, library: &Library, cx: &Context<Self>) -> Div {
@@ -193,7 +193,10 @@ impl Workspace {
                 .pt_1()
                 .gap_1()
                 .child(style::fact_name("No match open", cx))
-                .child(style::note("Pick one in Matches, or drop a demo here.", cx).text_xs());
+                .child(
+                    style::note("Pick one in Matches, or drop a demo here.", cx)
+                        .text_size(style::CAPTION),
+                );
         };
         let list = library.list.read(cx);
         let open = library.open_match_id(cx);
@@ -329,7 +332,7 @@ fn card_head(
                 .flex_1()
                 .min_w_0()
                 .child(title)
-                .child(style::note(meta, cx).text_xs()),
+                .child(style::note(meta, cx).text_size(style::CAPTION)),
         )
 }
 
@@ -365,5 +368,5 @@ fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
         .w_full()
         .gap_1()
         .child(bar)
-        .child(style::note(words, cx).text_xs())
+        .child(style::note(words, cx).text_size(style::CAPTION))
 }

@@ -73,7 +73,7 @@ impl ActivityPanel {
                     .gap_2()
                     .items_center()
                     .child(style::small_icon(Ic::Folder, style::quiet_color(cx)))
-                    .child(style::mono(folder.display().to_string(), cx).text_xs())
+                    .child(style::mono(folder.display().to_string(), cx).text_size(style::CAPTION))
             }))
             .children(game)
     }
@@ -243,7 +243,7 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .child(style::fact_name(name, cx))
-        .child(style::note(note, cx).text_xs())
+        .child(style::note(note, cx).text_size(style::CAPTION))
 }
 
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
@@ -267,7 +267,7 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
     activity_row(("activity-ended", place), cx)
         .child(lead)
         .child(name_and_note(job_file_name(&ended.job), note, cx))
-        .child(style::note(ago(now_ms, ended.at.0), cx).text_xs())
+        .child(style::note(ago(now_ms, ended.at.0), cx).text_size(style::CAPTION))
 }
 
 fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {

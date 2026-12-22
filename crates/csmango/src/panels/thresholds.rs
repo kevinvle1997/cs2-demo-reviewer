@@ -127,7 +127,7 @@ impl ThresholdsPanel {
                 .gap_1()
                 .items_center()
                 .child(style::count(flags, cx).text_sm())
-                .child(style::note("this match", cx).text_xs())
+                .child(style::note("this match", cx).text_size(style::CAPTION))
         });
         let head = style::row()
             .w_full()
@@ -161,7 +161,7 @@ impl ThresholdsPanel {
             .w(px(VALUE_WIDTH))
             .flex_none()
             .child(style::measure(&line.value_text, cx))
-            .children(default.map(|default| default.text_xs()));
+            .children(default.map(|default| default.text_size(style::CAPTION)));
         let control = style::row()
             .flex_none()
             .gap_3()
