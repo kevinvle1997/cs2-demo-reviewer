@@ -9,7 +9,7 @@ use csmango_engine::{
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
-use gpui_kit::component::button::Button;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
@@ -38,7 +38,7 @@ const ROUND_FLAG_SIZE: f32 = 6.0;
 const ROUND_GAP: f32 = 3.0;
 const HALF_TIME_GAP: f32 = 10.0;
 const REGULATION_ROUNDS: usize = 24;
-const OTHER_ROUND_TINT: f32 = 0.16;
+const OTHER_ROUND_TINT: f32 = 0.10;
 const SECONDS_A_MINUTE: u64 = 60;
 /// The speeds as the menu lists them, slowest first.
 const SPEEDS: [Speed; 5] = [
@@ -472,7 +472,7 @@ impl ReplayPanel {
     fn round_square(&self, round: RoundSquare, cx: &Context<Self>) -> Stateful<Div> {
         let color = style::side_color(round.winner, cx);
         let number = round.number;
-        let label = style::digits(number.to_string(), cx).text_xs();
+        let label = style::digits(number.to_string(), cx).text_size(style::CAPTION);
         let square = div()
             .id(("round", usize::from(number)))
             .relative()
@@ -551,7 +551,7 @@ impl ReplayPanel {
             (Ic::Play, "Play (Space)")
         };
         Button::new("play-pause")
-            .outline()
+            .secondary()
             .icon(icon)
             .tooltip(tip)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_playing(cx)))

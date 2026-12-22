@@ -453,7 +453,7 @@ fn overview_tile(
         .hover(move |tile| tile.bg(under_pointer))
         .child(style::group_label(label, cx))
         .child(style::subtitle(value, cx).truncate())
-        .child(style::note(said, cx).text_xs().truncate())
+        .child(style::note(said, cx).text_size(style::CAPTION).truncate())
 }
 
 fn facts_card(cx: &App) -> Div {

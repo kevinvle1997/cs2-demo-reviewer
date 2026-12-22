@@ -634,7 +634,7 @@ impl ReviewPanel {
                 style::digits(format!("R{}", flag.line.round), cx)
                     .w(px(ROUND_COLUMN))
                     .flex_none()
-                    .text_xs()
+                    .text_size(style::CAPTION)
                     .text_color(style::quiet_color(cx)),
             )
             .child(
@@ -649,7 +649,7 @@ impl ReviewPanel {
             .child(
                 style::digits(flag.line.clock.clone(), cx)
                     .flex_none()
-                    .text_xs()
+                    .text_size(style::CAPTION)
                     .text_color(style::quiet_color(cx)),
             )
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(index, cx)))
@@ -711,9 +711,9 @@ impl ReviewPanel {
         cx: &Context<Self>,
     ) -> AnyElement {
         let pattern = queue.pattern(kind, open);
-        let where_most = pattern
-            .place
-            .map(|(place, count)| style::note(format!("{count} at {place}"), cx).text_xs());
+        let where_most = pattern.place.map(|(place, count)| {
+            style::note(format!("{count} at {place}"), cx).text_size(style::CAPTION)
+        });
         let mark_all = (pattern.count >= 2).then(|| self.mark_all_menu(kind, cx));
         style::row()
             .w_full()
@@ -1017,19 +1017,17 @@ fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
         .px_2()
         .py_1p5()
         .rounded(px(6.0))
-        .border_1()
-        .border_color(style::line_color(cx))
-        .bg(style::background_color(cx))
+        .bg(style::tint_color(cx))
         .child(style::measure(&tile.value, cx))
         .child(
             div()
-                .text_xs()
+                .text_size(style::CAPTION)
                 .text_color(style::quiet_color(cx))
                 .child(tile.label.clone()),
         )
         .children(tile.limit.clone().map(|limit| {
             div()
-                .text_xs()
+                .text_size(style::CAPTION)
                 .text_color(style::quiet_color(cx).opacity(0.75))
                 .child(limit)
         }))

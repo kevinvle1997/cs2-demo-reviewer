@@ -189,7 +189,7 @@ impl Workspace {
                 progress_words(progress)
                     .into_iter()
                     .fold(style::column().gap_0p5(), |lines, line| {
-                        lines.child(style::note(line, cx).text_xs())
+                        lines.child(style::note(line, cx).text_size(style::CAPTION))
                     }),
             ),
             None => focus.plan.flag.map(|flag| watched_words(flag, board, cx)),
@@ -261,7 +261,7 @@ impl Workspace {
                         .child(style::group_label("Your habits", cx))
                         .child(
                             style::note(format!("last {} matches", board.rates.len()), cx)
-                                .text_xs(),
+                                .text_size(style::CAPTION),
                         ),
                 )
                 .children(rows),
@@ -318,7 +318,7 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
         ),
         cx,
     )
-    .text_xs()
+    .text_size(style::CAPTION)
 }
 
 fn tile_row() -> Div {
@@ -383,7 +383,11 @@ fn how_it_went(
         .gap_3()
         .items_center()
         .child(result)
-        .child(style::note(short_day(row.added), cx).text_xs().flex_1())
+        .child(
+            style::note(short_day(row.added), cx)
+                .text_size(style::CAPTION)
+                .flex_1(),
+        )
         .child(progress)
 }
 
@@ -416,13 +420,13 @@ fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
 
 fn stage_corner(row: &MatchRow, cx: &App) -> Div {
     let chip = div()
-        .px_2()
+        .px_1p5()
         .py_0p5()
-        .rounded(cx.theme().radius)
-        .bg(style::this_color(cx))
-        .text_xs()
-        .font_weight(FontWeight::BOLD)
-        .text_color(style::stage_color())
+        .rounded(px(4.))
+        .bg(style::this_color(cx).opacity(0.22))
+        .text_size(style::CAPTION)
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(style::stage_text_color())
         .child("Up next");
     style::row()
         .absolute()
@@ -434,16 +438,14 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
         .child(
             style::row().gap_2().items_center().child(chip).child(
                 div()
-                    .text_xs()
+                    .text_size(style::CAPTION)
                     .text_color(style::stage_quiet_color())
                     .child(short_day(row.added)),
             ),
         )
         .child(
-            div()
-                .font_family(cx.theme().mono_font_family.clone())
-                .text_color(style::stage_text_color())
-                .child(format!("{} : {}", row.score.team_a, row.score.team_b)),
+            style::digits(format!("{} : {}", row.score.team_a, row.score.team_b), cx)
+                .text_color(style::stage_text_color()),
         )
 }
 
@@ -523,8 +525,8 @@ fn trend_ends(matches: usize, cx: &App) -> Div {
     style::row()
         .w_full()
         .justify_between()
-        .child(style::note(format!("{matches} matches ago"), cx).text_xs())
-        .child(style::note("newest", cx).text_xs())
+        .child(style::note(format!("{matches} matches ago"), cx).text_size(style::CAPTION))
+        .child(style::note("newest", cx).text_size(style::CAPTION))
 }
 
 fn trend_words(now: f32, usual: f32, cx: &App) -> (String, Hsla) {
@@ -592,7 +594,7 @@ fn legend_key(color: Hsla, text: impl Into<gpui_kit::SharedString>, cx: &App) ->
         .gap_1p5()
         .items_center()
         .child(div().w(px(12.)).h(px(LINE_HEIGHT)).bg(color))
-        .child(style::note(text, cx).text_xs())
+        .child(style::note(text, cx).text_size(style::CAPTION))
 }
 
 fn big_number(text: String, cx: &App) -> Div {
@@ -637,7 +639,10 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
         .justify_between()
         .items_center()
         .child(style::group_label("Your mistakes, by kind", cx))
-        .child(style::note(format!("last {} matches", board.rates.len()), cx).text_xs());
+        .child(
+            style::note(format!("last {} matches", board.rates.len()), cx)
+                .text_size(style::CAPTION),
+        );
     let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
         return tile.child(label).child(style::note(
             "Judge flags in Review: each My mistake (R) counts here.",

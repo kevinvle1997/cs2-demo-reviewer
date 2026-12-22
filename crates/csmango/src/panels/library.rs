@@ -370,7 +370,10 @@ impl LibraryPanel {
             .flex_1()
             .min_w_0()
             .child(style::fact_name(map_title(&row.map), cx))
-            .child(style::note(format!("{} · {}", short_day(row.added), row.map), cx).text_xs());
+            .child(
+                style::note(format!("{} · {}", short_day(row.added), row.map), cx)
+                    .text_size(style::CAPTION),
+            );
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
             .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
@@ -575,8 +578,8 @@ impl EventEmitter<ShowActivity> for LibraryPanel {}
 
 fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
     match next.flags_left {
-        Some(left) => ("UP NEXT", format!("{} to look at", flags_text(left))),
-        None => ("NEWEST MATCH", format!("{} rounds", row.rounds)),
+        Some(left) => ("Up next", format!("{} to look at", flags_text(left))),
+        None => ("Newest match", format!("{} rounds", row.rounds)),
     }
 }
 
@@ -663,7 +666,7 @@ fn tile(value: Div, label: String, cx: &App) -> Div {
         .flex_col()
         .gap_1()
         .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
-        .child(style::note(label, cx).text_xs())
+        .child(style::note(label, cx).text_size(style::CAPTION))
 }
 
 fn ends_tile(record: &MyRecord, cx: &App) -> Div {
@@ -679,13 +682,15 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
         .child(style::digits(record.lost.to_string(), cx).text_2xl());
     if record.tied > 0 {
         let tied = format!("{} tied", record.tied);
-        value = value.child(style::note(tied, cx).text_xs().ml_1());
+        value = value.child(style::note(tied, cx).text_size(style::CAPTION).ml_1());
     }
     let ends = record.ends.iter().take(ENDS_SHOWN).rev();
     let chips = style::row().gap_1().children(ends.map(|end| {
-        end_chip(*end, cx)
-            .size(px(14.0))
-            .text_color(gpui_kit::transparent_black())
+        div()
+            .size(px(8.0))
+            .flex_none()
+            .rounded(px(2.0))
+            .bg(end_colour(*end, cx))
     }));
     style::surface(cx)
         .flex_1()
@@ -703,7 +708,7 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
                 .child(div().flex_1())
                 .child(chips),
         )
-        .child(style::note("Won – lost", cx).text_xs())
+        .child(style::note("Won – lost", cx).text_size(style::CAPTION))
 }
 
 fn cell(width: f32) -> Div {
@@ -729,12 +734,21 @@ fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
         .child(style::digits(deaths.to_string(), cx).text_color(style::quiet_color(cx)))
 }
 
+fn end_colour(end: MatchEnd, cx: &App) -> gpui_kit::Hsla {
+    match end {
+        MatchEnd::Won => style::good_color(cx),
+        MatchEnd::Lost => style::loss_color(cx),
+        MatchEnd::Tied => style::quiet_color(cx),
+    }
+}
+
 fn end_chip(end: MatchEnd, cx: &App) -> Div {
-    let (letter, colour) = match end {
-        MatchEnd::Won => ("W", style::good_color(cx)),
-        MatchEnd::Lost => ("L", style::loss_color(cx)),
-        MatchEnd::Tied => ("T", style::quiet_color(cx)),
+    let letter = match end {
+        MatchEnd::Won => "W",
+        MatchEnd::Lost => "L",
+        MatchEnd::Tied => "T",
     };
+    let colour = end_colour(end, cx);
     div()
         .size(px(END_CHIP_SIZE))
         .flex_none()
@@ -742,10 +756,10 @@ fn end_chip(end: MatchEnd, cx: &App) -> Div {
         .items_center()
         .justify_center()
         .rounded(px(4.0))
-        .bg(colour)
-        .text_color(gpui_kit::white())
-        .text_xs()
-        .font_weight(gpui_kit::FontWeight::BOLD)
+        .bg(colour.opacity(0.14))
+        .text_color(colour)
+        .text_size(style::CAPTION)
+        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .child(letter)
 }
 
@@ -798,7 +812,7 @@ pub(crate) fn reviewed(count: Reviewed, cx: &App) -> Div {
     };
     style::row().gap_2().items_center().child(bar).child(
         style::digits(text, cx)
-            .text_xs()
+            .text_size(style::CAPTION)
             .text_color(style::quiet_color(cx)),
     )
 }

@@ -27,7 +27,7 @@ fn scope_keys(scope: Scope, cx: &App) -> Div {
         .gap_2()
         .child(
             div()
-                .text_xs()
+                .text_size(style::CAPTION)
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(style::quiet_color(cx))
                 .child(scope_name(scope)),
