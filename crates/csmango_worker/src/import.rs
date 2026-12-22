@@ -3,8 +3,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DemoDriver, ImportDrivers, ImportOutcome, ImportStage, Imported, LibraryDriver, MatchId,
-    Problem, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo, stored_match,
+    DemoDriver, Failed, ImportDrivers, ImportOutcome, ImportStage, Imported, LibraryDriver,
+    MatchId, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo, stored_match,
     stored_round, unpacked_demo,
 };
 
@@ -74,22 +74,11 @@ pub(crate) fn import(
         stage,
         tuning: &opened.tuning,
     };
-    let mut diagnostics = Vec::new();
-    let rejected = |problem, diagnostics| Rejection {
-        problem,
-        demo_bytes,
-        diagnostics,
-    };
-    let imported = match import_demo(&demo, &drivers, &mut diagnostics) {
-        Ok(imported) => imported,
-        Err(problem) => return Err(rejected(problem, diagnostics)),
-    };
+    let rejected = |failed| Rejection::of(failed, demo_bytes);
+    let imported = import_demo(&demo, &drivers).map_err(rejected)?;
     let read_back = match imported.outcome {
         ImportOutcome::AlreadyCurrent => None,
-        ImportOutcome::Stored(_) => Some(
-            read_back(imported.match_id, opened, &mut diagnostics)
-                .map_err(|problem| rejected(problem, diagnostics))?,
-        ),
+        ImportOutcome::Stored(_) => Some(read_back(imported.match_id, opened).map_err(rejected)?),
     };
     Ok(ImportSummary {
         imported,
@@ -103,28 +92,17 @@ fn read_unpacked(path: &Path, library: &dyn LibraryDriver) -> Result<(Vec<u8>, u
     let started = Instant::now();
     let (file, _) = read_demo(path)?;
     let file_bytes = file.len() as u64;
-    let mut diagnostics = Vec::new();
-    match unpacked_demo(file, library, &mut diagnostics) {
-        Ok(demo) => Ok((demo, import_report::millis(started.elapsed()))),
-        Err(problem) => Err(Rejection {
-            problem,
-            demo_bytes: file_bytes,
-            diagnostics,
-        }),
-    }
+    let demo = unpacked_demo(file, library).map_err(|failed| Rejection::of(failed, file_bytes))?;
+    Ok((demo, import_report::millis(started.elapsed())))
 }
 
-fn read_back(
-    match_id: MatchId,
-    opened: &Opened,
-    diagnostics: &mut Vec<String>,
-) -> Result<ReadBack, Problem> {
+fn read_back(match_id: MatchId, opened: &Opened) -> Result<ReadBack, Failed> {
     let first_round = RoundRequest { match_id, round: 1 };
     let started = Instant::now();
-    stored_round(first_round, opened.store(), diagnostics)?;
+    stored_round(first_round, opened.store())?;
     let first_round = started.elapsed();
     let started = Instant::now();
-    stored_match(match_id, opened.store(), diagnostics)?;
+    stored_match(match_id, opened.store())?;
     Ok(ReadBack {
         first_round,
         whole_match: started.elapsed(),

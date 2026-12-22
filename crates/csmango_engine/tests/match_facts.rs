@@ -2,13 +2,13 @@ mod common;
 
 use common::{end, event, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
-    DecodedDemo, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team, Tick,
-    TickSample, TickSamples, score,
+    DecodedDemo, Failed, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team,
+    Tick, TickSample, TickSamples, score,
 };
 
 #[test]
 fn rounds_run_from_their_start_to_the_tick_before_the_next_one() {
-    let facts = facts_of(two_round_demo()).0.expect("the demo is sound");
+    let facts = facts_of(two_round_demo()).expect("the demo is sound");
     let spans: Vec<(u16, i32, i32, i32, i32)> = facts
         .rounds
         .iter()
@@ -31,7 +31,7 @@ fn rounds_run_from_their_start_to_the_tick_before_the_next_one() {
 
 #[test]
 fn the_side_that_starts_on_t_is_team_a_and_slots_follow_team_then_steam_id() {
-    let facts = facts_of(two_round_demo()).0.expect("the demo is sound");
+    let facts = facts_of(two_round_demo()).expect("the demo is sound");
     let roster: Vec<(u8, u64, Team, &str)> = facts
         .players
         .iter()
@@ -58,7 +58,7 @@ fn the_side_that_starts_on_t_is_team_a_and_slots_follow_team_then_steam_id() {
 
 #[test]
 fn a_sample_is_found_by_its_slot_and_tick_alone() {
-    let facts = facts_of(two_round_demo()).0.expect("the demo is sound");
+    let facts = facts_of(two_round_demo()).expect("the demo is sound");
     let round_two = &facts.ticks[1];
     assert_eq!(
         (round_two.first, round_two.ticks, round_two.players),
@@ -82,7 +82,7 @@ fn a_sample_is_found_by_its_slot_and_tick_alone() {
 
 #[test]
 fn a_kill_carries_its_round_and_slots_and_a_warm_up_kill_is_left_out() {
-    let facts = facts_of(two_round_demo()).0.expect("the demo is sound");
+    let facts = facts_of(two_round_demo()).expect("the demo is sound");
     let kills: Vec<(u16, i32, u8, Option<u8>)> = facts
         .kills
         .iter()
@@ -108,7 +108,7 @@ fn a_restart_replays_a_round_and_the_later_one_counts() {
     demo.round_events = round(10, 1);
     demo.round_events.extend(round(100, 1));
     demo.round_events.extend(round(150, 2));
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     let starts: Vec<i32> = facts.rounds.iter().map(|round| round.start.0).collect();
     assert_eq!(
         starts,
@@ -129,7 +129,7 @@ fn a_knife_round_and_a_repeated_round_end_are_not_rounds() {
     events.push(event(145, 1, end(Side::Ct)));
     events.extend(round(150, 2));
     demo.round_events = events;
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     let numbers: Vec<u16> = facts.rounds.iter().map(|round| round.number).collect();
     assert_eq!(numbers, [1, 2], "two scored rounds");
 }
@@ -151,7 +151,7 @@ fn swap_sides_from_round_two(demo: &mut DecodedDemo) {
 fn a_round_knows_which_team_plays_t_and_the_score_follows_the_teams_through_the_swap() {
     let mut demo = two_round_demo();
     swap_sides_from_round_two(&mut demo);
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     let t_teams: Vec<Team> = facts.rounds.iter().map(|round| round.t_team).collect();
     assert_eq!(
         t_teams,
@@ -192,7 +192,7 @@ fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
         });
     }
     sort_by_tick(&mut demo.samples);
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     let joined = facts
         .players
         .iter()
@@ -222,16 +222,11 @@ fn sort_by_tick(samples: &mut TickSamples) {
 fn a_demo_with_no_scored_round_fails_the_gate_and_says_which_check() {
     let mut demo = two_round_demo();
     demo.round_events.clear();
-    let (facts, diagnostics) = facts_of(demo);
+    let said = "the gate's check failed: NoScoredRounds".to_owned();
     assert_eq!(
-        facts,
-        Err(Problem::DemoFailedChecks),
-        "nothing is stored for a demo with no rounds"
-    );
-    assert_eq!(
-        diagnostics,
-        ["the gate's check failed: NoScoredRounds"],
-        "the failed check is kept beside the job"
+        facts_of(demo),
+        Err(Failed::said(Problem::DemoFailedChecks, said)),
+        "nothing is stored for a demo with no rounds, and the failed check is kept beside the job"
     );
 }
 
@@ -243,7 +238,7 @@ fn what_happens_in_a_round_that_is_played_again_belongs_to_no_round() {
     demo.round_events.push(event(150, 1, RoundEventKind::Start));
     demo.round_events.extend(round(170, 2));
     demo.kills = vec![kill(120, 3), kill(160, 3), kill(180, 1)];
-    let facts = facts_of(demo).0.expect("the demo is sound");
+    let facts = facts_of(demo).expect("the demo is sound");
     assert_eq!(
         (facts.rounds[0].last, facts.rounds[1].start),
         (Tick(149), Tick(170)),
@@ -269,16 +264,11 @@ fn what_happens_in_a_round_that_is_played_again_belongs_to_no_round() {
 fn an_angle_that_is_not_a_number_fails_the_gate() {
     let mut demo = two_round_demo();
     demo.samples.yaw[500] = f32::NAN;
-    let (facts, diagnostics) = facts_of(demo);
+    let said = "the gate's check failed: NumberNotFinite".to_owned();
     assert_eq!(
-        facts,
-        Err(Problem::DemoFailedChecks),
-        "an angle that is no number is a decoding error"
-    );
-    assert_eq!(
-        diagnostics,
-        ["the gate's check failed: NumberNotFinite"],
-        "the failed check is kept beside the job"
+        facts_of(demo),
+        Err(Failed::said(Problem::DemoFailedChecks, said)),
+        "an angle that is no number is a decoding error, and the failed check is kept beside the job"
     );
 }
 
@@ -286,16 +276,11 @@ fn an_angle_that_is_not_a_number_fails_the_gate() {
 fn a_position_outside_any_map_fails_the_gate() {
     let mut demo = two_round_demo();
     demo.samples.x[500] = 1.0e9;
-    let (facts, diagnostics) = facts_of(demo);
+    let said = "the gate's check failed: PositionOutsideWorld".to_owned();
     assert_eq!(
-        facts,
-        Err(Problem::DemoFailedChecks),
-        "a wild coordinate is a decoding error"
-    );
-    assert_eq!(
-        diagnostics,
-        ["the gate's check failed: PositionOutsideWorld"],
-        "the failed check is kept beside the job"
+        facts_of(demo),
+        Err(Failed::said(Problem::DemoFailedChecks, said)),
+        "a wild coordinate is a decoding error, and the failed check is kept beside the job"
     );
 }
 
@@ -313,15 +298,10 @@ fn six_players_on_one_team_fail_the_gate() {
         demo.samples.alive.push(true);
         demo.samples.presence.push(Presence::T);
     }
-    let (facts, diagnostics) = facts_of(demo);
+    let said = "the gate's check failed: RosterDoesNotFit".to_owned();
     assert_eq!(
-        facts,
-        Err(Problem::DemoFailedChecks),
-        "two starters and four more on T is six"
-    );
-    assert_eq!(
-        diagnostics,
-        ["the gate's check failed: RosterDoesNotFit"],
-        "the failed check is kept beside the job"
+        facts_of(demo),
+        Err(Failed::said(Problem::DemoFailedChecks, said)),
+        "two starters and four more on T is six, and the failed check is kept beside the job"
     );
 }

@@ -5,7 +5,6 @@ use std::path::PathBuf;
 
 use csmango_engine::{
     FileSeen, FolderDriver, IndexDriver, JobRow, Problem, Reply, files_to_take, found_jobs,
-    problem_from,
 };
 
 pub struct WatchController<'a> {
@@ -25,21 +24,19 @@ impl WatchController<'_> {
         watched: &[PathBuf],
         before: &[FileSeen],
     ) -> Result<Reply<WatchScan>, Problem> {
-        let mut diagnostics = Vec::new();
         let listed: Vec<FileSeen> = watched
             .iter()
             .filter_map(|folder| self.folders.files_in(folder).ok())
             .flatten()
             .collect();
-        let mut failed = |error| problem_from(error, &mut diagnostics);
-        let taken = self.index.taken_files().map_err(&mut failed)?;
+        let taken = self.index.taken_files()?;
         let settled = files_to_take(&listed, before, &taken);
-        let known = self.index.jobs().map_err(&mut failed)?;
+        let known = self.index.jobs()?;
         let demos = settled.iter().map(|file| file.path.clone()).collect();
         let queued = found_jobs(demos, &known);
         for (job, file) in queued.iter().zip(&settled) {
-            self.index.put_job(job).map_err(&mut failed)?;
-            self.index.put_taken_file(file).map_err(&mut failed)?;
+            self.index.put_job(job)?;
+            self.index.put_taken_file(file)?;
         }
         Ok(Reply::of(WatchScan { listed, queued }))
     }

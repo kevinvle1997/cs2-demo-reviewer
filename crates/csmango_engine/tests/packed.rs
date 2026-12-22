@@ -2,8 +2,8 @@ mod common;
 
 use common::store::MemoryStore;
 use csmango_engine::{
-    DemoPacking, DriverError, FailureClass, Problem, Reason, failure_class, packing_of,
-    problem_from, unpacked_demo,
+    DemoPacking, DriverError, Failed, FailureClass, Problem, Reason, failure_class, packing_of,
+    unpacked_demo,
 };
 
 #[test]
@@ -25,14 +25,14 @@ fn a_plain_demo_is_handed_back_and_a_packed_one_is_unpacked_by_the_library() {
     let library = MemoryStore::default();
     let plain = b"PBDEMS2\0 and the rest".to_vec();
     assert_eq!(
-        unpacked_demo(plain.clone(), &library, &mut Vec::new()),
+        unpacked_demo(plain.clone(), &library),
         Ok(plain.clone()),
         "a demo as the game writes it is not touched"
     );
     let mut gzipped = vec![0x1F, 0x8B];
     gzipped.extend_from_slice(&plain);
     assert_eq!(
-        unpacked_demo(gzipped, &library, &mut Vec::new()),
+        unpacked_demo(gzipped, &library),
         Ok(plain),
         "the test library unpacks by taking the first bytes off"
     );
@@ -40,19 +40,14 @@ fn a_plain_demo_is_handed_back_and_a_packed_one_is_unpacked_by_the_library() {
 
 #[test]
 fn a_packed_demo_that_does_not_unpack_is_a_problem_with_the_reason_kept_aside() {
-    let mut diagnostics = Vec::new();
     let broken = DriverError {
         reason: Reason::PackedDemoBroken("unexpected end of stream".to_owned()),
     };
+    let said = "unexpected end of stream".to_owned();
     assert_eq!(
-        problem_from(broken, &mut diagnostics),
-        Problem::PackedDemoBroken,
-        "the user is told the demo does not unpack"
-    );
-    assert_eq!(
-        diagnostics,
-        ["unexpected end of stream"],
-        "and the tool's own text is kept beside the job"
+        Failed::from(broken),
+        Failed::said(Problem::PackedDemoBroken, said),
+        "the user is told the demo does not unpack, and the tool's own text rides along"
     );
     assert_eq!(
         failure_class(&Problem::PackedDemoBroken),

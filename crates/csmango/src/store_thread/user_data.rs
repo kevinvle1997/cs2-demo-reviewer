@@ -1,6 +1,6 @@
 use csmango_driver_os::back_up_user_data;
 use csmango_engine::{
-    HabitChange, HabitChangeAt, Habits, NoteChange, Notes, change_kept, day_name, problem_from,
+    HabitChange, HabitChangeAt, Habits, NoteChange, Notes, Problem, change_kept, day_name,
     read_kept,
 };
 
@@ -42,7 +42,7 @@ impl Store {
 
     pub(super) fn back_up(&self) {
         if let Err(error) = back_up_user_data(&self.data_folder, &day_name(now())) {
-            self.say(&problem_from(error, &mut Vec::new()));
+            self.say(&Problem::from(error));
         }
     }
 }

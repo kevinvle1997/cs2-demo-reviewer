@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 
 use csmango_engine::{
-    ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Problem, RadarImage, Reason,
+    ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Failed, Problem, RadarImage, Reason,
     fetch_radar_images, map_title, radar_file_name,
 };
 
@@ -57,8 +57,7 @@ fn every_png_named_after_a_map_is_kept_whatever_folder_it_is_in() {
         ("radars/de_nuke_lower.png", PNG_START),
         ("de_inferno.png", PNG_START),
     ]);
-    let mut diagnostics = Vec::new();
-    let images = fetch_radar_images(&archive, &mut diagnostics).expect("the images arrive");
+    let images = fetch_radar_images(&archive).expect("the images arrive");
     let maps: Vec<&str> = images.iter().map(|image| image.map.as_str()).collect();
     assert_eq!(
         maps,
@@ -73,13 +72,12 @@ fn every_png_named_after_a_map_is_kept_whatever_folder_it_is_in() {
         }),
         "the file's bytes are kept as they came"
     );
-    assert!(diagnostics.is_empty(), "nothing went wrong");
 }
 
 #[test]
 fn the_archive_is_asked_for_once_with_a_limit_on_its_size() {
     let archive = Archive::holding(&[("radars/de_mirage.png", PNG_START)]);
-    fetch_radar_images(&archive, &mut Vec::new()).expect("the images arrive");
+    fetch_radar_images(&archive).expect("the images arrive");
     let asked = archive.asked.borrow();
     assert_eq!(asked.len(), 1, "one request");
     let (url, limit) = asked.first().expect("one request");
@@ -100,36 +98,27 @@ fn files_that_are_not_radar_images_are_left_out() {
         ("radars/de_dust2.png", b"<html>not found</html>"),
         ("radars/", b""),
     ]);
-    let images = fetch_radar_images(&archive, &mut Vec::new()).expect("one image arrives");
+    let images = fetch_radar_images(&archive).expect("one image arrives");
     assert_eq!(images.len(), 1, "only the PNG named after a map");
 }
 
 #[test]
 fn a_failed_download_is_one_problem_and_the_networks_text_stays_in_the_diagnostics() {
     let archive = Archive::failing("no route to host");
-    let mut diagnostics = Vec::new();
+    let said = "no route to host".to_owned();
     assert_eq!(
-        fetch_radar_images(&archive, &mut diagnostics),
-        Err(Problem::RadarImagesNotFetched),
-        "the user hears that the map pictures did not arrive"
-    );
-    assert_eq!(
-        diagnostics,
-        ["no route to host"],
-        "the network's own words are kept for a bug report"
+        fetch_radar_images(&archive),
+        Err(Failed::said(Problem::RadarImagesNotFetched, said)),
+        "the user hears that the map pictures did not arrive, and the network's own words ride along"
     );
 }
 
 #[test]
 fn an_archive_without_a_radar_image_counts_as_not_fetched() {
     let archive = Archive::holding(&[("readme.txt", b"moved")]);
-    let mut diagnostics = Vec::new();
-    assert_eq!(
-        fetch_radar_images(&archive, &mut diagnostics),
-        Err(Problem::RadarImagesNotFetched),
-        "an empty answer is no answer"
-    );
-    assert_eq!(diagnostics.len(), 1, "and the reason is noted");
+    let failed = fetch_radar_images(&archive).expect_err("an empty answer is no answer");
+    assert_eq!(failed.problem, Problem::RadarImagesNotFetched);
+    assert!(failed.said.is_some(), "and the reason is noted");
 }
 
 #[test]

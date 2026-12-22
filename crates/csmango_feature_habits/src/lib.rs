@@ -2,14 +2,12 @@ use std::collections::BTreeMap;
 
 use csmango_engine::{
     Flag, FlagMark, Focus, IndexDriver, Message, OpenMatch, PlayerSlot, Problem, SteamId, Words,
-    day_name, finding_place, flag_key, problem_from, spot_title,
+    day_name, finding_place, flag_key, spot_title,
 };
 
 /// Where each of the user's flags happened, as the index keeps it.
 pub fn kept_marks(index: &dyn IndexDriver, me: SteamId) -> Result<Vec<FlagMark>, Problem> {
-    index
-        .marks_of(me)
-        .map_err(|error| problem_from(error, &mut Vec::new()))
+    index.marks_of(me).map_err(Problem::from)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -201,7 +201,7 @@ pub(crate) fn scenarios() -> Vec<Scenario> {
 }
 
 fn measured(rule: &str, shots: Vec<Shot>) -> Vec<Metric> {
-    let (facts, _) = facts_of(two_round_demo());
+    let facts = facts_of(two_round_demo());
     let facts = facts.expect("the two-round demo passes the gate");
     let model = MatchModel {
         shots,

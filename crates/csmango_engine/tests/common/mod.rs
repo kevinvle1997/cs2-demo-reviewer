@@ -9,9 +9,9 @@ pub(crate) mod store;
 use csmango_engine::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, DemoDriver,
-    DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild, GrenadeKind, GrenadeMoment,
-    MatchFacts, Presence, Problem, ProjectileSamples, Reason, RoundEvent, RoundEventKind, Side,
-    SteamId, Tick, TickSample, TickSamples, demo_facts,
+    DemoHeader, DemoOutline, DriverBuild, DriverError, Failed, GameBuild, GrenadeKind,
+    GrenadeMoment, MatchFacts, Presence, ProjectileSamples, Reason, RoundEvent, RoundEventKind,
+    Side, SteamId, Tick, TickSample, TickSamples, demo_facts,
 };
 
 pub(crate) struct Scripted(pub(crate) DecodedDemo);
@@ -39,10 +39,8 @@ impl DemoDriver for Scripted {
     }
 }
 
-pub(crate) fn facts_of(decoded: DecodedDemo) -> (Result<MatchFacts, Problem>, Vec<String>) {
-    let mut diagnostics = Vec::new();
-    let facts = demo_facts(b"a demo", &Scripted(decoded), &mut diagnostics);
-    (facts, diagnostics)
+pub(crate) fn facts_of(decoded: DecodedDemo) -> Result<MatchFacts, Failed> {
+    demo_facts(b"a demo", &Scripted(decoded))
 }
 
 pub(crate) fn event(tick: i32, rounds_played: u16, kind: RoundEventKind) -> RoundEvent {

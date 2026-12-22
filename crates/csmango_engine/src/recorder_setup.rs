@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, problem_from};
+use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, Failed};
 use crate::problem::Problem;
 use crate::recording::RecorderDriver;
 use crate::types::Bytes;
@@ -79,28 +79,25 @@ pub struct SetupDrivers<'a> {
     pub recorder: &'a dyn RecorderDriver,
 }
 
-pub fn set_up_recorder(
-    drivers: SetupDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
-    let mut failed = |error| {
-        problem_from(error, diagnostics);
-        Problem::RecorderSetupFailed
+pub fn set_up_recorder(drivers: SetupDrivers<'_>) -> Result<(), Failed> {
+    let failed = |error| Failed {
+        problem: Problem::RecorderSetupFailed,
+        said: Failed::from(error).said,
     };
     let release = drivers
         .download
         .file(request(HLAE_RELEASE_URL, RELEASE_LIMIT, RELEASE_TIME))
-        .map_err(&mut failed)?;
+        .map_err(failed)?;
     let hlae_url = hlae_archive_url(&release).ok_or(Problem::RecorderSetupFailed)?;
     let hlae = drivers
         .download
         .archive(request(&hlae_url, HLAE_LIMIT, ARCHIVE_TIME))
-        .map_err(&mut failed)?;
+        .map_err(failed)?;
     let mut tools = hlae_files(hlae).ok_or(Problem::RecorderSetupFailed)?;
     let ffmpeg = drivers
         .download
         .archive(request(FFMPEG_ARCHIVE_URL, FFMPEG_LIMIT, ARCHIVE_TIME))
-        .map_err(&mut failed)?;
+        .map_err(failed)?;
     tools.push(ffmpeg_file(ffmpeg).ok_or(Problem::RecorderSetupFailed)?);
     drivers.recorder.install(&tools).map_err(failed)
 }

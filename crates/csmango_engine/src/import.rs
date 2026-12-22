@@ -8,8 +8,8 @@ use crate::bundle::{
 use crate::constants::SCHEMA_VERSION;
 use crate::demo::DemoHeader;
 use crate::driver::{
-    DemoDriver, DriverError, FileFacts, Groups, LibraryDriver, Reason, StoredDemo, TableDriver,
-    TableRead, TableWrite, problem_from,
+    DemoDriver, DriverError, Failed, FileFacts, Groups, LibraryDriver, Reason, StoredDemo,
+    TableDriver, TableRead, TableWrite,
 };
 use crate::engine::{check_demo_size, demo_facts, demo_header};
 use crate::event_facts::{
@@ -86,13 +86,9 @@ struct ImportRun<'a> {
     drivers: &'a ImportDrivers<'a>,
 }
 
-pub fn import_demo(
-    demo: &[u8],
-    drivers: &ImportDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<Imported, Problem> {
+pub fn import_demo(demo: &[u8], drivers: &ImportDrivers<'_>) -> Result<Imported, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    let header = demo_header(demo, drivers.demo, diagnostics)?;
+    let header = demo_header(demo, drivers.demo)?;
     let run = ImportRun {
         match_id: drivers.store.library.match_id(demo),
         today: Today {
@@ -102,12 +98,11 @@ pub fn import_demo(
         drivers,
     };
     let library = drivers.store.library;
-    let stored = manifest_of(run.match_id, library)
-        .map_err(|error| problem_from(error, diagnostics))?
-        .filter(|manifest| bundle_is_whole(manifest, library));
+    let stored =
+        manifest_of(run.match_id, library)?.filter(|manifest| bundle_is_whole(manifest, library));
     let outcome = match plan_import(stored.as_ref(), &run.today) {
         ImportPlan::Keep => ImportOutcome::AlreadyCurrent,
-        ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, demo, diagnostics)?),
+        ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, demo)?),
     };
     Ok(Imported {
         match_id: run.match_id,
@@ -123,22 +118,16 @@ fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
     })
 }
 
-fn decode_and_store(
-    run: &ImportRun<'_>,
-    demo: &[u8],
-    diagnostics: &mut Vec<String>,
-) -> Result<ImportReport, Problem> {
+fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Failed> {
     let mut laps = Laps::starting(run.drivers.now);
     let library = run.drivers.store.library;
     (run.drivers.stage)(ImportStage::Store);
-    let stored_demo = library
-        .store_demo(run.match_id, demo)
-        .map_err(|error| problem_from(error, diagnostics))?;
+    let stored_demo = library.store_demo(run.match_id, demo)?;
     let store = laps.lap();
     (run.drivers.stage)(ImportStage::Decode);
-    let facts = demo_facts(demo, run.drivers.demo, diagnostics)?;
+    let facts = demo_facts(demo, run.drivers.demo)?;
     let decode = laps.lap();
-    let committed = analyze_and_commit(run, &facts, diagnostics)?;
+    let committed = analyze_and_commit(run, &facts)?;
     let before = BeforeAnalysis {
         demo: stored_demo,
         store,
@@ -162,22 +151,17 @@ struct Committed {
     check: Duration,
 }
 
-fn analyze_and_commit(
-    run: &ImportRun<'_>,
-    facts: &MatchFacts,
-    diagnostics: &mut Vec<String>,
-) -> Result<Committed, Problem> {
+fn analyze_and_commit(run: &ImportRun<'_>, facts: &MatchFacts) -> Result<Committed, Failed> {
     let mut laps = Laps::starting(run.drivers.now);
     let starting = run.drivers.stage;
     starting(ImportStage::Analyze);
     let found = run_rules(RULES, facts, run.drivers.tuning);
     let analyze = laps.lap();
     starting(ImportStage::Write);
-    let staged =
-        write_bundle(run, facts, &found).map_err(|error| problem_from(error, diagnostics))?;
+    let staged = write_bundle(run, facts, &found)?;
     let write = laps.lap();
     starting(ImportStage::Check);
-    check_and_commit(run, &staged, diagnostics)?;
+    check_and_commit(run, &staged)?;
     Ok(Committed {
         findings: u32::try_from(found.findings.len()).unwrap_or(u32::MAX),
         rules_failed: found.failed.iter().map(|key| (*key).to_owned()).collect(),
@@ -272,40 +256,27 @@ fn table_entry(table: &StoredTable, written: FileFacts) -> TableEntry {
     }
 }
 
-fn check_and_commit(
-    run: &ImportRun<'_>,
-    staged: &Staged<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<(), Problem> {
+fn check_and_commit(run: &ImportRun<'_>, staged: &Staged<'_>) -> Result<(), Failed> {
     let StoreDrivers { library, tables } = run.drivers.store;
-    let read_back = read_facts(&staged.folder, staged.facts.header.clone(), tables)
-        .map_err(|error| problem_from(error, diagnostics))?;
-    let findings =
-        read_findings(&staged.folder, tables).map_err(|error| problem_from(error, diagnostics))?;
-    let metrics =
-        read_metrics(&staged.folder, tables).map_err(|error| problem_from(error, diagnostics))?;
+    let read_back = read_facts(&staged.folder, staged.facts.header.clone(), tables)?;
+    let findings = read_findings(&staged.folder, tables)?;
+    let metrics = read_metrics(&staged.folder, tables)?;
     let found = staged.found;
     let reads_as_written =
         read_back == *staged.facts && findings == found.findings && metrics == found.metrics;
     if !reads_as_written {
-        return Err(Problem::StoredMatchDiffers);
+        return Err(Problem::StoredMatchDiffers.into());
     }
-    library
-        .commit_bundle(run.match_id, &manifest_json(&staged.manifest))
-        .map_err(|error| problem_from(error, diagnostics))?;
+    library.commit_bundle(run.match_id, &manifest_json(&staged.manifest))?;
     Ok(())
 }
 
-pub fn stored_match(
-    match_id: MatchId,
-    drivers: StoreDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<MatchFacts, Problem> {
+pub fn stored_match(match_id: MatchId, drivers: StoreDrivers<'_>) -> Result<MatchFacts, Failed> {
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
         kept_facts(match_id, &manifest, drivers)
     };
-    read().map_err(|error| problem_from(error, diagnostics))
+    read().map_err(Failed::from)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -328,11 +299,7 @@ pub struct MatchAsk<'a> {
     pub tuning: &'a Tuning,
 }
 
-pub fn open_match(
-    ask: MatchAsk<'_>,
-    drivers: StoreDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<OpenMatch, Problem> {
+pub fn open_match(ask: MatchAsk<'_>, drivers: StoreDrivers<'_>) -> Result<OpenMatch, Failed> {
     let MatchAsk { match_id, tuning } = ask;
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
@@ -343,7 +310,7 @@ pub fn open_match(
         let found = run_rules(RULES, &facts, tuning);
         Ok(opened(match_id, facts, found))
     };
-    read().map_err(|error| problem_from(error, diagnostics))
+    read().map_err(Failed::from)
 }
 
 fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
@@ -399,30 +366,22 @@ fn stored_header(manifest: &Manifest) -> DemoHeader {
 pub(crate) fn open_stored_match(
     match_id: MatchId,
     drivers: StoreDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<OpenMatch, Problem> {
+) -> Result<OpenMatch, Failed> {
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
         open_as_kept(match_id, &manifest, drivers)
     };
-    read().map_err(|error| problem_from(error, diagnostics))
+    read().map_err(Failed::from)
 }
 
-pub fn stale_matches(
-    library: &dyn LibraryDriver,
-    tuning: &Tuning,
-    diagnostics: &mut Vec<String>,
-) -> Result<Vec<MatchId>, Problem> {
+pub fn stale_matches(library: &dyn LibraryDriver, tuning: &Tuning) -> Result<Vec<MatchId>, Failed> {
     let rules = rule_stamps(RULES, tuning);
     let is_stale =
         |manifest: &Manifest| manifest.schema_version != SCHEMA_VERSION || manifest.rules != rules;
     let mut stale = Vec::new();
-    let stored = library
-        .stored_matches()
-        .map_err(|error| problem_from(error, diagnostics))?;
+    let stored = library.stored_matches()?;
     for match_id in stored {
-        let manifest =
-            manifest_of(match_id, library).map_err(|error| problem_from(error, diagnostics))?;
+        let manifest = manifest_of(match_id, library)?;
         if manifest.as_ref().is_some_and(is_stale) {
             stale.push(match_id);
         }
@@ -454,12 +413,10 @@ pub struct Analysis {
 pub fn catch_up_match(
     match_id: MatchId,
     drivers: &ImportDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<CatchUpOutcome, Problem> {
+) -> Result<CatchUpOutcome, Failed> {
     let library = drivers.store.library;
-    let stored = manifest_of(match_id, library)
-        .map_err(|error| problem_from(error, diagnostics))?
-        .filter(|manifest| bundle_is_whole(manifest, library));
+    let stored =
+        manifest_of(match_id, library)?.filter(|manifest| bundle_is_whole(manifest, library));
     let rules = rule_stamps(RULES, drivers.tuning);
     match plan_catch_up(stored.as_ref(), &drivers.demo.build(), &rules) {
         CatchUpPlan::Keep => Ok(CatchUpOutcome::AlreadyCurrent),
@@ -469,22 +426,22 @@ pub fn catch_up_match(
                 today: Today { decode, rules },
                 drivers,
             };
-            analyze_stored(&run, diagnostics).map(CatchUpOutcome::Analyzed)
+            analyze_stored(&run).map(CatchUpOutcome::Analyzed)
         }
-        CatchUpPlan::Decode => decode_stored(match_id, drivers, diagnostics),
+        CatchUpPlan::Decode => decode_stored(match_id, drivers),
     }
 }
 
-fn analyze_stored(run: &ImportRun<'_>, diagnostics: &mut Vec<String>) -> Result<Analysis, Problem> {
+fn analyze_stored(run: &ImportRun<'_>) -> Result<Analysis, Failed> {
     let mut laps = Laps::starting(run.drivers.now);
     let store = run.drivers.store;
     let read = || {
         let manifest = readable_manifest(run.match_id, store.library)?;
         kept_facts(run.match_id, &manifest, store)
     };
-    let facts = read().map_err(|error| problem_from(error, diagnostics))?;
+    let facts = read()?;
     let read = laps.lap();
-    let committed = analyze_and_commit(run, &facts, diagnostics)?;
+    let committed = analyze_and_commit(run, &facts)?;
     Ok(Analysis {
         findings: committed.findings,
         rules_failed: committed.rules_failed,
@@ -496,17 +453,9 @@ fn analyze_stored(run: &ImportRun<'_>, diagnostics: &mut Vec<String>) -> Result<
     })
 }
 
-fn decode_stored(
-    match_id: MatchId,
-    drivers: &ImportDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<CatchUpOutcome, Problem> {
-    let demo = drivers
-        .store
-        .library
-        .stored_demo(match_id)
-        .map_err(|error| problem_from(error, diagnostics))?;
-    let imported = import_demo(&demo, drivers, diagnostics)?;
+fn decode_stored(match_id: MatchId, drivers: &ImportDrivers<'_>) -> Result<CatchUpOutcome, Failed> {
+    let demo = drivers.store.library.stored_demo(match_id)?;
+    let imported = import_demo(&demo, drivers)?;
     match imported.outcome {
         ImportOutcome::AlreadyCurrent => Ok(CatchUpOutcome::AlreadyCurrent),
         ImportOutcome::Stored(report) => Ok(CatchUpOutcome::Decoded {
@@ -525,8 +474,7 @@ pub struct RoundRequest {
 pub fn stored_round(
     request: RoundRequest,
     drivers: StoreDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<RoundTicks, Problem> {
+) -> Result<RoundTicks, Failed> {
     let read = || {
         readable_manifest(request.match_id, drivers.library)?;
         let file = drivers
@@ -549,7 +497,7 @@ pub fn stored_round(
         }
         Ok(ticks)
     };
-    read().map_err(|error| problem_from(error, diagnostics))
+    read().map_err(Failed::from)
 }
 
 fn manifest_of(

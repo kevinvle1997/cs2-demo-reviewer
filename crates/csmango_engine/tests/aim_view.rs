@@ -12,7 +12,7 @@ use csmango_engine::{
 };
 
 fn facts() -> MatchFacts {
-    facts_of(duel_demo()).0.expect("the duel passes the gate")
+    facts_of(duel_demo()).expect("the duel passes the gate")
 }
 
 fn view_of(facts: &MatchFacts, ask: &AimAsk) -> Option<AimView> {

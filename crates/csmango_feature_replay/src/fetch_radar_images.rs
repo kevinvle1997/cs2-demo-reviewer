@@ -6,9 +6,7 @@ pub struct FetchRadarImagesController<'a> {
 
 impl FetchRadarImagesController<'_> {
     pub fn fetch(&self) -> Result<Reply<Vec<RadarImage>>, Problem> {
-        // Nothing keeps diagnostics for a download yet, so the network's text stops here.
-        let mut diagnostics = Vec::new();
-        let images = fetch_radar_images(self.download, &mut diagnostics)?;
+        let images = fetch_radar_images(self.download)?;
         Ok(Reply::of(images))
     }
 }

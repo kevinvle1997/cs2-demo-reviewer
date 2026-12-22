@@ -380,7 +380,7 @@ fn recorded_with(facts: RecorderFacts) -> Result<Vec<ClipOutcome>, Problem> {
         plan: &plan,
         settings: &ClipSettings::default(),
     };
-    record_clips(&job, &Recorder(facts), &mut Vec::new())
+    record_clips(&job, &Recorder(facts)).map_err(Problem::from)
 }
 
 #[test]

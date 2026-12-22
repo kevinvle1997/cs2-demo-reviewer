@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::bundle::{RuleStamp, manifest_from_json};
 use crate::constants::SCHEMA_VERSION;
-use crate::driver::{DriverError, IndexDriver, LibraryDriver, problem_from};
+use crate::driver::{Failed, IndexDriver, LibraryDriver};
 use crate::facts::{Score, score};
 use crate::flag_marks::flag_marks;
 use crate::import::{OpenMatch, StoreDrivers, open_stored_match};
@@ -67,18 +67,9 @@ pub struct IndexRefresh {
     pub left_out: Vec<(MatchId, Problem)>,
 }
 
-pub fn refresh_index(
-    now: UnixMillis,
-    drivers: IndexDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<IndexRefresh, Problem> {
-    let mut failed = |error: DriverError| problem_from(error, diagnostics);
-    let stored = drivers
-        .store
-        .library
-        .stored_matches()
-        .map_err(&mut failed)?;
-    let indexed = drivers.index.matches().map_err(&mut failed)?;
+pub fn refresh_index(now: UnixMillis, drivers: IndexDrivers<'_>) -> Result<IndexRefresh, Failed> {
+    let stored = drivers.store.library.stored_matches()?;
+    let indexed = drivers.index.matches()?;
     let plan = plan_index(&stored, &indexed);
     if plan.add.is_empty() && plan.remove.is_empty() {
         // The usual start: the index already lists the library, and is
@@ -89,18 +80,18 @@ pub fn refresh_index(
         });
     }
     for match_id in &plan.remove {
-        drivers.index.remove_match(*match_id).map_err(&mut failed)?;
+        drivers.index.remove_match(*match_id)?;
     }
     let mut left_out = Vec::new();
     for match_id in plan.add {
         let request = IndexRequest { match_id, now };
-        if let Err(problem) = index_match(request, drivers, diagnostics) {
-            left_out.push((match_id, problem));
+        if let Err(failed) = index_match(request, drivers) {
+            left_out.push((match_id, failed.problem));
         }
     }
     let rows = drivers.index.matches();
     Ok(IndexRefresh {
-        rows: rows.map_err(|error| problem_from(error, diagnostics))?,
+        rows: rows?,
         left_out,
     })
 }
@@ -134,21 +125,16 @@ pub struct IndexRequest {
     pub now: UnixMillis,
 }
 
-pub fn index_match(
-    request: IndexRequest,
-    drivers: IndexDrivers<'_>,
-    diagnostics: &mut Vec<String>,
-) -> Result<MatchRow, Problem> {
+pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<MatchRow, Failed> {
     let IndexRequest { match_id, now } = request;
     let library = drivers.store.library;
     let manifest = library
-        .manifest(match_id)
-        .map_err(|error| problem_from(error, diagnostics))?
+        .manifest(match_id)?
         .ok_or(Problem::StoredMatchDamaged)?;
     let analysis = manifest_from_json(&manifest)
         .map(|read| analysis_stamp(read.schema_version, &read.rules, library))
         .ok_or(Problem::StoredMatchDamaged)?;
-    let open = open_stored_match(match_id, drivers.store, diagnostics)?;
+    let open = open_stored_match(match_id, drivers.store)?;
     let stamps = RowStamps {
         manifest_digest: library.digest(manifest.as_bytes()),
         analysis,
@@ -157,8 +143,7 @@ pub fn index_match(
     let index = drivers.index;
     index
         .put_match(&row)
-        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))
-        .map_err(|error| problem_from(error, diagnostics))?;
+        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))?;
     Ok(row)
 }
 

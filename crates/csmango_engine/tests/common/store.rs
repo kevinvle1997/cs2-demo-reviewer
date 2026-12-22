@@ -210,7 +210,9 @@ pub(crate) fn import_of(
         stage: &|_| {},
         tuning: &UNTUNED,
     };
-    import_demo(DEMO, &drivers, &mut Vec::new()).map(|imported| imported.outcome)
+    import_demo(DEMO, &drivers)
+        .map(|imported| imported.outcome)
+        .map_err(Problem::from)
 }
 
 pub(crate) fn drivers_of(store: &MemoryStore) -> StoreDrivers<'_> {

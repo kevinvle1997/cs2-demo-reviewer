@@ -104,9 +104,8 @@ fn an_address_that_is_not_https_is_refused_before_anything_is_sent() {
 #[test]
 #[ignore = "fetches the real radar archive over the network"]
 fn the_real_radar_archive_arrives_with_the_maps_of_the_pool() {
-    let mut diagnostics = Vec::new();
-    let images = fetch_radar_images(open_download_driver().as_ref(), &mut diagnostics)
-        .unwrap_or_else(|problem| panic!("{problem:?}: {diagnostics:?}"));
+    let images = fetch_radar_images(open_download_driver().as_ref())
+        .unwrap_or_else(|failed| panic!("{failed:?}"));
     for map in ["de_mirage", "de_inferno", "de_nuke", "de_nuke_lower"] {
         assert!(
             images.iter().any(|image| image.map == map),

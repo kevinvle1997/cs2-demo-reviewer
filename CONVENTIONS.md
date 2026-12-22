@@ -60,8 +60,7 @@ The app is a pipeline, and every feature fits into it rather than beside it.
 
 ```rust
 pub trait DemoDriver { /* plain methods, our types in and out */ }
-pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver, diagnostics: &mut Vec<String>)
-    -> Result<DemoHeader, Problem>;
+pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver) -> Result<DemoHeader, Failed>;
 ```
 
 - The driver's contract, so a second driver needn't copy the first's quirks:
@@ -190,8 +189,11 @@ More:
   beside its driver. Its error types never cross the seam. Why: a new failure
   is one arm, not another handler somewhere.
 - An error nothing claims is a bug: the user gets the generic sentence, and
-  the library's own text is kept beside the job as diagnostics. It is the one
-  free text the app keeps, and it never goes to the log.
+  the library's own text rides on the error, `Failed { problem, said }`, for
+  the report. It is the one free text the app keeps, and it never goes to the
+  log. A caller with nowhere to keep it lets `?` turn the `Failed` into its
+  `Problem`. Why: a `&mut Vec<String>` on 27 functions, filled only on the
+  way out with an error, was the error's own payload carried beside it.
 - Don't guard against states that can't happen. Let them fail loudly, with
   `expect("why this holds")`, not a quiet `if let` that skips. `Result` is
   for what can really happen.

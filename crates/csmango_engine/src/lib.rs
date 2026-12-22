@@ -109,10 +109,10 @@ pub use decoded::{
 };
 pub use demo::{DemoHeader, DemoOutline, DemoPlayer};
 pub use driver::{
-    ArchiveFile, ArchiveRequest, DemoDriver, DownloadDriver, DriverBuild, DriverError, FileFacts,
-    FolderDriver, Groups, IndexDriver, LibraryDriver, MachineDriver, Reason, RunningWorker,
-    SettingsDriver, StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver, WorkerEvent,
-    problem_from,
+    ArchiveFile, ArchiveRequest, DemoDriver, DownloadDriver, DriverBuild, DriverError, Failed,
+    FileFacts, FolderDriver, Groups, IndexDriver, LibraryDriver, MachineDriver, Reason,
+    RunningWorker, SettingsDriver, StoredDemo, TableDriver, TableRead, TableWrite, WorkerDriver,
+    WorkerEvent,
 };
 pub use engagements::{Engagement, Fighter, round_engagements};
 pub use engine::{
