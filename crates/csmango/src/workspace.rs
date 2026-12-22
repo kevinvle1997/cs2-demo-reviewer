@@ -210,7 +210,7 @@ impl Workspace {
                 library.show_match(*opened, cx);
                 self.show_screen(Screen::Review, cx);
             }
-            StoreEvent::Settings(settings) => library.show_settings(&settings, cx),
+            StoreEvent::Settings(settings) => library.show_settings(settings, cx),
             StoreEvent::RetunedFindings(retuned) => library.show_retuned(*retuned, cx),
             StoreEvent::CatchUp(shown) => library.show_catch_up(shown, cx),
             StoreEvent::UserData(data) => library.show_user_data(data, cx),

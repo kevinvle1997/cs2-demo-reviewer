@@ -1,4 +1,4 @@
-use csmango_engine::{MeFound, SettingsChange};
+use csmango_engine::{MeFound, Settings, SettingsChange, SteamId};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -10,7 +10,6 @@ use gpui_kit::{
 
 use super::{SETTINGS_PARTS, SettingsPart, WindowContent, Workspace};
 use crate::panels::this_build;
-use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
 const NAV_WIDTH: Pixels = px(220.);
@@ -251,9 +250,9 @@ impl Workspace {
     }
 
     fn account_group(&self, library: &super::Library, cx: &Context<Self>) -> Div {
-        let list = library.list.read(cx);
+        let settings = library.user.read(cx).settings();
         let group = style::settings_group(cx);
-        let Some(me) = list.me() else {
+        let Some(me) = settings.my_steam_id else {
             return group.child(style::setting_row(
                 "Not set",
                 "Open a match and press This is me in Review. Your stats, deaths and clips are counted for that player.",
@@ -261,17 +260,14 @@ impl Workspace {
                 cx,
             ));
         };
-        let name = list
-            .me_name()
-            .map_or_else(|| format!("Steam ID {}", me.0), str::to_owned);
-        let how = match list.me_found() {
-            Some(MeFound::SteamSignIn) => "The account signed in to Steam on this PC.",
-            Some(MeFound::InEveryMatch) => "The player who is in all your demos.",
-            None => "Picked with This is me.",
-        };
-        let store = library.store.clone();
+        let (name, how) = who_i_am(settings, me);
+        let (user, store) = (library.user.clone(), library.store.clone());
         let not_me = style::small(style::quiet_button("settings-not-me", "Not you?")).on_click(
-            move |_, _, _| store.ask(StoreRequest::ChangeSettings(SettingsChange::NotMe)),
+            move |_, _, cx| {
+                user.update(cx, |user, cx| {
+                    user.change_settings(SettingsChange::NotMe, &store, cx);
+                });
+            },
         );
         group.child(
             style::group_row(cx)
@@ -315,18 +311,32 @@ impl Workspace {
     }
 }
 
+fn who_i_am(settings: &Settings, me: SteamId) -> (String, &'static str) {
+    let name = settings
+        .me_name
+        .clone()
+        .unwrap_or_else(|| format!("Steam ID {}", me.0));
+    let how = match settings.me_found {
+        Some(MeFound::SteamSignIn) => "The account signed in to Steam on this PC.",
+        Some(MeFound::InEveryMatch) => "The player who is in all your demos.",
+        None => "Picked with This is me.",
+    };
+    (name, how)
+}
+
 type OverviewFact = (&'static str, &'static str, String, String, SettingsPart);
 
 fn overview_facts(library: &super::Library, cx: &App) -> [OverviewFact; 4] {
     let list = library.list.read(cx);
-    let (who, how) = match (list.me(), list.me_name()) {
-        (Some(_), Some(name)) => (name.to_owned(), "Found in Steam on this PC"),
+    let settings = library.user.read(cx).settings();
+    let (who, how) = match (settings.my_steam_id, &settings.me_name) {
+        (Some(_), Some(name)) => (name.clone(), "Found in Steam on this PC"),
         (Some(id), None) => (format!("{}", id.0), "Picked with This is me"),
         (None, _) => ("Not set".to_owned(), "Press This is me in Review"),
     };
     let matches = list.matches().len();
-    let folders = library.folders.read(cx).watched_count();
-    let (clips, clips_said) = clips_state(library.recording.read(cx));
+    let folders = library.folders.read(cx).watched_count(cx);
+    let (clips, clips_said) = clips_state(library.recording.read(cx), cx);
     [
         (
             "tile-account",
@@ -359,13 +369,13 @@ fn overview_facts(library: &super::Library, cx: &App) -> [OverviewFact; 4] {
     ]
 }
 
-fn clips_state(recording: &crate::panels::RecordingPanel) -> (String, String) {
+fn clips_state(recording: &crate::panels::RecordingPanel, cx: &App) -> (String, String) {
     if !recording.tools_ready() {
         return ("Not set up".to_owned(), "Set up recording below".to_owned());
     }
     let when = match recording.waiting() {
         Some(waiting) => waiting.to_owned(),
-        None if recording.records_by_itself() => "Records when CS2 closes".to_owned(),
+        None if recording.records_by_itself(cx) => "Records when CS2 closes".to_owned(),
         None => "Records when you ask".to_owned(),
     };
     ("Ready".to_owned(), when)

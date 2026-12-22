@@ -266,7 +266,7 @@ impl Workspace {
             return;
         };
         match self.screen {
-            Screen::Home => library.list.read(cx).open_up_next(),
+            Screen::Home => library.list.read(cx).open_up_next(cx),
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),
@@ -313,7 +313,7 @@ impl Workspace {
             ReviewCommand::Filter(filter) => {
                 review.update(cx, |review, cx| review.set_filter(filter, cx));
             }
-            ReviewCommand::ThisIsMe => review.read(cx).say_this_is_me(),
+            ReviewCommand::ThisIsMe => review.read(cx).say_this_is_me(cx),
             ReviewCommand::Undo => review.update(cx, ReviewPanel::undo_last),
         }
     }
@@ -431,11 +431,11 @@ fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntr
         entry(format!("Topic: {}", named.label), AppCommand::Review(to))
     });
     let filters = review
-        .filter_choices()
+        .filter_choices(cx)
         .into_iter()
         .map(|(label, filter)| entry(label, AppCommand::Review(ReviewCommand::Filter(filter))));
     let me = review
-        .can_say_this_is_me()
+        .can_say_this_is_me(cx)
         .then(|| entry("This is me", AppCommand::Review(ReviewCommand::ThisIsMe)));
     [all]
         .into_iter()

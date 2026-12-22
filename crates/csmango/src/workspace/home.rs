@@ -51,19 +51,19 @@ struct Board<'a> {
 impl<'a> Board<'a> {
     fn of(library: &'a Library, cx: &'a App) -> Self {
         let list = library.list.read(cx);
-        let flags = list.my_flags();
+        let flags = list.my_flags(cx);
         let habits = flags.as_ref().map(recurring_habits).unwrap_or_default();
-        let focus = library.focus.read(cx).current_focus();
+        let focus = library.user.read(cx).habits().current();
         let progress = flags
             .as_ref()
             .zip(focus)
             .and_then(|(flags, focus)| focus_progress(flags, focus));
         let rows = list.matches();
-        let me = list.me();
+        let me = library.me(cx);
         let rates = flag_rates(rows, me, RECENT_MATCHES);
         let played: Vec<MatchId> = rates.iter().map(|rate| rate.match_id).collect();
         let mistakes = me
-            .map(|me| mistakes_by_kind(list.judgments(), me, &played))
+            .map(|me| mistakes_by_kind(library.user.read(cx).judgments(), me, &played))
             .unwrap_or_default();
         Self {
             rows,
@@ -80,9 +80,10 @@ impl Workspace {
     pub(super) fn home_screen(&self, library: &Library, cx: &Context<Self>) -> AnyElement {
         let board = Board::of(library, cx);
         let watched = library
-            .focus
+            .user
             .read(cx)
-            .current_focus()
+            .habits()
+            .current()
             .and_then(|focus| focus.plan.flag);
         let right = style::column()
             .flex_1()
@@ -122,7 +123,7 @@ impl Workspace {
         if board.rows.is_empty() {
             return tile.child(empty_library(cx));
         }
-        let judgments = library.list.read(cx).judgments();
+        let judgments = library.user.read(cx).judgments();
         let Some(next) = up_next(board.rows, board.me, judgments) else {
             return tile.child(caught_up(cx));
         };
@@ -172,7 +173,7 @@ impl Workspace {
     fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
         let to_focus = cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Focus, cx));
         let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
-        let Some(focus) = library.focus.read(cx).current_focus() else {
+        let Some(focus) = library.user.read(cx).habits().current() else {
             return tile
                 .child(style::group_label("Your focus", cx))
                 .child(style::note("Pick one thing to work on.", cx))
@@ -268,7 +269,7 @@ impl Workspace {
     }
 
     fn recent_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
-        let judgments = library.list.read(cx).judgments();
+        let judgments = library.user.read(cx).judgments();
         let rows = board
             .rows
             .iter()
@@ -325,8 +326,8 @@ fn tile_row() -> Div {
 }
 
 fn head(library: &Library, cx: &App) -> Div {
-    let list = library.list.read(cx);
-    let who = match (list.me(), list.me_name()) {
+    let settings = library.user.read(cx).settings();
+    let who = match (settings.my_steam_id, &settings.me_name) {
         (Some(_), Some(name)) => format!("Reviewing as {name}."),
         (Some(_), None) => "Your own matches, flags and progress.".to_owned(),
         (None, _) => "Press This is me in Review to see your own progress.".to_owned(),
@@ -608,7 +609,7 @@ fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
         .filter(|row| board.rates.iter().any(|rate| rate.match_id == row.match_id))
         .cloned()
         .collect();
-    let judgments = library.list.read(cx).judgments();
+    let judgments = library.user.read(cx).judgments();
     let Some(record) = my_record(&played, board.me, judgments) else {
         return tile
             .child(style::group_label("Your record", cx))

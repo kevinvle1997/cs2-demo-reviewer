@@ -5,8 +5,8 @@ mod filters;
 
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, Settings, SettingsChange, SteamId, UpNext,
-    judged_in, map_title, matches_shown, my_record, place_after, short_day, up_next,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, judged_in,
+    map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::InputState;
@@ -20,6 +20,7 @@ use gpui_kit::{
 
 use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
+use crate::user_state::{SettingsChanged, UserState};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
 const SENTENCES_SHOWN: usize = 3;
@@ -52,18 +53,22 @@ pub(crate) struct LibraryPanel {
     search: Option<Entity<InputState>>,
     _typed: Option<Subscription>,
     map_art: BTreeMap<String, Arc<RenderImage>>,
-    me: Option<SteamId>,
-    judgments: Judgments,
+    user: Entity<UserState>,
     marks: Vec<FlagMark>,
-    me_found: Option<MeFound>,
-    me_name: Option<String>,
     arrived: Option<(MatchId, u32)>,
     arrivals: u32,
 }
 
 impl LibraryPanel {
-    pub(crate) fn new(store: StoreHandle) -> Self {
+    pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
         store.ask(StoreRequest::ListMatches);
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&user, |list, user, changed: &SettingsChanged, cx| {
+            if user.read(cx).settings().my_steam_id != changed.before.my_steam_id {
+                list.refresh_shown(cx);
+            }
+        })
+        .detach();
         Self {
             store,
             matches: None,
@@ -77,27 +82,11 @@ impl LibraryPanel {
             search: None,
             _typed: None,
             map_art: BTreeMap::new(),
-            me: None,
-            judgments: Judgments::default(),
+            user,
             marks: Vec::new(),
-            me_found: None,
-            me_name: None,
             arrived: None,
             arrivals: 0,
         }
-    }
-
-    pub(crate) fn show_me(&mut self, settings: &Settings, cx: &mut Context<Self>) {
-        self.me = settings.my_steam_id;
-        self.me_found = settings.me_found;
-        self.me_name.clone_from(&settings.me_name);
-        self.refresh_shown();
-        cx.notify();
-    }
-
-    pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
-        self.judgments = judgments;
-        cx.notify();
     }
 
     pub(crate) fn show_marks(&mut self, marks: Vec<FlagMark>, cx: &mut Context<Self>) {
@@ -106,29 +95,22 @@ impl LibraryPanel {
     }
 
     /// The user's flags across the library; `None` until the user is known.
-    pub(crate) fn my_flags(&self) -> Option<MyFlags<'_>> {
+    pub(crate) fn my_flags<'a>(&'a self, cx: &'a App) -> Option<MyFlags<'a>> {
+        let user = self.user.read(cx);
         Some(MyFlags {
             rows: self.matches(),
             marks: &self.marks,
-            judgments: &self.judgments,
-            me: self.me?,
+            judgments: user.judgments(),
+            me: user.settings().my_steam_id?,
         })
     }
 
-    pub(crate) fn me(&self) -> Option<SteamId> {
-        self.me
+    fn me(&self, cx: &App) -> Option<SteamId> {
+        self.user.read(cx).settings().my_steam_id
     }
 
-    pub(crate) fn me_name(&self) -> Option<&str> {
-        self.me_name.as_deref()
-    }
-
-    pub(crate) fn me_found(&self) -> Option<MeFound> {
-        self.me_found
-    }
-
-    pub(crate) fn judgments(&self) -> &Judgments {
-        &self.judgments
+    fn judgments<'a>(&self, cx: &'a App) -> &'a Judgments {
+        self.user.read(cx).judgments()
     }
 
     pub(crate) fn matches(&self) -> &[MatchRow] {
@@ -147,16 +129,17 @@ impl LibraryPanel {
         self.matches().get(*self.shown.get(place)?)
     }
 
-    fn refresh_shown(&mut self) {
-        self.shown = matches_shown(self.matches(), &self.query, self.me);
+    fn refresh_shown(&mut self, cx: &App) {
+        self.shown = matches_shown(self.matches(), &self.query, self.me(cx));
         self.highlighted = None;
     }
 
-    pub(crate) fn open_up_next(&self) {
+    pub(crate) fn open_up_next(&self, cx: &App) {
         let Some(rows) = self.matches.as_deref() else {
             return;
         };
-        let next = up_next(rows, self.me, &self.judgments).and_then(|next| rows.get(next.row));
+        let next =
+            up_next(rows, self.me(cx), self.judgments(cx)).and_then(|next| rows.get(next.row));
         if let Some(row) = next {
             self.store.ask(StoreRequest::OpenMatch(row.match_id));
         }
@@ -211,7 +194,7 @@ impl LibraryPanel {
             Some(newest.match_id)
         });
         self.matches = Some(matches);
-        self.refresh_shown();
+        self.refresh_shown(cx);
         if let Some(match_id) = new {
             self.say_arrived(match_id, cx);
         }
@@ -244,7 +227,7 @@ impl LibraryPanel {
         let row = self.matches().iter().find(|row| row.match_id == match_id)?;
         let (store, map) = (self.store.clone(), map_title(&row.map));
         let closer = panel.clone();
-        let text = match row.line_of(self.me) {
+        let text = match row.line_of(self.me(cx)) {
             Some(line) if line.flags > 0 => {
                 format!("{map} is ready. {} to look at.", flags_text(line.flags))
             }
@@ -277,13 +260,13 @@ impl LibraryPanel {
 
     fn up_next_card(&self, cx: &Context<Self>) -> Option<Div> {
         let matches = self.matches.as_deref().filter(|rows| !rows.is_empty())?;
-        let Some(next) = up_next(matches, self.me, &self.judgments) else {
+        let Some(next) = up_next(matches, self.me(cx), self.judgments(cx)) else {
             return Some(caught_up_card(cx));
         };
         let row = matches.get(next.row)?;
         let (store, match_id) = (self.store.clone(), row.match_id);
         let (label, left) = up_next_words(next, row);
-        let result = match row.line_of(self.me) {
+        let result = match row.line_of(self.me(cx)) {
             Some(line) => result(row, line, cx),
             None => style::score(row.score.team_a, row.score.team_b, cx),
         };
@@ -317,8 +300,9 @@ impl LibraryPanel {
     }
 
     fn who_line(&self, cx: &Context<Self>) -> Option<Div> {
-        let how = self.me_found?;
-        let text = match (how, &self.me_name) {
+        let settings = self.user.read(cx).settings();
+        let how = settings.me_found?;
+        let text = match (how, &settings.me_name) {
             (MeFound::SteamSignIn, Some(name)) => {
                 format!("Reviewing as {name}, the account signed in to Steam.")
             }
@@ -397,7 +381,7 @@ impl LibraryPanel {
     }
 
     fn result_cells(&self, row: &MatchRow, cx: &Context<Self>) -> Vec<Div> {
-        let Some(line) = row.line_of(self.me) else {
+        let Some(line) = row.line_of(self.me(cx)) else {
             let score = style::score(row.score.team_a, row.score.team_b, cx);
             return vec![
                 cell(RESULT_COLUMN_WIDTH).child(score),
@@ -413,7 +397,7 @@ impl LibraryPanel {
         } else {
             flags.text_color(style::quiet_color(cx))
         };
-        let judged = judged_in(&self.judgments, row.match_id, line);
+        let judged = judged_in(self.judgments(cx), row.match_id, line);
         vec![
             cell(RESULT_COLUMN_WIDTH).child(result(row, line, cx)),
             cell(KD_COLUMN_WIDTH).child(kills_deaths(line.kills.into(), line.deaths.into(), cx)),
@@ -506,7 +490,7 @@ impl LibraryPanel {
             .matches
             .as_deref()
             .filter(|matches| !matches.is_empty())?;
-        let Some(record) = my_record(matches, self.me, &self.judgments) else {
+        let Some(record) = my_record(matches, self.me(cx), self.judgments(cx)) else {
             return Some(style::note(
                 "Open a match and press This is me in Review to see your own stats.",
                 cx,
