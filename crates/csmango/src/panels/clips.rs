@@ -150,23 +150,7 @@ impl ClipsPanel {
             return;
         };
         let lines = clip_lines(&shown.clips);
-        let recorded = |place: &usize| {
-            lines
-                .get(*place)
-                .is_some_and(|line| is_recorded(line.own, shown))
-        };
-        let mut place = self.selected;
-        let found = loop {
-            match place_after(place, step, lines.len()) {
-                Some(next) if Some(next) != place => {
-                    if recorded(&next) {
-                        break Some(next);
-                    }
-                    place = Some(next);
-                }
-                _ => break None,
-            }
-        };
+        let found = recorded_after(self.selected, step, &lines, shown);
         let Some(found) = found else {
             return;
         };
@@ -297,22 +281,27 @@ impl ClipsPanel {
         let Some(shown) = &self.shown else {
             return;
         };
-        let views = [("My view", Some(line.own)), ("Killer's view", line.killer)];
-        let clips = views
-            .into_iter()
-            .filter_map(|(label, clip)| {
-                let clip = clip.filter(|clip| is_recorded(*clip, shown))?;
-                let file = shown.files.get(clip)?.clone();
-                Some(ClipToPlay { label, file })
-            })
-            .collect::<Vec<_>>();
+        let clips = clips_of(line, shown);
         if clips.is_empty() {
             return;
         }
+        let lines = clip_lines(&shown.clips);
+        let next = recorded_after(self.selected, ListStep::Next, &lines, shown)
+            .filter(|next| Some(*next) != self.selected)
+            .and_then(|next| lines.get(next));
+        let next_clip = next
+            .map(|next| {
+                clips_of(next, shown)
+                    .into_iter()
+                    .map(|clip| clip.file)
+                    .collect()
+            })
+            .unwrap_or_default();
         let play = ClipsToPlay {
             title: line.title.clone().into(),
             clips,
             tools: shown.tools.clone(),
+            next_clip,
         };
         self.replay_panel
             .update(cx, |panel, cx| panel.play_clips(play, window, cx));
@@ -422,6 +411,44 @@ impl ClipsPanel {
         });
         body.child(head).child(list.children(rows))
     }
+}
+
+/// The next or previous death with a recorded clip, skipping the others.
+fn recorded_after(
+    from: Option<usize>,
+    step: ListStep,
+    lines: &[ClipLine],
+    shown: &ClipsShown,
+) -> Option<usize> {
+    let recorded = |place: usize| {
+        lines
+            .get(place)
+            .is_some_and(|line| is_recorded(line.own, shown))
+    };
+    let mut place = from;
+    loop {
+        match place_after(place, step, lines.len()) {
+            Some(next) if Some(next) != place => {
+                if recorded(next) {
+                    return Some(next);
+                }
+                place = Some(next);
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn clips_of(line: &ClipLine, shown: &ClipsShown) -> Vec<ClipToPlay> {
+    let views = [("My view", Some(line.own)), ("Killer's view", line.killer)];
+    views
+        .into_iter()
+        .filter_map(|(label, clip)| {
+            let clip = clip.filter(|clip| is_recorded(*clip, shown))?;
+            let file = shown.files.get(clip)?.clone();
+            Some(ClipToPlay { label, file })
+        })
+        .collect()
 }
 
 fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {

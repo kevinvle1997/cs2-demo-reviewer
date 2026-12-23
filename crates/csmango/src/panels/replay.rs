@@ -181,14 +181,15 @@ impl ReplayPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut full = None;
-        if let Some((player, _)) = self.clip_player.take() {
-            full = player.update(cx, |player, cx| player.hand_on(window, cx));
-        }
+        let handed = self
+            .clip_player
+            .take()
+            .map(|(player, _)| player.update(cx, |player, _| player.hand_on(window)))
+            .unwrap_or_default();
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
-        let player = cx.new(|cx| ClipPlayer::new(play, full, window, cx));
+        let player = cx.new(|cx| ClipPlayer::new(play, handed, cx));
         let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
             if matches!(event, ClipPlayerEvent::Closed) {
                 panel.clip_player = None;
