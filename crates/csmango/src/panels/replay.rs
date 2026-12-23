@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -19,7 +20,7 @@ use gpui_kit::{
 };
 
 use crate::frame_loop::FrameLoop;
-use crate::panels::clip_player::{ClipPlayer, ClipPlayerEvent, ClipsToPlay};
+use crate::panels::clip_player::{ClipPlayer, ClipPlayerEvent, ClipsReadEarly, ClipsToPlay};
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
 use crate::panels::replay_side::{
     HudLine, hud, kill_feed, roster_overlay, round_story, timeline_strip,
@@ -65,6 +66,7 @@ pub(crate) struct ReplayPanel {
     shows_players: bool,
     flagged_rounds: Vec<u16>,
     clip_player: Option<(Entity<ClipPlayer>, Subscription)>,
+    clips_read_early: ClipsReadEarly,
     _scrubbed: Subscription,
 }
 
@@ -98,6 +100,7 @@ impl ReplayPanel {
             shows_players: false,
             flagged_rounds: Vec::new(),
             clip_player: None,
+            clips_read_early: ClipsReadEarly::default(),
             _scrubbed: scrubbed,
         }
     }
@@ -108,6 +111,7 @@ impl ReplayPanel {
         self.asked_round = None;
         self.scrub_is_stale = true;
         self.clip_player = None;
+        self.clips_read_early.forget();
         *self.replay.borrow_mut() = Replay::new(opened.opened);
         cx.notify();
     }
@@ -185,7 +189,8 @@ impl ReplayPanel {
             .clip_player
             .take()
             .map(|(player, _)| player.update(cx, |player, _| player.hand_on(window)))
-            .unwrap_or_default();
+            .unwrap_or_default()
+            .with_read_early(&mut self.clips_read_early);
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
@@ -198,6 +203,17 @@ impl ReplayPanel {
         });
         self.clip_player = Some((player, closed));
         cx.notify();
+    }
+
+    /// Starts reading a death's clips before Play here, unless a player
+    /// already shows them or is full screen, where N reads ahead itself.
+    pub(crate) fn read_clips_early(&mut self, files: &[PathBuf], tools: &Path, cx: &App) {
+        let player = self.clip_player.as_ref().map(|(player, _)| player.read(cx));
+        let needless = player.is_some_and(|player| player.is_full() || player.plays(files));
+        if needless {
+            return;
+        }
+        self.clips_read_early.read(files, tools);
     }
 
     pub(crate) fn close_what_lies_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {

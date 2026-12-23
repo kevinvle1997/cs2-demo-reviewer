@@ -62,6 +62,44 @@ pub(crate) struct HandedOn {
     readings: Vec<Reading>,
 }
 
+impl HandedOn {
+    pub(crate) fn with_read_early(mut self, early: &mut ClipsReadEarly) -> Self {
+        self.readings.append(&mut early.readings);
+        self
+    }
+}
+
+/// The open death's clips, read while the user looks at the row so that
+/// Play here starts at once: FFmpeg takes 0.2 to 0.4 s to its first frame.
+#[derive(Default)]
+pub(crate) struct ClipsReadEarly {
+    readings: Vec<Reading>,
+}
+
+impl ClipsReadEarly {
+    pub(crate) fn read(&mut self, files: &[PathBuf], tools: &std::path::Path) {
+        self.readings
+            .retain(|reading| files.iter().any(|file| reading.is_of(file, SIDE_BY_SIDE)));
+        let missing: Vec<&PathBuf> = files
+            .iter()
+            .filter(|file| {
+                !self
+                    .readings
+                    .iter()
+                    .any(|reading| reading.is_of(file, SIDE_BY_SIDE))
+            })
+            .collect();
+        for file in missing {
+            self.readings
+                .push(Reading::start(file.clone(), tools, SIDE_BY_SIDE));
+        }
+    }
+
+    pub(crate) fn forget(&mut self) {
+        self.readings.clear();
+    }
+}
+
 pub(crate) enum ClipPlayerEvent {
     Closed,
     FullScreen,
@@ -328,6 +366,12 @@ impl ClipPlayer {
 
     pub(crate) fn is_full(&self) -> bool {
         self.full
+    }
+
+    pub(crate) fn plays(&self, files: &[PathBuf]) -> bool {
+        files
+            .iter()
+            .all(|file| self.views.iter().any(|view| &view.file == file))
     }
 
     pub(crate) fn switch_view(&mut self, cx: &mut Context<Self>) {
@@ -702,5 +746,33 @@ impl Render for ClipPlayer {
                     .children(views),
             )
             .child(self.controls(cx))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+
+    use super::*;
+
+    fn files_read(early: &ClipsReadEarly) -> Vec<&Path> {
+        early.readings.iter().map(Reading::file).collect()
+    }
+
+    #[test]
+    fn reading_early_keeps_the_views_asked_again_and_drops_the_rest() {
+        let tools = Path::new("no-tools-here");
+        let (own, killer, next) = (
+            PathBuf::from("r4_own.mp4"),
+            PathBuf::from("r4_killer.mp4"),
+            PathBuf::from("r8_own.mp4"),
+        );
+        let mut early = ClipsReadEarly::default();
+        early.read(&[own.clone(), killer.clone()], tools);
+        assert_eq!(files_read(&early), [own.as_path(), killer.as_path()]);
+        early.read(&[killer.clone(), next.clone()], tools);
+        assert_eq!(files_read(&early), [killer.as_path(), next.as_path()]);
+        early.forget();
+        assert!(early.readings.is_empty());
     }
 }
