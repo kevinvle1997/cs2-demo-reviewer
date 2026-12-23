@@ -1,6 +1,7 @@
 mod activity;
 mod aim;
 mod aim_canvas;
+mod clip_frames;
 mod clip_player;
 mod clips;
 pub(crate) mod focus;

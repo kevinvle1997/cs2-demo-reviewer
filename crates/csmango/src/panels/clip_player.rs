@@ -2,28 +2,43 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use csmango_driver_os::open_video_driver;
 use csmango_engine::{
-    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameFormat, FramePixels, FramesHeld,
-    PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_JPEG_QUALITY, PLAYER_WIDTH, PlayerSpeed,
-    VideoAsk, VideoFrame,
+    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FramesHeld, PLAYER_FRAMES_PER_SECOND,
+    PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed,
 };
-use futures_channel::mpsc::{UnboundedSender, unbounded};
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
-    App, Bounds, Context, Corners, Div, EventEmitter, FontWeight, Image, ImageFormat, IntoElement,
-    ParentElement as _, Pixels, Render, RenderImage, SharedString, Styled as _, Window, canvas,
-    div, fill, point, px, size,
+    App, Bounds, Context, Corners, Div, EventEmitter, FontWeight, IntoElement, ParentElement as _,
+    Pixels, Render, RenderImage, SharedString, Styled as _, SvgRenderer, Window, canvas, div, fill,
+    point, px, size,
 };
 
+use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading};
 use crate::style::{self, Ic};
 
-const FILE_HEADER_BYTES: u32 = 14;
-const INFO_HEADER_BYTES: u32 = 40;
-const BITS_PER_PIXEL: u16 = 32;
 const VIEW_GAP: f32 = 12.0;
 const SPEEDS: [PlayerSpeed; 3] = [PlayerSpeed::Quarter, PlayerSpeed::Half, PlayerSpeed::Normal];
+/// Frames decoded ahead of the clock while it plays: a frame lasts 33 ms
+/// at 1x and a full-size decode can take 30 ms on a slow PC.
+const DECODED_AHEAD: usize = 2;
+/// Readings kept for N and P in full screen: the clip before and the clip
+/// after, two views each, about 30 MB a view.
+const SPARE_READINGS: usize = 4;
+/// Frames behind the clock that may stand in while its own frame decodes:
+/// on a slow PC the clock moves on before a decode comes back.
+const STAND_IN_FRAMES: usize = 8;
+/// "Loading clip…" waits this long: a clip read ahead shows within a few
+/// frames, and a note flashed for that long reads as a flicker.
+const LOADING_NOTE_AFTER: Duration = Duration::from_millis(300);
+const SIDE_BY_SIDE: FrameSize = FrameSize {
+    width: PLAYER_WIDTH,
+    height: PLAYER_HEIGHT,
+};
+const FULL_SCREEN: FrameSize = FrameSize {
+    width: FULL_PLAYER_WIDTH,
+    height: FULL_PLAYER_HEIGHT,
+};
 
 pub(crate) struct ClipToPlay {
     pub(crate) label: &'static str,
@@ -34,6 +49,17 @@ pub(crate) struct ClipsToPlay {
     pub(crate) title: SharedString,
     pub(crate) clips: Vec<ClipToPlay>,
     pub(crate) tools: PathBuf,
+    /// The next recorded death's views, read ahead in full screen so N
+    /// shows them at once.
+    pub(crate) next_clip: Vec<PathBuf>,
+}
+
+/// What a player leaves to the one that takes its place: whether it was
+/// full screen, on which view, and every frame it had read.
+#[derive(Default)]
+pub(crate) struct HandedOn {
+    full: Option<usize>,
+    readings: Vec<Reading>,
 }
 
 pub(crate) enum ClipPlayerEvent {
@@ -41,17 +67,193 @@ pub(crate) enum ClipPlayerEvent {
     FullScreen,
 }
 
+struct OnShow {
+    jpeg: Jpeg,
+    image: Arc<RenderImage>,
+}
+
 struct View {
     label: &'static str,
     file: PathBuf,
-    frames: Vec<Image>,
-    complete: bool,
-    on_show: Option<(usize, Arc<RenderImage>)>,
+    reading: Reading,
+    /// The same view at the size asked for last. The old frames stay on
+    /// show until it reaches the clock, so a size change never blanks it.
+    coming: Option<Reading>,
+    decoder: Decoder,
+    on_show: Option<OnShow>,
+    decoded: Vec<Decoded>,
+    asked: Vec<Jpeg>,
 }
 
 impl View {
+    fn new(clip: ClipToPlay, reading: Reading, svg_renderer: SvgRenderer) -> Self {
+        Self {
+            label: clip.label,
+            file: clip.file,
+            reading,
+            coming: None,
+            decoder: Decoder::start(svg_renderer),
+            on_show: None,
+            decoded: Vec::new(),
+            asked: Vec::new(),
+        }
+    }
+
     fn failed(&self) -> bool {
-        self.complete && self.frames.is_empty()
+        self.reading.is_complete() && self.reading.frames().is_empty() && self.coming.is_none()
+    }
+
+    fn read_at(&mut self, size: FrameSize, tools: &std::path::Path) {
+        if self.reading.is_of(&self.file, size) {
+            self.coming = None;
+            return;
+        }
+        let asked_already = self
+            .coming
+            .as_ref()
+            .is_some_and(|coming| coming.is_of(&self.file, size));
+        if !asked_already {
+            self.coming = Some(Reading::start(self.file.clone(), tools, size));
+        }
+    }
+
+    /// True when the screen has news: a first frame, the end of the clip,
+    /// or the frames at a new size taking over.
+    fn take_arrived(&mut self, frame: usize) -> bool {
+        let mut news = self.reading.take_arrived();
+        if let Some(coming) = &mut self.coming {
+            coming.take_arrived();
+        }
+        news |= self.take_over_when_caught_up(frame);
+        for decoded in self.decoder.take_decoded() {
+            self.asked.retain(|jpeg| !decoded.is_of(jpeg));
+            self.decoded.push(decoded);
+        }
+        news
+    }
+
+    fn take_over_when_caught_up(&mut self, frame: usize) -> bool {
+        // A size that would not read leaves the frames there are on show.
+        self.coming
+            .take_if(|coming| coming.is_complete() && coming.frames().is_empty());
+        let caught_up = self
+            .coming
+            .take_if(|coming| coming.is_complete() || coming.frames().len() > frame);
+        let Some(coming) = caught_up else {
+            return false;
+        };
+        self.reading = coming;
+        true
+    }
+
+    /// Puts the clock's frame on show once it is decoded, and asks for it
+    /// and the frames after it. True when the picture changed.
+    fn bring_up(&mut self, frame: usize, ahead: usize, stale: &mut Vec<Arc<RenderImage>>) -> bool {
+        let frames = self.reading.frames();
+        let Some(last) = frames.len().checked_sub(1) else {
+            return false;
+        };
+        let frame = frame.min(last);
+        let first = frame.saturating_sub(STAND_IN_FRAMES);
+        let usable = frames[first..=(frame + ahead).min(last)].to_vec();
+        let (behind, wanted) = usable.split_at(frame - first);
+        let shown = self.show_newest(behind, wanted, stale);
+        let (kept, dropped): (Vec<Decoded>, Vec<Decoded>) = std::mem::take(&mut self.decoded)
+            .into_iter()
+            .partition(|decoded| usable.iter().any(|jpeg| decoded.is_of(jpeg)));
+        self.decoded = kept;
+        stale.extend(dropped.into_iter().filter_map(|decoded| decoded.image));
+        self.ask_for(wanted);
+        shown
+    }
+
+    /// Shows the clock's frame or, while it decodes, the newest decoded
+    /// frame before it, unless what is on show is newer still.
+    fn show_newest(
+        &mut self,
+        behind: &[Jpeg],
+        wanted: &[Jpeg],
+        stale: &mut Vec<Arc<RenderImage>>,
+    ) -> bool {
+        let up_to_the_clock: Vec<&Jpeg> = behind.iter().chain(wanted.first()).collect();
+        let newest = up_to_the_clock
+            .iter()
+            .enumerate()
+            .rev()
+            .find_map(|(place, jpeg)| {
+                // A frame that would not decode stays in `decoded` so it is not
+                // asked for again, and is never shown.
+                let found = self
+                    .decoded
+                    .iter()
+                    .position(|decoded| decoded.is_of(jpeg) && decoded.image.is_some())?;
+                Some((place, found))
+            });
+        let Some((place, found)) = newest else {
+            return false;
+        };
+        let on_show_at = self.on_show.as_ref().and_then(|shown| {
+            up_to_the_clock
+                .iter()
+                .position(|jpeg| Arc::ptr_eq(jpeg, &shown.jpeg))
+        });
+        if on_show_at.is_some_and(|on_show_at| on_show_at >= place) {
+            return false;
+        }
+        let decoded = self.decoded.swap_remove(found);
+        let Some(image) = decoded.image else {
+            return false;
+        };
+        let old = self.on_show.replace(OnShow {
+            jpeg: decoded.jpeg,
+            image,
+        });
+        stale.extend(old.map(|old| old.image));
+        true
+    }
+
+    fn ask_for(&mut self, wanted: &[Jpeg]) {
+        let missing: Vec<Jpeg> = wanted
+            .iter()
+            .filter(|jpeg| !self.is_decoded(jpeg))
+            .cloned()
+            .collect();
+        let asked_already = missing
+            .iter()
+            .all(|jpeg| self.asked.iter().any(|asked| Arc::ptr_eq(asked, jpeg)));
+        if asked_already {
+            return;
+        }
+        self.decoder.ask(missing.clone());
+        self.asked = missing;
+    }
+
+    fn is_on_show(&self, jpeg: &Jpeg) -> bool {
+        self.on_show
+            .as_ref()
+            .is_some_and(|shown| Arc::ptr_eq(&shown.jpeg, jpeg))
+    }
+
+    fn is_decoded(&self, jpeg: &Jpeg) -> bool {
+        self.is_on_show(jpeg) || self.decoded.iter().any(|decoded| decoded.is_of(jpeg))
+    }
+
+    fn is_waiting(&self, frame: usize) -> bool {
+        let frames = self.reading.frames();
+        let behind = frames
+            .get(frame.min(frames.len().saturating_sub(1)))
+            .is_some_and(|jpeg| !self.is_decoded(jpeg));
+        behind || !self.reading.is_complete() || self.coming.is_some() || !self.asked.is_empty()
+    }
+
+    fn has_begun(&self) -> bool {
+        !self.reading.frames().is_empty() || self.reading.is_complete()
+    }
+
+    fn into_readings(self, stale: &mut Vec<Arc<RenderImage>>) -> impl Iterator<Item = Reading> {
+        stale.extend(self.on_show.map(|shown| shown.image));
+        stale.extend(self.decoded.into_iter().filter_map(|decoded| decoded.image));
+        std::iter::once(self.reading).chain(self.coming)
     }
 }
 
@@ -59,72 +261,52 @@ pub(crate) struct ClipPlayer {
     title: SharedString,
     views: Vec<View>,
     tools: PathBuf,
-    reading: u32,
+    next_clip: Vec<PathBuf>,
+    spare: Vec<Reading>,
     full: bool,
     shown: usize,
     clock: ClipClock,
     last_tick: Option<Instant>,
     tick_requested: bool,
     stale: Vec<Arc<RenderImage>>,
+    started: Instant,
+    loading_note_shown: bool,
 }
 
 impl EventEmitter<ClipPlayerEvent> for ClipPlayer {}
 
 impl ClipPlayer {
-    pub(crate) fn new(
-        play: ClipsToPlay,
-        full: Option<usize>,
-        window: &Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
+    pub(crate) fn new(play: ClipsToPlay, handed: HandedOn, cx: &mut Context<Self>) -> Self {
         let mut clock = ClipClock::new(PLAYER_FRAMES_PER_SECOND);
         clock.playing = true;
-        let views = play
+        let full = handed.full.is_some();
+        let size = size_for(full);
+        let mut readings = handed.readings;
+        let views: Vec<View> = play
             .clips
             .into_iter()
-            .map(|clip| View {
-                label: clip.label,
-                file: clip.file,
-                frames: Vec::new(),
-                complete: false,
-                on_show: None,
+            .map(|clip| {
+                let reading = take_reading(&mut readings, &clip.file, size)
+                    .unwrap_or_else(|| Reading::start(clip.file.clone(), &play.tools, size));
+                View::new(clip, reading, cx.svg_renderer())
             })
             .collect();
-        let mut player = Self {
+        let spare = if full { readings } else { Vec::new() };
+        let shown = handed.full.unwrap_or(0).min(views.len().saturating_sub(1));
+        Self {
             title: play.title,
             views,
             tools: play.tools,
-            reading: 0,
-            full: full.is_some(),
-            shown: 0,
+            next_clip: play.next_clip,
+            spare,
+            full,
+            shown,
             clock,
             last_tick: None,
             tick_requested: false,
             stale: Vec::new(),
-        };
-        player.shown = full.unwrap_or(0).min(player.views.len().saturating_sub(1));
-        player.read_all(window, cx);
-        player
-    }
-
-    fn read_all(&mut self, window: &Window, cx: &mut Context<Self>) {
-        self.reading = self.reading.wrapping_add(1);
-        let size = if self.full {
-            (FULL_PLAYER_WIDTH, FULL_PLAYER_HEIGHT)
-        } else {
-            (PLAYER_WIDTH, PLAYER_HEIGHT)
-        };
-        for (place, view) in self.views.iter_mut().enumerate() {
-            view.frames.clear();
-            view.complete = false;
-            self.stale
-                .extend(view.on_show.take().map(|(_, image)| image));
-            let reading = Reading {
-                place,
-                number: self.reading,
-                size,
-            };
-            read_clip(reading, view.file.clone(), self.tools.clone(), window, cx);
+            started: Instant::now(),
+            loading_note_shown: false,
         }
     }
 
@@ -133,8 +315,13 @@ impl ClipPlayer {
         if window.is_fullscreen() != self.full {
             window.toggle_fullscreen();
         }
-        self.free_stale(window);
-        self.read_all(window, cx);
+        let size = size_for(self.full);
+        for view in &mut self.views {
+            view.read_at(size, &self.tools);
+        }
+        if !self.full {
+            self.spare.clear();
+        }
         cx.emit(ClipPlayerEvent::FullScreen);
         cx.notify();
     }
@@ -157,36 +344,15 @@ impl ClipPlayer {
 
     fn held(&self) -> FramesHeld {
         let readable = self.views.iter().filter(|view| !view.failed());
-        let held = readable.clone().map(|view| view.frames.len()).min();
+        let held = readable.map(|view| view.reading.frames().len()).min();
         FramesHeld {
             held: held.unwrap_or(0),
-            complete: self.views.iter().all(|view| view.complete),
+            complete: self.views.iter().all(|view| view.reading.is_complete()),
         }
     }
 
-    fn took_frame(&mut self, reading: Reading, frame: Image, cx: &mut Context<Self>) {
-        if reading.number != self.reading {
-            return;
-        }
-        let Some(view) = self.views.get_mut(reading.place) else {
-            return;
-        };
-        view.frames.push(frame);
-        // The first frame replaces "Loading clip…"; later ones are
-        // shown by the clock, which redraws on its own.
-        if view.frames.len() == 1 {
-            cx.notify();
-        }
-    }
-
-    fn read_to_the_end(&mut self, reading: Reading, cx: &mut Context<Self>) {
-        if reading.number != self.reading {
-            return;
-        }
-        if let Some(view) = self.views.get_mut(reading.place) {
-            view.complete = true;
-        }
-        cx.notify();
+    fn frame(&self) -> usize {
+        self.clock.frame(self.held().held)
     }
 
     pub(crate) fn toggle_playing(&mut self, cx: &mut Context<Self>) {
@@ -212,21 +378,21 @@ impl ClipPlayer {
         cx.notify();
     }
 
-    pub(crate) fn hand_on(&mut self, window: &mut Window, _: &mut Context<Self>) -> Option<usize> {
-        for view in &mut self.views {
-            self.stale
-                .extend(view.on_show.take().map(|(_, image)| image));
+    pub(crate) fn hand_on(&mut self, window: &mut Window) -> HandedOn {
+        let mut readings = Vec::new();
+        for view in self.views.drain(..) {
+            readings.extend(view.into_readings(&mut self.stale));
         }
+        readings.append(&mut self.spare);
         self.free_stale(window);
-        self.full.then_some(self.shown)
+        HandedOn {
+            full: self.full.then_some(self.shown),
+            readings,
+        }
     }
 
     pub(crate) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for view in &mut self.views {
-            self.stale
-                .extend(view.on_show.take().map(|(_, image)| image));
-        }
-        self.free_stale(window);
+        drop(self.hand_on(window));
         if self.full && window.is_fullscreen() {
             window.toggle_fullscreen();
         }
@@ -240,7 +406,9 @@ impl ClipPlayer {
     }
 
     fn request_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.clock.playing {
+        let frame = self.frame();
+        let waiting = self.views.iter().any(|view| view.is_waiting(frame));
+        if !self.clock.playing && !waiting {
             self.last_tick = None;
             return;
         }
@@ -249,41 +417,95 @@ impl ClipPlayer {
         }
         self.tick_requested = true;
         let player = cx.weak_entity();
-        window.on_next_frame(move |_, cx: &mut App| {
-            player.update(cx, |player, cx| player.tick(cx)).ok();
+        window.on_next_frame(move |window, cx: &mut App| {
+            player.update(cx, |player, cx| player.tick(window, cx)).ok();
         });
     }
 
-    fn tick(&mut self, cx: &mut Context<Self>) {
+    /// Redraws only when the picture, the clock's frame or what was read
+    /// changed: the clock runs at 30 frames a second, the screen at up to
+    /// 240.
+    fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.tick_requested = false;
+        let (frame_before, playing_before) = (self.frame(), self.clock.playing);
+        let mut news = false;
+        for view in &mut self.views {
+            news |= view.take_arrived(frame_before);
+        }
+        self.advance_clock();
+        let frame = self.frame();
+        let ahead = if self.clock.playing { DECODED_AHEAD } else { 0 };
+        for view in &mut self.views {
+            news |= view.bring_up(frame, ahead, &mut self.stale);
+        }
+        news |= frame != frame_before || playing_before != self.clock.playing;
+        self.read_ahead();
+        self.free_stale(window);
+        news |= self.loading_note_is_due() && !self.loading_note_shown;
+        if news {
+            cx.notify();
+        } else {
+            self.request_tick(window, cx);
+        }
+    }
+
+    fn loading_note_is_due(&self) -> bool {
+        let loading = self
+            .views
+            .iter()
+            .any(|view| view.on_show.is_none() && !view.failed());
+        loading && self.started.elapsed() >= LOADING_NOTE_AFTER
+    }
+
+    fn advance_clock(&mut self) {
+        // The clip starts when its first picture shows, not when it was asked for.
+        let on_show = self
+            .views
+            .iter()
+            .all(|view| view.failed() || view.on_show.is_some());
+        if !on_show {
+            return;
+        }
         let now = Instant::now();
         let elapsed = self
             .last_tick
             .map_or(Duration::ZERO, |last| now.duration_since(last));
-        self.last_tick = Some(now);
+        self.last_tick = self.clock.playing.then_some(now);
         self.clock.advance(elapsed, self.held());
-        cx.notify();
     }
 
-    fn bring_frames_up(&mut self, cx: &App) {
-        let frame = self.clock.frame(self.held().held);
-        for view in &mut self.views {
-            let Some(last) = view.frames.len().checked_sub(1) else {
-                continue;
-            };
-            let wanted = frame.min(last);
-            if view.on_show.as_ref().is_some_and(|(at, _)| *at == wanted) {
-                continue;
-            }
-            let Some(image) = view.frames.get(wanted) else {
-                continue;
-            };
-            let Ok(texture) = image.to_image_data(cx.svg_renderer()) else {
-                continue;
-            };
-            let old = view.on_show.replace((wanted, texture));
-            self.stale.extend(old.map(|(_, image)| image));
+    /// In full screen, starts reading the next clip once this one shows,
+    /// and keeps the clip before, so N and P switch without a wait.
+    fn read_ahead(&mut self) {
+        if !self.full || !self.views.iter().all(View::has_begun) {
+            return;
         }
+        let missing: Vec<PathBuf> = self
+            .next_clip
+            .iter()
+            .filter(|file| {
+                !self
+                    .spare
+                    .iter()
+                    .any(|reading| reading.is_of(file, FULL_SCREEN))
+            })
+            .cloned()
+            .collect();
+        if missing.is_empty() {
+            return;
+        }
+        let (mut next, mut others): (Vec<Reading>, Vec<Reading>) = std::mem::take(&mut self.spare)
+            .into_iter()
+            .filter(|reading| reading.size() == FULL_SCREEN)
+            .partition(|reading| self.next_clip.iter().any(|file| file == reading.file()));
+        others.truncate(SPARE_READINGS.saturating_sub(self.next_clip.len()));
+        next.extend(
+            missing
+                .into_iter()
+                .map(|file| Reading::start(file, &self.tools, FULL_SCREEN)),
+        );
+        others.append(&mut next);
+        self.spare = others;
     }
 
     fn top(&self, cx: &Context<Self>) -> Div {
@@ -387,12 +609,14 @@ impl ClipPlayer {
         format!("{now:.2} s, reading the clip")
     }
 
-    fn view(view: &View, full: bool, cx: &Context<Self>) -> Div {
+    fn view(view: &View, full: bool, loading_note: bool, cx: &Context<Self>) -> Div {
         let picture = match (&view.on_show, view.failed()) {
-            (Some((_, image)), _) => picture(image.clone(), cx).into_any_element(),
+            (Some(shown), _) => picture(shown.image.clone(), cx).into_any_element(),
             (None, true) => style::note("Can't play this clip here. Open it from the list.", cx)
                 .into_any_element(),
-            (None, false) => style::note("Loading clip…", cx).into_any_element(),
+            (None, false) => div()
+                .children(loading_note.then(|| style::note("Loading clip…", cx)))
+                .into_any_element(),
         };
         let label = (!full).then(|| style::note(view.label, cx));
         style::column()
@@ -436,116 +660,33 @@ fn fit(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-#[derive(Clone, Copy)]
-struct Reading {
-    place: usize,
-    number: u32,
-    size: (u32, u32),
+fn size_for(full: bool) -> FrameSize {
+    if full { FULL_SCREEN } else { SIDE_BY_SIDE }
 }
 
-fn read_clip(
-    reading: Reading,
-    file: PathBuf,
-    tools: PathBuf,
-    window: &Window,
-    cx: &mut Context<ClipPlayer>,
-) {
-    let (sent, mut received) = unbounded();
-    let size = reading.size;
-    let thread = std::thread::Builder::new()
-        .name("clip reader".to_owned())
-        .spawn(move || read_frames(&file, &tools, size, &sent));
-    // A thread that cannot start drops its sender: the clip reads as
-    // empty and the player says it could not be read.
-    drop(thread);
-    cx.spawn_in(window, async move |player, cx| {
-        while let Ok(frame) = received.recv().await {
-            let taken = player.update(cx, |player, cx| {
-                // An older reading stops here, and its FFmpeg with it.
-                let current = player.reading == reading.number;
-                player.took_frame(reading, frame, cx);
-                current
-            });
-            if !taken.unwrap_or(false) {
-                return;
-            }
-        }
-        player
-            .update(cx, |player, cx| player.read_to_the_end(reading, cx))
-            .ok();
-    })
-    .detach();
-}
-
-fn read_frames(
+fn take_reading(
+    readings: &mut Vec<Reading>,
     file: &std::path::Path,
-    tools: &std::path::Path,
-    (width, height): (u32, u32),
-    sent: &UnboundedSender<Image>,
-) {
-    let ask = VideoAsk {
-        file,
-        width,
-        height,
-        frames_per_second: PLAYER_FRAMES_PER_SECOND,
-        format: FrameFormat::Jpeg {
-            quality: PLAYER_JPEG_QUALITY,
-        },
-    };
-    let Ok(mut stream) = open_video_driver(tools).open(&ask) else {
-        return;
-    };
-    while let Some(frame) = stream.next_frame() {
-        let image = picture_of(frame);
-        if sent.unbounded_send(image).is_err() {
-            return;
-        }
-    }
-}
-
-fn picture_of(frame: VideoFrame) -> Image {
-    match frame.pixels {
-        FramePixels::Jpeg(jpeg) => Image::from_bytes(ImageFormat::Jpeg, jpeg),
-        FramePixels::Bgra(bgra) => {
-            Image::from_bytes(ImageFormat::Bmp, bmp(frame.width, frame.height, &bgra))
-        }
-    }
-}
-
-fn bmp(width: u32, height: u32, bgra: &[u8]) -> Vec<u8> {
-    let pixels = u32::try_from(bgra.len()).unwrap_or(u32::MAX);
-    let start = FILE_HEADER_BYTES + INFO_HEADER_BYTES;
-    let height = i32::try_from(height).unwrap_or(i32::MAX);
-    let mut bmp = Vec::with_capacity(start as usize + bgra.len());
-    bmp.extend_from_slice(b"BM");
-    bmp.extend_from_slice(&(start.saturating_add(pixels)).to_le_bytes());
-    bmp.extend_from_slice(&0_u32.to_le_bytes());
-    bmp.extend_from_slice(&start.to_le_bytes());
-    bmp.extend_from_slice(&INFO_HEADER_BYTES.to_le_bytes());
-    bmp.extend_from_slice(&width.to_le_bytes());
-    bmp.extend_from_slice(&(-height).to_le_bytes());
-    bmp.extend_from_slice(&1_u16.to_le_bytes());
-    bmp.extend_from_slice(&BITS_PER_PIXEL.to_le_bytes());
-    bmp.extend_from_slice(&0_u32.to_le_bytes());
-    bmp.extend_from_slice(&pixels.to_le_bytes());
-    bmp.extend_from_slice(&[0; 16]);
-    // Four bytes a pixel never need padding at the end of a row.
-    bmp.extend_from_slice(bgra);
-    bmp
+    size: FrameSize,
+) -> Option<Reading> {
+    let place = readings
+        .iter()
+        .position(|reading| reading.is_of(file, size))?;
+    Some(readings.swap_remove(place))
 }
 
 impl Render for ClipPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.request_tick(window, cx);
-        self.bring_frames_up(cx);
         self.free_stale(window);
-        let shown = self.shown;
+        self.loading_note_shown = self.loading_note_is_due();
+        let (shown, loading_note) = (self.shown, self.loading_note_shown);
         let views = self
             .views
             .iter()
             .enumerate()
             .filter(|(place, _)| !self.full || *place == shown)
-            .map(|(_, view)| Self::view(view, self.full, cx));
+            .map(|(_, view)| Self::view(view, self.full, loading_note, cx));
         style::column()
             .size_full()
             .px_5()
