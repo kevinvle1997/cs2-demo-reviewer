@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use serde::de::Error as _;
 use serde::{Deserialize, Deserializer, Serialize};
 
@@ -68,6 +70,70 @@ fn known_judgments<'de, D: Deserializer<'de>>(kept: D) -> Result<Vec<Judgment>, 
         .collect()
 }
 
+/// A flag named the way a judgment and a mark both name it.
+type FlagKey = (MatchId, Flag, SteamId, u16, u16);
+
+fn mark_key(mark: &FlagMark) -> FlagKey {
+    (
+        mark.match_id,
+        mark.flag,
+        mark.steam_id,
+        mark.round,
+        mark.event,
+    )
+}
+
+/// The flags the user set aside, gathered once to test many marks
+/// against: a library holds thousands of marks and judgments, and testing
+/// each mark against every judgment grows with the product of the two.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct SetAside(HashSet<FlagKey>);
+
+impl SetAside {
+    pub(crate) fn of(judgments: &Judgments) -> Self {
+        let keys = judgments
+            .judged
+            .iter()
+            .filter(|judgment| judgment.verdict == Verdict::Wrong)
+            .map(|judgment| {
+                (
+                    judgment.match_id,
+                    judgment.flag,
+                    judgment.player,
+                    judgment.round,
+                    judgment.event,
+                )
+            });
+        Self(keys.collect())
+    }
+
+    pub(crate) fn holds(&self, mark: &FlagMark) -> bool {
+        self.0.contains(&mark_key(mark))
+    }
+}
+
+/// How many flags were judged in each match for each player, gathered
+/// once to look up many matches.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct JudgedCounts(HashMap<(MatchId, SteamId), u16>);
+
+impl JudgedCounts {
+    pub(crate) fn of(judgments: &Judgments) -> Self {
+        let mut counts: HashMap<(MatchId, SteamId), u16> = HashMap::new();
+        for judgment in &judgments.judged {
+            let count = counts
+                .entry((judgment.match_id, judgment.player))
+                .or_default();
+            *count = count.saturating_add(1);
+        }
+        Self(counts)
+    }
+
+    pub(crate) fn of_player(&self, match_id: MatchId, player: SteamId) -> u16 {
+        self.0.get(&(match_id, player)).copied().unwrap_or_default()
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Judged<'a> {
     pub match_id: MatchId,
@@ -92,18 +158,6 @@ impl Judgments {
     /// under names the event and not a tick.
     pub fn dismissed(&self, of: &Judged<'_>) -> bool {
         self.verdict(of) == Some(Verdict::Wrong)
-    }
-
-    /// Whether the flag behind a mark from the index was set aside.
-    pub fn dismissed_mark(&self, mark: &FlagMark) -> bool {
-        self.judged.iter().any(|judgment| {
-            judgment.verdict == Verdict::Wrong
-                && judgment.match_id == mark.match_id
-                && judgment.flag == mark.flag
-                && judgment.player == mark.steam_id
-                && judgment.round == mark.round
-                && judgment.event == mark.event
-        })
     }
 
     pub fn verdict(&self, of: &Judged<'_>) -> Option<Verdict> {

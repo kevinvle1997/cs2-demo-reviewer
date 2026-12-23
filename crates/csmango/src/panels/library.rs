@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 mod filters;
@@ -12,12 +12,13 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::InputState;
 use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, Image, ImageFormat,
-    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, RenderImage,
-    ScrollStrategy, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
-    Subscription, UniformListScrollHandle, Window, div, img, px, uniform_list,
+    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, InteractiveElement as _,
+    IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, ScrollStrategy, Stateful,
+    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription,
+    UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
+use crate::radar_image::decode_pngs_then;
 use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
@@ -176,20 +177,21 @@ impl LibraryPanel {
     }
 
     pub(crate) fn show_map_art(&mut self, art: Vec<(String, Vec<u8>)>, cx: &mut Context<Self>) {
-        for (map, png) in art {
-            let image = Image::from_bytes(ImageFormat::Png, png);
-            if let Ok(art) = image.to_image_data(cx.svg_renderer()) {
-                self.map_art.insert(map, art);
-            }
+        if art.is_empty() {
+            return;
         }
-        cx.notify();
+        decode_pngs_then(art, cx, |list, decoded, cx| {
+            list.map_art.extend(decoded);
+            cx.notify();
+        });
     }
 
     pub(crate) fn show_matches(&mut self, matches: Vec<MatchRow>, cx: &mut Context<Self>) {
         let new = self.matches.as_ref().and_then(|before| {
+            let known: HashSet<MatchId> = before.iter().map(|old| old.match_id).collect();
             let newest = matches
                 .iter()
-                .filter(|row| before.iter().all(|old| old.match_id != row.match_id))
+                .filter(|row| !known.contains(&row.match_id))
                 .max_by_key(|row| row.added)?;
             Some(newest.match_id)
         });

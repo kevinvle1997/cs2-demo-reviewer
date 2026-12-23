@@ -4,8 +4,9 @@ use gpui_kit::component::sidebar::{
     Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem, SidebarToggleButton,
 };
 use gpui_kit::{
-    App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _, Pixels, Stateful,
-    StatefulInteractiveElement as _, Styled as _, div, px, relative,
+    App, Context, Div, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    Render, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled as _, WeakEntity,
+    Window, div, prelude::FluentBuilder as _, px, relative,
 };
 
 use super::library::MatchName;
@@ -22,6 +23,65 @@ const RAIL_LABEL_SIZE: Pixels = px(11.);
 pub(super) const PANEL_WIDTH: Pixels = px(208.);
 const MATCH_CARD_THUMB: f32 = 34.;
 const RECENT_MATCHES: usize = 5;
+
+/// The rail and the match panel as a view of their own. A playing replay
+/// draws the window every frame, and building these two again each time
+/// was a third of that frame's cost: as a cached view they are built only
+/// when the workspace, or a panel they count from, changes.
+pub(super) struct SidebarView {
+    workspace: WeakEntity<Workspace>,
+}
+
+impl SidebarView {
+    pub(super) fn new(
+        workspace: &Entity<Workspace>,
+        library: &Library,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        // The workspace already hears from the other panels the two count
+        // from; the notes it does not.
+        cx.observe(workspace, |_, _, cx| cx.notify()).detach();
+        cx.observe(&library.notes, |_, _, cx| cx.notify()).detach();
+        Self {
+            workspace: workspace.downgrade(),
+        }
+    }
+
+    /// The space the two take beside the screen, which a cached view
+    /// needs told up front.
+    pub(super) fn laid_out(panel: bool, collapsed: bool) -> StyleRefinement {
+        let width = if panel && !collapsed {
+            RAIL_WIDTH + PANEL_WIDTH
+        } else {
+            RAIL_WIDTH
+        };
+        let mut laid = StyleRefinement::default();
+        laid.size.width = Some(width.into());
+        laid.size.height = Some(relative(1.).into());
+        laid.flex_shrink = Some(0.);
+        laid
+    }
+}
+
+impl Render for SidebarView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let scale = window.scale_factor();
+        let Some(workspace) = self.workspace.upgrade() else {
+            return div();
+        };
+        workspace.update(cx, |workspace, cx| {
+            let Some(library) = workspace.library() else {
+                return div();
+            };
+            style::row()
+                .size_full()
+                .child(workspace.rail(library, scale, cx))
+                .when(workspace.shows_panel(), |row| {
+                    row.child(workspace.panel(library, cx))
+                })
+        })
+    }
+}
 
 pub(super) struct RailEntry {
     id: &'static str,

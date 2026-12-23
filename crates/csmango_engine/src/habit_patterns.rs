@@ -8,7 +8,7 @@ use crate::finding::{Flag, flag_key};
 use crate::flag_marks::FlagMark;
 use crate::habits::{Focus, FocusPlan, FocusSpot};
 use crate::index::MatchRow;
-use crate::judgment::Judgments;
+use crate::judgment::{Judgments, SetAside};
 use crate::maps::{map_title, place_title};
 use crate::types::{MatchId, Side, SteamId};
 use crate::words::{Message, Words};
@@ -61,10 +61,12 @@ impl MyFlags<'_> {
         mine
     }
 
+    /// The user's marks that count: those not set aside.
     fn counted(&self) -> impl Iterator<Item = &FlagMark> {
+        let set_aside = SetAside::of(self.judgments);
         self.marks
             .iter()
-            .filter(|mark| mark.steam_id == self.me && !self.judgments.dismissed_mark(mark))
+            .filter(move |mark| mark.steam_id == self.me && !set_aside.holds(mark))
     }
 
     fn rounds_in(&self, row: &MatchRow) -> u32 {
@@ -149,16 +151,29 @@ fn watches(plan: &FocusPlan, mark: &FlagMark) -> bool {
             .is_none_or(|spot| spot.side == mark.side && spot.place == mark.place)
 }
 
-fn rate_over(flags: &MyFlags<'_>, plan: &FocusPlan, rows: &[&MatchRow]) -> Option<FocusRate> {
+/// How many counted flags the focus watches in each match.
+fn watched_per_match(flags: &MyFlags<'_>, plan: &FocusPlan) -> HashMap<MatchId, usize> {
+    let mut watched: HashMap<MatchId, usize> = HashMap::new();
+    for mark in flags.counted().filter(|mark| watches(plan, mark)) {
+        *watched.entry(mark.match_id).or_default() += 1;
+    }
+    watched
+}
+
+fn rate_over(
+    flags: &MyFlags<'_>,
+    watched: &HashMap<MatchId, usize>,
+    rows: &[&MatchRow],
+) -> Option<FocusRate> {
     let ids: BTreeSet<MatchId> = rows.iter().map(|row| row.match_id).collect();
     let rounds: u32 = rows.iter().map(|row| flags.rounds_in(row)).sum();
     if rounds == 0 {
         return None;
     }
-    let times = flags
-        .counted()
-        .filter(|mark| ids.contains(&mark.match_id) && watches(plan, mark))
-        .count();
+    let times: usize = ids
+        .iter()
+        .filter_map(|match_id| watched.get(match_id))
+        .sum();
     #[expect(
         clippy::cast_precision_loss,
         reason = "a few thousand flags and rounds at most"
@@ -180,13 +195,14 @@ pub fn focus_progress(flags: &MyFlags<'_>, focus: &Focus) -> Option<FocusProgres
     let mine: Vec<&MatchRow> = flags.my_matches().into_iter().filter(on_map).collect();
     let (before, since): (Vec<&MatchRow>, Vec<&MatchRow>) =
         mine.into_iter().partition(|row| row.added < focus.started);
-    let before = rate_over(flags, plan, &newest(&before, BEFORE_MATCHES));
+    let watched = watched_per_match(flags, plan);
+    let before = rate_over(flags, &watched, &newest(&before, BEFORE_MATCHES));
     let each_since = since
         .iter()
-        .filter_map(|row| rate_over(flags, plan, &[*row]))
+        .filter_map(|row| rate_over(flags, &watched, &[*row]))
         .map(|rate| rate.per_ten_rounds)
         .collect();
-    let newest_since = rate_over(flags, plan, &newest(&since, DONE_AFTER));
+    let newest_since = rate_over(flags, &watched, &newest(&since, DONE_AFTER));
     let looks_done = match (before, newest_since) {
         (Some(before), Some(now)) => {
             since.len() >= DONE_AFTER
@@ -197,7 +213,7 @@ pub fn focus_progress(flags: &MyFlags<'_>, focus: &Focus) -> Option<FocusProgres
     };
     Some(FocusProgress {
         before,
-        since: rate_over(flags, plan, &since),
+        since: rate_over(flags, &watched, &since),
         each_since,
         looks_done,
     })

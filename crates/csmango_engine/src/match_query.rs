@@ -1,4 +1,5 @@
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use crate::index::MatchRow;
 use crate::maps::map_title;
@@ -161,8 +162,10 @@ fn margin(row: &MatchRow, team: Team) -> f64 {
 }
 
 pub fn maps_in(matches: &[MatchRow]) -> Vec<String> {
-    let mut maps: Vec<String> = matches.iter().map(|row| row.map.clone()).collect();
+    // A library has thousands of matches on a dozen maps: find the
+    // dozen first, so that only they are copied and sorted.
+    let distinct: BTreeSet<&str> = matches.iter().map(|row| row.map.as_str()).collect();
+    let mut maps: Vec<String> = distinct.into_iter().map(str::to_owned).collect();
     maps.sort_by_cached_key(|map| (map_title(map), map.clone()));
-    maps.dedup();
     maps
 }

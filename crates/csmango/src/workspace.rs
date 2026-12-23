@@ -20,7 +20,7 @@ use crate::panels::{FramesPanel, MachinePanel, ScenePanel, UpdatesPanel};
 use crate::store_thread::{StoreEvent, StoreRequest};
 use crate::style::{self, FontChoice, Ic, ThemeChoice};
 use library::{Library, open_library};
-use sidebar::TOPICS;
+use sidebar::{SidebarView, TOPICS};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Screen {
@@ -154,6 +154,8 @@ pub(crate) struct Workspace {
     fonts: FontChoice,
     focus: FocusHandle,
     overlay: Option<Overlay>,
+    /// Made at the first draw, when the workspace can hand out itself.
+    sidebar_view: Option<Entity<SidebarView>>,
 }
 
 enum WindowContent {
@@ -171,8 +173,10 @@ impl Workspace {
         let window_id = window.window_handle().window_id();
         let frame_loop =
             cx.new(|_| FrameLoop::new(window_id, machine.clone(), launch.screen_pixels));
-        cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
         let shows = if launch.check_and_quit {
+            // Only the check screen draws from the frame loop itself; the
+            // library's replay hears it on its own.
+            cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
             window.activate_window();
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
             WindowContent::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
@@ -192,6 +196,7 @@ impl Workspace {
             fonts: FontChoice::default(),
             focus: keep_the_focus(window, cx),
             overlay: None,
+            sidebar_view: None,
         }
     }
 
@@ -233,6 +238,10 @@ impl Workspace {
                 .replay
                 .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),
         }
+        // The workspace does not hear the replay's every frame; it draws
+        // again after each word from the store instead, which is when the
+        // open match, its findings or its rounds change.
+        cx.notify();
     }
 
     fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
@@ -336,6 +345,10 @@ impl Render for Workspace {
         let scale = window.scale_factor();
         if self.screen == Screen::Settings {
             self.prepare_settings(window, cx);
+        }
+        if let (None, WindowContent::Library(library)) = (&self.sidebar_view, &self.shows) {
+            let workspace = cx.entity();
+            self.sidebar_view = Some(cx.new(|cx| SidebarView::new(&workspace, library, cx)));
         }
         let typing = match &self.shows {
             WindowContent::Library(library) => {
