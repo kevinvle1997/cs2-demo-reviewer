@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use csmango_engine::{ListStep, place_after};
@@ -15,6 +16,8 @@ use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
 use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
+
+const READ_EARLY_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
 pub(crate) struct ClipsPanel {
     store: StoreHandle,
@@ -122,7 +125,39 @@ impl ClipsPanel {
         };
         self.replay_panel
             .update(cx, |panel, cx| panel.go_to_moment(&moment, cx));
+        self.read_clips_early_soon(place, cx);
         cx.notify();
+    }
+
+    /// Rows passed over with j and k start no FFmpeg: only a row that
+    /// stays open has its clips read early.
+    fn read_clips_early_soon(&mut self, place: usize, cx: &mut Context<Self>) {
+        cx.spawn(async move |panel, cx| {
+            cx.background_executor().timer(READ_EARLY_AFTER).await;
+            let _gone = panel.update(cx, |panel, cx| {
+                if panel.selected == Some(place) {
+                    panel.read_clips_early(place, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    fn read_clips_early(&self, place: usize, cx: &mut Context<Self>) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let lines = clip_lines(&shown.clips);
+        let Some(line) = lines.get(place) else {
+            return;
+        };
+        let files: Vec<PathBuf> = clips_of(line, shown)
+            .into_iter()
+            .map(|clip| clip.file)
+            .collect();
+        self.replay_panel.update(cx, |panel, cx| {
+            panel.read_clips_early(&files, &shown.tools, cx)
+        });
     }
 
     pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
