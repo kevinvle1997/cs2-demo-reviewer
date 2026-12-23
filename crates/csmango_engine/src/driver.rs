@@ -13,7 +13,8 @@ use crate::table::{RowGroup, StoredTable, TableSpec};
 use crate::types::{Bytes, MatchId, SteamId};
 use crate::watch::FileSeen;
 
-pub trait DemoDriver {
+/// `Sync`: a demo is decoded on a thread of its own while it is packed.
+pub trait DemoDriver: Sync {
     fn build(&self) -> DriverBuild;
     fn header(&self, demo: &[u8]) -> Result<DemoHeader, DriverError>;
     fn outline(&self, demo: &[u8]) -> Result<DemoOutline, DriverError>;
