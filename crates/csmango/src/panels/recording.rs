@@ -1,10 +1,12 @@
 use csmango_engine::{ClipSettings, ClipSwitch, SettingsChange};
+use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _,
     Window, div,
 };
 
+use crate::panels::ReplayPanel;
 use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -13,18 +15,81 @@ pub(crate) struct RecordingPanel {
     store: StoreHandle,
     recorder: RecorderShown,
     user: Entity<UserState>,
+    /// Holds the clip player, which lets go of a clip before it is deleted.
+    replay: Entity<ReplayPanel>,
     said: Option<String>,
+    space: ClipSpace,
+    asking: Option<Sweep>,
+    /// What the last delete did, said under Disk space.
+    deleted: Option<String>,
+}
+
+/// Which clips a delete in Settings would remove.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sweep {
+    Old,
+    All,
 }
 
 impl RecordingPanel {
-    pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(
+        replay: Entity<ReplayPanel>,
+        user: Entity<UserState>,
+        store: StoreHandle,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe(&user, |_, _, cx| cx.notify()).detach();
         Self {
             store,
             recorder: RecorderShown::default(),
             user,
+            replay,
             said: None,
+            space: ClipSpace::default(),
+            asking: None,
+            deleted: None,
         }
+    }
+
+    pub(crate) fn show_space(&mut self, space: ClipSpace, cx: &mut Context<Self>) {
+        self.space = space;
+        if self
+            .asking
+            .is_some_and(|sweep| self.files_of(sweep).is_empty())
+        {
+            self.asking = None;
+        }
+        cx.notify();
+    }
+
+    fn files_of(&self, sweep: Sweep) -> &ClipsToDelete {
+        match sweep {
+            Sweep::Old => &self.space.old,
+            Sweep::All => &self.space.all,
+        }
+    }
+
+    pub(crate) fn show_deleted(&mut self, said: String, cx: &mut Context<Self>) {
+        self.deleted = Some(said);
+        cx.notify();
+    }
+
+    fn ask(&mut self, asking: Option<Sweep>, cx: &mut Context<Self>) {
+        self.asking = asking;
+        self.deleted = None;
+        cx.notify();
+    }
+
+    /// Deletes the very files the question named.
+    fn sweep(&mut self, sweep: Sweep, window: &mut Window, cx: &mut Context<Self>) {
+        self.asking = None;
+        let files = self.files_of(sweep).files.clone();
+        if !files.is_empty() {
+            self.replay
+                .update(cx, |replay, cx| replay.let_go_of(&files, window, cx));
+            self.store.ask(StoreRequest::DeleteClips(files));
+        }
+        cx.notify();
     }
 
     pub(crate) fn show_recorder(&mut self, recorder: RecorderShown, cx: &mut Context<Self>) {
@@ -137,6 +202,88 @@ impl RecordingPanel {
     }
 }
 
+impl RecordingPanel {
+    fn space_row(&self, cx: &Context<Self>) -> Div {
+        if let Some(sweep) = self.asking {
+            return self.sweep_question(sweep, cx);
+        }
+        let (all, old) = (&self.space.all, &self.space.old);
+        let does = self.space_said();
+        let old_button = (!old.is_empty()).then(|| {
+            style::small_button_with_icon(
+                style::ButtonKind::Quiet,
+                "delete-old-clips",
+                Ic::Trash,
+                "Delete old",
+            )
+            .on_click(cx.listener(|panel, _, _, cx| panel.ask(Some(Sweep::Old), cx)))
+        });
+        let all_button = (!all.is_empty()).then(|| {
+            style::small_button_with_icon(
+                style::ButtonKind::Ghost,
+                "delete-all-clips",
+                Ic::Trash,
+                "Delete all",
+            )
+            .on_click(cx.listener(|panel, _, _, cx| panel.ask(Some(Sweep::All), cx)))
+        });
+        let control = style::row()
+            .gap_2()
+            .items_center()
+            .children(old_button)
+            .children(all_button);
+        style::setting_row("Disk space", does, control, cx)
+    }
+
+    /// "23 clips take 776.5 MB. 16 of them (640.0 MB) are over 30 days old."
+    fn space_said(&self) -> String {
+        let (all, old) = (&self.space.all, &self.space.old);
+        let take = format!(
+            "{} take {}.",
+            clips_counted(all.files.len()),
+            size_of(all.bytes)
+        );
+        let does = match (all.is_empty(), old.is_empty()) {
+            (true, _) => "No clips recorded yet.".to_owned(),
+            (false, true) => format!("{take} None are over {OLD_CLIP_DAYS} days old."),
+            (false, false) => format!(
+                "{take} {} of them ({}) are over {OLD_CLIP_DAYS} days old.",
+                old.files.len(),
+                size_of(old.bytes)
+            ),
+        };
+        match &self.deleted {
+            Some(deleted) => format!("{deleted} {does}"),
+            None => does,
+        }
+    }
+
+    fn sweep_question(&self, sweep: Sweep, cx: &Context<Self>) -> Div {
+        let files = self.files_of(sweep);
+        let (count, size) = (clips_counted(files.files.len()), size_of(files.bytes));
+        let which = match sweep {
+            Sweep::Old => format!("Delete {count} over {OLD_CLIP_DAYS} days old ({size})?"),
+            Sweep::All => format!("Delete all {count} ({size})?"),
+        };
+        let question = format!("{which} Record clips on a match makes its clips again.");
+        let delete = style::small_button_with_icon(
+            style::ButtonKind::Main,
+            "confirm-delete-clips",
+            Ic::Trash,
+            "Delete",
+        )
+        .on_click(cx.listener(move |panel, _, window, cx| panel.sweep(sweep, window, cx)));
+        let keep = style::small(style::ghost_button("keep-clips", "Keep"))
+            .on_click(cx.listener(|panel, _, _, cx| panel.ask(None, cx)));
+        let control = style::row()
+            .gap_2()
+            .items_center()
+            .child(delete)
+            .child(keep);
+        style::setting_row("Disk space", question, control, cx)
+    }
+}
+
 impl Render for RecordingPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let said = self
@@ -153,6 +300,7 @@ impl Render for RecordingPanel {
             .children(said)
             .child(self.by_itself_row(cx))
             .child(self.stretch_row(cx))
+            .child(self.space_row(cx))
             .child(style::setting_row(
                 "Find your clips",
                 "Open a match, then Deaths & clips (key 3).".to_owned(),

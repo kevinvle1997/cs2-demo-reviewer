@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use csmango_engine::{ListStep, place_after};
-use csmango_feature_clips::{ClipLine, ClipLineKind, clip_lines, plan_request};
+use csmango_feature_clips::{ClipLine, ClipLineKind, ClipsToDelete, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::button::Button;
 use gpui_kit::{
@@ -29,6 +29,8 @@ pub(crate) struct ClipsPanel {
     said: Option<String>,
     scroll: ScrollHandle,
     recorder: RecorderShown,
+    /// Asking whether to delete every clip of the match: one more click.
+    asking_to_delete: bool,
 }
 
 impl ClipsPanel {
@@ -65,6 +67,7 @@ impl ClipsPanel {
             said: None,
             scroll: ScrollHandle::new(),
             recorder: RecorderShown::default(),
+            asking_to_delete: false,
         }
     }
 
@@ -83,12 +86,61 @@ impl ClipsPanel {
         self.shown = None;
         self.selected = None;
         self.said = None;
+        self.asking_to_delete = false;
         self.ask_for_the_plan(cx);
         cx.notify();
     }
 
     pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
         self.ask_for_the_plan(cx);
+    }
+
+    /// Clips were deleted, here or in Settings: what is on disk is read
+    /// again with the plan.
+    pub(crate) fn clips_deleted(&mut self, said: String, cx: &mut Context<Self>) {
+        self.said = Some(said);
+        self.ask_for_the_plan(cx);
+        cx.notify();
+    }
+
+    /// The recorded views of a death or peek, for the trash button. One
+    /// click deletes them: they can be recorded again from the demo.
+    pub(crate) fn delete_line(
+        &mut self,
+        line: &ClipLine,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let files = recorded_files(line, shown);
+        self.delete(files, window, cx);
+    }
+
+    fn delete_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.asking_to_delete = false;
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let files = all_recorded(shown);
+        self.delete(files, window, cx);
+    }
+
+    fn delete(&mut self, files: ClipsToDelete, window: &mut Window, cx: &mut Context<Self>) {
+        self.said = None;
+        if files.is_empty() {
+            return cx.notify();
+        }
+        self.replay_panel
+            .update(cx, |panel, cx| panel.let_go_of(&files.files, window, cx));
+        self.store.ask(StoreRequest::DeleteClips(files.files));
+        cx.notify();
+    }
+
+    fn ask_to_delete(&mut self, asking: bool, cx: &mut Context<Self>) {
+        self.asking_to_delete = asking;
+        cx.notify();
     }
 
     fn ask_for_the_plan(&self, cx: &App) {
@@ -255,6 +307,10 @@ impl ClipsPanel {
             format!("{recorded} of {planned} clips")
         };
         let action = self.head_action(shown, cx);
+        let trash = (recorded > 0 && !shown.recording).then(|| {
+            style::small_icon_button("delete-match-clips", Ic::Trash, "Delete this match's clips")
+                .on_click(cx.listener(|panel, _, _, cx| panel.ask_to_delete(true, cx)))
+        });
         let line = style::row()
             .w_full()
             .px_4()
@@ -264,7 +320,15 @@ impl ClipsPanel {
                 format!("{} \u{b7} {clips}", deaths_counted(deaths)),
                 cx,
             ))
-            .child(action);
+            .child(
+                style::row()
+                    .gap_2()
+                    .items_center()
+                    .child(action)
+                    .children(trash),
+            );
+        let asking =
+            (self.asking_to_delete && recorded > 0).then(|| self.delete_question(shown, cx));
         let said = self.said.clone().map(|said| style::said_note(said, cx));
         let waiting = self.recorder.waiting.clone();
         style::column()
@@ -272,8 +336,42 @@ impl ClipsPanel {
             .flex_none()
             .gap_2()
             .child(line)
+            .children(asking)
             .children(waiting.map(|waiting| style::note(waiting, cx).px_4()))
             .children(said)
+    }
+
+    fn delete_question(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
+        let files = all_recorded(shown);
+        let question = format!(
+            "Delete this match's {}? Record clips makes them again from the demo.",
+            files.size_line()
+        );
+        let delete = style::small_button_with_icon(
+            style::ButtonKind::Main,
+            "confirm-delete-match-clips",
+            Ic::Trash,
+            "Delete",
+        )
+        .on_click(cx.listener(|panel, _, window, cx| panel.delete_all(window, cx)));
+        let keep = style::small(style::ghost_button("keep-match-clips", "Keep"))
+            .on_click(cx.listener(|panel, _, _, cx| panel.ask_to_delete(false, cx)));
+        style::said_note(question, cx).child(style::row().pt_2().gap_2().child(delete).child(keep))
+    }
+
+    fn trash_button(
+        &self,
+        id: (&'static str, usize),
+        line: &ClipLine,
+        cx: &Context<Self>,
+    ) -> Button {
+        let deleted = line.clone();
+        style::small_icon_button(id, Ic::Trash, "Delete this clip").on_click(cx.listener(
+            move |panel, _, window, cx| {
+                cx.stop_propagation();
+                panel.delete_line(&deleted, window, cx);
+            },
+        ))
     }
 
     fn head_action(&self, shown: &ClipsShown, cx: &Context<Self>) -> gpui_kit::AnyElement {
@@ -316,6 +414,11 @@ impl ClipsPanel {
         let button = style::small(style::quiet_button(id, label))
             .on_click(move |_, _, _| store.ask(StoreRequest::ShowClip(file.clone())));
         Some(button)
+    }
+
+    /// The last thing said of clips: a run's result or a delete's.
+    pub(crate) fn said(&self) -> Option<&str> {
+        self.said.as_deref()
     }
 
     pub(crate) fn shown(&self) -> Option<&ClipsShown> {
@@ -411,6 +514,27 @@ impl ClipsPanel {
             .children(self.clip_button("open-own-clip", "My view", line.own, shown))
             .children(killers)
             .child(watch)
+            .children(self.delete_button(line, shown, cx))
+    }
+
+    fn delete_button(
+        &self,
+        line: &ClipLine,
+        shown: &ClipsShown,
+        cx: &Context<Self>,
+    ) -> Option<Button> {
+        (has_recorded(line, shown) && !shown.recording).then_some(())?;
+        let deleted = line.clone();
+        let button = style::small_button_with_icon(
+            style::ButtonKind::Ghost,
+            "delete-clip",
+            Ic::Trash,
+            "Delete",
+        )
+        .on_click(cx.listener(move |panel, _, window, cx| {
+            panel.delete_line(&deleted, window, cx);
+        }));
+        Some(button)
     }
 
     fn open_row(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
@@ -447,6 +571,12 @@ impl ClipsPanel {
         } else {
             style::line_color(cx)
         };
+        let trash = if has_recorded(&line, shown) && !shown.recording {
+            self.trash_button(("delete-clip-row", place), &line, cx)
+                .into_any_element()
+        } else {
+            trash_room().into_any_element()
+        };
         let title = div()
             .flex_1()
             .min_w_0()
@@ -456,6 +586,7 @@ impl ClipsPanel {
         style::list_row(("clip", place), cx)
             .child(title)
             .child(style::small_icon(Ic::Film, film_color))
+            .child(trash)
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &line, cx)))
     }
 
@@ -529,6 +660,38 @@ fn second_view(line: &ClipLine) -> &'static str {
         ClipLineKind::Death => "Killer's view",
         ClipLineKind::Peek => "Their view",
     }
+}
+
+/// Where a row's trash button goes, kept when it has none, so the film
+/// marks stay in one column.
+pub(crate) fn trash_room() -> Div {
+    div().size_6().flex_none()
+}
+
+/// The line's views that are on disk, with their sizes.
+pub(crate) fn recorded_files(line: &ClipLine, shown: &ClipsShown) -> ClipsToDelete {
+    recorded_of(std::iter::once(line.own).chain(line.killer), shown)
+}
+
+fn all_recorded(shown: &ClipsShown) -> ClipsToDelete {
+    recorded_of(0..shown.files.len(), shown)
+}
+
+fn recorded_of(clips: impl Iterator<Item = usize>, shown: &ClipsShown) -> ClipsToDelete {
+    let mut files = ClipsToDelete::default();
+    for clip in clips {
+        let kept = shown.kept.get(clip).copied().flatten();
+        if let (Some(bytes), Some(file)) = (kept, shown.files.get(clip)) {
+            files.add(file.clone(), bytes);
+        }
+    }
+    files
+}
+
+pub(crate) fn has_recorded(line: &ClipLine, shown: &ClipsShown) -> bool {
+    std::iter::once(line.own)
+        .chain(line.killer)
+        .any(|clip| is_recorded(clip, shown))
 }
 
 pub(crate) fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {

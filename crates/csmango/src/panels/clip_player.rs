@@ -374,6 +374,15 @@ impl ClipPlayer {
             .all(|file| self.views.iter().any(|view| &view.file == file))
     }
 
+    /// Whether any of the files is shown, read ahead for N, or kept for P.
+    pub(crate) fn holds_any(&self, files: &[PathBuf]) -> bool {
+        let views = self.views.iter().map(|view| view.file.as_path());
+        let spare = self.spare.iter().map(Reading::file);
+        let next = self.next_clip.iter().map(PathBuf::as_path);
+        let mut held = views.chain(spare).chain(next);
+        held.any(|held| files.iter().any(|file| file == held))
+    }
+
     pub(crate) fn switch_view(&mut self, cx: &mut Context<Self>) {
         if self.views.len() > 1 {
             self.shown = (self.shown + 1) % self.views.len();

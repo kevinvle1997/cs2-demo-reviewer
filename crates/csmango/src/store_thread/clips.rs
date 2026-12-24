@@ -1,12 +1,13 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::thread;
+use std::time::{Duration, SystemTime};
 
 use csmango_driver_os::{RecorderPlaces, open_recorder_driver};
 use csmango_engine::{MatchId, Problem, Settings, clip_file, read_settings, recorder_ready};
 use csmango_feature_clips::{
-    MatchClips, PlanClipsController, PlanRequest, RecordClipsController, RecordRequest,
-    WatchClipController, WatchInGame, unpacked_demo,
+    ClipsDeleted, KeptClip, MatchClips, PlanClipsController, PlanRequest, RecordClipsController,
+    RecordRequest, WatchClipController, WatchInGame, clip_space, deleted_sentence, unpacked_demo,
 };
 
 use super::{
@@ -76,6 +77,7 @@ impl Store {
         self.recorder.recording = false;
         self.clips_done_for(recorded.clips.match_id);
         self.tell_clips(recorded.clips);
+        self.measure_clips();
         match recorded.said {
             Ok(sentences) => sentences
                 .into_iter()
@@ -112,6 +114,99 @@ impl Store {
     }
 }
 
+impl Store {
+    pub(super) fn measure_clips(&self) {
+        let kept = kept_clips(&self.data_folder.join(CLIPS_FOLDER));
+        self.tell(StoreEvent::ClipSpace(Box::new(clip_space(&kept))));
+    }
+
+    /// Removes the files asked for, and only recorded clips among them.
+    /// A run writes into the clips folder, so nothing is removed while one
+    /// records.
+    pub(super) fn delete_clips(&self, files: &[PathBuf]) {
+        if self.recorder.recording {
+            return self.tell(StoreEvent::ClipsDeleted(DELETE_WHILE_RECORDING.to_owned()));
+        }
+        let folder = self.data_folder.join(CLIPS_FOLDER);
+        let mut done = ClipsDeleted::default();
+        for file in files {
+            match remove_clip(file, &folder) {
+                Removed::Freed(bytes) => {
+                    done.deleted += 1;
+                    done.freed += bytes;
+                }
+                Removed::GoneAlready => {}
+                Removed::Stayed => done.left += 1,
+            }
+        }
+        self.tell(StoreEvent::ClipsDeleted(deleted_sentence(&done)));
+        self.measure_clips();
+    }
+}
+
+const DELETE_WHILE_RECORDING: &str =
+    "Clips can't be deleted while CS2 records. Try again once it's done.";
+/// A player let go of a clip a moment ago: its FFmpeg may still be
+/// closing, and Windows keeps an open file from being removed.
+const REMOVE_TRIES: u32 = 4;
+const REMOVE_WAIT: Duration = Duration::from_millis(150);
+
+fn is_a_clip(file: &Path, folder: &Path) -> bool {
+    let ending = file.extension().is_some_and(|ending| ending == CLIP_ENDING);
+    ending && file.parent() == Some(folder)
+}
+
+const CLIP_ENDING: &str = "mp4";
+
+enum Removed {
+    Freed(u64),
+    GoneAlready,
+    /// Still there, or not a recorded clip.
+    Stayed,
+}
+
+/// Removes a clip, and believes it gone only once it is seen gone.
+fn remove_clip(file: &Path, folder: &Path) -> Removed {
+    if !is_a_clip(file, folder) {
+        return Removed::Stayed;
+    }
+    let Ok(facts) = std::fs::metadata(file) else {
+        return Removed::GoneAlready;
+    };
+    for tried in 1..=REMOVE_TRIES {
+        if std::fs::remove_file(file).is_ok() || tried == REMOVE_TRIES {
+            break;
+        }
+        thread::sleep(REMOVE_WAIT);
+    }
+    if file.exists() {
+        Removed::Stayed
+    } else {
+        Removed::Freed(facts.len())
+    }
+}
+
+fn kept_clips(folder: &Path) -> Vec<KeptClip> {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    let now = SystemTime::now();
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.path();
+            let facts = entry.metadata().ok()?;
+            (facts.is_file() && is_a_clip(&file, folder)).then_some(())?;
+            let written = facts.modified().unwrap_or(now);
+            Some(KeptClip {
+                file,
+                bytes: facts.len(),
+                age: now.duration_since(written).unwrap_or_default(),
+            })
+        })
+        .collect()
+}
+
 fn record_and_report(request: RecordRequest, places: RecorderPlaces, work: &Sender<StoreMessage>) {
     let recorder = open_recorder_driver(places);
     let controller = RecordClipsController {
@@ -124,4 +219,54 @@ fn record_and_report(request: RecordRequest, places: RecorderPlaces, work: &Send
         said,
     };
     let _ = work.send(StoreMessage::ClipsRecorded(Box::new(recorded)));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+
+    use super::{Removed, is_a_clip, kept_clips, remove_clip};
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("csmango-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).expect("the temp folder is writable");
+        folder
+    }
+
+    fn write(file: &Path, bytes: usize) {
+        std::fs::write(file, vec![0_u8; bytes]).expect("the temp folder is writable");
+    }
+
+    #[test]
+    fn only_recorded_clips_in_the_clips_folder_are_listed_and_removed() {
+        let clips = folder("clips-kept");
+        let clip = clips.join("01fdf65659abd603_p0_r04_k1_own.mp4");
+        let note = clips.join("notes.txt");
+        write(&clip, 2_000);
+        write(&note, 10);
+        let kept = kept_clips(&clips);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].file, clip);
+        assert_eq!(kept[0].bytes, 2_000);
+
+        assert!(matches!(remove_clip(&note, &clips), Removed::Stayed));
+        assert!(note.exists());
+        let elsewhere = folder("clips-elsewhere").join("a.mp4");
+        write(&elsewhere, 10);
+        assert!(!is_a_clip(&elsewhere, &clips));
+        assert!(matches!(remove_clip(&elsewhere, &clips), Removed::Stayed));
+        assert!(elsewhere.exists());
+
+        assert!(matches!(remove_clip(&clip, &clips), Removed::Freed(2_000)));
+        assert!(!clip.exists());
+        assert!(matches!(remove_clip(&clip, &clips), Removed::GoneAlready));
+        assert!(kept_clips(&clips).is_empty());
+    }
+
+    #[test]
+    fn a_missing_clips_folder_holds_no_clips() {
+        let gone = std::env::temp_dir().join("csmango-no-such-clips-folder");
+        assert!(kept_clips(&gone).is_empty());
+    }
 }

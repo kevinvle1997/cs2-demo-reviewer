@@ -225,6 +225,8 @@ impl Workspace {
                 .clips
                 .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
             StoreEvent::ClipsSaid(said) => library.show_clips_said(said, cx),
+            StoreEvent::ClipsDeleted(said) => library.clips_deleted(said, cx),
+            StoreEvent::ClipSpace(space) => library.show_clip_space(*space, cx),
             StoreEvent::Recorder(shown) => library.show_recorder(shown, cx),
             StoreEvent::Judgments(judgments) => library.show_judgments(judgments, cx),
             StoreEvent::Marks(marks) => library
@@ -251,6 +253,11 @@ impl Workspace {
         if let (true, WindowContent::Library(library)) = (leaves_settings, &self.shows) {
             // Thresholds moved there are final now: stored matches catch up.
             library.store.ask(StoreRequest::CatchUpNow);
+        }
+        let enters_settings = self.screen != Screen::Settings && screen == Screen::Settings;
+        if let (true, WindowContent::Library(library)) = (enters_settings, &self.shows) {
+            // Clips age while the app stays open: which are old is read anew.
+            library.store.ask(StoreRequest::MeasureClips);
         }
         self.screen = screen;
         cx.notify();
