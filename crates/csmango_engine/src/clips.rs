@@ -8,12 +8,15 @@ use crate::constants::{
 use crate::facts::RoundFact;
 use crate::finding::{Finding, Flag};
 use crate::model::{Death, MatchModel};
+use crate::peeks::PeekOutcome;
 use crate::types::{MatchId, PlayerSlot, Tick};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSource {
     Death,
     Flag(Flag),
+    /// The player's peeks that began a fight.
+    Peek,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +33,10 @@ pub static TRIGGERS: &[ClipTrigger] = &[
     ClipTrigger {
         key: "whiffed_duel",
         follows: TriggerSource::Flag(Flag::WhiffedDuel),
+    },
+    ClipTrigger {
+        key: "peek",
+        follows: TriggerSource::Peek,
     },
 ];
 
@@ -93,6 +100,8 @@ pub enum ClipView {
 pub enum ClipAnchor {
     Kill(u16),
     Event(u16),
+    /// A peek, by its order among the player's peeks of the round.
+    Peek(u16),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -128,6 +137,8 @@ pub struct ClipInput<'a> {
     pub model: &'a MatchModel,
     pub rounds: &'a [RoundFact],
     pub findings: &'a [Finding],
+    /// The match's peeks, read with the tuned limits (`peek_limits`).
+    pub peeks: &'a [PeekOutcome],
     pub subject: PlayerSlot,
     pub settings: &'a ClipSettings,
 }
@@ -189,7 +200,32 @@ fn moments(trigger: &ClipTrigger, input: &ClipInput<'_>) -> Vec<Moment> {
             let moment = |finding: &Finding| flag_moment(finding, trigger.key, input.model);
             input.findings.iter().filter(theirs).map(moment).collect()
         }
+        TriggerSource::Peek => {
+            let theirs = |found: &&PeekOutcome| found.peek.player == input.subject;
+            let moment = |found: &PeekOutcome| peek_moment(found, trigger.key);
+            input
+                .peeks
+                .iter()
+                .filter(theirs)
+                .filter_map(moment)
+                .collect()
+        }
     }
+}
+
+/// A peek's moment, for a peek that began a fight: from the peek to the
+/// fight's last bullet or death. A peek that ends in the player's death
+/// shares the death's recording, as their cuts touch.
+fn peek_moment(found: &PeekOutcome, trigger: &'static str) -> Option<Moment> {
+    let fight = found.fight?;
+    Some(Moment {
+        round: found.peek.round,
+        anchor: ClipAnchor::Peek(found.peek.order),
+        opponent: Some(fight.opponent),
+        begins: found.peek.start,
+        at: fight.last.max(found.peek.end),
+        trigger,
+    })
 }
 
 fn death_moment(death: &Death, trigger: &'static str, model: &MatchModel) -> Moment {
@@ -306,6 +342,7 @@ pub fn clip_stem(match_id: MatchId, clip: &ClipRequest) -> String {
     let anchor = match clip.anchor {
         ClipAnchor::Kill(order) => format!("k{order}"),
         ClipAnchor::Event(event) => format!("e{event}"),
+        ClipAnchor::Peek(order) => format!("q{order}"),
     };
     let hex = match_id.hex();
     let short = hex.get(..16).unwrap_or(&hex);

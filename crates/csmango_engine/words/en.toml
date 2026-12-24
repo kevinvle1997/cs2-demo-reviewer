@@ -206,6 +206,7 @@ metric_wide_swing_stopped = "Wide swings shot from standing still"
 # Clips. Each automatic trigger has a name.
 clip_trigger_death = "Every death"
 clip_trigger_whiffed_duel = "Whiffed duels"
+clip_trigger_peek = "Peeks that start a fight"
 tag_pistol = "Pistol round"
 tag_side_buy = "{side} {buy}"
 tag_buy_pistol = "pistols"

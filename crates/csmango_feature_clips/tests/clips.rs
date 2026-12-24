@@ -37,6 +37,7 @@ fn clips_of(steam_id: u64) -> MatchClips {
     let request = plan_request(&open, &settings).expect("I have said who I am");
     let controller = PlanClipsController {
         store: drivers_of(&store),
+        tuning: &UNTUNED,
     };
     controller.plan(&request).expect("the match reads").value
 }

@@ -56,6 +56,24 @@ pub fn clip_lines(clips: &MatchClips) -> Vec<ClipLine> {
         .collect()
 }
 
+/// The clip line that shows a moment of the subject's, `from` to `to` in a
+/// round: the first clip whose ticks hold all of it. A peek that ended in a
+/// death is in that death's clip, so a clip is found by its ticks, not by
+/// what it was planned for.
+pub fn line_holding(
+    lines: &[ClipLine],
+    clips: &MatchClips,
+    (round, from, to): (u16, Tick, Tick),
+) -> Option<ClipLine> {
+    lines
+        .iter()
+        .find(|line| {
+            let clip = clips.plan.clips.get(line.own);
+            line.round == round && clip.is_some_and(|clip| clip.first <= from && to <= clip.last)
+        })
+        .cloned()
+}
+
 pub fn clip_state(kept_bytes: Option<u64>) -> String {
     const MEGABYTE: f64 = 1024.0 * 1024.0;
     match kept_bytes {

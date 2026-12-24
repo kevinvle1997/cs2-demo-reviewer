@@ -303,7 +303,11 @@ fn a_swing_that_draws_fire_and_wins_its_fight_standing_still_says_so() {
     let peeks = match_peeks(&facts, &model, LIMITS);
     assert_eq!(peeks.len(), 1, "{peeks:?}");
     assert!(peeks[0].shot_at, "the enemy fired at the swing");
-    assert_eq!(peeks[0].fight, Some(FightEnd::Won), "and lost the fight");
+    assert_eq!(
+        peeks[0].fight.map(|fight| fight.end),
+        Some(FightEnd::Won),
+        "and lost the fight"
+    );
     assert_eq!(
         peeks[0].stopped,
         Some(true),

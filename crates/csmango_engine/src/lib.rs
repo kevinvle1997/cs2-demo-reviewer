@@ -173,7 +173,7 @@ pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model
 pub use my_record::{MatchEnd, MyRecord, UpNext, judged_in, my_record, up_next};
 pub use notes::{Moment, NoteChange, Notes};
 pub use packed::{DemoPacking, packing_of};
-pub use peeks::{Peek, PeekKind, PeekLimits, PeekOutcome, match_peeks};
+pub use peeks::{Peek, PeekFight, PeekKind, PeekLimits, PeekOutcome, match_peeks};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,
@@ -199,6 +199,7 @@ pub use round_view::{
     bookmark_markers, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
 };
 pub use rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+pub use rules::peek_limits;
 pub use scene::{
     BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, RadarBox, RadarPos,
     ReplayScene, ScreenPos, ScreenRect, SpotMarks, TestScene, ViewTransform, fill_draw_list,

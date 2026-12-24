@@ -86,6 +86,7 @@ fn planned(model: &MatchModel, findings: &[Finding], settings: &ClipSettings) ->
         model,
         rounds: &[round()],
         findings,
+        peeks: &[],
         subject: ME,
         settings,
     };

@@ -7,6 +7,7 @@ use crate::metric::{Metric, MetricKind, PEEK_KINDS, PeekMeasure, metric_per_play
 use crate::peeks::{PeekKind, PeekLimits, PeekOutcome, match_peeks};
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
+use crate::tuning::{Tuning, rule_limits};
 
 /// Measures how each player peeks, and flags nothing: a peek is neither
 /// right nor wrong on its own.
@@ -60,6 +61,17 @@ static SPEC: RuleSpec = RuleSpec {
     metrics: &METRICS,
 };
 
+/// The peek thresholds as tuned: what the Peeks screen and the clips of
+/// peeks read peeks with, so that they find the peeks the counts count.
+pub fn peek_limits(tuning: &Tuning) -> PeekLimits {
+    let limits = rule_limits(&Peeks, tuning);
+    let value = |at: usize, default: f32| limits.get(at).copied().unwrap_or(default);
+    PeekLimits {
+        wide_units: value(0, WIDE_SWING_UNITS),
+        back_seconds: value(1, JIGGLE_BACK_SECONDS),
+    }
+}
+
 impl Rule for Peeks {
     fn spec(&self) -> &'static RuleSpec {
         &SPEC
@@ -77,6 +89,7 @@ impl Rule for Peeks {
             wide_units,
             back_seconds,
         };
+
         let peeks = match_peeks(input.facts, input.model, limits);
         PEEK_KINDS
             .into_iter()
@@ -87,7 +100,7 @@ impl Rule for Peeks {
 
 fn kind_metrics(peeks: &[PeekOutcome], kind: PeekKind) -> Vec<Metric> {
     let of_kind = || peeks.iter().filter(move |found| found.peek.kind == kind);
-    let fights = || of_kind().filter_map(|found| Some((found.peek.player, found.fight?)));
+    let fights = || of_kind().filter_map(|found| Some((found.peek.player, found.fight?.end)));
     let measure = |measure| MetricKind::Peek(kind, measure);
     [
         metric_per_player(

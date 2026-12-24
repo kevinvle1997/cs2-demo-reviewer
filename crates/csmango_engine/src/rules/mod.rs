@@ -17,6 +17,7 @@ pub(crate) use died_flashed::DiedFlashed;
 pub(crate) use no_effect_utility::NoEffectUtility;
 pub(crate) use off_guard::OffGuard;
 pub(crate) use peeks::Peeks;
+pub use peeks::peek_limits;
 pub(crate) use repeated_death_spot::RepeatedDeathSpot;
 pub(crate) use spray_control::SprayControl;
 pub(crate) use team_flash::TeamFlash;

@@ -50,6 +50,17 @@ pub struct Peek {
     pub units: f32,
     /// How many times a jiggle went out and back in a row.
     pub shakes: u8,
+    /// Its place among the player's peeks of the round, from 0: with the
+    /// round and the player, what names this peek.
+    pub order: u16,
+}
+
+/// The fight a peek began: who against, how it ended, and its last tick.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PeekFight {
+    pub end: FightEnd,
+    pub opponent: PlayerSlot,
+    pub last: Tick,
 }
 
 /// A peek and what came of it.
@@ -59,7 +70,7 @@ pub struct PeekOutcome {
     /// An enemy fired at the player during the peek or just after it.
     pub shot_at: bool,
     /// The fight the peek began, if one began within a second of it.
-    pub fight: Option<FightEnd>,
+    pub fight: Option<PeekFight>,
     /// For a peek the player shot from: whether the first bullet left while
     /// standing still enough to be accurate.
     pub stopped: Option<bool>,
@@ -257,7 +268,10 @@ impl<'a> Track<'a> {
                     last.end = peek.end;
                     last.shakes = last.shakes.saturating_add(1);
                 }
-                Some(_) | None => peeks.push(peek),
+                Some(_) | None => peeks.push(Peek {
+                    order: u16::try_from(peeks.len()).unwrap_or(u16::MAX),
+                    ..peek
+                }),
             }
         }
         peeks
@@ -348,6 +362,7 @@ impl<'a> Track<'a> {
             end: self.tick(span.end),
             units: span.units,
             shakes: 1,
+            order: 0,
         }
     }
 
@@ -472,21 +487,31 @@ fn outcome(peek: &Peek, next: Option<Tick>, model: &MatchModel) -> PeekOutcome {
     let first_shot = shots().find(|shot| {
         shot.shooter == peek.player && shot.target.is_some() && window.contains(&shot.tick)
     });
-    let fight = model
-        .engagements
-        .iter()
-        .find(|fight| {
-            fight.round == peek.round
-                && window.contains(&fight.begins())
-                && fight.sides(peek.player).is_some()
-        })
-        .map(|fight| fight_end(fight, peek.player));
+    let fight = peek_fight(peek, &window, model);
     PeekOutcome {
         peek: *peek,
         shot_at,
         fight,
         stopped: first_shot.map(|shot| !shot.moving(ACCURATE_SPEED_SHARE)),
     }
+}
+
+fn peek_fight(
+    peek: &Peek,
+    window: &std::ops::RangeInclusive<Tick>,
+    model: &MatchModel,
+) -> Option<PeekFight> {
+    let fight = model.engagements.iter().find(|fight| {
+        fight.round == peek.round
+            && window.contains(&fight.begins())
+            && fight.sides(peek.player).is_some()
+    })?;
+    let (_, opponent) = fight.sides(peek.player)?;
+    Some(PeekFight {
+        end: fight_end(fight, peek.player),
+        opponent: opponent.player,
+        last: fight.last,
+    })
 }
 
 fn is_enemy(teams: &[Team], team: Option<Team>, other: PlayerSlot) -> bool {

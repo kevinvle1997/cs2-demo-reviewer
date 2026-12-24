@@ -165,6 +165,7 @@ impl Store {
                 let request = plan_request(&open, settings).ok_or(Problem::Unexpected)?;
                 let controller = PlanClipsController {
                     store: self.store(),
+                    tuning: &self.tuning,
                 };
                 controller.plan(&request)
             });
