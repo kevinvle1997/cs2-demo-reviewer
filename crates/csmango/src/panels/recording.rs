@@ -20,8 +20,10 @@ pub(crate) struct RecordingPanel {
     said: Option<String>,
     space: ClipSpace,
     asking: Option<Sweep>,
-    /// What the last delete did, said under Disk space.
+    /// What the last delete asked for here did, said under Disk space.
+    /// A delete on a match's screen is said there.
     deleted: Option<String>,
+    deleting: bool,
 }
 
 /// Which clips a delete in Settings would remove.
@@ -48,6 +50,7 @@ impl RecordingPanel {
             space: ClipSpace::default(),
             asking: None,
             deleted: None,
+            deleting: false,
         }
     }
 
@@ -70,8 +73,11 @@ impl RecordingPanel {
     }
 
     pub(crate) fn show_deleted(&mut self, said: String, cx: &mut Context<Self>) {
-        self.deleted = Some(said);
-        cx.notify();
+        if self.deleting {
+            self.deleting = false;
+            self.deleted = Some(said);
+            cx.notify();
+        }
     }
 
     fn ask(&mut self, asking: Option<Sweep>, cx: &mut Context<Self>) {
@@ -88,6 +94,7 @@ impl RecordingPanel {
             self.replay
                 .update(cx, |replay, cx| replay.let_go_of(&files, window, cx));
             self.store.ask(StoreRequest::DeleteClips(files));
+            self.deleting = true;
         }
         cx.notify();
     }

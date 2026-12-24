@@ -20,5 +20,6 @@ a note and the code disagree, the code is right.
 | [bento-home.md](bento-home.md) | The Home dashboard and the one-page Settings |
 | [keyboard.md](keyboard.md) | Keyboard navigation and the command palette |
 | [peeks.md](peeks.md) | Jiggle peek, tight swing and wide swing stats |
+| [delete-clips.md](delete-clips.md) | Deleting clips to save space |
 | [spike-a.md](spike-a.md) | Measuring frame times on a real PC |
 | [spike-c.md](spike-c.md) | Recording with HLAE by hand |
