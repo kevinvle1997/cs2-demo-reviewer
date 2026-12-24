@@ -306,14 +306,10 @@ impl LibraryPanel {
         let how = settings.me_found?;
         let text = match (how, &settings.me_name) {
             (MeFound::SteamSignIn, Some(name)) => {
-                format!("Reviewing as {name}, the account signed in to Steam.")
+                format!("Reviewing as {name} (Steam).")
             }
-            (MeFound::SteamSignIn, None) => {
-                "Reviewing as the account signed in to Steam.".to_owned()
-            }
-            (MeFound::InEveryMatch, _) => {
-                "Reviewing as the player who is in all your demos.".to_owned()
-            }
+            (MeFound::SteamSignIn, None) => "Reviewing as your Steam account.".to_owned(),
+            (MeFound::InEveryMatch, _) => "Reviewing as the player in all your demos.".to_owned(),
         };
         let store = self.store.clone();
         let not_me =
@@ -351,7 +347,7 @@ impl LibraryPanel {
             .items_center()
             .gap_2()
             .child(style::large_icon(Ic::Upload, style::quiet_color(cx)))
-            .child(style::fact_name("Drop a demo file here", cx))
+            .child(style::fact_name("Drop a demo here", cx))
             .child(style::note("Anywhere on this window.", cx))
     }
 
@@ -497,7 +493,7 @@ impl LibraryPanel {
             .filter(|matches| !matches.is_empty())?;
         let Some(record) = my_record(matches, self.me(cx), self.judgments(cx)) else {
             return Some(style::note(
-                "Open a match and press This is me in Review to see your own stats.",
+                "Press This is me in Review to see your stats.",
                 cx,
             ));
         };
@@ -593,10 +589,7 @@ fn caught_up_card(cx: &App) -> Div {
         .items_center()
         .gap_3()
         .child(style::icon(Ic::Check, style::good_color(cx)))
-        .child(style::note(
-            "All caught up. Every flag of yours is judged.",
-            cx,
-        ))
+        .child(style::note("All caught up.", cx))
 }
 
 fn flags_text(count: u16) -> String {
@@ -618,11 +611,7 @@ fn imports_text(open: usize, failed: usize) -> String {
     match (importing, failed) {
         (_, 0) => format!("Importing {}.", demos(importing)),
         (0, _) => format!("{} could not be imported.", demos(failed)),
-        (_, _) => format!(
-            "Importing {}. {} could not be imported.",
-            demos(importing),
-            demos(failed)
-        ),
+        (_, _) => format!("Importing {}. {} failed.", demos(importing), demos(failed)),
     }
 }
 

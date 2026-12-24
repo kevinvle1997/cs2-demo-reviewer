@@ -100,9 +100,8 @@ impl RecordingPanel {
     fn by_itself_row(&self, cx: &Context<Self>) -> Div {
         let idle = self.clips(cx).idle_minutes;
         let minutes = if idle == 1 { "minute" } else { "minutes" };
-        let does = format!(
-            "Records new matches once CS2 is closed and the PC is idle for {idle} {minutes}."
-        );
+        let does =
+            format!("Records new matches when CS2 is closed and the PC idles {idle} {minutes}.");
         let switch = self.on_off("record-by-itself", ClipSwitch::RecordByItself, cx);
         // Once the tools are here, what waits is short news; before, it is
         // a sentence about setting them up, said under the switch.
@@ -130,7 +129,7 @@ impl RecordingPanel {
         let switch = self.on_off("fill-wide", ClipSwitch::FillWide, cx);
         style::setting_row(
             "Fill 16:9",
-            "Cuts black bars and stretches 4:3 to 16:9. Applies to new clips.".to_owned(),
+            "Stretches 4:3 clips to 16:9.".to_owned(),
             switch,
             cx,
         )
@@ -146,7 +145,7 @@ impl Render for RecordingPanel {
         style::settings_group(cx)
             .child(style::setting_row(
                 "Recording tools",
-                "HLAE and FFmpeg, used by CS2 to record clips.".to_owned(),
+                "HLAE and FFmpeg record clips in CS2.".to_owned(),
                 self.tools(cx),
                 cx,
             ))

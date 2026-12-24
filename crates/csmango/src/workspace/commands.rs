@@ -23,7 +23,7 @@ const PALETTE_SCOPES: [Scope; 6] = [
 
 const LOOKS: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Cream, ThemeChoice::Night];
 
-const NO_FILE_DIALOG: &str = "Couldn't open the file picker. Drop the demo here instead.";
+const NO_FILE_DIALOG: &str = "File picker failed. Drop the demo here.";
 
 fn queue_step(step: ListStep) -> Step {
     match step {
@@ -389,10 +389,7 @@ impl Workspace {
         match scope {
             Scope::Review => review_entries(library, cx),
             Scope::Deaths => vec![
-                entry(
-                    "Record this match's clips",
-                    AppCommand::Clips(ClipsCommand::Record),
-                ),
+                entry("Record clips", AppCommand::Clips(ClipsCommand::Record)),
                 entry(
                     "Watch death in CS2",
                     AppCommand::Clips(ClipsCommand::WatchInGame),

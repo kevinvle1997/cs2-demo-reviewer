@@ -197,7 +197,7 @@ impl FocusPanel {
     fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Div {
         let card = card(cx).child(style::fact_name("Your focus", cx));
         let Some(focus) = self.user.read(cx).habits().current() else {
-            return card.child(style::note("No focus yet. Pick one thing to work on.", cx));
+            return card.child(style::note("No focus yet.", cx));
         };
         let looks_done = progress.is_some_and(|progress| progress.looks_done);
         let end = if looks_done {
@@ -259,7 +259,7 @@ impl FocusPanel {
             card(cx)
                 .child(style::fact_name("Your habits", cx))
                 .child(style::note(
-                    "The same flag at the same spot, in more than one of your last 20 matches.",
+                    "Same flag, same spot, in several of your last 20 matches.",
                     cx,
                 ))
                 .children(rows),
@@ -276,7 +276,7 @@ impl FocusPanel {
             .habits()
             .current()
             .is_some()
-            .then(|| style::note("This replaces your current focus.", cx));
+            .then(|| style::note("Replaces your current focus.", cx));
         let spot = self.spot.as_ref().map(|spot| {
             let anywhere = style::small(style::ghost_button("focus-any-spot", "Anywhere"))
                 .on_click(cx.listener(|panel, _, _, cx| {
@@ -348,7 +348,7 @@ pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
             before.per_ten_rounds,
             matches(before.matches)
         )),
-        None => lines.push("Before: no matches from before you started.".to_owned()),
+        None => lines.push("Before: no earlier matches.".to_owned()),
     }
     match progress.since {
         Some(since) => lines.push(format!(
@@ -356,10 +356,10 @@ pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
             since.per_ten_rounds,
             matches(since.matches)
         )),
-        None => lines.push("Since: play a match to see how it goes.".to_owned()),
+        None => lines.push("Since: play a match to see.".to_owned()),
     }
     if progress.looks_done {
-        lines.push("Under half your old rate for 5 matches. This one looks done.".to_owned());
+        lines.push("Under half your old rate for 5 matches. Looks done.".to_owned());
     }
     lines
 }

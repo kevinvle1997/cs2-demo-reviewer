@@ -113,7 +113,7 @@ fn a_queue_line_and_its_evidence_are_sentences_with_nothing_left_to_fill() {
     );
     assert!(
         sentences.contains(&"Killed by player 2.".to_owned())
-            && sentences.contains(&"Nearest teammate: 1 units. Over 750 is alone.".to_owned()),
+            && sentences.contains(&"Nearest teammate: 1 u. Over 750 is alone.".to_owned()),
         "names and numbers are filled in: {sentences:?}"
     );
     assert!(

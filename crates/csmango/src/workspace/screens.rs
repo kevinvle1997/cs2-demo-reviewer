@@ -291,5 +291,5 @@ fn nothing_open(cx: &App) -> Div {
         .justify_center()
         .gap_2()
         .child(style::subtitle("No match open", cx))
-        .child(style::note("Pick a match, or drop a demo here.", cx))
+        .child(style::note("Pick a match or drop a demo.", cx))
 }

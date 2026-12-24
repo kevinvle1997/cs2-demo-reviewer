@@ -69,7 +69,7 @@ impl FoldersPanel {
         let on = self.user.read(cx).settings().watch.game_replays;
         let does = match &self.game_replays {
             Some(folder) => format!("Imports matches you download in CS2. {}", folder.display()),
-            None => "Imports matches you download in CS2. CS2 not found yet.".to_owned(),
+            None => "Imports matches you download in CS2. CS2 not found.".to_owned(),
         };
         let state = (on && self.game_replays.is_some())
             .then(|| style::pill("Watching", style::good_color(cx)));
@@ -126,7 +126,7 @@ impl Render for FoldersPanel {
             .child(self.game_row(cx))
             .child(style::setting_row(
                 "Your own folders",
-                "New .dem, .dem.zst, .dem.gz or .dem.bz2 files are imported once.".to_owned(),
+                "Imports new demos (.dem, .zst, .gz, .bz2).".to_owned(),
                 add,
                 cx,
             ))

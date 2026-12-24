@@ -683,7 +683,7 @@ impl ReviewPanel {
             .track_scroll(&self.scroll)
             .gap_0p5();
         if queue.order().is_empty() {
-            return list.child(style::note("Nothing was flagged for this filter.", cx).px_4());
+            return list.child(style::note("Nothing flagged.", cx).px_4());
         }
         let listed = queue.listed(self.lists_all);
         let mut kind_before = None;
@@ -846,7 +846,7 @@ impl ReviewPanel {
         let column = style::column().w_full().flex_1().min_h_0().gap_4();
         let total = queue.order().len();
         if total == 0 {
-            return column.child(style::note("Nothing was flagged for this filter.", cx).px_4());
+            return column.child(style::note("Nothing flagged.", cx).px_4());
         }
         let on_show = queue.place().zip(queue.selected());
         let Some((place, index)) = on_show else {
@@ -943,10 +943,7 @@ impl ReviewPanel {
             style::row()
                 .gap_2()
                 .items_center()
-                .child(style::note(
-                    format!("You said this flag was wrong {wrong} times."),
-                    cx,
-                ))
+                .child(style::note(format!("Marked wrong {wrong} times."), cx))
                 .child(open_thresholds),
         )
     }

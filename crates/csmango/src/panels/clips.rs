@@ -556,7 +556,7 @@ impl Render for ClipsPanel {
             is_open,
             self.user.read(cx).settings().my_steam_id,
         ) {
-            (_, false, _) => body.child(style::note("Open a match to see your death clips.", cx)),
+            (_, false, _) => body.child(style::note("Open a match to see your clips.", cx)),
             (_, true, None) => body.child(style::note(
                 "Pick yourself in Review and press This is me.",
                 cx,

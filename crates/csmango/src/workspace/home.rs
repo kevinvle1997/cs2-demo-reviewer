@@ -329,8 +329,8 @@ fn head(library: &Library, cx: &App) -> Div {
     let settings = library.user.read(cx).settings();
     let who = match (settings.my_steam_id, &settings.me_name) {
         (Some(_), Some(name)) => format!("Reviewing as {name}."),
-        (Some(_), None) => "Your own matches, flags and progress.".to_owned(),
-        (None, _) => "Press This is me in Review to see your own progress.".to_owned(),
+        (Some(_), None) => "Your matches, flags and progress.".to_owned(),
+        (None, _) => "Press This is me in Review to see your progress.".to_owned(),
     };
     style::column()
         .gap_1()
@@ -465,7 +465,7 @@ fn empty_library(cx: &App) -> Div {
         .gap_2()
         .child(style::subtitle("No matches yet", cx))
         .child(style::note(
-            "Drop a demo here, or download a match in CS2: its replays folder is watched.",
+            "Drop a demo here, or download a match in CS2.",
             cx,
         ))
 }
@@ -477,20 +477,16 @@ fn caught_up(cx: &App) -> Div {
         .gap_3()
         .items_center()
         .child(style::icon(Ic::CircleCheck, style::good_color(cx)))
-        .child(style::note(
-            "All caught up. Every flag of yours is judged.",
-            cx,
-        ))
+        .child(style::note("All caught up.", cx))
 }
 
 fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
     let tile = tile(cx).w_full().p_5().gap_3();
     let label = style::group_label("Your flags per 10 rounds", cx);
     let (Some(newest), Some(usual)) = (board.rates.last(), usual_rate(&board.rates)) else {
-        return tile.child(label).child(style::note(
-            "Your trend shows once you have played two matches here.",
-            cx,
-        ));
+        return tile
+            .child(label)
+            .child(style::note("Trend shows after two matches.", cx));
     };
     let now = newest.per_ten_rounds;
     let (words, color) = trend_words(now, usual, cx);
@@ -615,10 +611,7 @@ fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
     let Some(record) = my_record(&played, board.me, judgments) else {
         return tile
             .child(style::group_label("Your record", cx))
-            .child(style::note(
-                "Shows once the app knows which player you are.",
-                cx,
-            ));
+            .child(style::note("Shows once you press This is me.", cx));
     };
     let kd = f64::from(record.kills) / f64::from(record.deaths.max(1));
     tile.child(style::group_label(
@@ -645,7 +638,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
         );
     let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
         return tile.child(label).child(style::note(
-            "Judge flags in Review: each My mistake (R) counts here.",
+            "Mark flags My mistake (R) in Review to fill this.",
             cx,
         ));
     };

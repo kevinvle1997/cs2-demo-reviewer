@@ -614,9 +614,9 @@ impl ClipPlayer {
             .on_click(cx.listener(|player, _, _, cx| player.toggle_playing(cx)));
         let restart = style::icon_button("clip-restart", Ic::RotateCcw, "Restart")
             .on_click(cx.listener(|player, _, _, cx| player.restart(cx)));
-        let back = style::icon_button("clip-back", Ic::StepBack, "A frame back (,)")
+        let back = style::icon_button("clip-back", Ic::StepBack, "Frame back (,)")
             .on_click(cx.listener(|player, _, _, cx| player.step(-1, cx)));
-        let on = style::icon_button("clip-on", Ic::StepForward, "A frame on (.)")
+        let on = style::icon_button("clip-on", Ic::StepForward, "Frame forward (.)")
             .on_click(cx.listener(|player, _, _, cx| player.step(1, cx)));
         style::row()
             .w_full()
@@ -656,8 +656,7 @@ impl ClipPlayer {
     fn view(view: &View, full: bool, loading_note: bool, cx: &Context<Self>) -> Div {
         let picture = match (&view.on_show, view.failed()) {
             (Some(shown), _) => picture(shown.image.clone(), cx).into_any_element(),
-            (None, true) => style::note("Can't play this clip here. Open it from the list.", cx)
-                .into_any_element(),
+            (None, true) => style::note("Can't play this clip here.", cx).into_any_element(),
             (None, false) => div()
                 .children(loading_note.then(|| style::note("Loading clip…", cx)))
                 .into_any_element(),

@@ -60,10 +60,7 @@ impl ActivityPanel {
                 .gap_2()
                 .items_center()
                 .child(style::small_icon(Ic::Gamepad2, style::flag_color(cx)))
-                .child(style::note(
-                    "CS2 is open. Found demos wait until it closes.",
-                    cx,
-                ))
+                .child(style::note("CS2 is open. Found demos wait.", cx))
         });
         style::column()
             .gap_2()
@@ -279,7 +276,7 @@ fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {
         JobWait::ForTime { at_ms } => {
             format!("Failed, retrying {}", from_now(now_ms, *at_ms))
         }
-        JobWait::ForUpdate => "Can't read it yet. Retried after the next update.".to_owned(),
+        JobWait::ForUpdate => "Can't read yet. Retries after an update.".to_owned(),
         JobWait::ForYou | JobWait::Done => import_state(&job.state),
     }
 }

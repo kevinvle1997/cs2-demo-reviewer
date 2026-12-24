@@ -215,8 +215,5 @@ impl Render for ThresholdsPanel {
 }
 
 fn intro(cx: &App) -> Div {
-    style::note(
-        "Changes apply to the open match now, others after you leave Settings.",
-        cx,
-    )
+    style::note("Updates this match now, others when you leave.", cx)
 }

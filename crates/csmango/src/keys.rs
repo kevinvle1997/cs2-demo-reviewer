@@ -297,13 +297,8 @@ pub(crate) const SHORTCUTS: [Shortcut; 44] = [
         AppCommand::Players,
     ),
     on(Scope::Match, &["b"], "Bookmark", AppCommand::Bookmark),
-    on(
-        Scope::Match,
-        &["l"],
-        "Loop the flag's moment",
-        AppCommand::Loop,
-    ),
-    on(Scope::Match, &["z"], "Zoom to the flag", AppCommand::Zoom),
+    on(Scope::Match, &["l"], "Loop flag", AppCommand::Loop),
+    on(Scope::Match, &["z"], "Zoom to flag", AppCommand::Zoom),
     on(
         Scope::Review,
         &["n"],
@@ -331,7 +326,7 @@ pub(crate) const SHORTCUTS: [Shortcut; 44] = [
     on(
         Scope::Review,
         &["ctrl-z"],
-        "Undo the last verdict",
+        "Undo verdict",
         AppCommand::Review(ReviewCommand::Undo),
     ),
     on(

@@ -253,7 +253,7 @@ impl Workspace {
         let Some(me) = settings.my_steam_id else {
             return group.child(style::setting_row(
                 "Not set",
-                "Open a match and press This is me in Review. Your stats, deaths and clips are counted for that player.",
+                "Press This is me in Review. Stats and clips follow that player.",
                 div(),
                 cx,
             ));
@@ -315,8 +315,8 @@ fn who_i_am(settings: &Settings, me: SteamId) -> (String, &'static str) {
         .clone()
         .unwrap_or_else(|| format!("Steam ID {}", me.0));
     let how = match settings.me_found {
-        Some(MeFound::SteamSignIn) => "The account signed in to Steam on this PC.",
-        Some(MeFound::InEveryMatch) => "The player who is in all your demos.",
+        Some(MeFound::SteamSignIn) => "Your Steam account on this PC.",
+        Some(MeFound::InEveryMatch) => "The player in all your demos.",
         None => "Picked with This is me.",
     };
     (name, how)
