@@ -173,6 +173,8 @@ impl Workspace {
         library.match_name(cx)?;
         let deaths = library.clips.read(cx).death_count();
         let clips = self.sidebar_item("Deaths & clips", Ic::Video, Screen::Deaths, cx);
+        let peeks = library.peeks.read(cx).peek_count(cx);
+        let peek_item = self.sidebar_item("Peeks", Ic::Crosshair, Screen::Peeks, cx);
         let notes = library
             .notes
             .read(cx)
@@ -181,6 +183,7 @@ impl Workspace {
         let menu = SidebarMenu::new()
             .child(self.review_item(library, cx))
             .child(counted(clips, deaths.filter(|count| *count > 0)))
+            .child(counted(peek_item, peeks.filter(|count| *count > 0)))
             .child(self.sidebar_item("Scoreboard", Ic::Table, Screen::Scoreboard, cx))
             .child(counted(
                 self.sidebar_item("Notes", Ic::NotebookPen, Screen::Notes, cx),

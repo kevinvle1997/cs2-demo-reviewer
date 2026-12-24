@@ -1,4 +1,4 @@
-use csmango_engine::{AimAsk, ClipOutcome, ClipRequest, ClipView, Tick};
+use csmango_engine::{AimAsk, ClipAnchor, ClipOutcome, ClipRequest, ClipView, Tick};
 
 use crate::plan::MatchClips;
 
@@ -11,6 +11,23 @@ pub struct ClipLine {
     pub round: u16,
     pub from: Tick,
     pub fight: AimAsk,
+    pub kind: ClipLineKind,
+}
+
+/// Only a death's second view is the killer's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipLineKind {
+    Death,
+    Peek,
+}
+
+/// By the anchor, not the triggers: with deaths off, a flag on a death still hangs on the kill.
+fn line_kind(anchor: ClipAnchor) -> ClipLineKind {
+    match anchor {
+        // Every flag a clip follows is raised on a death.
+        ClipAnchor::Kill(_) | ClipAnchor::Event(_) => ClipLineKind::Death,
+        ClipAnchor::Peek(_) => ClipLineKind::Peek,
+    }
 }
 
 fn title(clip: &ClipRequest, killer: Option<&ClipRequest>, clips: &MatchClips) -> String {
@@ -18,9 +35,12 @@ fn title(clip: &ClipRequest, killer: Option<&ClipRequest>, clips: &MatchClips) -
         let player = clips.players.get(usize::from(killer.viewer.0))?;
         Some(player.name.as_str())
     });
-    match name {
-        Some(name) => format!("Round {}, killed by {name}", clip.round),
-        None => format!("Round {}", clip.round),
+    let Some(name) = name else {
+        return format!("Round {}", clip.round);
+    };
+    match line_kind(clip.anchor) {
+        ClipLineKind::Death => format!("Round {}, killed by {name}", clip.round),
+        ClipLineKind::Peek => format!("Round {}, peek against {name}", clip.round),
     }
 }
 
@@ -47,6 +67,7 @@ pub fn clip_lines(clips: &MatchClips) -> Vec<ClipLine> {
                 tick: clip.moment,
                 opponent: killer.map(|killer| killer.viewer),
             },
+            kind: line_kind(clip.anchor),
         })
     };
     all.iter()
@@ -54,6 +75,24 @@ pub fn clip_lines(clips: &MatchClips) -> Vec<ClipLine> {
         .filter_map(own)
         .filter_map(line)
         .collect()
+}
+
+/// The clip line that shows a moment of the subject's, `from` to `to` in a
+/// round: the first clip whose ticks hold all of it. A peek that ended in a
+/// death is in that death's clip, so a clip is found by its ticks, not by
+/// what it was planned for.
+pub fn line_holding(
+    lines: &[ClipLine],
+    clips: &MatchClips,
+    (round, from, to): (u16, Tick, Tick),
+) -> Option<ClipLine> {
+    lines
+        .iter()
+        .find(|line| {
+            let clip = clips.plan.clips.get(line.own);
+            line.round == round && clip.is_some_and(|clip| clip.first <= from && to <= clip.last)
+        })
+        .cloned()
 }
 
 pub fn clip_state(kept_bytes: Option<u64>) -> String {
@@ -71,12 +110,20 @@ pub fn line_state(line: &ClipLine, kept: &[Option<u64>]) -> String {
     match killer {
         _ if none_yet => format!("{}, not recorded", line.length),
         Some(killer) => format!(
-            "{}. Mine: {}. Killer's: {}",
+            "{}. Mine: {}. {}: {}",
             line.length,
             clip_state(own),
+            second_view(line.kind),
             clip_state(killer)
         ),
         None => format!("{}. Mine: {}", line.length, clip_state(own)),
+    }
+}
+
+fn second_view(kind: ClipLineKind) -> &'static str {
+    match kind {
+        ClipLineKind::Death => "Killer's",
+        ClipLineKind::Peek => "Theirs",
     }
 }
 

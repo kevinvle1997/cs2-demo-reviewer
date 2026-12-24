@@ -8,7 +8,7 @@ use crate::panels::library::ShowActivity;
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
     ActivityPanel, AimPanel, ClipsPanel, FocusPanel, FoldersPanel, LibraryPanel, NotesPanel,
-    RecordingPanel, ReplayPanel, ReviewPanel, ThresholdsPanel,
+    PeeksPanel, RecordingPanel, ReplayPanel, ReviewPanel, ThresholdsPanel,
 };
 use crate::store_thread::{
     ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreHandle,
@@ -23,6 +23,7 @@ pub(super) struct Library {
     pub(super) replay: Entity<ReplayPanel>,
     pub(super) review: Entity<ReviewPanel>,
     pub(super) clips: Entity<ClipsPanel>,
+    pub(super) peeks: Entity<PeeksPanel>,
     pub(super) recording: Entity<RecordingPanel>,
     pub(super) aim: Entity<AimPanel>,
     pub(super) thresholds: Entity<ThresholdsPanel>,
@@ -52,6 +53,7 @@ impl Library {
             .update(cx, |replay, cx| replay.show_match(opened, decoded, cx));
         self.review.update(cx, ReviewPanel::show_match);
         self.clips.update(cx, ClipsPanel::show_match);
+        self.peeks.update(cx, PeeksPanel::show_match);
         self.notes.update(cx, NotesPanel::show_match);
     }
 
@@ -175,6 +177,7 @@ pub(super) fn open_library(
     }
     cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
+    cx.observe(&library.peeks, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.activity, |_, _, cx| cx.notify())
         .detach();
     cx.observe(&library.list, |_, _, cx| cx.notify()).detach();
@@ -212,11 +215,13 @@ fn open_library_panels(
     let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), user.clone(), store.clone(), cx));
     let list = cx.new(|cx| LibraryPanel::new(user.clone(), store.clone(), cx));
     let shared_replay = replay.read(cx).shared_replay();
+    let clips = cx.new(|cx| ClipsPanel::new(replay.clone(), user.clone(), store.clone(), cx));
     Library {
+        peeks: cx.new(|cx| PeeksPanel::new(clips.clone(), cx)),
+        clips,
         focus: cx.new(|cx| FocusPanel::new(list.clone(), user.clone(), store.clone(), cx)),
         list,
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
-        clips: cx.new(|cx| ClipsPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
         recording: cx.new(|cx| RecordingPanel::new(user.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         thresholds: cx

@@ -5,13 +5,14 @@ mod common;
 
 use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, OpenMatch, PlayerSlot, RULES,
-    Settings, SteamId, UNTUNED, Verdict, change_kept, open_match, read_kept, words_in,
+    FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, Metric, MetricKind, OpenMatch,
+    PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, UNTUNED, Verdict, change_kept,
+    open_match, read_kept, words_in,
 };
 use csmango_feature_review::{
     EvidenceTile, MetricLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_detail,
-    flagged_rounds, judge, judge_request, judged_line, metric_lines, player_after, queue_line,
-    set_aside_findings, verdict_of,
+    flagged_rounds, judge, judge_request, judged_line, metric_lines, peek_counts, peek_lines,
+    player_after, queue_line, set_aside_findings, verdict_of,
 };
 
 fn opened() -> OpenMatch {
@@ -234,6 +235,62 @@ fn what_the_rules_measured_for_a_player_reads_as_a_share_of_a_count() {
         metric_lines(&open, PlayerSlot(3), &words),
         [],
         "someone who never fired has nothing measured"
+    );
+}
+
+/// The hand-written match, with player 1 given four jiggle peeks and six
+/// wide swings.
+fn opened_with_peeks() -> OpenMatch {
+    let mut open = opened();
+    let peek = |kind, measure, part, whole| Metric {
+        kind: MetricKind::Peek(kind, measure),
+        player: PlayerSlot(1),
+        part,
+        whole,
+    };
+    open.metrics.extend([
+        peek(PeekKind::Jiggle, PeekMeasure::ShotAt, 1, 4),
+        peek(PeekKind::WideSwing, PeekMeasure::ShotAt, 3, 6),
+        peek(PeekKind::WideSwing, PeekMeasure::FightsWon, 2, 3),
+        peek(PeekKind::WideSwing, PeekMeasure::FightsLost, 1, 3),
+        peek(PeekKind::WideSwing, PeekMeasure::Stopped, 2, 3),
+    ]);
+    open
+}
+
+#[test]
+fn a_players_peeks_read_as_one_line_a_kind_and_stay_out_of_the_metric_lines() {
+    let open = opened_with_peeks();
+    let (player, words) = (PlayerSlot(1), words_in(Language::English));
+    let lines = peek_lines(&open, player, &words);
+    let cells: Vec<(&str, [&str; 5])> = lines
+        .iter()
+        .map(|line| {
+            (
+                line.name.as_str(),
+                line.cells.each_ref().map(String::as_str),
+            )
+        })
+        .collect();
+    assert_eq!(
+        cells,
+        [
+            ("Jiggle peeks", ["4", "1", "0", "0", "–"]),
+            ("Tight swings", ["0", "0", "0", "0", "–"]),
+            ("Wide swings", ["6", "3", "2", "1", "2/3"]),
+        ]
+    );
+    assert_eq!(peek_counts(&open, player), [4, 0, 6]);
+    assert!(
+        metric_lines(&open, player, &words)
+            .iter()
+            .all(|line| !line.name.contains("wing") && !line.name.contains("iggle")),
+        "the peeks are not repeated as lines"
+    );
+    assert_eq!(
+        peek_lines(&open, PlayerSlot(3), &words),
+        [],
+        "no table for a player who made no peek"
     );
 }
 

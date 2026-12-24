@@ -128,6 +128,7 @@ pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
             Scope::Match,
             Scope::Deaths,
         ],
+        Screen::Peeks => &[Scope::Anywhere, Scope::Window, Scope::List, Scope::Match],
         Screen::Notes => &[Scope::Anywhere, Scope::Window, Scope::Match],
         Screen::Activity | Screen::Scoreboard | Screen::Focus | Screen::Settings => {
             &[Scope::Anywhere, Scope::Window]
@@ -164,7 +165,7 @@ const fn playback(
     on(Scope::Match, keys, does, AppCommand::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 43] = [
+pub(crate) const SHORTCUTS: [Shortcut; 44] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -236,6 +237,12 @@ pub(crate) const SHORTCUTS: [Shortcut; 43] = [
         &["8"],
         "Go to Activity",
         AppCommand::Go(Screen::Activity),
+    ),
+    on(
+        Scope::Window,
+        &["9"],
+        "Go to Peeks",
+        AppCommand::Go(Screen::Peeks),
     ),
     on(Scope::Window, &["?"], "All keys", AppCommand::KeySheet),
     on(Scope::Window, &["escape"], "Close", AppCommand::Close),

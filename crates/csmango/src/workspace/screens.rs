@@ -25,6 +25,7 @@ const OVERLAY_TOP: Pixels = px(96.);
 pub(super) enum SideList {
     Flags,
     Deaths,
+    Peeks,
     Notes,
 }
 
@@ -197,6 +198,7 @@ impl Workspace {
             Screen::Activity => library.activity.clone().into_any_element(),
             Screen::Review => self.match_screen(library, SideList::Flags, cx),
             Screen::Deaths => self.match_screen(library, SideList::Deaths, cx),
+            Screen::Peeks => self.match_screen(library, SideList::Peeks, cx),
             Screen::Scoreboard => self.scoreboard_screen(library, cx),
             Screen::Notes => self.match_screen(library, SideList::Notes, cx),
             Screen::Focus => library.focus.clone().into_any_element(),
@@ -239,6 +241,7 @@ fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
     };
     let list = match list {
         SideList::Deaths => library.clips.clone().cached(full()).into_any_element(),
+        SideList::Peeks => library.peeks.clone().cached(full()).into_any_element(),
         SideList::Flags => library.review.clone().cached(full()).into_any_element(),
         SideList::Notes => library.notes.clone().cached(full()).into_any_element(),
     };

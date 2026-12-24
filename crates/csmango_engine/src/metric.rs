@@ -1,16 +1,57 @@
-use strum::{EnumIter, IntoEnumIterator};
-
 use crate::facts::column;
+use crate::peeks::PeekKind;
 use crate::table::{
     Column, ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec,
 };
 use crate::types::PlayerSlot;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, EnumIter)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum MetricKind {
     AccurateSpeedShots,
     FirstBulletHits,
     SprayHits,
+    Peek(PeekKind, PeekMeasure),
+}
+
+/// What is counted of one kind of peek.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum PeekMeasure {
+    /// Of the peeks: those an enemy fired at. Its whole is how many there were.
+    ShotAt,
+    /// Of the fights the peeks began: those the player won.
+    FightsWon,
+    /// Of the fights the peeks began: those the player died in.
+    FightsLost,
+    /// Of the peeks the player shot from: those whose first bullet left
+    /// while standing still enough to be accurate.
+    Stopped,
+}
+
+pub const PEEK_KINDS: [PeekKind; 3] = [PeekKind::Jiggle, PeekKind::TightSwing, PeekKind::WideSwing];
+
+pub const PEEK_MEASURES: [PeekMeasure; 4] = [
+    PeekMeasure::ShotAt,
+    PeekMeasure::FightsWon,
+    PeekMeasure::FightsLost,
+    PeekMeasure::Stopped,
+];
+
+impl MetricKind {
+    /// Every kind, in order.
+    pub fn all() -> impl Iterator<Item = Self> {
+        let peeks = PEEK_KINDS.into_iter().flat_map(|kind| {
+            PEEK_MEASURES
+                .into_iter()
+                .map(move |measure| Self::Peek(kind, measure))
+        });
+        [
+            Self::AccurateSpeedShots,
+            Self::FirstBulletHits,
+            Self::SprayHits,
+        ]
+        .into_iter()
+        .chain(peeks)
+    }
 }
 
 pub fn metric_key(kind: MetricKind) -> &'static str {
@@ -18,11 +59,47 @@ pub fn metric_key(kind: MetricKind) -> &'static str {
         MetricKind::AccurateSpeedShots => "accurate_speed_shots",
         MetricKind::FirstBulletHits => "first_bullet_hits",
         MetricKind::SprayHits => "spray_hits",
+        MetricKind::Peek(kind, measure) => peek_key(kind, measure),
     }
 }
 
+fn peek_key(kind: PeekKind, measure: PeekMeasure) -> &'static str {
+    const KEYS: [[&str; 4]; 3] = [
+        [
+            "jiggle_shot_at",
+            "jiggle_fights_won",
+            "jiggle_fights_lost",
+            "jiggle_stopped",
+        ],
+        [
+            "tight_swing_shot_at",
+            "tight_swing_fights_won",
+            "tight_swing_fights_lost",
+            "tight_swing_stopped",
+        ],
+        [
+            "wide_swing_shot_at",
+            "wide_swing_fights_won",
+            "wide_swing_fights_lost",
+            "wide_swing_stopped",
+        ],
+    ];
+    let kind = match kind {
+        PeekKind::Jiggle => 0,
+        PeekKind::TightSwing => 1,
+        PeekKind::WideSwing => 2,
+    };
+    let measure = match measure {
+        PeekMeasure::ShotAt => 0,
+        PeekMeasure::FightsWon => 1,
+        PeekMeasure::FightsLost => 2,
+        PeekMeasure::Stopped => 3,
+    };
+    KEYS[kind][measure]
+}
+
 fn metric_named(key: &str) -> Option<MetricKind> {
-    MetricKind::iter().find(|kind| metric_key(*kind) == key)
+    MetricKind::all().find(|kind| metric_key(*kind) == key)
 }
 
 /// `part` of `whole`: both counts, so that a metric reads back from disk
