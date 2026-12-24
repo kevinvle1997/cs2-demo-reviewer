@@ -277,9 +277,7 @@ impl Workspace {
                         .gap_1()
                         .child(style::fact_name(name, cx))
                         .child(style::note(
-                            format!(
-                                "{how} Your stats, deaths and clips are counted for this player."
-                            ),
+                            format!("{how} Stats and clips follow this player."),
                             cx,
                         )),
                 )

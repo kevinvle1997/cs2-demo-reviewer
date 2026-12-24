@@ -150,8 +150,7 @@ impl Store {
     }
 }
 
-const DELETE_WHILE_RECORDING: &str =
-    "Clips can't be deleted while CS2 records. Try again once it's done.";
+const DELETE_WHILE_RECORDING: &str = "Can't delete clips while recording.";
 /// A player let go of a clip a moment ago: its FFmpeg may still be
 /// closing, and Windows keeps an open file from being removed.
 const REMOVE_TRIES: u32 = 4;

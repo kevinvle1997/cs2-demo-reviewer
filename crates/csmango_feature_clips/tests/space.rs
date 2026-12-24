@@ -72,6 +72,6 @@ fn a_delete_says_what_it_freed_and_what_stayed() {
     };
     assert_eq!(
         deleted_sentence(&stuck),
-        "No clips deleted. 1 clip could not be deleted: close any player showing it, then try again."
+        "No clips deleted. 1 clip couldn't be deleted. Close the player and retry."
     );
 }

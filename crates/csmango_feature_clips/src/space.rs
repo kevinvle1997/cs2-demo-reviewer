@@ -94,9 +94,8 @@ pub fn deleted_sentence(done: &ClipsDeleted) -> String {
     };
     if done.left > 0 {
         said += &format!(
-            " {} could not be deleted: close any player showing {}, then try again.",
-            clips_counted(done.left),
-            if done.left == 1 { "it" } else { "them" }
+            " {} couldn't be deleted. Close the player and retry.",
+            clips_counted(done.left)
         );
     }
     said

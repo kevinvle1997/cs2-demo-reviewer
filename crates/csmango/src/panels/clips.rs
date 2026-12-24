@@ -344,7 +344,7 @@ impl ClipsPanel {
     fn delete_question(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let files = all_recorded(shown);
         let question = format!(
-            "Delete this match's {}? Record clips makes them again from the demo.",
+            "Delete this match's {}? You can record them again.",
             files.size_line()
         );
         let delete = style::small_button_with_icon(

@@ -452,8 +452,8 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
 fn up_next_words(next: UpNext, row: &MatchRow) -> String {
     let day = short_day(row.added);
     match next.flags_left {
-        Some(1) => format!("{day} · 1 flag to look at"),
-        Some(left) => format!("{day} · {left} flags to look at"),
+        Some(1) => format!("{day} · 1 flag"),
+        Some(left) => format!("{day} · {left} flags"),
         None => format!("{day} · {} rounds", row.rounds),
     }
 }
