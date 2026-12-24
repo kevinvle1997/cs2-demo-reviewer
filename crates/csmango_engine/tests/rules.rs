@@ -375,7 +375,10 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
 #[test]
 fn every_rule_has_a_scenario_it_flags_one_it_does_not_and_both_sides_of_each_threshold() {
     let scenarios = scenarios();
-    for rule in RULES {
+    // A rule that only measures has no flag to raise; tests/peeks.rs holds
+    // the peek rule's scenarios.
+    let flagging = RULES.iter().filter(|rule| !rule.spec().flags.is_empty());
+    for rule in flagging {
         let own = || {
             scenarios
                 .iter()
@@ -432,8 +435,8 @@ fn every_rule_declares_a_unique_key_what_it_reads_and_thresholds_inside_their_ra
             rule.spec().key
         );
         assert!(
-            !rule.spec().flags.is_empty(),
-            "{} raises a flag",
+            !rule.spec().flags.is_empty() || !rule.spec().metrics.is_empty(),
+            "{} raises a flag or measures something",
             rule.spec().key
         );
         for spec in rule.spec().thresholds {
@@ -480,7 +483,7 @@ fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
             );
         }
     }
-    for kind in MetricKind::iter() {
+    for kind in MetricKind::all() {
         let key = metric_key(kind);
         assert!(has(format!("metric_{key}")), "{key} has a name");
     }

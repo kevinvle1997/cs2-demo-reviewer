@@ -211,3 +211,58 @@ pub(crate) const GAME_LAUNCH_ALLOWANCE: Duration = Duration::from_secs(180);
 /// slow PC. Twenty times a clip's length is longer than any PC that runs
 /// CS2 should need, and short enough to notice a hung game the same day.
 pub(crate) const RECORDING_SLOWDOWN: f64 = 20.0;
+
+// Peeks. A peek is read from movement alone: the demo has no walls, so
+// how far out a swing went is how far the player moved sideways. Each
+// number below was checked against the strafes of a FACEIT match of
+// December 2026; none has been checked against peeks judged by eye.
+
+/// Standing still before a peek: slower than a shift-walk's half speed.
+pub(crate) const PEEK_STILL_SPEED: f32 = 60.0;
+
+/// A quarter of a second still before it: holding a spot, not passing by.
+pub(crate) const PEEK_STILL_TICKS: usize = 16;
+
+/// The sideways speed that starts a peek, and the sideways speed it must
+/// reach: a real strafe, where a shift-walk tops out at 130.
+pub(crate) const PEEK_START_SPEED: f32 = 100.0;
+pub(crate) const PEEK_TOP_SPEED: f32 = 150.0;
+
+/// Sideways at half again the speed forward or back: a strafe, not a run
+/// with a little drift.
+pub(crate) const PEEK_SIDEWAYS_RATIO: f32 = 1.5;
+
+/// The peek goes on while the player still moves out faster than this.
+pub(crate) const PEEK_GOING_SPEED: f32 = 30.0;
+
+/// Less than this far out is a shuffle on the spot.
+pub(crate) const PEEK_LEAST_UNITS: f32 = 12.0;
+
+/// Strafing out for longer than a second and a quarter is running across,
+/// not peeking.
+pub(crate) const PEEK_MOST_OUT_TICKS: usize = 80;
+
+/// Turning more than this on the way out is moving somewhere, not
+/// peeking an angle with the crosshair on it.
+pub(crate) const PEEK_MOST_TURN_DEGREES: f32 = 25.0;
+
+/// Back to within a third of the way out counts as coming back in.
+pub(crate) const PEEK_BACK_SHARE: f32 = 0.35;
+
+/// Heading back in within five seconds of a swing is leaving the angle,
+/// not peeking a new one.
+pub(crate) const PEEK_RETURN_TICKS: usize = 320;
+
+/// A jiggle that starts this soon after the last one came back is the same
+/// jiggle peek, shaken again.
+pub(crate) const JIGGLE_CHAIN_TICKS: i32 = 24;
+
+/// An enemy who fires within half a second of the peek fired at it.
+pub(crate) const PEEK_ANSWER_TICKS: i32 = 32;
+
+/// A fight that begins within a second of the peek came from it.
+pub(crate) const PEEK_FIGHT_TICKS: i32 = 64;
+
+/// What the peek thresholds start at.
+pub(crate) const WIDE_SWING_UNITS: f32 = 80.0;
+pub(crate) const JIGGLE_BACK_SECONDS: f32 = 0.75;

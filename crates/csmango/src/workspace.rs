@@ -29,6 +29,7 @@ pub(crate) enum Screen {
     Activity,
     Review,
     Deaths,
+    Peeks,
     Scoreboard,
     Notes,
     Focus,
@@ -38,7 +39,7 @@ pub(crate) enum Screen {
 impl Screen {
     fn plays_the_match(self) -> bool {
         match self {
-            Self::Review | Self::Deaths | Self::Notes => true,
+            Self::Review | Self::Deaths | Self::Peeks | Self::Notes => true,
             Self::Home
             | Self::Matches
             | Self::Activity
@@ -49,10 +50,11 @@ impl Screen {
     }
 }
 
-const MATCH_SCREENS: [Screen; 5] = [
+const MATCH_SCREENS: [Screen; 6] = [
     Screen::Matches,
     Screen::Review,
     Screen::Deaths,
+    Screen::Peeks,
     Screen::Scoreboard,
     Screen::Notes,
 ];

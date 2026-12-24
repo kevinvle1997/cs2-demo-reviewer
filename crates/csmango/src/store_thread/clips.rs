@@ -20,6 +20,7 @@ impl Store {
     pub(super) fn plan_clips(&self, request: &PlanRequest) {
         let controller = PlanClipsController {
             store: self.store(),
+            tuning: &self.tuning,
         };
         match controller.plan(request) {
             Ok(reply) => self.tell_clips(reply.value),

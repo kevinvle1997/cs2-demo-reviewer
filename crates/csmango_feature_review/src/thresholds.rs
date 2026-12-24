@@ -41,12 +41,21 @@ pub fn rule_thresholds(
             Some(_) | None => rules.push(RuleThresholds {
                 rule: row.rule,
                 title: words.sentence(&plain(format!("rule_{}", row.rule))),
-                flags_in_match: findings.map(|found| flags_of(row.rule, found)),
+                flags_in_match: findings
+                    .filter(|_| raises_flags(row.rule))
+                    .map(|found| flags_of(row.rule, found)),
                 thresholds: vec![line],
             }),
         }
     }
     rules
+}
+
+/// A rule that only measures, as the peek rule does, has no count of
+/// flags to show.
+fn raises_flags(rule: &str) -> bool {
+    let named = RULES.iter().find(|known| known.spec().key == rule);
+    named.is_some_and(|known| !known.spec().flags.is_empty())
 }
 
 fn flags_of(rule: &str, findings: &[Finding]) -> usize {

@@ -8,7 +8,7 @@ use crate::keys::{
     scope_name, scopes_on,
 };
 use crate::palette::{Palette, PaletteEntry, PaletteGroup};
-use crate::panels::{ClipsPanel, ReplayPanel, ReviewPanel};
+use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
@@ -252,6 +252,7 @@ impl Workspace {
                 .review
                 .update(cx, |review, cx| review.step(queue_step(step), cx)),
             Screen::Deaths => library.clips.update(cx, |clips, cx| clips.step(step, cx)),
+            Screen::Peeks => library.peeks.update(cx, |peeks, cx| peeks.step(step, cx)),
             Screen::Home
             | Screen::Activity
             | Screen::Scoreboard
@@ -270,6 +271,7 @@ impl Workspace {
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),
+            Screen::Peeks => library.peeks.update(cx, PeeksPanel::replay_selected),
             Screen::Activity
             | Screen::Scoreboard
             | Screen::Notes

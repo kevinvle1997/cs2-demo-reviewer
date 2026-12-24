@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use csmango_engine::{
     ArchiveFile, ClipAnchor, ClipInput, ClipOutcome, ClipRequest, ClipSettings, ClipView, Death,
-    DriverError, Engagement, Evidence, EvidenceKind, Fighter, Finding, Flag, Language, MatchId,
-    MatchModel, Measure, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecorderStep,
-    RecordingJob, RecordingPlan, RoundFact, Settings, Side, Spot, TRIGGERS, Team, Tick,
-    TriggerSource, WatchRequest, clip_file, clip_stem, plan_clips, record_clips, recording_passes,
-    recording_time_limit, rule_of, words_in,
+    DriverError, Engagement, Evidence, EvidenceKind, FightEnd, Fighter, Finding, Flag, Language,
+    MatchId, MatchModel, Measure, Peek, PeekFight, PeekKind, PeekOutcome, PlayerSlot, Problem,
+    RULES, RecorderDriver, RecorderFacts, RecorderStep, RecordingJob, RecordingPlan, RoundFact,
+    Settings, Side, Spot, TRIGGERS, Team, Tick, TriggerSource, WatchRequest, clip_file, clip_stem,
+    plan_clips, record_clips, recording_passes, recording_time_limit, rule_of, words_in,
 };
 
 const ME: PlayerSlot = PlayerSlot(0);
@@ -86,6 +86,7 @@ fn planned(model: &MatchModel, findings: &[Finding], settings: &ClipSettings) ->
         model,
         rounds: &[round()],
         findings,
+        peeks: &[],
         subject: ME,
         settings,
     };
@@ -227,6 +228,142 @@ fn a_trigger_switched_off_plans_nothing_of_its_own() {
         triggers,
         [["whiffed_duel"], ["whiffed_duel"]],
         "the flag's trigger still records the death, in both views"
+    );
+}
+
+const PEEK_START: i32 = 3_900;
+const FIGHT_LAST: i32 = 4_400;
+
+fn peek(start: i32) -> Peek {
+    Peek {
+        round: 3,
+        player: ME,
+        kind: PeekKind::WideSwing,
+        start: Tick(start),
+        out: Tick(start + 20),
+        end: Tick(start + 20),
+        units: 120.0,
+        shakes: 0,
+        order: 2,
+    }
+}
+
+fn fought(start: i32, fight: PeekFight) -> PeekOutcome {
+    PeekOutcome {
+        peek: peek(start),
+        shot_at: true,
+        fight: Some(fight),
+        stopped: Some(true),
+    }
+}
+
+fn won_peek() -> PeekOutcome {
+    let fight = PeekFight {
+        end: FightEnd::Won,
+        opponent: KILLER,
+        last: Tick(FIGHT_LAST),
+    };
+    fought(PEEK_START, fight)
+}
+
+fn planned_peeks(
+    model: &MatchModel,
+    peeks: &[PeekOutcome],
+    settings: &ClipSettings,
+) -> Vec<ClipRequest> {
+    let input = ClipInput {
+        model,
+        rounds: &[round()],
+        findings: &[],
+        peeks,
+        subject: ME,
+        settings,
+    };
+    plan_clips(&input).clips
+}
+
+#[test]
+fn a_peek_that_began_a_fight_gets_a_clip_from_my_eyes_and_one_from_my_opponents() {
+    let clips = planned_peeks(
+        &model(Vec::new(), Vec::new()),
+        &[won_peek()],
+        &ClipSettings::default(),
+    );
+    let views: Vec<(ClipView, PlayerSlot)> =
+        clips.iter().map(|clip| (clip.view, clip.viewer)).collect();
+    assert_eq!(
+        views,
+        [(ClipView::Own, ME), (ClipView::Killer, KILLER)],
+        "my own view first, then the opponent's"
+    );
+    for clip in &clips {
+        assert_eq!(
+            (clip.first, clip.last),
+            (Tick(PEEK_START - 192), Tick(FIGHT_LAST + 128)),
+            "three seconds before the peek to two seconds after the fight's last tick"
+        );
+        assert_eq!(clip.moment, Tick(FIGHT_LAST), "the clip is about the fight");
+        assert_eq!(clip.anchor, ClipAnchor::Peek(2), "it hangs on the peek");
+        assert_eq!(clip.triggers, ["peek"], "only the peek asked for it");
+    }
+}
+
+#[test]
+fn a_peek_that_began_no_fight_gets_no_clip() {
+    let quiet = PeekOutcome {
+        fight: None,
+        ..won_peek()
+    };
+    let clips = planned_peeks(
+        &model(Vec::new(), Vec::new()),
+        &[quiet],
+        &ClipSettings::default(),
+    );
+    assert_eq!(clips, Vec::new(), "a peek nobody answered records nothing");
+}
+
+#[test]
+fn a_peek_i_died_in_shares_the_deaths_clips() {
+    let died = PeekFight {
+        end: FightEnd::Lost,
+        opponent: KILLER,
+        last: Tick(DEATH),
+    };
+    let clips = planned_peeks(
+        &model(vec![death()], vec![lost_fight(4_800)]),
+        &[fought(4_700, died)],
+        &ClipSettings::default(),
+    );
+    let own: Vec<&ClipRequest> = clips
+        .iter()
+        .filter(|clip| clip.view == ClipView::Own)
+        .collect();
+    assert_eq!(own.len(), 1, "the peek and the death are one moment");
+    let clip = own[0];
+    assert_eq!(clip.anchor, ClipAnchor::Kill(4), "it hangs on the kill");
+    assert_eq!(
+        clip.triggers,
+        ["death", "peek"],
+        "both triggers asked for it"
+    );
+    assert_eq!(
+        clip.first,
+        Tick(4_700 - 192),
+        "it starts three seconds before the peek, which came before the first bullet"
+    );
+}
+
+#[test]
+fn peeks_switched_off_plan_no_peek_clip() {
+    let no_peeks = ClipSettings {
+        triggers_off: vec!["peek".to_owned()],
+        ..ClipSettings::default()
+    };
+    let clips = planned_peeks(&model(Vec::new(), Vec::new()), &[won_peek()], &no_peeks);
+    assert_eq!(
+        clips,
+        Vec::new(),
+        "with peeks off, a fought peek records nothing"
     );
 }
 

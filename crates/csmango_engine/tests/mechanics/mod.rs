@@ -263,7 +263,7 @@ fn first_bullets_and_spray_bullets_that_landed_are_counted_apart() {
 #[test]
 fn every_rule_measures_only_the_metrics_it_declares_and_each_kind_has_one_rule() {
     let shots = vec![landed(0), bullet(1)];
-    for kind in <MetricKind as strum::IntoEnumIterator>::iter() {
+    for kind in MetricKind::all() {
         let declaring = super::RULES
             .iter()
             .filter(|rule| rule.spec().metrics.contains(&kind));
