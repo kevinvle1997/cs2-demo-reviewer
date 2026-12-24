@@ -9,14 +9,14 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ArchiveFile, ClipOutcome, ClipView, DriverError, MatchAsk, PlayerSlot, Problem,
-    RecorderDriver, RecorderFacts, RecordingJob, Settings, SteamId, Tick, UNTUNED, WatchRequest,
-    open_match,
+    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, MatchAsk, PlayerSlot,
+    Problem, RecorderDriver, RecorderFacts, RecordingJob, Settings, SteamId, Tick, UNTUNED,
+    WatchRequest, open_match,
 };
 use csmango_feature_clips::{
-    MatchClips, PlanClipsController, RecordClipsController, RecordRequest, WatchClipController,
-    WatchInGame, clip_lines, clip_state, clips_summary, line_state, plan_request,
-    recorded_sentence, unpacked_demo,
+    ClipLineKind, MatchClips, PlanClipsController, RecordClipsController, RecordRequest,
+    WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary, line_state,
+    plan_request, recorded_sentence, unpacked_demo,
 };
 
 fn clips_of(steam_id: u64) -> MatchClips {
@@ -55,6 +55,7 @@ fn my_death_is_planned_as_two_clips_and_listed_as_one_line() {
     assert_eq!(lines.len(), 1, "one line for the one death");
     let line = &lines[0];
     assert_eq!(line.title, "Round 1, killed by player 2", "who and when");
+    assert_eq!(line.kind, ClipLineKind::Death, "the line is about my death");
     assert_eq!(
         (line.own, line.killer),
         (0, Some(1)),
@@ -127,6 +128,33 @@ fn the_list_says_what_is_recorded_and_how_much_there_is() {
         line_state(line, &kept),
         format!("{length}. Mine: recorded, 3.0 MB. Killer's: not recorded"),
         "once one is there, each view says where it stands"
+    );
+}
+
+/// My death's clips, as if only a peek had asked for them.
+fn peek_clips() -> MatchClips {
+    let mut clips = clips_of(3);
+    for clip in &mut clips.plan.clips {
+        clip.anchor = ClipAnchor::Peek(0);
+        clip.triggers = vec!["peek"];
+    }
+    clips
+}
+
+#[test]
+fn a_peek_line_names_who_it_was_against_and_calls_the_second_view_theirs() {
+    let clips = peek_clips();
+    let line = &clip_lines(&clips)[0];
+    assert_eq!(
+        line.title, "Round 1, peek against player 2",
+        "a peek is not a death, so nobody is called the killer"
+    );
+    assert_eq!(line.kind, ClipLineKind::Peek, "the line is about a peek");
+    let length = &line.length;
+    assert_eq!(
+        line_state(line, &[Some(3 * 1024 * 1024), None]),
+        format!("{length}. Mine: recorded, 3.0 MB. Theirs: not recorded"),
+        "the opponent's view is theirs, not the killer's"
     );
 }
 

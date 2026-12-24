@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use csmango_engine::{ListStep, place_after};
-use csmango_feature_clips::{ClipLine, clip_lines, plan_request};
+use csmango_feature_clips::{ClipLine, ClipLineKind, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::button::Button;
 use gpui_kit::{
@@ -237,7 +237,7 @@ impl ClipsPanel {
     pub(crate) fn death_count(&self) -> Option<usize> {
         let shown = self.shown.as_ref()?;
         shown.clips.subject?;
-        Some(clip_lines(&shown.clips).len())
+        Some(deaths_in(&clip_lines(&shown.clips)))
     }
 
     fn head(&self, shown: &ClipsShown, deaths: usize, cx: &Context<Self>) -> Div {
@@ -357,7 +357,7 @@ impl ClipsPanel {
         }));
         let killers = line
             .killer
-            .and_then(|clip| self.clip_button("open-killer-clip", "Killer's view", clip, shown));
+            .and_then(|clip| self.clip_button("open-killer-clip", second_view(line), clip, shown));
         let played = line.clone();
         let play = is_recorded(line.own, shown).then(|| {
             style::small_button_with_icon(
@@ -429,7 +429,7 @@ impl ClipsPanel {
         if lines.is_empty() {
             return body.child(style::note("No deaths this match.", cx).px_4());
         }
-        let head = self.head(shown, lines.len(), cx);
+        let head = self.head(shown, deaths_in(&lines), cx);
         let list = style::column()
             .id("clips-list")
             .w_full()
@@ -475,7 +475,10 @@ fn recorded_after(
 }
 
 fn clips_of(line: &ClipLine, shown: &ClipsShown) -> Vec<ClipToPlay> {
-    let views = [("My view", Some(line.own)), ("Killer's view", line.killer)];
+    let views = [
+        ("My view", Some(line.own)),
+        (second_view(line), line.killer),
+    ];
     views
         .into_iter()
         .filter_map(|(label, clip)| {
@@ -486,8 +489,20 @@ fn clips_of(line: &ClipLine, shown: &ClipsShown) -> Vec<ClipToPlay> {
         .collect()
 }
 
+fn second_view(line: &ClipLine) -> &'static str {
+    match line.kind {
+        ClipLineKind::Death => "Killer's view",
+        ClipLineKind::Peek => "Their view",
+    }
+}
+
 fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
     shown.kept.get(clip).copied().flatten().is_some()
+}
+
+fn deaths_in(lines: &[ClipLine]) -> usize {
+    let is_death = |line: &&ClipLine| line.kind == ClipLineKind::Death;
+    lines.iter().filter(is_death).count()
 }
 
 fn deaths_counted(deaths: usize) -> String {
