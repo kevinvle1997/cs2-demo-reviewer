@@ -16,7 +16,8 @@ It runs locally, targets Windows first, and is written in Rust on
   wasted utility, whiffed duels, spray drift and more. Each flag
   shows what was measured, and you mark it right or wrong. Your jiggle
   peeks, tight swings and wide swings are counted per match, with the
-  fights each one led to.
+  fights each one led to, and listed on a Peeks screen with a clip for
+  each peek that starts a fight.
 - **Replay**: a 2D radar replay with grenades, the bomb, a kill feed and an
   aim view for duels.
 - **Clips**: records your deaths in CS2 through HLAE, from your view and the

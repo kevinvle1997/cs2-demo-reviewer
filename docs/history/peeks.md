@@ -36,7 +36,25 @@ picked by Claude against one FACEIT match, where a player makes about 14
 tight swings, 7 wide swings and 4 jiggle peeks over 30 rounds; none has
 been checked against peeks judged by eye.
 
-## Where it shows
+## The Peeks screen
+
+Later the same day you asked for a sidebar section of its own for peeks,
+with video clips. **Peeks** sits under This match (key 9), with a count:
+
+- Every peek of yours in the match, by round, with its time from the end
+  of freeze time and, if it began a fight, Won, Lost or No kill. Filter
+  by Jiggle, Tight or Wide. N and P step through them.
+- Picking one jumps the replay a second before it and opens the aim view
+  of its fight. The card says how far out, whether you were shot at, who
+  the fight was against and whether your first shot came standing still.
+- **A peek that starts a fight gets its own clip**, from your view and
+  your opponent's, recorded with the death clips (Record clips). Peeks
+  inside a death's clip use that clip. A clip can be played in the app
+  or watched in CS2 from the card.
+- Peek clips are on for everyone, with no switch in Settings: the app has
+  no per-trigger clip switches yet, so they add to the recorder's queue.
+
+## Where else it shows
 
 - **Review**, one at a time, before the first flag: a Peeks table for the
   chosen player (Times, Shot at, Won, Lost, Still).
@@ -51,5 +69,11 @@ been checked against peeks judged by eye.
   match once.
 - `MetricKind::Peek(kind, measure)`; `MetricKind::all()` replaces strum's
   iterator for it.
+- Clips: `TriggerSource::Peek` and `ClipAnchor::Peek(order)` in engine
+  `clips.rs`; a peek is named by its round, player and `Peek.order`.
+  `PeekOutcome.fight` holds the opponent and the fight's last tick, which
+  bound the clip. Feature `peeks.rs` turns them into rows
+  (`peek_rows`); app `panels/peeks.rs` reads them from the clips panel,
+  where the plan is made, so the peeks are found once per match.
 - A rule may now raise no flag if it measures something. Such a rule has
   no scenario in `tests/rules.rs`; `tests/peeks.rs` holds its own.

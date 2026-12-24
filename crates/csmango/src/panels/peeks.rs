@@ -162,7 +162,7 @@ impl PeeksPanel {
             .items_center()
             .justify_between()
             .child(style::note(
-                format!("{with_clips} of {planned} fights recorded"),
+                format!("{with_clips} of {planned} clips recorded"),
                 cx,
             ))
             .children(record);
