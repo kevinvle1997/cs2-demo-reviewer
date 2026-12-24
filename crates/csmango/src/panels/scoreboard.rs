@@ -1,5 +1,6 @@
 use csmango_engine::{PlayerFact, ScoreLine, Side, SteamId, Team, score};
 use csmango_feature_replay::Replay;
+use csmango_feature_review::peek_counts;
 use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
 
 use crate::style;
@@ -9,7 +10,11 @@ const NUMBER_WIDTH: f32 = 64.0;
 const BAND_TINT: f32 = 0.1;
 const BAND_BAR: f32 = 3.0;
 
-const COLUMNS: [&str; 6] = ["K", "D", "A", "ADR", "HS %", "KAST %"];
+/// The last three count the player's peeks of each kind: jiggle peeks,
+/// tight swings and wide swings.
+const COLUMNS: [&str; 9] = [
+    "K", "D", "A", "ADR", "HS %", "KAST %", "Jiggle", "Tight", "Wide",
+];
 
 pub(crate) fn scoreboard_table(replay: &Replay, me: Option<SteamId>, cx: &App) -> Div {
     let open = replay.open();
@@ -25,7 +30,8 @@ pub(crate) fn scoreboard_table(replay: &Replay, me: Option<SteamId>, cx: &App) -
             .into_iter()
             .fold(table, |table, (player, line)| {
                 let mine = me == Some(player.steam_id);
-                table.child(player_row(player, line, mine, cx))
+                let peeks = peek_counts(open, player.slot);
+                table.child(player_row(player, (line, peeks), mine, cx))
             })
     })
 }
@@ -96,7 +102,12 @@ fn title_row(cx: &App) -> Div {
     })
 }
 
-fn player_row(player: &PlayerFact, line: &ScoreLine, mine: bool, cx: &App) -> Div {
+fn player_row(
+    player: &PlayerFact,
+    (line, peeks): (&ScoreLine, [u32; 3]),
+    mine: bool,
+    cx: &App,
+) -> Div {
     let you = mine.then(|| style::group_label("You", cx).text_color(style::text_color(cx)));
     let name = style::row()
         .flex_1()
@@ -118,6 +129,9 @@ fn player_row(player: &PlayerFact, line: &ScoreLine, mine: bool, cx: &App) -> Di
         format!("{:.1}", line.adr()),
         percent(line.headshot_share()),
         percent(line.kast_share()),
+        peeks[0].to_string(),
+        peeks[1].to_string(),
+        peeks[2].to_string(),
     ];
     let row = style::row()
         .w_full()

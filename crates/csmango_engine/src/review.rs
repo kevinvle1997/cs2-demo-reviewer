@@ -11,7 +11,7 @@ use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{Rule, RuleInput};
 use crate::rules::{
-    CounterStrafe, CrosshairFar, DiedFlashed, NoEffectUtility, OffGuard, RepeatedDeathSpot,
+    CounterStrafe, CrosshairFar, DiedFlashed, NoEffectUtility, OffGuard, Peeks, RepeatedDeathSpot,
     SprayControl, TeamFlash, UntradedDeath, UnusedUtility, WhiffedDuel,
 };
 use crate::scoreboard::PlayerRound;
@@ -30,6 +30,7 @@ pub static RULES: &[&dyn Rule] = &[
     &DiedFlashed,
     &UnusedUtility,
     &OffGuard,
+    &Peeks,
 ];
 
 pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {

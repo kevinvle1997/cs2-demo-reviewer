@@ -10,6 +10,7 @@ mod frames;
 pub(crate) mod library;
 mod machine;
 mod notes;
+mod peek_table;
 mod recording;
 mod replay;
 mod replay_canvas;

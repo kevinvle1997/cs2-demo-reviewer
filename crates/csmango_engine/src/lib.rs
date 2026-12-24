@@ -60,6 +60,7 @@ mod aim_view;
 
 mod metric;
 mod model;
+mod peeks;
 mod rule;
 
 mod rules;
@@ -167,11 +168,12 @@ pub use maps::{
 };
 pub use match_line::PlayerLine;
 pub use match_query::{MatchColumn, MatchQuery, SortOrder, maps_in, matches_shown};
-pub use metric::{Metric, MetricKind, metric_key};
+pub use metric::{Metric, MetricKind, PEEK_KINDS, PEEK_MEASURES, PeekMeasure, metric_key};
 pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model};
 pub use my_record::{MatchEnd, MyRecord, UpNext, judged_in, my_record, up_next};
 pub use notes::{Moment, NoteChange, Notes};
 pub use packed::{DemoPacking, packing_of};
+pub use peeks::{Peek, PeekKind, PeekLimits, PeekOutcome, match_peeks};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,

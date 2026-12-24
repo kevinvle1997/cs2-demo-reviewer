@@ -10,7 +10,7 @@ use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
     FlagDetail, QueueLine, ReviewQueue, Step, flag_after, flag_detail, flag_title, flagged_rounds,
-    judge_request, judged_line, metric_lines, player_after, queue_line, reason_of,
+    judge_request, judged_line, metric_lines, peek_lines, player_after, queue_line, reason_of,
     set_aside_findings, verdict_of,
 };
 use gpui_kit::component::button::Button;
@@ -24,6 +24,7 @@ use gpui_kit::{
 };
 
 use crate::panels::ReplayPanel;
+use crate::panels::peek_table::peek_table;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, UserState};
@@ -795,6 +796,7 @@ impl ReviewPanel {
         let player = queue.filter().player;
         let measures =
             player.map_or_else(Vec::new, |player| metric_lines(open, player, &self.words));
+        let peeks = player.map_or_else(Vec::new, |player| peek_lines(open, player, &self.words));
         let facts = measures
             .into_iter()
             .fold(style::column().w_full().gap_2().pt_2(), |facts, line| {
@@ -807,6 +809,7 @@ impl ReviewPanel {
             .child(style::subtitle(moments_to_review(total), cx))
             .child(style::note("Biggest mistakes first.", cx))
             .child(facts)
+            .children(peek_table(&peeks, cx))
             .child(style::note(judged_line(self.user.read(cx).judgments()), cx).pt_2())
             .child(
                 div()
