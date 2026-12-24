@@ -150,10 +150,11 @@ enum StoreMessage {
     JobFinished(JobRow),
     RadarImagesFetched(RadarFetch),
     ClipsRecorded(Box<Recorded>),
+    RecordingNotStarted(Box<(MatchClips, Problem)>),
     CatchUpProgressed(JobRow),
     CatchUpFinished(JobRow),
     RecorderSetUp(Result<(), Problem>),
-    RecordingTick,
+    RecordingTick(Option<Box<recording::Looked>>),
 }
 
 struct Recorded {
@@ -255,6 +256,7 @@ struct Recorder {
     recording: bool,
     setting_up: bool,
     queue: ClipQueue,
+    looked: Option<Box<recording::Looked>>,
 }
 
 #[derive(Default)]
@@ -329,7 +331,7 @@ impl Store {
         }
         self.tell_user_data();
         self.read_the_clip_queue();
-        recording::start_the_clock(self.work.clone());
+        recording::start_the_clock(self.work.clone(), self.data_folder.clone());
         // The clock's first tick is the first look in the watched
         // folders; what settled is taken on the next, 30 seconds later.
         self.start_a_job_if_none_runs();
@@ -340,10 +342,12 @@ impl Store {
                 StoreMessage::JobFinished(job) => self.job_finished(&job),
                 StoreMessage::RadarImagesFetched(fetch) => self.radar_images_fetched(fetch),
                 StoreMessage::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
+                StoreMessage::RecordingNotStarted(not) => self.recording_not_started(*not),
                 StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
                 StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
                 StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
-                StoreMessage::RecordingTick => {
+                StoreMessage::RecordingTick(looked) => {
+                    self.looked_at_the_pc(looked);
                     self.recording_tick();
                     self.watch_tick();
                 }

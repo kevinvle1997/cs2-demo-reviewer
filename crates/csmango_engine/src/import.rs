@@ -121,11 +121,24 @@ fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
 fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Failed> {
     let mut laps = Laps::starting(run.drivers.now);
     let library = run.drivers.store.library;
-    (run.drivers.stage)(ImportStage::Store);
-    let stored_demo = library.store_demo(run.match_id, demo)?;
-    let store = laps.lap();
-    (run.drivers.stage)(ImportStage::Decode);
-    let facts = demo_facts(demo, run.drivers.demo)?;
+    // The demo is decoded while it is packed: each takes about half the
+    // import and both read the same bytes, so neither waits for the other.
+    // `store` is then the packing and `decode` the time the decode ran on
+    // past it; together they are the time both took.
+    let demo_driver = run.drivers.demo;
+    let (stored_demo, store, facts) = std::thread::scope(|scope| {
+        let decoding = scope.spawn(move || demo_facts(demo, demo_driver));
+        (run.drivers.stage)(ImportStage::Store);
+        let stored_demo = library.store_demo(run.match_id, demo);
+        let store = laps.lap();
+        (run.drivers.stage)(ImportStage::Decode);
+        let facts = decoding
+            .join()
+            .unwrap_or_else(|panicked| std::panic::resume_unwind(panicked));
+        (stored_demo, store, facts)
+    });
+    let stored_demo = stored_demo?;
+    let facts = facts?;
     let decode = laps.lap();
     let committed = analyze_and_commit(run, &facts)?;
     let before = BeforeAnalysis {

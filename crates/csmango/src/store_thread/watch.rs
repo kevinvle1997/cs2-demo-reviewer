@@ -53,7 +53,7 @@ impl Store {
     fn look_in_watched_folders(&mut self, settings: &Settings) {
         let places = recorder_places(settings, &self.data_folder);
         let folders = open_folder_driver(places.game);
-        self.activity.game_replays = folders.game_replays();
+        self.activity.game_replays = self.game_replays(settings);
         let watched = watched_folders(&settings.watch, self.activity.game_replays.clone());
         let controller = WatchController {
             folders: folders.as_ref(),

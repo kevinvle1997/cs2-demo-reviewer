@@ -1,8 +1,12 @@
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::Duration;
 
 use csmango_driver_download::open_download_driver;
-use csmango_driver_os::{idle_time, open_recorder_driver};
+use csmango_driver_os::{
+    RecorderPlaces, idle_time, open_folder_driver, open_recorder_driver, open_settings_driver,
+};
 use csmango_engine::{
     AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, MatchAsk, MatchId, Problem,
     RecorderFacts, Settings, SetupDrivers, auto_record, auto_record_line, change_kept, open_match,
@@ -24,12 +28,50 @@ pub(crate) struct RecorderShown {
     pub(crate) waiting: Option<String>,
 }
 
-pub(super) fn start_the_clock(work: std::sync::mpsc::Sender<StoreMessage>) {
+/// What the clock found out about the PC, on its own thread. A look
+/// starts programs (`tasklist`, and `reg` while no game folder is set) that
+/// take a few hundred milliseconds on Windows. On the store thread, four
+/// looks every 30 seconds held up opening a match or a round.
+pub(super) struct Looked {
+    /// The places looked in; the facts hold only while the settings name
+    /// the same ones.
+    places: RecorderPlaces,
+    facts: RecorderFacts,
+    game_replays: Option<PathBuf>,
+}
+
+pub(super) fn start_the_clock(work: Sender<StoreMessage>, data_folder: PathBuf) {
     thread::spawn(move || {
-        while work.send(StoreMessage::RecordingTick).is_ok() {
+        let settings = open_settings_driver(&data_folder);
+        loop {
+            // Settings that cannot be read now leave the look to the store.
+            let looked = read_settings(settings.as_ref())
+                .ok()
+                .map(|settings| Box::new(look_at_the_pc(&settings, &data_folder)));
+            if work.send(StoreMessage::RecordingTick(looked)).is_err() {
+                return;
+            }
             thread::sleep(LOOK_EVERY);
         }
     });
+}
+
+fn look_at_the_pc(settings: &Settings, data_folder: &Path) -> Looked {
+    let places = recorder_places(settings, data_folder);
+    Looked {
+        facts: facts_at(places.clone(), data_folder),
+        game_replays: open_folder_driver(places.game.clone()).game_replays(),
+        places,
+    }
+}
+
+fn facts_at(places: RecorderPlaces, data_folder: &Path) -> RecorderFacts {
+    let recorder = open_recorder_driver(places);
+    recorder.facts().unwrap_or(RecorderFacts {
+        game_found: false,
+        recorder_found: data_folder.join(TOOLS_FOLDER).join(HLAE_PROGRAM).is_file(),
+        game_running: false,
+    })
 }
 
 impl Store {
@@ -47,17 +89,37 @@ impl Store {
         }
     }
 
+    /// The clock's last look, while the settings name the same places.
+    fn last_look(&self, settings: &Settings) -> Option<&Looked> {
+        let places = recorder_places(settings, &self.data_folder);
+        self.recorder
+            .looked
+            .as_deref()
+            .filter(|looked| looked.places == places)
+    }
+
     pub(super) fn recorder_facts(&self, settings: &Settings) -> RecorderFacts {
-        let recorder = open_recorder_driver(recorder_places(settings, &self.data_folder));
-        recorder.facts().unwrap_or(RecorderFacts {
-            game_found: false,
-            recorder_found: self
-                .data_folder
-                .join(TOOLS_FOLDER)
-                .join(HLAE_PROGRAM)
-                .is_file(),
-            game_running: false,
-        })
+        match self.last_look(settings) {
+            Some(looked) => looked.facts,
+            None => facts_at(
+                recorder_places(settings, &self.data_folder),
+                &self.data_folder,
+            ),
+        }
+    }
+
+    pub(super) fn game_replays(&self, settings: &Settings) -> Option<PathBuf> {
+        match self.last_look(settings) {
+            Some(looked) => looked.game_replays.clone(),
+            None => {
+                let places = recorder_places(settings, &self.data_folder);
+                open_folder_driver(places.game).game_replays()
+            }
+        }
+    }
+
+    pub(super) fn looked_at_the_pc(&mut self, looked: Option<Box<Looked>>) {
+        self.recorder.looked = looked;
     }
 
     pub(super) fn set_up_recorder(&mut self) {
@@ -88,6 +150,8 @@ impl Store {
 
     pub(super) fn recorder_set_up(&mut self, done: Result<(), Problem>) {
         self.recorder.setting_up = false;
+        // The tools are new: the next facts look again.
+        self.recorder.looked = None;
         match done {
             Ok(()) => self.tell(StoreEvent::ClipsSaid(SET_UP_DONE.to_owned())),
             Err(problem) => self.say_of_clips(&problem),

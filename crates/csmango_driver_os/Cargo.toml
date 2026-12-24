@@ -11,6 +11,11 @@ csmango_engine.workspace = true
 dirs = "7"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 
+[target.'cfg(unix)'.dependencies]
+# Lowering the worker's priority: one plain C call, already in the lock
+# file through other crates.
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 # How long the PC has been left alone, and drawing the window at the
 # screen's own pixels: plain Win32 calls, already in the lock file through
