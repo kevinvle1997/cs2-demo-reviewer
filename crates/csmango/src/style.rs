@@ -764,7 +764,7 @@ pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Butt
 
 /// Square like the Kit's small icon button, with the icon as a child for the
 /// reason `small_button_with_icon` gives.
-pub(crate) fn small_icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
+pub(crate) fn small_icon_button(id: impl Into<ElementId>, name: Ic, tip: &'static str) -> Button {
     Button::new(id)
         .ghost()
         .small()

@@ -7,7 +7,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::{ListStep, PeekKind, place_after};
-use csmango_feature_clips::{PeekRow, peek_rows};
+use csmango_feature_clips::{ClipLineKind, PeekRow, peek_rows};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
 use gpui_kit::{
@@ -16,7 +16,7 @@ use gpui_kit::{
     Styled as _, Window, div,
 };
 
-use crate::panels::clips::is_recorded;
+use crate::panels::clips::{has_recorded, is_recorded, trash_room};
 use crate::panels::{ClipsPanel, ReplayPanel};
 use crate::store_thread::ClipsShown;
 use crate::style::{self, Ic};
@@ -122,6 +122,28 @@ impl PeeksPanel {
         }
     }
 
+    fn delete(&self, row: &PeekRow, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(line) = row.clip.clone() {
+            self.clips
+                .update(cx, |clips, cx| clips.delete_line(&line, window, cx));
+        }
+    }
+
+    fn trash(
+        &self,
+        id: (&'static str, usize),
+        row: &PeekRow,
+        cx: &Context<Self>,
+    ) -> gpui_kit::component::button::Button {
+        let deleted = row.clone();
+        style::small_icon_button(id, Ic::Trash, "Delete this clip").on_click(cx.listener(
+            move |panel, _, window, cx| {
+                cx.stop_propagation();
+                panel.delete(&deleted, window, cx);
+            },
+        ))
+    }
+
     fn record(&self, cx: &mut Context<Self>) {
         self.clips.update(cx, ClipsPanel::record);
     }
@@ -166,15 +188,22 @@ impl PeeksPanel {
                 cx,
             ))
             .children(record);
+        let said = self
+            .clips
+            .read(cx)
+            .said()
+            .map(|said| style::said_note(said.to_owned(), cx));
         style::column()
             .w_full()
             .flex_none()
             .gap_2()
             .child(self.filters(&all, cx))
             .child(clips_line)
+            .children(said)
     }
 
-    fn row_buttons(&self, row: &PeekRow, recorded: bool, cx: &Context<Self>) -> Div {
+    fn row_buttons(&self, row: &PeekRow, shown: &ClipsShown, cx: &Context<Self>) -> Div {
+        let recorded = has_clip(row, shown);
         let played = row.clone();
         let play = recorded.then(|| {
             style::small_button_with_icon(
@@ -193,17 +222,33 @@ impl PeeksPanel {
             "Watch in CS2",
         )
         .on_click(cx.listener(move |panel, _, _, cx| panel.clips.read(cx).watch_at(from)));
+        let deleted = row.clone();
+        let delete = has_any_view(row, shown).then(|| {
+            style::small_button_with_icon(
+                style::ButtonKind::Ghost,
+                "delete-peek-clip",
+                Ic::Trash,
+                "Delete",
+            )
+            .on_click(cx.listener(move |panel, _, window, cx| panel.delete(&deleted, window, cx)))
+        });
         style::row()
             .pt_2()
             .gap_2()
             .flex_wrap()
             .children(play)
             .child(watch)
+            .children(delete)
     }
 
     fn open_row(&self, row: &PeekRow, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let recorded = has_clip(row, shown);
         let clip = match &row.clip {
+            // A peek that ended in a death is shown by the death's clip:
+            // deleting one deletes the other.
+            Some(line) if recorded && line.kind == ClipLineKind::Death => {
+                format!("{} clip, shared with your death", line.length)
+            }
             Some(line) if recorded => format!("{} clip", line.length),
             Some(line) => format!("{}, not recorded", line.length),
             None => "No clip: only peeks that start a fight get one".to_owned(),
@@ -224,7 +269,7 @@ impl PeeksPanel {
             )))
             .child(style::note(row.detail.clone(), cx))
             .child(style::note(clip, cx))
-            .child(self.row_buttons(row, recorded, cx))
+            .child(self.row_buttons(row, shown, cx))
     }
 
     fn closed_row(
@@ -243,6 +288,15 @@ impl PeeksPanel {
             };
             style::small_icon(Ic::Film, color)
         });
+        // Only a peek with a planned clip has the film mark, and its trash.
+        let trash = match &row.clip {
+            Some(_) if has_any_view(&row, shown) => Some(
+                self.trash(("delete-peek-row", place), &row, cx)
+                    .into_any_element(),
+            ),
+            Some(_) => Some(trash_room().into_any_element()),
+            None => None,
+        };
         let round = style::mono(format!("R{}", row.round), cx)
             .w(gpui_kit::px(36.))
             .flex_none();
@@ -260,6 +314,7 @@ impl PeeksPanel {
             .children(fight)
             .child(style::mono(row.time.clone(), cx))
             .children(film)
+            .children(trash)
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &row, cx)))
     }
 
@@ -294,6 +349,15 @@ fn has_clip(row: &PeekRow, shown: &ClipsShown) -> bool {
     row.clip
         .as_ref()
         .is_some_and(|line| is_recorded(line.own, shown))
+}
+
+/// Whether either view of the peek's clip is on disk, for the trash.
+fn has_any_view(row: &PeekRow, shown: &ClipsShown) -> bool {
+    !shown.recording
+        && row
+            .clip
+            .as_ref()
+            .is_some_and(|line| has_recorded(line, shown))
 }
 
 impl Render for PeeksPanel {
