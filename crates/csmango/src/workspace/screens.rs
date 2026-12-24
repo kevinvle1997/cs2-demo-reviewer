@@ -1,10 +1,11 @@
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement, MouseButton,
-    ParentElement as _, Pixels, StatefulInteractiveElement as _, Styled as _, div,
-    prelude::FluentBuilder as _, px,
+    ParentElement as _, Pixels, StatefulInteractiveElement as _, StyleRefinement, Styled as _, div,
+    prelude::FluentBuilder as _, px, relative,
 };
 
 use super::library::MatchName;
+use super::sidebar::SidebarView;
 use super::{Library, Overlay, Screen, Workspace};
 use crate::key_sheet::key_sheet;
 use crate::panels::ScenePanel;
@@ -201,22 +202,45 @@ impl Workspace {
             Screen::Focus => library.focus.clone().into_any_element(),
             Screen::Settings => self.settings_screen(cx),
         };
-        // Home is a page of its own and Settings brings its own section list:
-        // the panel of the open match would only crowd them.
-        let panel = !matches!(self.screen, Screen::Home | Screen::Settings);
+        let sidebar = match &self.sidebar_view {
+            Some(view) => {
+                let laid = SidebarView::laid_out(self.shows_panel(), self.sidebar_collapsed);
+                view.clone().cached(laid).into_any_element()
+            }
+            None => style::row()
+                .h_full()
+                .flex_none()
+                .child(self.rail(library, scale, cx))
+                .when(self.shows_panel(), |row| row.child(self.panel(library, cx)))
+                .into_any_element(),
+        };
         style::row()
             .size_full()
-            .child(self.rail(library, scale, cx))
-            .when(panel, |row| row.child(self.panel(library, cx)))
+            .child(sidebar)
             .child(div().flex_1().min_w_0().h_full().child(screen))
+    }
+
+    /// Home is a page of its own and Settings brings its own section list:
+    /// the panel of the open match would only crowd them.
+    pub(super) fn shows_panel(&self) -> bool {
+        !matches!(self.screen, Screen::Home | Screen::Settings)
     }
 }
 
 fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
+    // Cached: a playing replay draws every frame, and the flag list, at a
+    // hundred rows, cost more than the map. Each panel tells when it
+    // changes.
+    let full = || {
+        let mut laid = StyleRefinement::default();
+        laid.size.width = Some(relative(1.).into());
+        laid.size.height = Some(relative(1.).into());
+        laid
+    };
     let list = match list {
-        SideList::Deaths => library.clips.clone().into_any_element(),
-        SideList::Flags => library.review.clone().into_any_element(),
-        SideList::Notes => library.notes.clone().into_any_element(),
+        SideList::Deaths => library.clips.clone().cached(full()).into_any_element(),
+        SideList::Flags => library.review.clone().cached(full()).into_any_element(),
+        SideList::Notes => library.notes.clone().cached(full()).into_any_element(),
     };
     let hints = MATCH_HINTS
         .iter()

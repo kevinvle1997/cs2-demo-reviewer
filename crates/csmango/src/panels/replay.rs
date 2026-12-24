@@ -14,8 +14,8 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, Image, ImageFormat, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, RenderImage, SharedString, Stateful,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, RenderImage, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div, fill, px,
 };
 
@@ -26,7 +26,7 @@ use crate::panels::replay_side::{
     HudLine, hud, kill_feed, roster_overlay, round_story, timeline_strip,
 };
 use crate::panels::scoreboard::scoreboard_table;
-use crate::radar_image::placeholder_radar;
+use crate::radar_image::{decode_png_then, placeholder_radar};
 use crate::store_thread::{OpenedMatch, RetunedFindings, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -56,6 +56,8 @@ pub(crate) struct ReplayPanel {
     user: Entity<UserState>,
     replay: Rc<RefCell<Option<Replay>>>,
     radar: Option<Arc<RenderImage>>,
+    /// The grid drawn where a map has no radar image, made once.
+    placeholder: Option<Arc<RenderImage>>,
     scrub: Entity<SliderState>,
     draw_list: Rc<RefCell<DrawList>>,
     roster: Vec<RosterLine>,
@@ -84,12 +86,14 @@ impl ReplayPanel {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
             panel.command(PlaybackCommand::Scrub(value.end()), cx);
         });
+        let placeholder = placeholder_radar(cx);
         Self {
             frame_loop,
             store,
             user,
             replay: Rc::default(),
-            radar: placeholder_radar(cx),
+            radar: placeholder.clone(),
+            placeholder,
             scrub,
             draw_list: Rc::default(),
             roster: Vec::new(),
@@ -105,9 +109,24 @@ impl ReplayPanel {
         }
     }
 
-    pub(crate) fn show_match(&mut self, opened: OpenedMatch, cx: &mut Context<Self>) {
-        let map_image = opened.radar_png.and_then(|png| radar_image(png, cx));
-        self.radar = map_image.or_else(|| placeholder_radar(cx));
+    /// Shows an opened match. `decoded` is its map's radar where the
+    /// window already holds it decoded; otherwise the radar is decoded
+    /// in the background and the grid stands in until it is.
+    pub(crate) fn show_match(
+        &mut self,
+        opened: OpenedMatch,
+        decoded: Option<Arc<RenderImage>>,
+        cx: &mut Context<Self>,
+    ) {
+        let map = opened.opened.open.header.map.clone();
+        self.radar = match (decoded, opened.radar_png) {
+            (Some(decoded), _) => Some(decoded),
+            (None, Some(png)) => {
+                self.show_radar(&map, png, cx);
+                self.placeholder.clone()
+            }
+            (None, None) => self.placeholder.clone(),
+        };
         self.asked_round = None;
         self.scrub_is_stale = true;
         self.clip_player = None;
@@ -128,19 +147,21 @@ impl ReplayPanel {
         cx.notify();
     }
 
+    /// Shows a map's radar once it is decoded, if that map is still the
+    /// one on show by then.
     pub(crate) fn show_radar(&mut self, map: &str, png: Vec<u8>, cx: &mut Context<Self>) {
-        let is_on_show = self
-            .replay
-            .borrow()
-            .as_ref()
-            .is_some_and(|replay| replay.open().header.map == map);
-        if !is_on_show {
-            return;
-        }
-        if let Some(image) = radar_image(png, cx) {
-            self.radar = Some(image);
-            cx.notify();
-        }
+        let map = map.to_owned();
+        decode_png_then(png, cx, move |panel, image, cx| {
+            let is_on_show = panel
+                .replay
+                .borrow()
+                .as_ref()
+                .is_some_and(|replay| replay.open().header.map == map);
+            if is_on_show {
+                panel.radar = Some(image);
+                cx.notify();
+            }
+        });
     }
 
     pub(crate) fn show_round(
@@ -731,9 +752,4 @@ fn speed_label(speed: Speed) -> &'static str {
         Speed::Double => "2x",
         Speed::Quadruple => "4x",
     }
-}
-
-fn radar_image(png: Vec<u8>, cx: &mut Context<ReplayPanel>) -> Option<Arc<RenderImage>> {
-    let image = Image::from_bytes(ImageFormat::Png, png);
-    image.to_image_data(cx.svg_renderer()).ok()
 }

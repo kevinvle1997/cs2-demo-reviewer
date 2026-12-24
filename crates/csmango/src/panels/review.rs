@@ -111,6 +111,8 @@ impl ReviewPanel {
         self.lists_all = false;
         self.last_word = None;
         self.refresh_set_aside(cx);
+        // Drawn as a cached view: it shows the new match only once told.
+        cx.notify();
     }
 
     pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
@@ -122,6 +124,7 @@ impl ReviewPanel {
             queue.findings_changed(replay.open());
         }
         self.refresh_set_aside(cx);
+        cx.notify();
     }
 
     fn judgments_changed(&mut self, cx: &mut Context<Self>) {
