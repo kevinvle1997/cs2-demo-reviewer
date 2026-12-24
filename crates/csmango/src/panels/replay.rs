@@ -237,6 +237,25 @@ impl ReplayPanel {
         self.clips_read_early.read(files, tools);
     }
 
+    /// Closes the player and stops reading early where they hold any of
+    /// these files, so that they can be deleted: Windows keeps a file that
+    /// FFmpeg reads from being removed.
+    pub(crate) fn let_go_of(
+        &mut self,
+        files: &[PathBuf],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.clips_read_early.forget();
+        let holds = self
+            .clip_player
+            .as_ref()
+            .is_some_and(|(player, _)| player.read(cx).holds_any(files));
+        if let Some((player, _)) = self.clip_player.as_ref().filter(|_| holds) {
+            player.update(cx, |player, cx| player.close(window, cx));
+        }
+    }
+
     pub(crate) fn close_what_lies_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match self.clip_player.as_ref() {
             Some((player, _)) if player.read(cx).is_full() => {

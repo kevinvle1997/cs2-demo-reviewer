@@ -31,7 +31,7 @@ use csmango_engine::{
     TableDriver, Tick, Tuning, UnixMillis, change_kept, problem_message, read_kept, read_settings,
     words_in,
 };
-use csmango_feature_clips::{MatchClips, PlanRequest};
+use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_habits::kept_marks;
 use csmango_feature_import::jobs_at_start;
 use csmango_feature_library::ListMatchesController;
@@ -71,6 +71,10 @@ pub(crate) enum StoreRequest {
     RecordClips(Box<MatchClips>),
     WatchInGame(Box<WatchMoment>),
     ShowClip(PathBuf),
+    /// Recorded clips to remove, as the panel that asked listed them.
+    DeleteClips(Vec<PathBuf>),
+    /// How much disk the clips take: asked when Settings opens.
+    MeasureClips,
     CatchUpNow,
     Note(NoteChange),
     Habit(HabitChange),
@@ -114,6 +118,9 @@ pub(crate) enum StoreEvent {
     Marks(Vec<FlagMark>),
     Clips(Box<ClipsShown>),
     ClipsSaid(String),
+    ClipSpace(Box<ClipSpace>),
+    /// What a delete did, as one sentence.
+    ClipsDeleted(String),
     Said(String),
     RetunedFindings(Box<RetunedFindings>),
     CatchUp(CatchUpShown),
@@ -331,6 +338,7 @@ impl Store {
         }
         self.tell_user_data();
         self.read_the_clip_queue();
+        self.measure_clips();
         recording::start_the_clock(self.work.clone(), self.data_folder.clone());
         // The clock's first tick is the first look in the watched
         // folders; what settled is taken on the next, 30 seconds later.
@@ -365,6 +373,8 @@ impl Store {
             StoreRequest::Judge(request) => self.judge(&request),
             StoreRequest::PlanClips(request) => self.plan_clips(&request),
             StoreRequest::RecordClips(clips) => self.record_clips(*clips),
+            StoreRequest::DeleteClips(files) => self.delete_clips(&files),
+            StoreRequest::MeasureClips => self.measure_clips(),
             StoreRequest::WatchInGame(moment) => self.watch_in_game(&moment),
             StoreRequest::CatchUpNow => self.catch_up_now(),
             StoreRequest::Note(change) => self.note(change),

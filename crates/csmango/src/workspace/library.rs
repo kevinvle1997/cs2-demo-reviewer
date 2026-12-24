@@ -1,4 +1,5 @@
 use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, SteamId, map_title, score};
+use csmango_feature_clips::ClipSpace;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
 use super::{Screen, SettingsPart, Workspace, listen_to_the_store};
@@ -62,6 +63,19 @@ impl Library {
         self.recording
             .update(cx, |recording, cx| recording.show_said(kept, cx));
         self.clips.update(cx, |clips, cx| clips.show_said(said, cx));
+    }
+
+    pub(super) fn show_clip_space(&self, space: ClipSpace, cx: &mut Context<Workspace>) {
+        self.recording
+            .update(cx, |recording, cx| recording.show_space(space, cx));
+    }
+
+    pub(super) fn clips_deleted(&self, said: String, cx: &mut Context<Workspace>) {
+        let kept = said.clone();
+        self.recording
+            .update(cx, |recording, cx| recording.show_deleted(kept, cx));
+        self.clips
+            .update(cx, |clips, cx| clips.clips_deleted(said, cx));
     }
 
     pub(super) fn show_recorder(&self, shown: RecorderShown, cx: &mut Context<Workspace>) {
@@ -222,7 +236,8 @@ fn open_library_panels(
         focus: cx.new(|cx| FocusPanel::new(list.clone(), user.clone(), store.clone(), cx)),
         list,
         review: cx.new(|cx| ReviewPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
-        recording: cx.new(|cx| RecordingPanel::new(user.clone(), store.clone(), cx)),
+        recording: cx
+            .new(|cx| RecordingPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
         thresholds: cx
             .new(|cx| ThresholdsPanel::new(shared_replay, user.clone(), store.clone(), cx)),
