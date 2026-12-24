@@ -1,6 +1,6 @@
 use csmango_engine::{
-    ClipInput, ClipSettings, Finding, MatchId, OpenMatch, PlayerFact, PlayerSlot, Problem,
-    RecordingPlan, Reply, RoundFact, Settings, SteamId, StoreDrivers, Tuning, match_model,
+    ClipInput, ClipSettings, Finding, MatchId, OpenMatch, PeekOutcome, PlayerFact, PlayerSlot,
+    Problem, RecordingPlan, Reply, RoundFact, Settings, SteamId, StoreDrivers, Tuning, match_model,
     match_peeks, peek_limits, plan_clips, stored_match,
 };
 
@@ -19,6 +19,9 @@ pub struct MatchClips {
     pub players: Vec<PlayerFact>,
     pub rounds: Vec<RoundFact>,
     pub plan: RecordingPlan,
+    /// The subject's peeks, in order. They are read here because finding
+    /// them takes the whole match, as planning does.
+    pub peeks: Vec<PeekOutcome>,
 }
 
 /// Plans the clips of a stored match. It reads the whole match, ticks
@@ -37,24 +40,34 @@ impl PlanClipsController<'_> {
             .iter()
             .find(|player| player.steam_id == request.me);
         let subject = me.map(|player| player.slot);
-        let plan = subject.map_or_else(RecordingPlan::default, |subject| {
-            let model = match_model(&facts);
-            let peeks = match_peeks(&facts, &model, peek_limits(self.tuning));
-            plan_clips(&ClipInput {
-                model: &model,
-                rounds: &facts.rounds,
-                findings: &request.findings,
-                peeks: &peeks,
+        let Some(subject) = subject else {
+            return Ok(Reply::of(MatchClips {
+                match_id: request.match_id,
                 subject,
-                settings: &request.settings,
-            })
+                players: facts.players,
+                rounds: facts.rounds,
+                plan: RecordingPlan::default(),
+                peeks: Vec::new(),
+            }));
+        };
+        let model = match_model(&facts);
+        let mut peeks = match_peeks(&facts, &model, peek_limits(self.tuning));
+        peeks.retain(|found| found.peek.player == subject);
+        let plan = plan_clips(&ClipInput {
+            model: &model,
+            rounds: &facts.rounds,
+            findings: &request.findings,
+            peeks: &peeks,
+            subject,
+            settings: &request.settings,
         });
         Ok(Reply::of(MatchClips {
             match_id: request.match_id,
-            subject,
+            subject: Some(subject),
             players: facts.players,
             rounds: facts.rounds,
             plan,
+            peeks,
         }))
     }
 }

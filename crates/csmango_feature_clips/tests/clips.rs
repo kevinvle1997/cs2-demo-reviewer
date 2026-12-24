@@ -9,13 +9,13 @@ use std::time::Duration;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
-    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, MatchAsk, PlayerSlot,
-    Problem, RecorderDriver, RecorderFacts, RecordingJob, Settings, SteamId, Tick, UNTUNED,
-    WatchRequest, open_match,
+    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, FightEnd, MatchAsk, Peek,
+    PeekFight, PeekKind, PeekOutcome, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
+    RecordingJob, Settings, SteamId, Tick, UNTUNED, WatchRequest, open_match,
 };
 use csmango_feature_clips::{
     ClipLineKind, MatchClips, PlanClipsController, RecordClipsController, RecordRequest,
-    WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary, line_state,
+    WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary, line_state, peek_rows,
     plan_request, recorded_sentence, unpacked_demo,
 };
 
@@ -155,6 +155,114 @@ fn a_peek_line_names_who_it_was_against_and_calls_the_second_view_theirs() {
         line_state(line, &[Some(3 * 1024 * 1024), None]),
         format!("{length}. Mine: recorded, 3.0 MB. Theirs: not recorded"),
         "the opponent's view is theirs, not the killer's"
+    );
+}
+
+/// A peek of mine in the round of my death's clip, at the tick given or
+/// two seconds after the round went live.
+fn my_peek(clips: &MatchClips, kind: PeekKind, start: Option<Tick>) -> Peek {
+    let round = clips.plan.clips[0].round;
+    let live = clips.rounds.iter().find(|fact| fact.number == round);
+    let freeze_end = live.expect("the round is known").freeze_end;
+    let start = start.unwrap_or(Tick(freeze_end.0 + 2 * 64));
+    Peek {
+        round,
+        player: clips.subject.expect("I am in the match"),
+        kind,
+        start,
+        out: Tick(start.0 + 20),
+        end: Tick(start.0 + 20),
+        units: 96.4,
+        shakes: 1,
+        order: 0,
+    }
+}
+
+/// A wide swing inside my death's clip that won a fight against my killer.
+fn fought_peek(clips: &MatchClips) -> PeekOutcome {
+    let first = clips.plan.clips[0].first;
+    let peek = my_peek(clips, PeekKind::WideSwing, Some(Tick(first.0 + 5)));
+    PeekOutcome {
+        peek,
+        shot_at: true,
+        fight: Some(PeekFight {
+            end: FightEnd::Won,
+            opponent: PlayerSlot(1),
+            last: Tick(peek.out.0 + 10),
+        }),
+        stopped: Some(true),
+    }
+}
+
+#[test]
+fn a_peek_that_began_a_fight_says_how_it_went_and_has_the_clip_that_shows_it() {
+    let mut clips = peek_clips();
+    clips.peeks = vec![fought_peek(&clips)];
+    let row = &peek_rows(&clips)[0];
+    assert_eq!(row.name, "Wide swing", "the kind is named in words");
+    assert_eq!(row.fight, Some("Won"), "the fight's end is said");
+    assert_eq!(
+        row.detail,
+        "96 units out \u{b7} shot at \u{b7} fight with player 2 \u{b7} first shot standing still",
+        "the detail line says how far out, who fired and who it was against"
+    );
+    assert_eq!(
+        row.clip.as_ref().map(|line| line.own),
+        Some(0),
+        "the clip around the fight shows it"
+    );
+    assert_eq!(
+        row.moment.opponent,
+        Some(PlayerSlot(1)),
+        "the aim view opens on the fight"
+    );
+}
+
+#[test]
+fn a_quiet_peek_says_when_it_was_and_starts_the_replay_a_second_early() {
+    let mut clips = peek_clips();
+    let quiet = my_peek(&clips, PeekKind::Jiggle, None);
+    clips.peeks = vec![PeekOutcome {
+        peek: quiet,
+        shot_at: false,
+        fight: None,
+        stopped: None,
+    }];
+    let row = &peek_rows(&clips)[0];
+    assert_eq!(row.name, "Jiggle peek", "a jiggle is named as one");
+    assert_eq!(
+        row.time, "0:02",
+        "the time counts from the round going live"
+    );
+    assert_eq!(row.fight, None, "a peek with no fight says none");
+    assert_eq!(
+        row.from,
+        Tick(quiet.start.0 - 64),
+        "the replay starts a second before the peek"
+    );
+}
+
+#[test]
+fn a_peek_outside_every_clip_has_no_clip() {
+    let mut clips = peek_clips();
+    let last = clips
+        .plan
+        .clips
+        .iter()
+        .map(|clip| clip.last.0)
+        .max()
+        .unwrap_or(0);
+    let late = my_peek(&clips, PeekKind::TightSwing, Some(Tick(last + 640)));
+    clips.peeks = vec![PeekOutcome {
+        peek: late,
+        shot_at: false,
+        fight: None,
+        stopped: None,
+    }];
+    assert_eq!(
+        peek_rows(&clips)[0].clip,
+        None,
+        "no clip holds a peek after every clip ends"
     );
 }
 

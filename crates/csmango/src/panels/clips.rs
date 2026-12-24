@@ -32,6 +32,12 @@ pub(crate) struct ClipsPanel {
 }
 
 impl ClipsPanel {
+    /// The replay and the user's settings this panel was made with, for the
+    /// Peeks list that shares them.
+    pub(crate) fn panels(&self) -> (Entity<ReplayPanel>, Entity<UserState>) {
+        (self.replay_panel.clone(), self.user.clone())
+    }
+
     pub(crate) fn new(
         replay_panel: Entity<ReplayPanel>,
         user: Entity<UserState>,
@@ -312,7 +318,36 @@ impl ClipsPanel {
         Some(button)
     }
 
-    fn play(&self, line: &ClipLine, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn shown(&self) -> Option<&ClipsShown> {
+        self.shown.as_ref()
+    }
+
+    /// Whether Record clips would start a run now.
+    pub(crate) fn can_record(&self) -> bool {
+        let busy = self.shown.as_ref().is_some_and(|shown| shown.recording);
+        self.recorder.set_up && !self.recorder.setting_up && !busy
+    }
+
+    /// Opens CS2 on the demo at a tick, from the subject's eyes.
+    pub(crate) fn watch_at(&self, tick: csmango_engine::Tick) {
+        let Some(shown) = &self.shown else {
+            return;
+        };
+        let me = shown
+            .clips
+            .subject
+            .and_then(|me| shown.clips.players.get(usize::from(me.0)));
+        if let Some(me) = me {
+            self.store
+                .ask(StoreRequest::WatchInGame(Box::new(WatchMoment {
+                    match_id: shown.clips.match_id,
+                    tick,
+                    viewer: me.name.clone(),
+                })));
+        }
+    }
+
+    pub(crate) fn play(&self, line: &ClipLine, window: &mut Window, cx: &mut Context<Self>) {
         let Some(shown) = &self.shown else {
             return;
         };
@@ -496,7 +531,7 @@ fn second_view(line: &ClipLine) -> &'static str {
     }
 }
 
-fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
+pub(crate) fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
     shown.kept.get(clip).copied().flatten().is_some()
 }
 
