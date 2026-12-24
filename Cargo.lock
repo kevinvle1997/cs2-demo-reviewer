@@ -1416,6 +1416,7 @@ version = "0.1.0"
 dependencies = [
  "csmango_engine",
  "dirs 7.0.0",
+ "libc",
  "sysinfo 0.40.5",
  "windows-sys 0.61.2",
 ]
