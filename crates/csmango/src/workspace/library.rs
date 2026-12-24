@@ -47,8 +47,10 @@ impl Library {
     }
 
     pub(super) fn show_match(&self, opened: OpenedMatch, cx: &mut Context<Workspace>) {
+        // Matches already decoded every map's radar for its thumbnails.
+        let decoded = self.list.read(cx).map_art(&opened.opened.open.header.map);
         self.replay
-            .update(cx, |replay, cx| replay.show_match(opened, cx));
+            .update(cx, |replay, cx| replay.show_match(opened, decoded, cx));
         self.review.update(cx, ReviewPanel::show_match);
         self.clips.update(cx, ClipsPanel::show_match);
         self.peeks.update(cx, PeeksPanel::show_match);
@@ -173,7 +175,6 @@ pub(super) fn open_library(
             .store
             .ask(StoreRequest::ImportDemos(launch.demos.clone()));
     }
-    cx.observe(&library.replay, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.review, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.clips, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.peeks, |_, _, cx| cx.notify()).detach();

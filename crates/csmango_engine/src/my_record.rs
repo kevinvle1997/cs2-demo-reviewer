@@ -1,5 +1,5 @@
 use crate::index::MatchRow;
-use crate::judgment::Judgments;
+use crate::judgment::{JudgedCounts, Judgments};
 use crate::match_line::PlayerLine;
 use crate::types::{MatchId, SteamId, Team};
 
@@ -39,6 +39,11 @@ pub fn judged_in(judgments: &Judgments, match_id: MatchId, line: &PlayerLine) ->
         .min(line.flags)
 }
 
+/// `judged_in` for many matches: the counts are gathered once.
+fn judged_counted(counts: &JudgedCounts, match_id: MatchId, line: &PlayerLine) -> u16 {
+    counts.of_player(match_id, line.steam_id).min(line.flags)
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MyRecord {
     pub won: u16,
@@ -67,6 +72,7 @@ pub fn my_record(
     judgments: &Judgments,
 ) -> Option<MyRecord> {
     let mut record = MyRecord::default();
+    let counts = JudgedCounts::of(judgments);
     for row in rows {
         let Some(line) = row.line_of(me) else {
             continue;
@@ -82,7 +88,7 @@ pub fn my_record(
         record.deaths += u32::from(line.deaths);
         record.damage += line.damage;
         record.rounds += u32::from(line.rounds);
-        let judged = judged_in(judgments, row.match_id, line);
+        let judged = judged_counted(&counts, row.match_id, line);
         record.to_review += u32::from(line.flags.saturating_sub(judged));
     }
     (!record.ends.is_empty()).then_some(record)
@@ -101,12 +107,13 @@ pub fn up_next(rows: &[MatchRow], me: Option<SteamId>, judgments: &Judgments) ->
         places.sort_by_key(|place| std::cmp::Reverse(rows[*place].added));
         places
     };
+    let counts = JudgedCounts::of(judgments);
     let mine = |place: &usize| {
         let row = &rows[*place];
         let line = row.line_of(me)?;
         let left = line
             .flags
-            .saturating_sub(judged_in(judgments, row.match_id, line));
+            .saturating_sub(judged_counted(&counts, row.match_id, line));
         (left > 0).then_some(UpNext {
             row: *place,
             end: Some(row.end_for(line.team)),
