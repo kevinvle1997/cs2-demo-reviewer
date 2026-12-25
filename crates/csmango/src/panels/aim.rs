@@ -148,16 +148,14 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
 
 fn reaction_text(view: &AimView) -> Option<String> {
     let seconds = f64::from(view.reaction_ticks()?) / TICKS_A_SECOND;
-    Some(format!(
-        "First shot ~{seconds:.2} s after they were spotted."
-    ))
+    Some(format!("First shot ~{seconds:.2} s after spotting."))
 }
 
 fn readout(view: &AimView, tick: Tick) -> Option<String> {
     let moment = view.moments.iter().find(|moment| moment.tick == tick)?;
     let error = moment.error.map_or_else(
         || "no crosshair data".to_owned(),
-        |error| format!("crosshair {error:.1} degrees off"),
+        |error| format!("crosshair {error:.1}° off"),
     );
     let accurate = view.shots.first().map(|shot| shot.accurate_speed);
     let speed = match accurate {

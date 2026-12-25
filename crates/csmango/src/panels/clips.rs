@@ -344,7 +344,7 @@ impl ClipsPanel {
     fn delete_question(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let files = all_recorded(shown);
         let question = format!(
-            "Delete this match's {}? Record clips makes them again from the demo.",
+            "Delete this match's {}? You can record them again.",
             files.size_line()
         );
         let delete = style::small_button_with_icon(
@@ -719,7 +719,7 @@ impl Render for ClipsPanel {
             is_open,
             self.user.read(cx).settings().my_steam_id,
         ) {
-            (_, false, _) => body.child(style::note("Open a match to see your death clips.", cx)),
+            (_, false, _) => body.child(style::note("Open a match to see your clips.", cx)),
             (_, true, None) => body.child(style::note(
                 "Pick yourself in Review and press This is me.",
                 cx,

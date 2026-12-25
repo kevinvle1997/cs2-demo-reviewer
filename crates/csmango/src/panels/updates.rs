@@ -54,15 +54,10 @@ impl Render for UpdatesPanel {
             .clone()
             .map(|said| style::group_row(cx).child(style::note(said, cx)));
         style::settings_group(cx)
-            .child(style::setting_row(
-                "This copy",
-                this_build(),
-                div(),
-                cx,
-            ))
+            .child(style::setting_row("This copy", this_build(), div(), cx))
             .child(style::setting_row(
                 "Get the newest build",
-                "Downloads it, then restarts CsMango. Your data stays. Asks for a GitHub token the first time.",
+                "Downloads and restarts. Your data stays.",
                 self.update_button(cx),
                 cx,
             ))

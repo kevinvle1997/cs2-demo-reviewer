@@ -26,7 +26,7 @@ fn listing_names_every_stored_match_and_says_which_could_not_be_read() {
     assert_eq!(listed, [match_id(&store)], "the sound match is listed");
     assert_eq!(
         reply.sentences,
-        ["This match's stored copy is damaged. Import the demo again to fix it."],
+        ["This match is damaged. Import the demo again."],
         "the broken one is explained in a sentence"
     );
 }

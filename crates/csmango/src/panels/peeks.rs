@@ -251,7 +251,7 @@ impl PeeksPanel {
             }
             Some(line) if recorded => format!("{} clip", line.length),
             Some(line) => format!("{}, not recorded", line.length),
-            None => "No clip: only peeks that start a fight get one".to_owned(),
+            None => "No clip: no fight".to_owned(),
         };
         style::surface(cx)
             .w_full()
@@ -320,7 +320,7 @@ impl PeeksPanel {
 
     fn list(&self, body: Div, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         if shown.clips.peeks.is_empty() {
-            return body.child(style::note("No peeks found for you in this match.", cx).px_4());
+            return body.child(style::note("No peeks this match.", cx).px_4());
         }
         let rows = self.rows(cx);
         let list = style::column()

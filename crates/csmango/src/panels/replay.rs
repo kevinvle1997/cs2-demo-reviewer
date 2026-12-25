@@ -618,10 +618,10 @@ impl ReplayPanel {
         if !replay.shows_spot() {
             return Vec::new();
         }
-        let looping = style::icon_button("toggle-loop", Ic::RotateCcw, "Play the moment again (L)")
+        let looping = style::icon_button("toggle-loop", Ic::RotateCcw, "Replay (L)")
             .selected(replay.loops())
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_loop(cx)));
-        let zoom = style::icon_button("toggle-zoom", Ic::Focus, "Zoom to the moment (Z)")
+        let zoom = style::icon_button("toggle-zoom", Ic::Focus, "Zoom (Z)")
             .selected(replay.zooms())
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_zoom(cx)));
         vec![looping, zoom]

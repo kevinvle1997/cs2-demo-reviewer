@@ -256,10 +256,7 @@ impl Workspace {
                 .pt_1()
                 .gap_1()
                 .child(style::fact_name("No match open", cx))
-                .child(
-                    style::note("Pick one in Matches, or drop a demo here.", cx)
-                        .text_size(style::CAPTION),
-                );
+                .child(style::note("Pick a match or drop a demo.", cx).text_size(style::CAPTION));
         };
         let list = library.list.read(cx);
         let open = library.open_match_id(cx);

@@ -130,10 +130,7 @@ fn the_suggested_focus_is_the_top_habit_with_its_goal_and_cue() {
     let suggested = suggest_focus(&flags, &words).expect("a habit to work on");
     assert_eq!(suggested.plan.flag, Some(untraded));
     assert_eq!(suggested.plan.spot, Some(apartments("de_mirage")));
-    assert_eq!(
-        suggested.plan.habit,
-        "Play within trade range of a teammate"
-    );
+    assert_eq!(suggested.plan.habit, "Stay in trade range");
     assert_eq!(
         suggested.why,
         "Died alone, untraded at Apartments on Mirage T side: 3 times in 2 matches."
