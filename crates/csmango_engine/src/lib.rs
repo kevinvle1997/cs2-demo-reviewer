@@ -144,8 +144,8 @@ pub use habit_patterns::{
 pub use habits::{Focus, FocusPlan, FocusSpot, HabitChange, HabitChangeAt, Habits};
 pub use import::{
     Analysis, CatchUpOutcome, ImportDrivers, ImportOutcome, ImportReport, Imported, MatchAsk,
-    OpenMatch, RoundRequest, StoreDrivers, catch_up_match, import_demo, open_match, stale_matches,
-    stored_match, stored_round,
+    OpenMatch, RoundRequest, StoreDrivers, catch_up_match, import_demo, open_match, stored_match,
+    stored_round,
 };
 pub use index::{
     IndexDrivers, IndexPlan, IndexRequest, MatchRow, index_match, plan_index, refresh_index,

@@ -21,7 +21,7 @@ pub enum ImportStage {
     Check,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct JobId(pub u64);
 
 #[derive(Clone, Debug, PartialEq)]
@@ -32,10 +32,8 @@ pub struct JobRow {
     pub origin: JobOrigin,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum JobOrigin {
-    #[default]
     Handed,
     Found,
 }
@@ -169,7 +167,7 @@ pub fn after_failure(failure: Failure<'_>) -> JobState {
         FailureClass::Unsupported => (tries == 1).then(|| RetryWhen::NewerApp {
             version: failure.app_version.to_owned(),
         }),
-        FailureClass::NeedsUser | FailureClass::Corrupt | FailureClass::Expired => None,
+        FailureClass::NeedsUser | FailureClass::Corrupt => None,
     };
     match until {
         Some(until) => JobState::Waiting {
@@ -196,21 +194,29 @@ pub enum JobWait {
 
 pub fn job_wait(job: &JobRow, when: &RunConditions<'_>) -> JobWait {
     let held = job.origin == JobOrigin::Found && when.game_running;
-    let due = match &job.state {
-        JobState::Running { .. } => return JobWait::Running,
-        JobState::Done { .. } => return JobWait::Done,
-        JobState::Failed { .. } => return JobWait::ForYou,
-        JobState::Queued => true,
-        JobState::Waiting { until, .. } => may_run_by_time(until, when),
-    };
-    match (&job.state, due, held) {
-        (_, true, true) => JobWait::ForTheGame,
-        (_, true, false) => JobWait::InLine,
-        (JobState::Waiting { until, .. }, false, _) => match until {
-            RetryWhen::Time { at_ms } => JobWait::ForTime { at_ms: *at_ms },
-            RetryWhen::NewerApp { .. } => JobWait::ForUpdate,
-        },
-        (_, false, _) => JobWait::InLine,
+    match &job.state {
+        JobState::Running { .. } => JobWait::Running,
+        JobState::Done { .. } => JobWait::Done,
+        JobState::Failed { .. } => JobWait::ForYou,
+        JobState::Queued => in_line(held),
+        JobState::Waiting { until, .. } => waiting(until, when, held),
+    }
+}
+
+fn in_line(held: bool) -> JobWait {
+    if held {
+        return JobWait::ForTheGame;
+    }
+    JobWait::InLine
+}
+
+fn waiting(until: &RetryWhen, when: &RunConditions<'_>, held: bool) -> JobWait {
+    if may_run_by_time(until, when) {
+        return in_line(held);
+    }
+    match until {
+        RetryWhen::Time { at_ms } => JobWait::ForTime { at_ms: *at_ms },
+        RetryWhen::NewerApp { .. } => JobWait::ForUpdate,
     }
 }
 
@@ -222,10 +228,10 @@ fn may_run_by_time(until: &RetryWhen, when: &RunConditions<'_>) -> bool {
 }
 
 pub fn tried_again(job: &JobRow) -> Option<JobRow> {
-    let failed = matches!(
-        job.state,
-        JobState::Failed { .. } | JobState::Waiting { .. }
-    );
+    let failed = match job.state {
+        JobState::Failed { .. } | JobState::Waiting { .. } => true,
+        JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => false,
+    };
     failed.then(|| JobRow {
         state: JobState::Queued,
         ..job.clone()
@@ -239,26 +245,22 @@ pub struct WorkerPlaces<'a> {
 }
 
 pub fn import_arguments(job: &JobRow, places: WorkerPlaces<'_>) -> Vec<OsString> {
-    vec![
-        "import".into(),
-        "--lines".into(),
-        "--library".into(),
-        places.library.into(),
-        "--settings".into(),
-        places.settings.into(),
-        job.demo.clone().into(),
-    ]
+    worker_arguments("import", job.demo.clone().into(), places)
 }
 
 pub fn catch_up_arguments(match_id: MatchId, places: WorkerPlaces<'_>) -> Vec<OsString> {
+    worker_arguments("catch-up", match_id.hex().into(), places)
+}
+
+fn worker_arguments(command: &str, target: OsString, places: WorkerPlaces<'_>) -> Vec<OsString> {
     vec![
-        "catch-up".into(),
+        command.into(),
         "--lines".into(),
         "--library".into(),
         places.library.into(),
         "--settings".into(),
         places.settings.into(),
-        match_id.hex().into(),
+        target,
     ]
 }
 

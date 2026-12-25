@@ -42,15 +42,13 @@ pub enum Problem {
     UpdaterNotStarted,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FailureClass {
     Transient,
     NotReady,
     NeedsUser,
     Unsupported,
     Corrupt,
-    Expired,
     Bug,
 }
 

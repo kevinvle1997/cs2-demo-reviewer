@@ -30,11 +30,11 @@ impl Shaping<'_> {
         self.rounds.get(after).filter(|round| round.start <= tick)
     }
 
-    fn slot(&self, steam_id: SteamId) -> Option<PlayerSlot> {
+    pub(crate) fn slot(&self, steam_id: SteamId) -> Option<PlayerSlot> {
         self.slots.get(&steam_id).copied()
     }
 
-    fn slot_of(&self, steam_id: Option<SteamId>) -> Option<PlayerSlot> {
+    pub(crate) fn slot_of(&self, steam_id: Option<SteamId>) -> Option<PlayerSlot> {
         steam_id.and_then(|id| self.slot(id))
     }
 
@@ -247,10 +247,11 @@ fn flights(projectiles: &ProjectileSamples, shaping: &Shaping<'_>) -> Vec<Flight
             let new = new_flight(projectiles, row, round.number);
             done.extend(open.insert(entity, new));
         }
-        if let Some(flight) = open.get_mut(&entity) {
-            flight.last = tick;
-            flight.points.push(point);
-        }
+        let flight = open
+            .get_mut(&entity)
+            .expect("the entity's flight was just found or put in");
+        flight.last = tick;
+        flight.points.push(point);
     }
     done.extend(open.into_values());
     done
@@ -342,19 +343,30 @@ fn grenade_fact(flight: &Flight, shaping: &Shaping<'_>, paths: &mut GrenadePaths
         paths.y.push(*y);
         paths.z.push(*z);
     }
-    let last_seen = flight.points.last().map(|point| point.1);
-    let [x, y, z] = flight.effect_at.or(last_seen).unwrap_or_default();
+    let (first_seen, last_seen) = (
+        flight
+            .points
+            .first()
+            .expect("every flight starts with a point"),
+        flight
+            .points
+            .last()
+            .expect("every flight starts with a point"),
+    );
+    let [x, y, z] = flight.effect_at.unwrap_or(last_seen.1);
     GrenadeFact {
         round: flight.round,
         kind: flight.kind,
         thrower: shaping.slot(flight.thrower),
-        thrown: flight.points.first().map_or(flight.last, |point| point.0),
+        thrown: first_seen.0,
         effect: flight.effect,
         ended: flight.ended,
         x,
         y,
         z,
-        path_start: u32::try_from(path_start).unwrap_or(u32::MAX),
-        path_rows: u32::try_from(paths.tick.len() - path_start).unwrap_or(0),
+        path_start: u32::try_from(path_start)
+            .expect("a match has fewer path rows than a u32 holds"),
+        path_rows: u32::try_from(paths.tick.len() - path_start)
+            .expect("a match has fewer path rows than a u32 holds"),
     }
 }

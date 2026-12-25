@@ -31,7 +31,7 @@ fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
 
 fn dismissed_count(judgments: &Judgments, open: &OpenMatch) -> usize {
     (0..open.findings.len())
-        .filter(|finding| judgments.dismissed(&judged(open, *finding)))
+        .filter(|finding| judgments.verdict(&judged(open, *finding)) == Some(Verdict::Wrong))
         .count()
 }
 
@@ -53,8 +53,16 @@ fn a_flag_set_aside_stays_set_aside_after_the_library_is_rebuilt() {
     // library and its rules run again.
     let (_, rebuilt) = imported();
     let judgments = read_kept::<Judgments>(&kept).expect("read");
-    assert_eq!(dismissed_count(&judgments, &rebuilt), 1);
-    assert!(judgments.dismissed(&judged(&rebuilt, 0)));
+    assert_eq!(
+        dismissed_count(&judgments, &rebuilt),
+        1,
+        "one flag is set aside"
+    );
+    assert_eq!(
+        judgments.verdict(&judged(&rebuilt, 0)),
+        Some(Verdict::Wrong),
+        "the flag set aside is the same one"
+    );
 }
 
 fn moment(match_id: MatchId, tick: i32, note: &str) -> Moment {

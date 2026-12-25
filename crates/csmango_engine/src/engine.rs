@@ -26,8 +26,7 @@ pub fn unpacked_demo(file: Vec<u8>, library: &dyn LibraryDriver) -> Result<Vec<u
     if packing_of(&file) == DemoPacking::Plain {
         return Ok(file);
     }
-    let unpack = || library.unpacked(&file, DEMO_SIZE_CAP);
-    let demo = unpack()?;
+    let demo = library.unpacked(&file, DEMO_SIZE_CAP)?;
     check_demo_size(Bytes(demo.len() as u64))?;
     Ok(demo)
 }

@@ -387,21 +387,6 @@ pub(crate) fn open_stored_match(
     read().map_err(Failed::from)
 }
 
-pub fn stale_matches(library: &dyn LibraryDriver, tuning: &Tuning) -> Result<Vec<MatchId>, Failed> {
-    let rules = rule_stamps(RULES, tuning);
-    let is_stale =
-        |manifest: &Manifest| manifest.schema_version != SCHEMA_VERSION || manifest.rules != rules;
-    let mut stale = Vec::new();
-    let stored = library.stored_matches()?;
-    for match_id in stored {
-        let manifest = manifest_of(match_id, library)?;
-        if manifest.as_ref().is_some_and(is_stale) {
-            stale.push(match_id);
-        }
-    }
-    Ok(stale)
-}
-
 #[derive(Clone, Debug, PartialEq)]
 pub enum CatchUpOutcome {
     AlreadyCurrent,
@@ -447,12 +432,7 @@ pub fn catch_up_match(
 
 fn analyze_stored(run: &ImportRun<'_>) -> Result<Analysis, Failed> {
     let mut laps = Laps::starting(run.drivers.now);
-    let store = run.drivers.store;
-    let read = || {
-        let manifest = readable_manifest(run.match_id, store.library)?;
-        kept_facts(run.match_id, &manifest, store)
-    };
-    let facts = read()?;
+    let facts = stored_match(run.match_id, run.drivers.store)?;
     let read = laps.lap();
     let committed = analyze_and_commit(run, &facts)?;
     Ok(Analysis {
