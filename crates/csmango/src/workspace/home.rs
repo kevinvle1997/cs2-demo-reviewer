@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use super::{Library, Screen, Workspace};
 use crate::panels::focus::{habit_line, progress_words};
-use crate::panels::library::{Reviewed, result, reviewed};
+use crate::panels::library::{result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -127,9 +127,7 @@ impl Workspace {
         let Some(next) = up_next(board.rows, board.me, judgments) else {
             return tile.child(caught_up(cx));
         };
-        let Some(row) = board.rows.get(next.row) else {
-            return tile;
-        };
+        let row = &board.rows[next.row];
         let art = library.list.read(cx).map_art(&row.map);
         let result = match row.line_of(board.me) {
             Some(line) => result(row, line, cx),
@@ -368,13 +366,7 @@ fn how_it_went(
     let (result, progress) = match row.line_of(me) {
         Some(line) => (
             result(row, line, cx),
-            reviewed(
-                Reviewed {
-                    judged: judged_in(judgments, row.match_id, line),
-                    flags: line.flags,
-                },
-                cx,
-            ),
+            reviewed(judged_in(judgments, row.match_id, line), line.flags, cx),
         ),
         None => (style::score(row.score.team_a, row.score.team_b, cx), div()),
     };

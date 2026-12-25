@@ -7,7 +7,7 @@ mod tuning;
 mod user_data;
 mod watch;
 
-pub(crate) use recording::RecorderShown;
+pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
 use std::collections::{BTreeSet, VecDeque};

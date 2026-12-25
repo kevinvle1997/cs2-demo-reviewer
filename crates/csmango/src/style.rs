@@ -803,6 +803,15 @@ pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
         .child(does)
 }
 
+pub(crate) fn plural(count: impl Into<usize>, one: &str, many: &str) -> String {
+    let count = count.into();
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
+}
+
 pub(crate) fn count(count: usize, cx: &App) -> Div {
     numbers_font(div(), cx)
         .text_size(CAPTION)

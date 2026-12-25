@@ -227,10 +227,8 @@ impl ClipsPanel {
         let Some(place) = place_after(self.selected, step, lines.len()) else {
             return;
         };
-        if let Some(line) = lines.get(place) {
-            self.select(place, line, cx);
-            self.scroll.scroll_to_item(place);
-        }
+        self.select(place, &lines[place], cx);
+        self.scroll.scroll_to_item(place);
     }
 
     pub(crate) fn step_and_play(
@@ -250,7 +248,7 @@ impl ClipsPanel {
         let line = lines[found].clone();
         self.select(found, &line, cx);
         self.scroll.scroll_to_item(found);
-        self.play(&line, window, cx);
+        self.play(&line, Some(found), window, cx);
     }
 
     pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
@@ -261,8 +259,8 @@ impl ClipsPanel {
     }
 
     pub(crate) fn watch_selected(&self) {
-        if let (Some(line), Some(shown)) = (self.selected_line(), &self.shown) {
-            self.watch(&line, shown);
+        if let Some(line) = self.selected_line() {
+            self.watch_at(line.from);
         }
     }
 
@@ -278,18 +276,6 @@ impl ClipsPanel {
                 .ask(StoreRequest::RecordClips(Box::new(shown.clips.clone())));
         }
         cx.notify();
-    }
-
-    fn watch(&self, line: &ClipLine, shown: &ClipsShown) {
-        let me = shown.clips.players.get(usize::from(line.fight.player.0));
-        if let Some(me) = me {
-            self.store
-                .ask(StoreRequest::WatchInGame(Box::new(WatchMoment {
-                    match_id: shown.clips.match_id,
-                    tick: line.from,
-                    viewer: me.name.clone(),
-                })));
-        }
     }
 
     pub(crate) fn death_count(&self) -> Option<usize> {
@@ -317,7 +303,10 @@ impl ClipsPanel {
             .items_center()
             .justify_between()
             .child(style::note(
-                format!("{} \u{b7} {clips}", deaths_counted(deaths)),
+                format!(
+                    "{} \u{b7} {clips}",
+                    style::plural(deaths, "death", "deaths")
+                ),
                 cx,
             ))
             .child(
@@ -450,7 +439,15 @@ impl ClipsPanel {
         }
     }
 
-    pub(crate) fn play(&self, line: &ClipLine, window: &mut Window, cx: &mut Context<Self>) {
+    /// Plays a line's clips. `place` is the line's place in the list of
+    /// deaths, where N and P step; a peek has none.
+    pub(crate) fn play(
+        &self,
+        line: &ClipLine,
+        place: Option<usize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(shown) = &self.shown else {
             return;
         };
@@ -459,8 +456,8 @@ impl ClipsPanel {
             return;
         }
         let lines = clip_lines(&shown.clips);
-        let next = recorded_after(self.selected, ListStep::Next, &lines, shown)
-            .filter(|next| Some(*next) != self.selected)
+        let next = place
+            .and_then(|place| recorded_after(Some(place), ListStep::Next, &lines, shown))
             .and_then(|next| lines.get(next));
         let next_clip = next
             .map(|next| {
@@ -475,24 +472,21 @@ impl ClipsPanel {
             clips,
             tools: shown.tools.clone(),
             next_clip,
+            steps: place.is_some(),
         };
         self.replay_panel
             .update(cx, |panel, cx| panel.play_clips(play, window, cx));
     }
 
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
-        let watched = line.clone();
+        let from = line.from;
         let watch = style::small_button_with_icon(
             style::ButtonKind::Quiet,
             "watch-in-cs2",
             Ic::ExternalLink,
             "Watch in CS2",
         )
-        .on_click(cx.listener(move |panel, _, _, _| {
-            if let Some(shown) = &panel.shown {
-                panel.watch(&watched, shown);
-            }
-        }));
+        .on_click(cx.listener(move |panel, _, _, _| panel.watch_at(from)));
         let killers = line
             .killer
             .and_then(|clip| self.clip_button("open-killer-clip", second_view(line), clip, shown));
@@ -504,7 +498,9 @@ impl ClipsPanel {
                 Ic::Play,
                 "Play here",
             )
-            .on_click(cx.listener(move |panel, _, window, cx| panel.play(&played, window, cx)))
+            .on_click(cx.listener(move |panel, _, window, cx| {
+                panel.play(&played, panel.selected, window, cx);
+            }))
         });
         style::row()
             .pt_2()
@@ -669,7 +665,7 @@ pub(crate) fn trash_room() -> Div {
 }
 
 /// The line's views that are on disk, with their sizes.
-pub(crate) fn recorded_files(line: &ClipLine, shown: &ClipsShown) -> ClipsToDelete {
+fn recorded_files(line: &ClipLine, shown: &ClipsShown) -> ClipsToDelete {
     recorded_of(std::iter::once(line.own).chain(line.killer), shown)
 }
 
@@ -701,13 +697,6 @@ pub(crate) fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
 fn deaths_in(lines: &[ClipLine]) -> usize {
     let is_death = |line: &&ClipLine| line.kind == ClipLineKind::Death;
     lines.iter().filter(is_death).count()
-}
-
-fn deaths_counted(deaths: usize) -> String {
-    if deaths == 1 {
-        return "1 death".to_owned();
-    }
-    format!("{deaths} deaths")
 }
 
 impl Render for ClipsPanel {

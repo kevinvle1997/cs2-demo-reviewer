@@ -1,7 +1,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::{AimMoment, AimView, FightEnd, Keys, PlayerSlot, Side, Tick};
+use csmango_engine::{
+    AimMoment, AimView, FightEnd, Keys, PlayerSlot, Side, TICKS_PER_SECOND, Tick,
+};
 use csmango_feature_replay::Replay;
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _, Window,
@@ -18,8 +20,6 @@ use crate::style::{self, Ic};
 /// Wide enough for the longest strip label.
 const LABEL_WIDTH: f32 = 120.0;
 const SPRAY_SIDE: f32 = 190.0;
-
-const TICKS_A_SECOND: f64 = 64.0;
 
 pub(crate) struct AimPanel {
     replay_panel: Entity<ReplayPanel>,
@@ -147,7 +147,7 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
 }
 
 fn reaction_text(view: &AimView) -> Option<String> {
-    let seconds = f64::from(view.reaction_ticks()?) / TICKS_A_SECOND;
+    let seconds = f64::from(view.reaction_ticks()?) / TICKS_PER_SECOND;
     Some(format!("First shot ~{seconds:.2} s after spotting."))
 }
 

@@ -99,10 +99,8 @@ impl PeeksPanel {
         let Some(place) = place_after(self.selected, step, rows.len()) else {
             return;
         };
-        if let Some(row) = rows.get(place) {
-            self.select(place, row, cx);
-            self.scroll.scroll_to_item(place);
-        }
+        self.select(place, &rows[place], cx);
+        self.scroll.scroll_to_item(place);
     }
 
     pub(crate) fn replay_selected(&mut self, cx: &mut Context<Self>) {
@@ -118,7 +116,7 @@ impl PeeksPanel {
     fn play(&self, row: &PeekRow, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(line) = row.clip.clone() {
             self.clips
-                .update(cx, |clips, cx| clips.play(&line, window, cx));
+                .update(cx, |clips, cx| clips.play(&line, None, window, cx));
         }
     }
 
@@ -142,10 +140,6 @@ impl PeeksPanel {
                 panel.delete(&deleted, window, cx);
             },
         ))
-    }
-
-    fn record(&self, cx: &mut Context<Self>) {
-        self.clips.update(cx, ClipsPanel::record);
     }
 
     fn filters(&self, all: &[PeekRow], cx: &Context<Self>) -> Div {
@@ -176,7 +170,7 @@ impl PeeksPanel {
                 Ic::Video,
                 "Record clips",
             )
-            .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
+            .on_click(cx.listener(|panel, _, _, cx| panel.clips.update(cx, ClipsPanel::record)))
         });
         let clips_line = style::row()
             .w_full()

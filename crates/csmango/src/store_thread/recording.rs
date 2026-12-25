@@ -18,7 +18,7 @@ use super::{Store, StoreEvent, StoreMessage, TOOLS_FOLDER, recorder_places, sent
 
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
-pub(super) const LOOK_EVERY: Duration = Duration::from_secs(30);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(30);
 const SET_UP_DONE: &str = "Recording is ready.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

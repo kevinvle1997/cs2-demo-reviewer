@@ -334,13 +334,7 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
 
 /// The watched flag per 10 rounds before the focus and since, in words.
 pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
-    let matches = |count: usize| {
-        if count == 1 {
-            "1 match".to_owned()
-        } else {
-            format!("{count} matches")
-        }
-    };
+    let matches = |count: usize| style::plural(count, "match", "matches");
     let mut lines = Vec::new();
     match progress.before {
         Some(before) => lines.push(format!(
@@ -359,7 +353,7 @@ pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
         None => lines.push("Since: play a match to see.".to_owned()),
     }
     if progress.looks_done {
-        lines.push("Under half your old rate for 5 matches. Looks done.".to_owned());
+        lines.push("Half your old rate or less for 5 matches. Looks done.".to_owned());
     }
     lines
 }

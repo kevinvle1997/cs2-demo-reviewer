@@ -346,8 +346,8 @@ fn overview_facts(library: &super::Library, cx: &App) -> [OverviewFact; 4] {
         (
             "tile-library",
             "Library",
-            plural(matches, "match", "matches"),
-            format!("{} watched", plural(folders, "folder", "folders")),
+            style::plural(matches, "match", "matches"),
+            format!("{} watched", style::plural(folders, "folder", "folders")),
             SettingsPart::Library,
         ),
         (
@@ -389,14 +389,6 @@ fn account_badge(cx: &App) -> Div {
         .items_center()
         .justify_center()
         .child(style::icon(Ic::CircleUser, style::quiet_color(cx)))
-}
-
-fn plural(count: usize, one: &str, many: &str) -> String {
-    if count == 1 {
-        format!("1 {one}")
-    } else {
-        format!("{count} {many}")
-    }
 }
 
 fn nav_item(
