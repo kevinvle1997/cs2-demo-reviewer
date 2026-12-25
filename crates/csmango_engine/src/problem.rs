@@ -40,6 +40,8 @@ pub enum Problem {
     SteamNotRunning,
     PackedDemoBroken,
     UpdaterNotStarted,
+    SettingsNotRead,
+    AlreadyRecording,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,5 +88,7 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::SteamNotRunning => FailureClass::NotReady,
         Problem::PackedDemoBroken => FailureClass::Corrupt,
         Problem::UpdaterNotStarted => FailureClass::NeedsUser,
+        Problem::SettingsNotRead => FailureClass::NeedsUser,
+        Problem::AlreadyRecording => FailureClass::NotReady,
     }
 }

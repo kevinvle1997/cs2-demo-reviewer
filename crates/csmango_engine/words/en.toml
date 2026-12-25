@@ -31,6 +31,8 @@ steam_not_running = "Open Steam and sign in, then try again."
 recording_timed_out = "Recording took too long. Finished clips are kept."
 packed_demo_broken = "This compressed demo won't unpack. Download it again."
 updater_not_started = "Couldn't start the updater. Run Update CsMango.cmd instead."
+settings_not_read = "Can't read your settings file, so it isn't in use. CsMango won't save over it."
+already_recording = "Another match is recording. Record this one when it's done."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

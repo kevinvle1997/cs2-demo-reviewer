@@ -61,7 +61,7 @@ pub(crate) struct ReplayPanel {
     /// The map whose whole radar `radar` is. `None` while a stand-in shows.
     radar_of: Option<String>,
     /// The grid drawn where a map has no radar image, made once.
-    placeholder: Option<Arc<RenderImage>>,
+    placeholder: Arc<RenderImage>,
     scrub: Entity<SliderState>,
     draw_list: Rc<RefCell<DrawList>>,
     roster: Vec<RosterLine>,
@@ -90,13 +90,13 @@ impl ReplayPanel {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
             panel.command(PlaybackCommand::Scrub(value.end()), cx);
         });
-        let placeholder = placeholder_radar(cx);
+        let placeholder = placeholder_radar();
         Self {
             frame_loop,
             store,
             user,
             replay: Rc::default(),
-            radar: placeholder.clone(),
+            radar: Some(placeholder.clone()),
             radar_of: None,
             placeholder,
             scrub,
@@ -126,7 +126,7 @@ impl ReplayPanel {
     ) {
         let map = opened.opened.open.header.map.clone();
         if self.radar_of.as_deref() != Some(map.as_str()) {
-            self.radar = small.or_else(|| self.placeholder.clone());
+            self.radar = Some(small.unwrap_or_else(|| self.placeholder.clone()));
             self.radar_of = None;
             if let Some(png) = opened.radar_png {
                 self.show_radar(&map, png, cx);

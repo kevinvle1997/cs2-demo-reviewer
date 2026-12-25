@@ -39,7 +39,7 @@ impl ScenePanel {
         cx.observe(&frame_loop, |_, _, cx| cx.notify()).detach();
         Self {
             frame_loop,
-            radar: placeholder_radar(cx),
+            radar: Some(placeholder_radar()),
             draw_list: Rc::default(),
             tick_requested: false,
         }

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use csmango_driver_os::open_folder_driver;
 use csmango_engine::{
     Failure, JobId, JobRow, JobState, RunConditions, Settings, UnixMillis, after_failure,
-    read_settings, watched_folders,
+    watched_folders,
 };
 use csmango_feature_import::{TryAgainController, WatchController};
 
@@ -41,7 +41,7 @@ impl ActivityShown {
 
 impl Store {
     pub(super) fn watch_tick(&mut self) {
-        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
+        let Some(settings) = self.settings_or_say() else {
             return;
         };
         self.activity.game_running = self.recorder_facts(&settings).game_running;

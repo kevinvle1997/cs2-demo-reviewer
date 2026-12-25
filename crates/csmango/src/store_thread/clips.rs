@@ -45,7 +45,7 @@ impl Store {
 
     pub(super) fn record_clips(&mut self, clips: MatchClips) {
         if self.recorder.recording {
-            return;
+            return self.say_of_clips(&Problem::AlreadyRecording);
         }
         let settings = match self.ready_to_record() {
             Ok(settings) => settings,
