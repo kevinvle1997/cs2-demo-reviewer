@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use csmango_engine::{ClipClock, FramesHeld, PlayerSpeed};
+use csmango_engine::{ClipClock, FramesHeld, PlayerSpeed, player_height, player_width};
 
 const ALL_READ: FramesHeld = FramesHeld {
     held: 30,
@@ -79,4 +79,32 @@ fn a_paused_clock_does_not_move() {
     clock.advance(Duration::from_secs(1), ALL_READ);
 
     assert_eq!(clock.frame(ALL_READ.held), 0);
+}
+
+#[test]
+fn a_clip_is_read_at_the_narrowest_width_that_covers_its_picture() {
+    let widths = [590, 640, 641, 722, 1280, 1632].map(|drawn| player_width(drawn, 1920));
+
+    assert_eq!(widths, [640, 640, 800, 800, 1280, 1760]);
+}
+
+#[test]
+fn a_clip_is_never_read_wider_than_the_widest_allowed() {
+    assert_eq!(player_width(1377, 1280), 1280);
+    assert_eq!(player_width(3800, 1920), 1920);
+}
+
+#[test]
+fn every_width_a_clip_is_read_at_keeps_the_players_shape_on_even_pixels() {
+    let sizes: Vec<(u32, u32)> = (0..=8)
+        .map(|step| player_width(640 + step * 160, 1920))
+        .map(|width| (width, player_height(width)))
+        .collect();
+
+    assert_eq!(sizes.first(), Some(&(640, 360)));
+    assert_eq!(sizes.last(), Some(&(1920, 1080)));
+    for (width, height) in sizes {
+        assert_eq!(width * 9, height * 16);
+        assert_eq!((width % 2, height % 2), (0, 0));
+    }
 }

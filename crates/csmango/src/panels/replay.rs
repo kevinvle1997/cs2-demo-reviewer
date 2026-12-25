@@ -20,7 +20,9 @@ use gpui_kit::{
 };
 
 use crate::frame_loop::FrameLoop;
-use crate::panels::clip_player::{ClipPlayer, ClipPlayerEvent, ClipsReadEarly, ClipsToPlay};
+use crate::panels::clip_player::{
+    ClipPlayer, ClipPlayerEvent, ClipsReadEarly, ClipsToPlay, side_by_side_size,
+};
 use crate::panels::replay_canvas::{ReplayPaintJob, paint_replay};
 use crate::panels::replay_side::{
     HudLine, hud, kill_feed, roster_overlay, round_story, timeline_strip,
@@ -219,7 +221,7 @@ impl ReplayPanel {
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
-        let player = cx.new(|_| ClipPlayer::new(play, handed));
+        let player = cx.new(|cx| ClipPlayer::new(play, handed, cx));
         let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
             if matches!(event, ClipPlayerEvent::Closed) {
                 panel.clip_player = None;
@@ -238,7 +240,8 @@ impl ReplayPanel {
         if needless {
             return;
         }
-        self.clips_read_early.read(files, tools);
+        self.clips_read_early
+            .read(files, tools, side_by_side_size(cx));
     }
 
     /// Closes the player and stops reading early where they hold any of

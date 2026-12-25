@@ -225,7 +225,7 @@ pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick
 pub use video::{
     ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameFormat, FramePixels, FrameStream,
     FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_JPEG_QUALITY, PLAYER_WIDTH,
-    PlayerSpeed, ReadFor, VideoAsk, VideoDriver, VideoFrame,
+    PlayerSpeed, ReadFor, VideoAsk, VideoDriver, VideoFrame, player_height, player_width,
 };
 pub use watch::{
     FileSeen, WatchChange, WatchSettings, files_to_take, is_demo_name, watch_changed,
