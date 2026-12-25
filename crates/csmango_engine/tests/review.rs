@@ -1,11 +1,11 @@
 mod common;
 
 use common::store::{MemoryStore, drivers_of, import, match_id};
-use common::{eventful_demo, facts_of, kill};
+use common::{eventful_demo, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
     DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagTopic, ImportOutcome,
     LibraryDriver, MarkerKind, MatchAsk, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, RuleSpec,
-    Side, SteamId, Tick, UNTUNED, finding_key, flag_markers, flag_start, flag_topic,
+    Side, SteamId, Tick, UNTUNED, finding_key, finding_place, flag_markers, flag_start, flag_topic,
     manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules, shows,
 };
 
@@ -189,6 +189,26 @@ impl Rule for Broken {
     fn run(&self, _input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Finding> {
         panic!("this rule breaks on purpose")
     }
+}
+
+#[test]
+fn a_death_spot_the_game_left_unnamed_gives_a_repeated_death_no_blank_place() {
+    let mut demo = two_round_demo();
+    demo.round_events.extend(round(200, 3));
+    demo.samples = samples(1..=260);
+    demo.samples.names = vec![String::new()];
+    demo.kills = vec![kill(120, 3), kill(170, 3), kill(220, 3)];
+    let run = run_rules(RULES, &facts(demo), &UNTUNED);
+    let repeated = run
+        .findings
+        .iter()
+        .find(|finding| finding.flag == Flag::RepeatedDeathSpot)
+        .expect("three deaths in one spot to one angle are a habit");
+    assert_eq!(
+        finding_place(repeated),
+        None,
+        "a place the game left blank is left out, not shown as an empty name"
+    );
 }
 
 #[test]
