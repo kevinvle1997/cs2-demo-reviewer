@@ -3,9 +3,10 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, FontWeight,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, ScrollHandle, SharedString,
-    Stateful, StatefulInteractiveElement as _, Styled as _, Subscription, Window, div, px,
+    AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _,
+    IntoElement, ParentElement as _, Pixels, ScrollHandle, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Subscription, TestSupportExt as _, Window, div,
+    px,
 };
 
 use super::sidebar::PANEL_WIDTH;
@@ -45,12 +46,6 @@ impl SettingsPage {
     pub(super) fn go_to(&mut self, part: SettingsPart) {
         self.part = part;
         self.scroll_to = Some(part);
-    }
-
-    pub(super) fn is_typing(&self, window: &Window, cx: &App) -> bool {
-        self.search
-            .as_ref()
-            .is_some_and(|search| search.read(cx).focus_handle(cx).is_focused(window))
     }
 
     fn shown_parts(&self) -> Vec<SettingsPart> {
@@ -285,9 +280,13 @@ impl Workspace {
         let theme_cards = [ThemeChoice::Cream, ThemeChoice::Night, ThemeChoice::System]
             .into_iter()
             .map(|theme| {
-                theme_card(theme, look.theme == theme, cx).on_click(
-                    cx.listener(move |workspace, _, _, cx| workspace.choose_theme(theme, cx)),
-                )
+                // The Kit's tests see its own controls. A card is the
+                // app's, so it is shown to them here: a test clicks one.
+                theme_card(theme, look.theme == theme, cx)
+                    .on_click(
+                        cx.listener(move |workspace, _, _, cx| workspace.choose_theme(theme, cx)),
+                    )
+                    .test_support()
             });
         let font_cards = FONT_CHOICES.iter().map(|fonts| {
             let fonts = *fonts;

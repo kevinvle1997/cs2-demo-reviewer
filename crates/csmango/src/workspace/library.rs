@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, SteamId, map_title, score};
 use csmango_feature_clips::ClipSpace;
+use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
 use super::{Screen, SettingsPart, Workspace, listen_to_the_store};
@@ -14,8 +15,8 @@ use crate::panels::{
     PeeksPanel, RecordingPanel, ReplayPanel, ReviewPanel, ThresholdsPanel,
 };
 use crate::store_thread::{
-    ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreHandle,
-    StoreRequest, UserData, start_store_thread,
+    ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreEvent,
+    StoreHandle, StoreRequest, UserData,
 };
 use crate::style;
 use crate::user_state::{SettingsChanged, UserState};
@@ -55,10 +56,6 @@ impl Library {
         let small = self.list.read(cx).map_art(&opened.opened.open.header.map);
         self.replay
             .update(cx, |replay, cx| replay.show_match(opened, small, cx));
-        self.review.update(cx, ReviewPanel::show_match);
-        self.clips.update(cx, ClipsPanel::show_match);
-        self.peeks.update(cx, PeeksPanel::show_match);
-        self.notes.update(cx, NotesPanel::show_match);
     }
 
     pub(super) fn show_clips_said(&self, said: String, cx: &mut Context<Workspace>) {
@@ -96,12 +93,6 @@ impl Library {
         });
     }
 
-    pub(super) fn is_typing(&self, window: &Window, cx: &App) -> bool {
-        self.notes.read(cx).is_typing(window, cx)
-            || self.focus.read(cx).is_typing(window, cx)
-            || self.list.read(cx).is_typing(window, cx)
-    }
-
     pub(super) fn show_imports(&self, imports: Vec<JobRow>, cx: &mut Context<Workspace>) {
         let kept = imports.clone();
         self.list.update(cx, |list, cx| list.show_imports(kept, cx));
@@ -126,9 +117,6 @@ impl Library {
     pub(super) fn show_retuned(&self, retuned: RetunedFindings, cx: &mut Context<Workspace>) {
         self.replay
             .update(cx, |replay, cx| replay.show_retuned(retuned, cx));
-        self.review.update(cx, ReviewPanel::findings_changed);
-        self.clips.update(cx, ClipsPanel::findings_changed);
-        self.thresholds.update(cx, |_, cx| cx.notify());
     }
 
     pub(super) fn show_settings(&self, settings: Settings, cx: &mut Context<Workspace>) {
@@ -183,10 +171,11 @@ pub(super) struct MatchName {
 pub(super) fn open_library(
     launch: &Launch,
     frame_loop: &Entity<FrameLoop>,
+    store: (StoreHandle, UnboundedReceiver<StoreEvent>),
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> Box<Library> {
-    let library = open_library_panels(frame_loop, window, cx);
+    let library = open_library_panels(frame_loop, store, window, cx);
     if !launch.demos.is_empty() {
         library
             .store
@@ -245,16 +234,15 @@ fn sum_store_times_on_quit(store: StoreHandle, cx: &Context<Workspace>) {
 
 fn open_library_panels(
     frame_loop: &Entity<FrameLoop>,
+    (store, told): (StoreHandle, UnboundedReceiver<StoreEvent>),
     window: &Window,
     cx: &mut Context<Workspace>,
 ) -> Library {
-    let (store, told) = start_store_thread();
     listen_to_the_store(told, window, cx);
     sum_store_times_on_quit(store.clone(), cx);
     let user = cx.new(|_| UserState::default());
     let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), user.clone(), store.clone(), cx));
     let list = cx.new(|cx| LibraryPanel::new(user.clone(), store.clone(), cx));
-    let shared_replay = replay.read(cx).shared_replay();
     let clips = cx.new(|cx| ClipsPanel::new(replay.clone(), user.clone(), store.clone(), cx));
     Library {
         peeks: cx.new(|cx| PeeksPanel::new(clips.clone(), cx)),
@@ -265,8 +253,7 @@ fn open_library_panels(
         recording: cx
             .new(|cx| RecordingPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
         aim: cx.new(|cx| AimPanel::new(replay.clone(), cx)),
-        thresholds: cx
-            .new(|cx| ThresholdsPanel::new(shared_replay, user.clone(), store.clone(), cx)),
+        thresholds: cx.new(|cx| ThresholdsPanel::new(&replay, user.clone(), store.clone(), cx)),
         notes: cx.new(|cx| NotesPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
         activity: cx.new(|_| ActivityPanel::new(store.clone())),
         folders: cx.new(|cx| FoldersPanel::new(user.clone(), store.clone(), cx)),

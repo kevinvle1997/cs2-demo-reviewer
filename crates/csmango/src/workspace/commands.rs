@@ -4,7 +4,7 @@ use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
 use crate::keys::{
     AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, Scope, context, scope_context,
-    scope_name, scopes_on,
+    scope_name, scopes_on, works_anywhere,
 };
 use crate::palette::{Palette, PaletteEntry, PaletteGroup};
 use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel, SPEEDS, speed_label};
@@ -86,12 +86,8 @@ impl Workspace {
         scopes_on(self.screen)
     }
 
-    pub(super) fn key_context(&self, typing: bool) -> KeyContext {
+    pub(super) fn key_context(&self) -> KeyContext {
         let mut tags = KeyContext::default();
-        if typing {
-            tags.add(context::PALETTE);
-            return tags;
-        }
         match &self.overlay {
             Some(Overlay::Palette(_)) => tags.add(context::PALETTE),
             Some(Overlay::Sheet) => tags.add(context::SHEET),
@@ -105,9 +101,14 @@ impl Workspace {
     }
 
     pub(super) fn run_shortcut(&mut self, run: &Run, window: &mut Window, cx: &mut Context<Self>) {
-        if self.library().is_some() {
-            self.run(run.0, window, cx);
+        if self.library().is_none() {
+            return;
         }
+        // The key is text to a text box, or a letter over a menu: theirs.
+        if typed_keys_are_taken(window) && !works_anywhere(run.0) {
+            return cx.propagate();
+        }
+        self.run(run.0, window, cx);
     }
 
     pub(super) fn run(&mut self, what: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
@@ -373,19 +374,38 @@ impl Workspace {
                     AppCommand::Clips(ClipsCommand::WatchInGame),
                 ),
             ],
-            Scope::Match if self.screen.plays_the_match() => SPEEDS
-                .map(|speed| {
-                    entry(
-                        format!("Speed {}", speed_label(speed)),
-                        AppCommand::Playback(PlaybackCommand::SetSpeed(speed)),
-                    )
-                })
-                .into(),
-            Scope::Match | Scope::Anywhere | Scope::Window | Scope::List | Scope::Sheet => {
-                Vec::new()
-            }
+            Scope::Match => self.speed_entries(),
+            Scope::Anywhere | Scope::Window | Scope::List | Scope::Sheet => Vec::new(),
         }
     }
+
+    /// The replay's speeds, on a screen that shows the replay.
+    fn speed_entries(&self) -> Vec<PaletteEntry> {
+        if !self.live_scopes().contains(&Scope::Match) {
+            return Vec::new();
+        }
+        let speeds = SPEEDS.map(|speed| {
+            entry(
+                format!("Speed {}", speed_label(speed)),
+                AppCommand::Playback(PlaybackCommand::SetSpeed(speed)),
+            )
+        });
+        speeds.into()
+    }
+}
+
+/// The Kit's own names for its text box and its menu, on the path from
+/// the window to whatever holds the keyboard.
+const TAKES_TYPED_KEYS: [&str; 2] = ["Input", "PopupMenu"];
+
+/// Asked when a key arrives, of the tree the key is sent through, so it
+/// holds for every text box and menu there is and for the first key after
+/// one opens.
+fn typed_keys_are_taken(window: &Window) -> bool {
+    let holding = window.context_stack();
+    holding
+        .iter()
+        .any(|context| TAKES_TYPED_KEYS.iter().any(|taker| context.contains(taker)))
 }
 
 fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {

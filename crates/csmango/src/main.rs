@@ -19,6 +19,12 @@ mod style;
 mod user_state;
 mod workspace;
 
+// The engine's in-memory doubles, shared by path: a test helper is not
+// something one crate may depend on another for.
+#[cfg(test)]
+#[path = "../../csmango_engine/tests/common/mod.rs"]
+mod engine_doubles;
+
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Instant;

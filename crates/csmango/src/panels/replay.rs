@@ -15,12 +15,13 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    App, AppContext as _, Context, Div, Entity, EventEmitter, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, RenderImage, SharedString, Stateful,
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div, fill, px,
 };
 
 use crate::frame_loop::FrameLoop;
+use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::panels::clip_player::{
     ClipPlayer, ClipPlayerEvent, ClipsReadEarly, ClipsToPlay, side_by_side_size,
 };
@@ -50,6 +51,19 @@ pub(crate) const SPEEDS: [Speed; 5] = [
     Speed::Double,
     Speed::Quadruple,
 ];
+
+/// A match was opened. What the panels of the open match keep about it
+/// is about another match from here on.
+pub(crate) struct MatchOpened;
+
+/// The open match's flags were made again with other limits.
+pub(crate) struct FindingsChanged;
+
+// The one writer of the shared replay says when it has written a new
+// match or new flags. A panel that shows either hears it here, where it
+// is made, and no list of such panels is kept.
+impl EventEmitter<MatchOpened> for ReplayPanel {}
+impl EventEmitter<FindingsChanged> for ReplayPanel {}
 
 pub(crate) struct ReplayPanel {
     frame_loop: Entity<FrameLoop>,
@@ -136,6 +150,7 @@ impl ReplayPanel {
         self.clip_player = None;
         self.clips_read_early.forget();
         *self.replay.borrow_mut() = Replay::new(opened.opened);
+        cx.emit(MatchOpened);
         cx.notify();
     }
 
@@ -148,6 +163,7 @@ impl ReplayPanel {
             return;
         }
         replay.show_findings(retuned.findings, retuned.metrics);
+        cx.emit(FindingsChanged);
         cx.notify();
     }
 
@@ -616,15 +632,16 @@ impl ReplayPanel {
     }
 
     fn play_button(playing: bool, cx: &Context<Self>) -> Button {
-        let (icon, tip) = if playing {
-            (Ic::Pause, "Pause (Space)")
+        let (icon, does) = if playing {
+            (Ic::Pause, "Pause")
         } else {
-            (Ic::Play, "Play (Space)")
+            (Ic::Play, "Play")
         };
+        let toggle = AppCommand::Playback(PlaybackCommand::TogglePlaying);
         Button::new("play-pause")
             .secondary()
             .icon(style::button_icon(icon))
-            .tooltip(tip)
+            .tooltip(with_key(does, key_in(Scope::Match, toggle)))
             .on_click(cx.listener(|panel, _, _, cx| {
                 panel.command(PlaybackCommand::TogglePlaying, cx);
             }))
@@ -634,10 +651,15 @@ impl ReplayPanel {
         if !replay.shows_spot() {
             return Vec::new();
         }
-        let looping = style::icon_button("toggle-loop", Ic::RotateCcw, "Replay (L)")
-            .selected(replay.loops())
-            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_loop(cx)));
-        let zoom = style::icon_button("toggle-zoom", Ic::Focus, "Zoom (Z)")
+        let tip = |does, run| with_key(does, key_in(Scope::Match, run));
+        let looping = style::icon_button(
+            "toggle-loop",
+            Ic::RotateCcw,
+            tip("Replay", AppCommand::Loop),
+        )
+        .selected(replay.loops())
+        .on_click(cx.listener(|panel, _, _, cx| panel.toggle_loop(cx)));
+        let zoom = style::icon_button("toggle-zoom", Ic::Focus, tip("Zoom", AppCommand::Zoom))
             .selected(replay.zooms())
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_zoom(cx)));
         vec![looping, zoom]
@@ -647,7 +669,8 @@ impl ReplayPanel {
         let playback = replay.playback();
         let previous = PlaybackCommand::PreviousRound;
         let next = PlaybackCommand::NextRound;
-        let players = style::icon_button("toggle-players", Ic::Users, "Players (Tab)")
+        let tip = with_key("Players", key_in(Scope::Match, AppCommand::Players));
+        let players = style::icon_button("toggle-players", Ic::Users, tip)
             .selected(self.shows_players)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_players(cx)));
 

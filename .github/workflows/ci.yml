@@ -67,8 +67,21 @@ jobs:
         run: cargo xtask fixtures
       # The app is for Windows, and its maths library is not the one the
       # Linux job runs the rules with: both have to find what is pinned.
+      # A worker that is killed, one whose app is gone and a library under
+      # a name with other letters behave as Windows makes them, not Linux.
       - name: Test against the fixture demos
-        run: cargo test -p csmango_driver_demoparser -- --ignored
+        run: cargo test -p csmango_driver_demoparser -p csmango_worker -- --ignored
+      # The build the app sets up for the user, from the address the app
+      # has for it, so the clip tests run on the FFmpeg that reads the
+      # user's clips.
+      - name: Install FFmpeg
+        run: |
+          archive="$(grep -A 1 'const FFMPEG_ARCHIVE_URL' crates/csmango_engine/src/recorder_setup.rs | grep -o 'https://[^"]*')"
+          curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/ffmpeg.zip" "$archive"
+          unzip -q -j "$RUNNER_TEMP/ffmpeg.zip" '*/bin/ffmpeg.exe' -d "$RUNNER_TEMP/ffmpeg"
+          cygpath -w "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
+      - name: Test against FFmpeg
+        run: cargo test -p csmango_driver_os --test tools -- --ignored
       - name: Parse a fixture demo with the release worker
         run: target/release/csmango_worker.exe parse fixtures/cache/valve-de_mirage-472514809.dem
       - name: Import the fixture demo with the release worker, twice

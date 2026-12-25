@@ -6,12 +6,13 @@ use csmango_feature_notes::{MomentLine, ReplayPosition, mark_here, marked_ticks,
 use csmango_feature_replay::Replay;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _,
-    Subscription, Window, div,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Window,
+    div,
 };
 
-use crate::panels::ReplayPanel;
+use crate::keys::{AppCommand, Scope, key_in, with_key};
+use crate::panels::{MatchOpened, ReplayPanel};
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{NotesChanged, UserState};
@@ -36,6 +37,10 @@ impl NotesPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let replay = replay_panel.read(cx).shared_replay();
+        cx.subscribe(&replay_panel, |notes, _, _: &MatchOpened, cx| {
+            notes.show_match(cx);
+        })
+        .detach();
         cx.subscribe(&user, |notes, _, _: &NotesChanged, cx| {
             notes.mark_timeline(cx);
             cx.notify();
@@ -51,7 +56,7 @@ impl NotesPanel {
         }
     }
 
-    pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
+    fn show_match(&mut self, cx: &mut Context<Self>) {
         self.mark_timeline(cx);
         cx.notify();
     }
@@ -120,12 +125,6 @@ impl NotesPanel {
             .update(cx, |replay, cx| replay.command(command, cx));
     }
 
-    pub(crate) fn is_typing(&self, window: &Window, cx: &gpui_kit::App) -> bool {
-        self.input
-            .as_ref()
-            .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
-    }
-
     fn input(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
         if let Some(input) = &self.input {
             return input.clone();
@@ -147,8 +146,14 @@ impl NotesPanel {
 
     fn moment_row(&self, index: usize, line: MomentLine, cx: &Context<Self>) -> impl IntoElement {
         let tick = line.tick;
-        let remove = style::small_icon_button("remove-note", Ic::Trash, "Remove")
-            .on_click(cx.listener(move |panel, _, _, _| panel.remove(tick)));
+        let remove = style::small_icon_button("remove-note", Ic::Trash, "Remove").on_click(
+            cx.listener(move |panel, _, _, cx| {
+                // The row under the button hears the same click, and a
+                // click on the row plays its note.
+                cx.stop_propagation();
+                panel.remove(tick);
+            }),
+        );
         let text = style::column()
             .flex_1()
             .min_w_0()
@@ -169,7 +174,7 @@ impl NotesPanel {
                 .unwrap_or_default()
         };
         if lines.is_empty() {
-            return style::column().child(style::note("No notes yet. Press B to bookmark.", cx));
+            return style::column().child(style::note(no_notes_yet(), cx));
         }
         lines
             .into_iter()
@@ -177,6 +182,13 @@ impl NotesPanel {
             .fold(style::column().w_full().gap_1(), |list, (index, line)| {
                 list.child(self.moment_row(index, line, cx))
             })
+    }
+}
+
+fn no_notes_yet() -> String {
+    match key_in(Scope::Match, AppCommand::Bookmark) {
+        Some(key) => format!("No notes yet. Press {key} to bookmark."),
+        None => "No notes yet.".to_owned(),
     }
 }
 
@@ -192,7 +204,7 @@ impl Render for NotesPanel {
             style::ButtonKind::Quiet,
             "bookmark-here",
             Ic::Bookmark,
-            "Bookmark (B)",
+            with_key("Bookmark", key_in(Scope::Match, AppCommand::Bookmark)),
         )
         .on_click(cx.listener(|panel, _, _, _| panel.bookmark_here()));
         let save = style::small(style::ghost_button("save-note", "Save note"))

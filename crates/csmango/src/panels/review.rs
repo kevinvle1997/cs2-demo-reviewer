@@ -24,8 +24,9 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
-use crate::panels::ReplayPanel;
+use crate::keys::{AppCommand, ReviewCommand, Scope, key_in, with_key};
 use crate::panels::peek_table::peek_table;
+use crate::panels::{FindingsChanged, MatchOpened, ReplayPanel};
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, UserState};
@@ -70,6 +71,11 @@ struct ShownFlag {
     topic: Option<FlagTopic>,
 }
 
+/// What a control of the Flags list does, with its key on Review.
+fn said_with_key(does: &str, run: ReviewCommand) -> String {
+    with_key(does, key_in(Scope::Review, AppCommand::Review(run)))
+}
+
 const TILES_A_ROW: usize = 3;
 /// The width of "R12" in the rows' round column.
 const ROUND_COLUMN: f32 = 32.0;
@@ -88,6 +94,14 @@ impl ReviewPanel {
             review.judgments_changed(cx);
         })
         .detach();
+        cx.subscribe(&replay_panel, |review, _, _: &MatchOpened, cx| {
+            review.show_match(cx);
+        })
+        .detach();
+        cx.subscribe(&replay_panel, |review, _, _: &FindingsChanged, cx| {
+            review.findings_changed(cx);
+        })
+        .detach();
         Self {
             store,
             replay_panel,
@@ -103,7 +117,7 @@ impl ReviewPanel {
         }
     }
 
-    pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
+    fn show_match(&mut self, cx: &mut Context<Self>) {
         let queue = self
             .replay
             .borrow()
@@ -124,7 +138,7 @@ impl ReviewPanel {
         self.select_when_judged = None;
     }
 
-    pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
+    fn findings_changed(&mut self, cx: &mut Context<Self>) {
         self.forget_the_last_word();
         {
             let replay = self.replay.borrow();
@@ -539,11 +553,12 @@ impl ReviewPanel {
 
     fn filters(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
         let filter = queue.filter();
-        let (icon, tip) = if self.one_at_a_time {
-            (Ic::List, "Show the list (F)")
+        let (icon, does) = if self.one_at_a_time {
+            (Ic::List, "Show the list")
         } else {
-            (Ic::Focus, "One at a time (F)")
+            (Ic::Focus, "One at a time")
         };
+        let tip = said_with_key(does, ReviewCommand::OneAtATime);
         let view = style::small_icon_button("toggle-one-at-a-time", icon, tip)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_one_at_a_time(cx)));
         style::row()
@@ -563,13 +578,13 @@ impl ReviewPanel {
         said: Option<Verdict>,
         cx: &Context<Self>,
     ) -> Button {
-        let (id, label, tip) = match verdict {
-            Verdict::Right => ("judge-right", "My mistake", "My mistake (R)"),
-            Verdict::Wrong => ("judge-wrong", "Not on me", "Not on me (W)"),
+        let (id, label) = match verdict {
+            Verdict::Right => ("judge-right", "My mistake"),
+            Verdict::Wrong => ("judge-wrong", "Not on me"),
         };
         style::small(style::quiet_button(id, label))
             .selected(said == Some(verdict))
-            .tooltip(tip)
+            .tooltip(said_with_key(label, ReviewCommand::Judge(verdict)))
             .on_click(cx.listener(move |panel, _, _, cx| panel.press_verdict(verdict, cx)))
     }
 
@@ -770,7 +785,7 @@ impl ReviewPanel {
         let first = open.findings.get(*word.findings.first()?)?;
         let what = word_text(word, first, &self.words);
         let undo = style::small(style::ghost_button("undo-verdict", "Undo"))
-            .tooltip("Undo (Ctrl Z)")
+            .tooltip(said_with_key("Undo", ReviewCommand::Undo))
             .on_click(cx.listener(|panel, _, _, cx| panel.undo_last(cx)));
         let head = style::row()
             .w_full()

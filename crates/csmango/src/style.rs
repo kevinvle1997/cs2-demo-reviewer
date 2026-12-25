@@ -769,13 +769,17 @@ pub(crate) fn small_button_with_icon(
         .child(div().min_w_0().text_ellipsis().child(label))
 }
 
-pub(crate) fn icon_button(id: &'static str, name: Ic, tip: &'static str) -> Button {
+pub(crate) fn icon_button(id: &'static str, name: Ic, tip: impl Into<SharedString>) -> Button {
     Button::new(id).ghost().icon(button_icon(name)).tooltip(tip)
 }
 
 /// Square like the Kit's small icon button, with the icon as a child for the
 /// reason `small_button_with_icon` gives.
-pub(crate) fn small_icon_button(id: impl Into<ElementId>, name: Ic, tip: &'static str) -> Button {
+pub(crate) fn small_icon_button(
+    id: impl Into<ElementId>,
+    name: Ic,
+    tip: impl Into<SharedString>,
+) -> Button {
     Button::new(id)
         .ghost()
         .small()
@@ -793,13 +797,13 @@ pub(crate) fn small(button: Button) -> Button {
     button.small()
 }
 
-pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
+pub(crate) fn key_hint(key: impl Into<SharedString>, does: &'static str, cx: &App) -> Div {
     h_flex()
         .gap_1()
         .items_center()
         .text_size(CAPTION)
         .text_color(cx.theme().muted_foreground)
-        .child(Kbd::label(key))
+        .child(Kbd::label(key.into()))
         .child(does)
 }
 

@@ -10,7 +10,7 @@ use gpui_kit::{
 };
 
 use super::library::MatchName;
-use super::{Library, MATCH_SCREENS, Screen, Workspace};
+use super::{Library, PanelLine, Rail, SCREENS, Screen, Workspace};
 use crate::keys::AppCommand;
 use crate::panels::library::{added_on, map_thumb};
 use crate::store_thread::StoreRequest;
@@ -83,52 +83,61 @@ impl Render for SidebarView {
     }
 }
 
-pub(super) struct RailEntry {
+struct RailEntry {
     id: &'static str,
     icon: Ic,
     label: &'static str,
-    screens: &'static [Screen],
 }
 
-const RAIL_TOP: [RailEntry; 4] = [
-    RailEntry {
-        id: "rail-home",
-        icon: Ic::LayoutDashboard,
-        label: "Home",
-        screens: &[Screen::Home],
-    },
-    RailEntry {
-        id: "rail-matches",
-        icon: Ic::Library,
-        label: "Matches",
-        screens: &MATCH_SCREENS,
-    },
-    RailEntry {
-        id: "rail-focus",
-        icon: Ic::Goal,
-        label: "Focus",
-        screens: &[Screen::Focus],
-    },
-    RailEntry {
-        id: "rail-activity",
-        icon: Ic::Activity,
-        label: "Activity",
-        screens: &[Screen::Activity],
-    },
+/// The entries that open a screen, each lit while a screen of its own
+/// shows.
+const RAIL: [(Rail, RailEntry); 5] = [
+    (
+        Rail::Home,
+        RailEntry {
+            id: "rail-home",
+            icon: Ic::LayoutDashboard,
+            label: "Home",
+        },
+    ),
+    (
+        Rail::Matches,
+        RailEntry {
+            id: "rail-matches",
+            icon: Ic::Library,
+            label: "Matches",
+        },
+    ),
+    (
+        Rail::Focus,
+        RailEntry {
+            id: "rail-focus",
+            icon: Ic::Goal,
+            label: "Focus",
+        },
+    ),
+    (
+        Rail::Activity,
+        RailEntry {
+            id: "rail-activity",
+            icon: Ic::Activity,
+            label: "Activity",
+        },
+    ),
+    (
+        Rail::Settings,
+        RailEntry {
+            id: "rail-settings",
+            icon: Ic::Settings,
+            label: "Settings",
+        },
+    ),
 ];
 
 const RAIL_SEARCH: RailEntry = RailEntry {
     id: "rail-search",
     icon: Ic::Search,
     label: "Search",
-    screens: &[],
-};
-
-const RAIL_SETTINGS: RailEntry = RailEntry {
-    id: "rail-settings",
-    icon: Ic::Settings,
-    label: "Settings",
-    screens: &[Screen::Settings],
 };
 
 pub(super) struct TopicName {
@@ -154,13 +163,12 @@ pub(super) const TOPICS: [TopicName; 3] = [
 impl Workspace {
     fn sidebar_item(
         &self,
-        label: &'static str,
-        icon: Ic,
         screen: Screen,
+        line: &PanelLine,
         cx: &Context<Self>,
     ) -> SidebarMenuItem {
-        SidebarMenuItem::new(label)
-            .icon(style::row_icon(icon))
+        SidebarMenuItem::new(line.label)
+            .icon(style::row_icon(line.icon))
             .active(self.screen == screen)
             .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(screen, cx)))
     }
@@ -171,28 +179,26 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> Option<SidebarGroup<SidebarMenu>> {
         library.match_name(cx)?;
-        let deaths = library.clips.read(cx).death_count();
-        let clips = self.sidebar_item("Deaths & clips", Ic::Video, Screen::Deaths, cx);
-        let peeks = library.peeks.read(cx).peek_count(cx);
-        let peek_item = self.sidebar_item("Peeks", Ic::Crosshair, Screen::Peeks, cx);
-        let notes = library
-            .notes
-            .read(cx)
-            .moment_count(cx)
-            .filter(|count| *count > 0);
-        let menu = SidebarMenu::new()
-            .child(self.review_item(library, cx))
-            .child(counted(clips, deaths.filter(|count| *count > 0)))
-            .child(counted(peek_item, peeks.filter(|count| *count > 0)))
-            .child(self.sidebar_item("Scoreboard", Ic::Table, Screen::Scoreboard, cx))
-            .child(counted(
-                self.sidebar_item("Notes", Ic::NotebookPen, Screen::Notes, cx),
-                notes,
-            ));
+        let lines = SCREENS
+            .iter()
+            .filter_map(|row| Some((row.screen, row.in_panel.as_ref()?)));
+        let items = lines.map(|(screen, line)| {
+            if screen == Screen::Review {
+                return self.review_item(line, library, cx);
+            }
+            let count = count_beside(screen, library, cx);
+            counted(self.sidebar_item(screen, line, cx), count)
+        });
+        let menu = SidebarMenu::new().children(items);
         Some(SidebarGroup::new("This match").child(menu))
     }
 
-    fn review_item(&self, library: &Library, cx: &Context<Self>) -> SidebarMenuItem {
+    fn review_item(
+        &self,
+        line: &PanelLine,
+        library: &Library,
+        cx: &Context<Self>,
+    ) -> SidebarMenuItem {
         let review = library.review.read(cx);
         let on_show = (self.screen == Screen::Review).then(|| review.topic());
         let topics = TOPICS.iter().filter(|_| on_show.is_some()).map(|named| {
@@ -204,9 +210,9 @@ impl Workspace {
                 );
             counted(item, review.flag_count(Some(topic)))
         });
-        let item = SidebarMenuItem::new("Review")
+        let item = SidebarMenuItem::new(line.label)
             .id("review")
-            .icon(style::row_icon(Ic::Inbox))
+            .icon(style::row_icon(line.icon))
             .active(on_show == Some(None))
             .default_open(true)
             .on_click(cx.listener(|workspace, _, _, cx| workspace.show_topic(None, cx)))
@@ -285,15 +291,15 @@ impl Workspace {
             .children(self.recent_group(library, cx))
     }
 
-    fn rail_entry(&self, entry: &RailEntry, cx: &Context<Self>) -> Stateful<Div> {
-        let to = entry.screens[0];
-        rail_item(entry, entry.screens.contains(&self.screen), cx)
+    fn rail_entry(&self, (rail, entry): &(Rail, RailEntry), cx: &Context<Self>) -> Stateful<Div> {
+        let to = rail.opens();
+        rail_item(entry, self.screen.row().rail == *rail, cx)
             .on_click(cx.listener(move |workspace, _, _, cx| workspace.show_screen(to, cx)))
     }
 
     pub(super) fn rail(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
         let busy = library.activity.read(cx).open_count() > 0;
-        let [home, matches, focus, activity] = &RAIL_TOP;
+        let [home, matches, focus, activity, settings] = &RAIL;
         let search =
             rail_item(&RAIL_SEARCH, false, cx).on_click(cx.listener(|workspace, _, window, cx| {
                 workspace.run(AppCommand::Palette, window, cx)
@@ -321,9 +327,27 @@ impl Workspace {
             )
             .child(div().flex_1())
             .child(search)
-            .child(self.rail_entry(&RAIL_SETTINGS, cx))
+            .child(self.rail_entry(settings, cx))
             .child(div().pt_2().child(toggle))
     }
+}
+
+/// The number beside a screen's line in the panel, when it has any to
+/// count.
+fn count_beside(screen: Screen, library: &Library, cx: &App) -> Option<usize> {
+    let count = match screen {
+        Screen::Deaths => library.clips.read(cx).death_count(),
+        Screen::Peeks => library.peeks.read(cx).peek_count(cx),
+        Screen::Notes => library.notes.read(cx).moment_count(cx),
+        Screen::Home
+        | Screen::Matches
+        | Screen::Activity
+        | Screen::Review
+        | Screen::Scoreboard
+        | Screen::Focus
+        | Screen::Settings => None,
+    };
+    count.filter(|count| *count > 0)
 }
 
 fn counted(item: SidebarMenuItem, count: Option<usize>) -> SidebarMenuItem {

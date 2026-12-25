@@ -96,6 +96,7 @@ impl Store {
 
     pub(super) fn worker_places(&self) -> PlacesForWorker {
         PlacesForWorker {
+            program: self.worker.clone(),
             library: self.library_folder.clone(),
             settings: settings_file(&self.data_folder),
             kept: KeptOutput {
@@ -107,6 +108,7 @@ impl Store {
 }
 
 pub(super) struct PlacesForWorker {
+    pub(super) program: PathBuf,
     library: PathBuf,
     settings: PathBuf,
     pub(super) kept: KeptOutput,
@@ -127,7 +129,7 @@ fn run_job_and_report(
     started: Instant,
     work: &Sender<StoreMessage>,
 ) {
-    let worker = open_worker_driver(&worker_program(), Some(&places.kept));
+    let worker = open_worker_driver(&places.program, Some(&places.kept));
     let run = JobRun {
         worker: worker.as_ref(),
         places: places.places(),

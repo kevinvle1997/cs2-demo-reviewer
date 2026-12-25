@@ -110,28 +110,7 @@ pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
 }
 
 pub(crate) fn scopes_on(screen: Screen) -> &'static [Scope] {
-    match screen {
-        Screen::Home | Screen::Matches => &[Scope::Anywhere, Scope::Window, Scope::List],
-        Screen::Review => &[
-            Scope::Anywhere,
-            Scope::Window,
-            Scope::List,
-            Scope::Match,
-            Scope::Review,
-        ],
-        Screen::Deaths => &[
-            Scope::Anywhere,
-            Scope::Window,
-            Scope::List,
-            Scope::Match,
-            Scope::Deaths,
-        ],
-        Screen::Peeks => &[Scope::Anywhere, Scope::Window, Scope::List, Scope::Match],
-        Screen::Notes => &[Scope::Anywhere, Scope::Window, Scope::Match],
-        Screen::Activity | Screen::Scoreboard | Screen::Focus | Screen::Settings => {
-            &[Scope::Anywhere, Scope::Window]
-        }
-    }
+    screen.row().scopes
 }
 
 pub(crate) struct Shortcut {
@@ -371,6 +350,35 @@ pub(crate) const SHORTCUTS: [Shortcut; 44] = [
     ),
 ];
 
+/// The key a scope binds to a command, as it is shown.
+pub(crate) fn key_in(scope: Scope, run: AppCommand) -> Option<String> {
+    let bound = |shortcut: &&Shortcut| shortcut.scope == scope && shortcut.run == run;
+    let keys = SHORTCUTS.iter().find(bound)?.keys.first()?;
+    Some(key_label(keys))
+}
+
+/// The key that runs a command on a screen: the screen's own key before
+/// one it shares with other screens.
+pub(crate) fn key_on(screen: Screen, run: AppCommand) -> Option<String> {
+    let scopes = scopes_on(screen).iter().rev();
+    scopes.into_iter().find_map(|scope| key_in(*scope, run))
+}
+
+/// What a control does and the key that does the same, as a tooltip says
+/// it: "Play (Space)".
+pub(crate) fn with_key(does: &str, key: Option<String>) -> String {
+    match key {
+        Some(key) => format!("{does} ({key})"),
+        None => does.to_owned(),
+    }
+}
+
+/// A key with Ctrl in it, which no text box takes as text.
+pub(crate) fn works_anywhere(run: AppCommand) -> bool {
+    let anywhere = |shortcut: &Shortcut| shortcut.scope == Scope::Anywhere && shortcut.run == run;
+    SHORTCUTS.iter().any(anywhere)
+}
+
 pub(crate) fn bind_keys(cx: &mut App) {
     let bindings = SHORTCUTS.iter().flat_map(|shortcut| {
         let context = scope_context(shortcut.scope);
@@ -413,17 +421,13 @@ mod tests {
 
     use gpui_kit::Keystroke;
 
-    use super::{AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, scopes_on};
-    use crate::workspace::Screen;
+    use csmango_engine::ListStep;
 
-    /// Every screen, as the keys that go to each one name it.
+    use super::{AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, key_in, key_on, scopes_on, with_key};
+    use crate::workspace::{SCREENS, Screen};
+
     fn screens() -> impl Iterator<Item = Screen> {
-        SHORTCUTS.iter().filter_map(|shortcut| {
-            let AppCommand::Go(screen) = shortcut.run else {
-                return None;
-            };
-            Some(screen)
-        })
+        SCREENS.iter().map(|row| row.screen)
     }
 
     fn keys_in(scopes: &[Scope]) -> Vec<&'static str> {
@@ -482,8 +486,34 @@ mod tests {
             let scopes = scopes_on(screen);
             assert!(
                 scopes.contains(&Scope::Anywhere) && scopes.contains(&Scope::Window),
-                "a screen is left without the keys that lead away from it"
+                "{screen:?} is left without the keys that lead away from it"
             );
         }
+    }
+
+    #[test]
+    fn a_key_leads_to_every_screen() {
+        for screen in screens() {
+            assert!(
+                key_in(Scope::Window, AppCommand::Go(screen)).is_some(),
+                "no key goes to {screen:?}: it wants a row in the table of keys"
+            );
+        }
+    }
+
+    #[test]
+    fn a_screen_names_its_own_key_before_one_it_shares() {
+        let next = AppCommand::Row(ListStep::Next);
+        let on = |screen| key_on(screen, next);
+        assert_eq!(on(Screen::Review).as_deref(), Some("N"), "Review has N");
+        assert_eq!(on(Screen::Deaths).as_deref(), Some("N"), "Deaths has N");
+        assert_eq!(
+            on(Screen::Peeks).as_deref(),
+            Some("J"),
+            "Peeks steps as any list"
+        );
+        assert_eq!(on(Screen::Notes), None, "nothing steps through the notes");
+        assert_eq!(with_key("Next", on(Screen::Review)), "Next (N)");
+        assert_eq!(with_key("Next", on(Screen::Notes)), "Next");
     }
 }

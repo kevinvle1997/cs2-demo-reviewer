@@ -17,7 +17,7 @@ use gpui_kit::{
 };
 
 use crate::panels::clips::{has_recorded, is_recorded, trash_room};
-use crate::panels::{ClipsPanel, ReplayPanel};
+use crate::panels::{ClipsPanel, MatchOpened, ReplayPanel};
 use crate::store_thread::ClipsShown;
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -45,6 +45,10 @@ impl PeeksPanel {
         cx.observe(&clips, |_, _, cx| cx.notify()).detach();
         let (replay_panel, user) = clips.read(cx).panels();
         let replay = replay_panel.read(cx).shared_replay();
+        cx.subscribe(&replay_panel, |peeks, _, _: &MatchOpened, cx| {
+            peeks.show_match(cx);
+        })
+        .detach();
         Self {
             clips,
             replay_panel,
@@ -56,7 +60,7 @@ impl PeeksPanel {
         }
     }
 
-    pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
+    fn show_match(&mut self, cx: &mut Context<Self>) {
         self.selected = None;
         cx.notify();
     }

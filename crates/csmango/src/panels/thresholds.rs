@@ -13,6 +13,7 @@ use gpui_kit::{
     Styled as _, Subscription, Window, div, px,
 };
 
+use crate::panels::{FindingsChanged, ReplayPanel};
 use crate::store_thread::StoreHandle;
 use crate::style;
 use crate::user_state::UserState;
@@ -40,12 +41,16 @@ struct ThresholdSlider {
 
 impl ThresholdsPanel {
     pub(crate) fn new(
-        replay: Rc<RefCell<Option<Replay>>>,
+        replay_panel: &Entity<ReplayPanel>,
         user: Entity<UserState>,
         store: StoreHandle,
         cx: &mut Context<Self>,
     ) -> Self {
+        let replay = replay_panel.read(cx).shared_replay();
         cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        // Each row counts the open match's flags under its limit.
+        cx.subscribe(replay_panel, |_, _, _: &FindingsChanged, cx| cx.notify())
+            .detach();
         let sliders: Vec<ThresholdSlider> = threshold_rows(RULES, &UNTUNED)
             .into_iter()
             .map(|row| ThresholdSlider {

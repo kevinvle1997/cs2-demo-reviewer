@@ -42,6 +42,41 @@ fn tools_are_written_and_replace_the_last_copy_whole() {
     assert!(!tools.with_extension("new").exists());
 }
 
+#[cfg(windows)]
+#[test]
+fn tools_in_use_are_never_left_half_replaced() {
+    let tools = scratch("in_use").join("hlae");
+    install_tools(&tools, &[file("HLAE.exe", "old"), file("old.dll", "x")]).expect("installed");
+    // A file held open, as HLAE's own is while it runs. Windows may
+    // refuse to move the folder such a file is in.
+    let in_use = fs::File::open(tools.join("HLAE.exe")).expect("the tool opens");
+    let installed = install_tools(&tools, &[file("HLAE.exe", "new")]);
+    drop(in_use);
+
+    let kept = fs::read_to_string(tools.join("HLAE.exe")).expect("HLAE is still there");
+    match installed {
+        Ok(()) => {
+            assert_eq!(
+                kept, "new",
+                "an install that went through left the new tools"
+            );
+            assert!(!tools.join("old.dll").exists(), "and none of the old ones");
+        }
+        Err(_) => {
+            assert_eq!(
+                kept, "old",
+                "an install that was refused left the old tools"
+            );
+            assert!(tools.join("old.dll").is_file(), "and all of them");
+        }
+    }
+    install_tools(&tools, &[file("HLAE.exe", "newer")]).expect("installed once let go");
+    assert_eq!(
+        fs::read_to_string(tools.join("HLAE.exe")).expect("HLAE kept"),
+        "newer"
+    );
+}
+
 #[test]
 fn names_that_climb_out_of_the_folder_are_left_out() {
     let base = scratch("climb");

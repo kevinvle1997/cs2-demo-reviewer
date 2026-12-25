@@ -5,11 +5,13 @@ use gpui_kit::{
 };
 
 use csmango_driver_os::show_file;
+use csmango_engine::{ListStep, PlaybackCommand};
 
 use super::library::MatchName;
 use super::sidebar::SidebarView;
 use super::{Library, Overlay, Screen, Workspace};
 use crate::key_sheet::key_sheet;
+use crate::keys::{AppCommand, key_on};
 use crate::panels::ScenePanel;
 use crate::style::{self, Ic};
 
@@ -33,29 +35,38 @@ pub(super) enum SideList {
     Notes,
 }
 
-pub(super) struct KeyHint {
-    key: &'static str,
+struct KeyHint {
+    run: AppCommand,
     does: &'static str,
 }
 
+/// What the line under a side list hints at. A screen shows the hints
+/// whose command has a key there, with that key.
 const MATCH_HINTS: [KeyHint; 4] = [
     KeyHint {
-        key: "N",
+        run: AppCommand::Row(ListStep::Next),
         does: "next",
     },
     KeyHint {
-        key: "P",
+        run: AppCommand::Row(ListStep::Previous),
         does: "back",
     },
     KeyHint {
-        key: "Space",
+        run: AppCommand::Playback(PlaybackCommand::TogglePlaying),
         does: "play",
     },
     KeyHint {
-        key: "?",
+        run: AppCommand::KeySheet,
         does: "all keys",
     },
 ];
+
+/// The hints for one screen: each key as shown, and what it does.
+fn hints_on(screen: Screen) -> impl Iterator<Item = (String, &'static str)> {
+    MATCH_HINTS
+        .iter()
+        .filter_map(move |hint| Some((key_on(screen, hint.run)?, hint.does)))
+}
 
 impl Workspace {
     fn match_screen(&self, library: &Library, list: SideList, cx: &Context<Self>) -> AnyElement {
@@ -88,7 +99,7 @@ impl Workspace {
             .w_full()
             .items_start()
             .child(left.p_4().pr_3())
-            .child(side_column(library, list, cx));
+            .child(side_column(library, list, self.screen, cx));
         style::column()
             .size_full()
             .child(top_bar(&name, cx))
@@ -306,7 +317,7 @@ impl Workspace {
     }
 }
 
-fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
+fn side_column(library: &Library, list: SideList, screen: Screen, cx: &App) -> Div {
     // Cached: a playing replay draws every frame, and the flag list, at a
     // hundred rows, cost more than the map. Each panel tells when it
     // changes.
@@ -322,9 +333,7 @@ fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
         SideList::Flags => library.review.clone().cached(full()).into_any_element(),
         SideList::Notes => library.notes.clone().cached(full()).into_any_element(),
     };
-    let hints = MATCH_HINTS
-        .iter()
-        .map(|hint| style::key_hint(hint.key, hint.does, cx));
+    let hints = hints_on(screen).map(|(key, does)| style::key_hint(key, does, cx));
     style::column()
         .w(SIDE_COLUMN_WIDTH)
         .h_full()
@@ -369,4 +378,33 @@ fn nothing_open(cx: &App) -> Div {
         .gap_2()
         .child(style::subtitle("No match open", cx))
         .child(style::note("Pick a match or drop a demo.", cx))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::hints_on;
+    use crate::workspace::Screen;
+
+    fn hinted(screen: Screen) -> Vec<String> {
+        hints_on(screen)
+            .map(|(key, does)| format!("{key} {does}"))
+            .collect()
+    }
+
+    #[test]
+    fn each_side_list_hints_at_the_keys_that_work_on_its_screen() {
+        let with_n_and_p = ["N next", "P back", "Space play", "? all keys"];
+        assert_eq!(hinted(Screen::Review), with_n_and_p);
+        assert_eq!(hinted(Screen::Deaths), with_n_and_p);
+        assert_eq!(
+            hinted(Screen::Peeks),
+            ["J next", "K back", "Space play", "? all keys"],
+            "N and P do nothing on Peeks: its list steps with the keys of any list"
+        );
+        assert_eq!(
+            hinted(Screen::Notes),
+            ["Space play", "? all keys"],
+            "no key steps through the notes"
+        );
+    }
 }
