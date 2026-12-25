@@ -57,7 +57,20 @@ pub(crate) const WORLD_LIMIT: f32 = 32_768.0;
 /// roster was read wrong.
 pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
 
-pub(crate) const SCHEMA_VERSION: u32 = 4;
+/// Raised with every added or changed column of a stored table. A match
+/// stored under another number is decoded again from its demo, and cannot
+/// be opened until it has been. A test holds this number together with
+/// what the tables are declared as, and fails when one moves alone.
+pub const SCHEMA_VERSION: u32 = 4;
+
+/// Raised when this build would make other facts of a demo that an earlier
+/// build could already read: a parser copy that reads an old demo
+/// otherwise, or a change to how what the parser read becomes facts. A
+/// parser copy that only learns a newer game leaves it alone. Every stored
+/// match of another number is then decoded again, in the background, and
+/// can be opened as it is until its turn comes. The pinned facts of the
+/// sample demo fail when this was forgotten.
+pub const DECODE_VERSION: u32 = 1;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of

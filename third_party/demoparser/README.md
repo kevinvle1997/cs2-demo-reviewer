@@ -30,5 +30,9 @@ No source line is changed otherwise. `rustfmt.toml` turns formatting off here, s
 ## Updating
 
 Copy the two crates from the new upstream commit, apply the removals above,
-and change the commit here and in `csmango_driver_demoparser`. Only
-`csmango_driver_demoparser` may depend on these crates.
+and change the commit here and in `csmango_driver_demoparser`: a test holds the
+two together. Then run the fixture tests. If the `decode` line of a file in
+`fixtures/pinned` moved, the new copy reads a demo otherwise than the old one
+did: raise `DECODE_VERSION` in the engine's `constants.rs`, and every stored
+match is decoded again in the background. Only `csmango_driver_demoparser` may
+depend on these crates.

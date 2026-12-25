@@ -72,12 +72,9 @@ fn lost_fight(first: i32) -> Engagement {
 
 fn model(deaths: Vec<Death>, engagements: Vec<Engagement>) -> MatchModel {
     MatchModel {
-        teams: Vec::new(),
-        player_rounds: Vec::new(),
         deaths,
-        grenades: Vec::new(),
-        shots: Vec::new(),
         engagements,
+        ..MatchModel::default()
     }
 }
 

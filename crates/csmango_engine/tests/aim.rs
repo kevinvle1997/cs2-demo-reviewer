@@ -3,8 +3,9 @@ mod common;
 use common::duel::{DEATH, FIRST_SHOT, SEEN_FROM, duel_demo};
 use common::{close, facts_of};
 use csmango_engine::{
-    Aim, Body, GameBuild, Hit, MatchModel, PlayerSlot, Spot, Tick, WeaponClass, angle_off,
-    angle_off_body, eye, match_model, weapon_table,
+    Aim, Body, GameBuild, Hit, MatchModel, PlayerSlot, RULES, Spot, Tick, UNTUNED, WEAPONS_STAMP,
+    WeaponClass, angle_off, angle_off_body, eye, match_joins, rule_stamps, weapon_file_version,
+    weapon_table,
 };
 
 const ORIGIN: Spot = Spot {
@@ -65,6 +66,34 @@ fn the_angle_to_a_body_is_to_the_nearest_point_between_knees_and_head() {
 }
 
 #[test]
+fn a_weapon_files_version_follows_what_it_says_and_not_its_comments() {
+    let file = "[[builds]]\nsince = 0\n[builds.guns]\nak47 = { class = \"rifle\", speed = 215 }\n";
+    let version = weapon_file_version(file).expect("this is a weapon file");
+    assert_eq!(
+        weapon_file_version(&format!("# A note.\n{file}")),
+        Some(version),
+        "a comment says nothing"
+    );
+    assert_ne!(
+        weapon_file_version(&file.replace("215", "214")),
+        Some(version),
+        "another speed is another table"
+    );
+    assert_eq!(weapon_file_version("not a table"), None);
+}
+
+#[test]
+fn stored_flags_are_stamped_with_the_weapon_table_of_this_build() {
+    let stamps = rule_stamps(RULES, &UNTUNED);
+    let weapons = stamps.iter().find(|stamp| stamp.key == WEAPONS_STAMP);
+    assert_eq!(
+        weapons.map(|stamp| stamp.version),
+        weapon_file_version(include_str!("../data/weapons.toml")),
+        "a change to the table makes every stored match's flags again"
+    );
+}
+
+#[test]
 fn the_weapon_table_gives_each_gun_its_class_and_speeds_and_knows_no_knife() {
     let guns = weapon_table(GameBuild(14169));
     let ak = guns.gun("weapon_ak47").expect("the AK is a gun");
@@ -83,7 +112,7 @@ fn the_weapon_table_gives_each_gun_its_class_and_speeds_and_knows_no_knife() {
 
 fn model() -> MatchModel {
     let facts = facts_of(duel_demo()).expect("the duel passes the gate");
-    match_model(&facts)
+    match_joins(&facts)
 }
 
 #[test]

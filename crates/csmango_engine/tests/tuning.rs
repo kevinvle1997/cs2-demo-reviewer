@@ -2,11 +2,15 @@ mod common;
 
 use std::time::Duration;
 
-use common::store::{MemoryStore, drivers_of, import, match_id, open_imported};
+use common::store::{
+    MemoryStore, bundle_files, change_manifest, drivers_of, import, match_id, open_imported,
+    stored_manifest,
+};
 use common::{Scripted, eventful_demo, facts_of};
 use csmango_engine::{
-    CatchUpOutcome, ImportDrivers, MatchFacts, RULES, ThresholdOf, Tuning, UNTUNED, catch_up_match,
-    manifest_from_json, manifest_json, rule_stamps, run_rules, settings_from_json, threshold_rows,
+    CatchUpOutcome, Failed, ImportDrivers, MODEL_STAMP, MatchFacts, PLACES_STAMP, Problem, RULES,
+    ThresholdOf, Tuning, UNTUNED, WEAPONS_STAMP, catch_up_match, is_shared_stamp, peek_limits,
+    rule_stamps, run_rules, settings_from_json, stored_match, threshold_rows,
 };
 
 fn facts() -> MatchFacts {
@@ -45,7 +49,7 @@ fn tuning_that_changes_findings() -> Tuning {
         .expect("some threshold changes what the eventful demo flags")
 }
 
-fn catch_up(store: &MemoryStore, tuning: &Tuning) -> CatchUpOutcome {
+fn try_catch_up(store: &MemoryStore, tuning: &Tuning) -> Result<CatchUpOutcome, Failed> {
     let driver = Scripted(eventful_demo(), "1");
     let drivers = ImportDrivers {
         demo: &driver,
@@ -54,7 +58,18 @@ fn catch_up(store: &MemoryStore, tuning: &Tuning) -> CatchUpOutcome {
         stage: &|_| {},
         tuning,
     };
-    catch_up_match(match_id(store), &drivers).expect("the match catches up")
+    catch_up_match(match_id(store), &drivers)
+}
+
+fn catch_up(store: &MemoryStore, tuning: &Tuning) -> CatchUpOutcome {
+    try_catch_up(store, tuning).expect("the match catches up")
+}
+
+/// The names of the table files written since the store was last asked.
+fn written_since(store: &MemoryStore) -> Vec<String> {
+    let written = std::mem::take(&mut *store.written.borrow_mut());
+    let name = |file: &std::path::PathBuf| Some(file.file_name()?.to_str()?.to_owned());
+    written.iter().filter_map(name).collect()
 }
 
 #[test]
@@ -102,6 +117,53 @@ fn thresholds_are_kept_in_the_settings_file_and_a_hand_edited_one_is_held_to_its
     assert!(
         untouched.thresholds.is_untuned(),
         "an older settings file has none"
+    );
+}
+
+#[test]
+fn the_model_is_stamped_with_the_peek_limits_it_is_built_with() {
+    let model_of = |tuning: &Tuning| {
+        let stamps = rule_stamps(RULES, tuning);
+        let model = stamps.into_iter().find(|stamp| stamp.key == MODEL_STAMP);
+        model.expect("the model has a stamp")
+    };
+    let limits = peek_limits(&UNTUNED);
+    assert_eq!(
+        model_of(&UNTUNED).limits,
+        [limits.wide_units, limits.back_seconds],
+        "every rule reads the peeks these two limits find"
+    );
+    let moved = threshold_rows(RULES, &UNTUNED)
+        .into_iter()
+        .filter(|row| row.rule == "peeks")
+        .map(|row| {
+            let mut tuning = Tuning::default();
+            let threshold = ThresholdOf {
+                rule: row.rule,
+                spec: row.spec,
+            };
+            tuning.set(threshold, row.spec.max);
+            model_of(&tuning)
+        });
+    for stamp in moved {
+        assert_ne!(
+            stamp,
+            model_of(&UNTUNED),
+            "a moved peek limit is another model"
+        );
+    }
+}
+
+#[test]
+fn the_stamps_that_are_no_rules_are_told_apart_from_the_rules() {
+    let stamps = rule_stamps(RULES, &UNTUNED);
+    let shared = stamps.iter().filter(|stamp| is_shared_stamp(&stamp.key));
+    let shared: Vec<&str> = shared.map(|stamp| stamp.key.as_str()).collect();
+    assert_eq!(shared, [PLACES_STAMP, MODEL_STAMP, WEAPONS_STAMP]);
+    assert_eq!(
+        stamps.len(),
+        RULES.len() + shared.len(),
+        "every other stamp is a rule's"
     );
 }
 
@@ -155,20 +217,116 @@ fn a_stale_match_catches_up_by_running_the_rules_again_and_is_then_current() {
     );
 }
 
+/// A catch-up that makes the flags again, and is asserted to do only that.
+fn make_the_flags_again(store: &MemoryStore, tuning: &Tuning) {
+    let outcome = catch_up(store, tuning);
+    assert!(
+        matches!(outcome, CatchUpOutcome::Analyzed(_)),
+        "the flags are made again over the stored facts, got {outcome:?}"
+    );
+}
+
+#[test]
+fn making_the_flags_again_writes_the_two_flag_tables_and_no_fact_table() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let facts_before = stored_match(match_id(&store), drivers_of(&store));
+    written_since(&store);
+    make_the_flags_again(&store, &tuning_that_changes_findings());
+    assert_eq!(
+        written_since(&store),
+        ["findings.1.parquet", "metrics.1.parquet"],
+        "the pass writes a new pair of flag tables beside the pair in use, and nothing else"
+    );
+    let files = bundle_files(&store);
+    let manifest = stored_manifest(&store);
+    let named = manifest.tables.iter();
+    let named: Vec<&str> = named.map(|table| table.file.as_str()).collect();
+    assert!(
+        named.contains(&"findings.1.parquet") && named.contains(&"metrics.1.parquet"),
+        "the manifest names the new pair, got {named:?}"
+    );
+    assert_eq!(
+        files.len(),
+        named.len(),
+        "the pair it took the place of is gone: {files:?}"
+    );
+    assert!(
+        !files.iter().any(|file| file == "findings.parquet"),
+        "{files:?}"
+    );
+    assert_eq!(
+        stored_match(match_id(&store), drivers_of(&store)),
+        facts_before,
+        "the facts read as before"
+    );
+}
+
+#[test]
+fn a_later_pass_writes_a_pair_of_its_own_and_never_over_the_pair_in_use() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    make_the_flags_again(&store, &tuning_that_changes_findings());
+    written_since(&store);
+    make_the_flags_again(&store, &UNTUNED);
+    assert_eq!(
+        written_since(&store),
+        ["findings.2.parquet", "metrics.2.parquet"],
+        "the second pass has its own number"
+    );
+    assert_eq!(
+        open_imported(&store, &UNTUNED).findings,
+        run_rules(RULES, &facts(), &UNTUNED).findings,
+        "and the match opens from the pair of the last pass"
+    );
+}
+
+#[test]
+fn a_pass_that_ends_before_its_manifest_is_in_place_leaves_the_match_as_it_was() {
+    let store = MemoryStore {
+        keeps_its_manifests: true,
+        ..MemoryStore::default()
+    };
+    import(&store, "1").expect("the demo is sound");
+    let before = stored_manifest(&store);
+    let tuning = tuning_that_changes_findings();
+    assert_eq!(
+        try_catch_up(&store, &tuning).map_err(|failed| failed.problem),
+        Err(Problem::LibraryWriteFailed),
+        "the manifest could not be put in place"
+    );
+    assert_eq!(
+        stored_manifest(&store),
+        before,
+        "the match has the manifest it had"
+    );
+    assert!(
+        bundle_files(&store).len() > before.tables.len(),
+        "the new pair is left in the folder, named by nothing"
+    );
+    assert_eq!(
+        open_imported(&store, &UNTUNED).findings,
+        run_rules(RULES, &facts(), &UNTUNED).findings,
+        "and it opens from the pair it names"
+    );
+    let mended = MemoryStore {
+        keeps_its_manifests: false,
+        ..store
+    };
+    make_the_flags_again(&mended, &tuning);
+    assert_eq!(
+        bundle_files(&mended).len(),
+        before.tables.len(),
+        "the next pass writes over what was left and leaves no file unnamed"
+    );
+    assert_eq!(catch_up(&mended, &tuning), CatchUpOutcome::AlreadyCurrent);
+}
+
 #[test]
 fn a_match_stored_by_an_older_schema_is_decoded_again_from_its_stored_demo() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let id = match_id(&store);
-    let json = store.manifests.borrow().get(&id).cloned();
-    let mut manifest = json
-        .and_then(|json| manifest_from_json(&json).ok())
-        .expect("the import wrote a manifest");
-    manifest.schema_version -= 1;
-    store
-        .manifests
-        .borrow_mut()
-        .insert(id, manifest_json(&manifest));
+    change_manifest(&store, |manifest| manifest.schema_version -= 1);
     assert!(
         matches!(catch_up(&store, &UNTUNED), CatchUpOutcome::Decoded { .. }),
         "an older schema is stale, and its tables cannot be read, so its demo is decoded again"
@@ -178,4 +336,37 @@ fn a_match_stored_by_an_older_schema_is_decoded_again_from_its_stored_demo() {
         CatchUpOutcome::AlreadyCurrent,
         "once decoded again it is current"
     );
+}
+
+#[test]
+fn a_match_another_decode_version_made_opens_as_it_is_and_is_decoded_again() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let tuning = tuning_that_changes_findings();
+    assert!(matches!(
+        catch_up(&store, &tuning),
+        CatchUpOutcome::Analyzed(_)
+    ));
+    change_manifest(&store, |manifest| manifest.decode.version += 1);
+    assert_eq!(
+        open_imported(&store, &tuning).findings,
+        run_rules(RULES, &facts(), &tuning).findings,
+        "until its turn comes it opens, with today's flags over the facts it has"
+    );
+    assert!(
+        matches!(catch_up(&store, &tuning), CatchUpOutcome::Decoded { .. }),
+        "the catch-up decodes its demo again"
+    );
+    let manifest = stored_manifest(&store);
+    assert_eq!(
+        manifest.flag_pass, 0,
+        "a decode writes the first pair again"
+    );
+    assert!(
+        !bundle_files(&store)
+            .iter()
+            .any(|file| file == "findings.1.parquet"),
+        "and nothing of the bundle before is left"
+    );
+    assert_eq!(catch_up(&store, &tuning), CatchUpOutcome::AlreadyCurrent);
 }

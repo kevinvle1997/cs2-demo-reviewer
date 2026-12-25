@@ -276,6 +276,20 @@ More:
   so a library of matches opens without re-running every rule. Each is
   stamped with the rule and thresholds that made it, and a changed stamp
   recomputes it.
+- **One function says whether a stored match is up to date**: `standing`
+  in the engine's `bundle.rs`. It compares three things, in this order: the
+  schema version (another one cannot be read at all), the decode version
+  (another one is decoded again from the demo) and the stamps (other ones
+  have the flags made again over the stored facts, and no fact table is
+  rewritten). The import, the catch-up, opening a match and the index all
+  ask it, and the index keeps the digest of exactly what it compares. A
+  new thing that can make a stored match stale goes into that function, or
+  into a stamp, and nowhere else.
+- A version that a person has to raise is held by a test that fails when
+  it was forgotten: `SCHEMA_VERSION` by what the tables are declared as,
+  `DECODE_VERSION`, a rule's `version` and the model's by the lines in
+  `fixtures/pinned`. Where the version can be worked out, it is: the weapon
+  table's is taken from the table.
 - A lookup that can fail remembers the value or the reason, once.
 
 ## How to add one
@@ -291,17 +305,19 @@ More:
 | A constant | In the crate's `constants.rs`, with its why | The compiler: an unread constant is a warning, and a warning fails the build |
 | A fixture demo | One row in `crates/xtask/src/fixtures.rs` with its SHA-256, and what the rules find in it as a file in `fixtures/pinned`, which the fixture test prints | The download checks the digest, and the fixture test holds the file on Windows and on Linux |
 | A stored table | Its `TableSpec` in the engine, its two functions under it, one entry where the bundle's tables are listed and one where they are read | The import's read-back: a table that does not read back as it was built is never committed |
-| A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION` if an older reader could not follow | The same read-back, and the driver refuses a table that does not hold its declared columns |
+| A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION`: every stored match is then decoded again | The same read-back, the driver refuses a table that does not hold its declared columns, and a test fails when a declaration changed and `SCHEMA_VERSION` did not |
+| A newer copy of the parser | The two crates in `third_party/demoparser`, the commit in its README and in the demo driver. Bump `DECODE_VERSION` in the engine if it reads a demo an earlier copy could read otherwise | Tests: the README and the driver name one commit, and the `decode` line of each file in `fixtures/pinned` fails when the facts of a fixture demo moved and the version did not |
+| A join of the model | A field of `MatchModel`, built in `match_joins`, or in `match_model` if it needs a limit, which then goes into the `model` stamp. Bump `MODEL_VERSION` when a join would give something else for the same facts | The `model` line of each file in `fixtures/pinned` |
 | A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
 | A user action | One that only changes a kept file: see "A setting". Any other: an `<Action>Controller` in its feature crate with its job beside it, one `StoreRequest` and the `StoreEvent` it answers with in the app's store thread, and a handler that only sends the request | The feature's tests against stores kept in memory |
 | A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
 | A rule | A `rules/<key>.rs` in the engine with its `RuleSpec` (key, version, tables it reads, thresholds each with its why, metrics, and each flag as a `FlagSpec`: a mistake with its topic and weight, or a highlight) and its `run`, one line in `RULES` in `rules/mod.rs`, its flags in `Flag`, its words, its scenarios in the engine's `tests/rules.rs`, and its line in each file of `fixtures/pinned`. Bump the `version` in its spec when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words; a rule that finds something else in a fixture demo at the version it had fails the fixture test |
 | A metric | One `MetricKind` variant with its key and its name in the words, named in its rule's `metrics()` and counted in its `measure()` as a part of a whole | Tests: every kind belongs to one rule, every rule measures only what it declares, every kind has its words |
-| A gun, or a patch that changes one | One line of `data/weapons.toml` in the engine, in the newest block, or a new block with the build it holds `since` | The weapon table's test |
+| A gun, or a patch that changes one | One line of `data/weapons.toml` in the engine, in the newest block, or a new block with the build it holds `since`. Nothing to bump: stored flags are stamped with a number taken from the table | The weapon table's test, and the `weapons` line of each file in `fixtures/pinned` |
 | A clip trigger | One line in `TRIGGERS` in the engine's `clips.rs`, with its key and what it follows, and its name in the words | Tests: every trigger has its own key and its words, and a rule in the list raises the flag it follows |
 | A kind of evidence | One `EvidenceKind` variant, its sentence around `{value}` (and `{limit}`) under its name in snake case, and the label of its tile under `tile_<key>` | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads. If the user changes it in the app, one `SettingsChange` arm and its line in `Settings::change`, sent as `StoreRequest::ChangeSettings` | The settings driver's test, and the engine's `user_data` tests against a file kept in memory |
-| A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
+| A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` with the steps that bring the version before up in place: the jobs, the taken files and the day each match was added are kept nowhere else | The driver's tests on a real file, one of them on a file as the version before left it |
 | A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `AppCommand` and its arm in `run`. A hint or a tooltip that names the key asks the table for it (`key_on`, `key_in`), and is never written by hand | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys, every hint under a list names a key that works on its screen |
 | A screen | One variant of `Screen` and its row in `SCREENS` in the app's `workspace/screen_table.rs`: its name in the log, the rail entry it is lit under, its line in the match's panel if it has one, and the scopes of its keys. Then its `Go to` row in `SHORTCUTS` and its arm wherever the compiler asks for one | Tests: every screen has one row and a name of its own, and a key leads to every screen |
 | A panel that shows the open match | Where the panel is made, it subscribes to the replay panel's `MatchOpened`, and to `FindingsChanged` if it shows flags. The replay panel is the one writer of the open match and says when it has written | The window test of what the lists of a match hear |
@@ -395,7 +411,11 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | table declaration | | A `TableSpec`: a stored table's file and columns, stated once |
 | row group | | Rows of a table file that are read together. The tick table has one a round |
 | gate | | The checks decoded facts pass before anything is stored |
-| decode stamp | | The driver version, parser commit and game build a bundle was decoded with |
+| decode stamp | | The decode version a bundle's facts were made under, which is compared, and the driver version, parser commit and game build, which are a record |
+| standing | | Where a stored match stands against today's build and limits: current, flags to make again, to decode again, or unreadable |
+| flags pass | | Making a stored match's flags again over its stored facts. It writes the two flag tables beside the pair in use, under names that carry the pass's number, and then a manifest that names them |
+| shared stamp | | A stamp that is no rule's and that every rule answers to: `places`, `model`, `weapons` |
+| match stat | | One count a rule made for one player in one match, kept in the index with the stamp of that rule, so that it can be summed over the matches today's rule made |
 | slot | | A player's place in the match roster: one byte where a Steam ID is eight |
 | round | round | A scored round. Warm-up and knife rounds are not rounds |
 | index | | The SQLite file that lists matches and imports. It can be rebuilt from the library |

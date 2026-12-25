@@ -1,14 +1,14 @@
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
-use crate::bundle::{RuleStamp, manifest_from_json};
-use crate::constants::SCHEMA_VERSION;
+use crate::bundle::{manifest_from_json, stamp_of, stamp_today};
 use crate::driver::{Failed, IndexDriver, LibraryDriver};
 use crate::facts::{Score, score};
 use crate::flag_marks::flag_marks;
 use crate::import::{StoreDrivers, open_stored_match};
 use crate::log::UnixMillis;
 use crate::match_line::{PlayerLine, player_lines};
+use crate::match_stats::match_stats;
 use crate::problem::Problem;
 use crate::review::rule_stamps;
 use crate::rules::RULES;
@@ -99,18 +99,15 @@ pub fn refresh_index(now: UnixMillis, drivers: IndexDrivers<'_>) -> Result<Index
     })
 }
 
-fn analysis_stamp(schema_version: u32, rules: &[RuleStamp], library: &dyn LibraryDriver) -> String {
-    let json = serde_json::to_string(&(schema_version, rules))
-        .expect("a rule stamp holds only text and numbers");
-    library.digest(json.as_bytes())
-}
-
+/// What a row's `analysis` would hold for a match stored today: the digest
+/// of exactly what `standing` compares.
 pub fn todays_analysis(tuning: &Tuning, library: &dyn LibraryDriver) -> String {
-    analysis_stamp(SCHEMA_VERSION, &rule_stamps(RULES, tuning), library)
+    library.digest(stamp_today(&rule_stamps(RULES, tuning)).as_bytes())
 }
 
-/// The indexed matches whose flags were made otherwise than today's
-/// would be: they wait to catch up.
+/// The indexed matches that are behind today's build or limits, in their
+/// facts or in their flags: they wait to catch up. The index keeps what
+/// each match was made with, so no manifest is read to find them.
 pub fn stale_in_index(rows: &[MatchRow], today: &str) -> Vec<MatchId> {
     rows.iter()
         .filter(|row| row.analysis != today)
@@ -171,7 +168,7 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
         .manifest(match_id)?
         .ok_or(Problem::StoredMatchDamaged)?;
     let read = manifest_from_json(&manifest)?;
-    let analysis = analysis_stamp(read.schema_version, &read.rules, library);
+    let analysis = library.digest(stamp_of(&read).as_bytes());
     let open = open_stored_match(match_id, drivers.store)?;
     let row = MatchRow {
         match_id: open.match_id,
@@ -189,6 +186,7 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
     let index = drivers.index;
     index
         .put_match(&row)
-        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))?;
+        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))
+        .and_then(|()| index.put_stats(match_id, &match_stats(&open, &read, library)))?;
     Ok(row)
 }

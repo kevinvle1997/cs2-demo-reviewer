@@ -196,6 +196,7 @@ fn focus_on(flag: Flag, spot: Option<FocusSpot>, started: u64) -> Focus {
             cue: String::new(),
             flag: Some(flag),
             spot,
+            flag_of_another_build: None,
         },
         started: UnixMillis(started),
         ended: None,

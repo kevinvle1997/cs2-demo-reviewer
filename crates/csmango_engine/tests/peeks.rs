@@ -3,10 +3,10 @@
 
 use csmango_engine::{
     Aim, DecodedDemo, DecodedEvents, DecodedPlayer, DemoHeader, Engagement, FightEnd, Fighter,
-    GameBuild, MatchFacts, MetricKind, PeekKind, PeekLimits, PeekMeasure, PeekOutcome, PlayerPeeks,
-    PlayerSlot, Presence, ProjectileSamples, RULES, RoundEventKind, RuleInput, Shot, Side, SteamId,
-    Tick, TickSample, TickSamples, UNTUNED, WeaponClass, match_model, match_peeks, player_peeks,
-    rule_limits, run_rules,
+    GameBuild, MatchFacts, MatchModel, MetricKind, PeekKind, PeekLimits, PeekMeasure, PeekOutcome,
+    PlayerPeeks, PlayerSlot, Presence, ProjectileSamples, RULES, RoundEventKind, RuleInput, Shot,
+    Side, SteamId, ThresholdOf, Tick, TickSample, TickSamples, Tuning, UNTUNED, WeaponClass,
+    match_joins, match_model, match_peeks, player_peeks, rule_limits, run_rules, threshold_rows,
 };
 
 mod common;
@@ -121,7 +121,7 @@ fn facts(moves: &Moves) -> MatchFacts {
 
 fn peeks_with(moves: &Moves, limits: PeekLimits) -> Vec<PeekOutcome> {
     let facts = facts(moves);
-    match_peeks(&facts, &match_model(&facts), limits)
+    match_peeks(&facts, &match_joins(&facts), limits)
 }
 
 fn kinds_with(moves: &Moves, limits: PeekLimits) -> Vec<PeekKind> {
@@ -142,7 +142,7 @@ fn out_a_little() -> Vec<f32> {
 fn one_players_peeks_are_the_ones_the_match_has_for_them() {
     let jiggle = moves(&[still(40), out_a_little(), moving(12, -200.0)]);
     let facts = facts(&jiggle);
-    let model = match_model(&facts);
+    let model = match_joins(&facts);
     let everyone = match_peeks(&facts, &model, LIMITS);
     assert_eq!(everyone.len(), 1, "one peek: {everyone:?}");
     let of = |player| PlayerPeeks {
@@ -327,7 +327,7 @@ fn fighter(player: u8, first_shot: i32) -> Fighter {
 fn a_swing_that_draws_fire_and_wins_its_fight_standing_still_says_so() {
     let swing = moves(&[still(40), moving(30, 220.0)]);
     let facts = facts(&swing);
-    let mut model = match_model(&facts);
+    let mut model = match_joins(&facts);
     let stopped_at = LIVE + 40 + 30 + 4;
     model.shots = vec![shot(1, stopped_at, 0.0), shot(0, stopped_at + 2, 10.0)];
     model.engagements = vec![Engagement {
@@ -386,7 +386,7 @@ fn the_peek_rule_counts_each_kind_for_the_player_and_flags_nothing() {
 #[test]
 fn the_peek_rule_measures_a_swing_and_only_the_kinds_it_declares() {
     let facts = facts(&moves(&[still(40), moving(30, 220.0)]));
-    let model = match_model(&facts);
+    let model = match_model(&facts, LIMITS);
     let input = RuleInput {
         facts: &facts,
         model: &model,
@@ -403,4 +403,63 @@ fn the_peek_rule_measures_a_swing_and_only_the_kinds_it_declares() {
             .all(|metric| rule.spec().metrics.contains(&metric.kind)),
         "the peek rule measures only what it declares: {metrics:?}"
     );
+}
+
+#[test]
+fn the_model_holds_every_peek_its_limits_find_and_the_joins_alone_hold_none() {
+    let facts = facts(&moves(&[still(40), moving(30, 220.0)]));
+    let joins = match_joins(&facts);
+    assert_eq!(joins.peeks, [], "the joins alone are asked for no peek");
+    let model = match_model(&facts, LIMITS);
+    assert_eq!(
+        model.peeks,
+        match_peeks(&facts, &joins, LIMITS),
+        "the model holds the match's peeks"
+    );
+    assert_eq!(
+        MatchModel {
+            peeks: Vec::new(),
+            ..model
+        },
+        joins,
+        "and nothing else of it is another"
+    );
+}
+
+/// The wide swing limit moved to 120 units.
+fn a_wider_limit() -> Tuning {
+    let rows = threshold_rows(RULES, &UNTUNED);
+    let wide = rows.iter().find(|row| row.spec.key == "wide_swing_units");
+    let wide = wide.expect("the peek rule declares how far is wide");
+    let mut tuning = Tuning::default();
+    let threshold = ThresholdOf {
+        rule: wide.rule,
+        spec: wide.spec,
+    };
+    tuning.set(threshold, 120.0);
+    tuning
+}
+
+#[test]
+fn the_rules_are_handed_the_peeks_the_tuned_limits_find() {
+    // 103 units out: wide at the 80 unit default, tight at 120.
+    let facts = facts(&moves(&[still(40), moving(30, 220.0)]));
+    let swings = |tuning: &Tuning, kind: PeekKind| {
+        let shot_at = MetricKind::Peek(kind, PeekMeasure::ShotAt);
+        let run = run_rules(RULES, &facts, tuning);
+        let measured = run
+            .metrics
+            .into_iter()
+            .find(|metric| metric.kind == shot_at);
+        measured.map(|metric| metric.whole)
+    };
+    assert_eq!(swings(&UNTUNED, PeekKind::WideSwing), Some(1), "wide at 80");
+    assert_eq!(swings(&UNTUNED, PeekKind::TightSwing), None);
+    let wider = a_wider_limit();
+    assert_eq!(
+        swings(&wider, PeekKind::TightSwing),
+        Some(1),
+        "tight at 120"
+    );
+    assert_eq!(swings(&wider, PeekKind::WideSwing), None);
 }

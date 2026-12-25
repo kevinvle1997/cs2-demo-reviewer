@@ -1,7 +1,6 @@
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Serialize};
 
-use crate::finding::{Flag, flag_named, is_retired};
+use crate::finding::{Flag, is_retired};
 use crate::log::UnixMillis;
 use crate::types::Side;
 
@@ -15,28 +14,67 @@ pub struct FocusSpot {
     pub place: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "KeptPlan", into = "KeptPlan")]
 pub struct FocusPlan {
     pub habit: String,
-    #[serde(default)]
     pub cue: String,
-    #[serde(default, deserialize_with = "known_flag")]
     pub flag: Option<Flag>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spot: Option<FocusSpot>,
+    /// The flag as the file names it, where this build has no such flag
+    /// and another build may: the focus watches none here, and is written
+    /// back naming the flag it was read with.
+    pub flag_of_another_build: Option<String>,
 }
 
-/// A focus that watched a kind of flag no longer raised watches none.
-fn known_flag<'de, D: Deserializer<'de>>(kept: D) -> Result<Option<Flag>, D::Error> {
-    let Some(key) = Option::<String>::deserialize(kept)? else {
-        return Ok(None);
-    };
-    if is_retired(&key) {
-        return Ok(None);
+/// A focus plan as its file holds it.
+#[derive(Serialize, Deserialize)]
+struct KeptPlan {
+    habit: String,
+    #[serde(default)]
+    cue: String,
+    #[serde(default)]
+    flag: Option<KeptFlag>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spot: Option<FocusSpot>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum KeptFlag {
+    Known(Flag),
+    Other(String),
+}
+
+impl From<KeptPlan> for FocusPlan {
+    fn from(kept: KeptPlan) -> Self {
+        let (flag, other) = match kept.flag {
+            Some(KeptFlag::Known(flag)) => (Some(flag), None),
+            // A kind of flag no longer raised is forgotten: no build
+            // names it again.
+            Some(KeptFlag::Other(key)) => (None, Some(key).filter(|key| !is_retired(key))),
+            None => (None, None),
+        };
+        Self {
+            habit: kept.habit,
+            cue: kept.cue,
+            flag,
+            spot: kept.spot,
+            flag_of_another_build: other,
+        }
     }
-    flag_named(&key)
-        .map(Some)
-        .ok_or_else(|| D::Error::custom(format!("a flag this version does not know: {key}")))
+}
+
+impl From<FocusPlan> for KeptPlan {
+    fn from(plan: FocusPlan) -> Self {
+        let known = plan.flag.map(KeptFlag::Known);
+        Self {
+            habit: plan.habit,
+            cue: plan.cue,
+            flag: known.or(plan.flag_of_another_build.map(KeptFlag::Other)),
+            spot: plan.spot,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

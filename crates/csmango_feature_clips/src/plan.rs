@@ -1,7 +1,7 @@
 use csmango_engine::{
     ClipInput, ClipSettings, Finding, MatchId, OpenMatch, PeekOutcome, PlayerFact, PlayerPeeks,
     PlayerSlot, Problem, RecordingPlan, Reply, RoundFact, Settings, SteamId, StoreDrivers, Tuning,
-    match_model, peek_limits, plan_clips, player_peeks, stored_match,
+    match_joins, peek_limits, plan_clips, player_peeks, stored_match,
 };
 
 #[derive(Clone, Debug, PartialEq)]
@@ -50,7 +50,7 @@ impl PlanClipsController<'_> {
                 peeks: Vec::new(),
             }));
         };
-        let model = match_model(&facts);
+        let model = match_joins(&facts);
         let mine = PlayerPeeks {
             player: subject,
             limits: peek_limits(self.tuning),

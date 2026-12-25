@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use csmango_driver_os::settings_file;
 use csmango_engine::{
     ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES, Settings, SettingsChange,
-    SteamId, ThresholdOf, UNTUNED, Verdict, import_demo, radar_file_name, read_kept,
+    SteamId, ThresholdOf, UNTUNED, Verdict, catch_up_job, import_demo, radar_file_name, read_kept,
     threshold_rows,
 };
 use csmango_feature_review::JudgeRequest;
@@ -23,6 +23,7 @@ use super::{
 };
 use crate::engine_doubles::store::opened;
 use crate::engine_doubles::{Scripted, eventful_demo};
+use crate::log_file::log_file_of;
 
 /// A job that has not ended by now never will.
 const SOON: Duration = Duration::from_secs(10);
@@ -164,8 +165,13 @@ fn store_a_match(started: &mut Started) -> MatchId {
 
 /// The first limit of the first rule, moved to an end of its range.
 fn a_moved_limit() -> SettingsChange {
+    moved_limit(0)
+}
+
+/// One of the rules' limits, moved to an end of its range.
+fn moved_limit(place: usize) -> SettingsChange {
     let rows = threshold_rows(RULES, &UNTUNED);
-    let row = rows.first().expect("a rule has a limit");
+    let row = rows.get(place).expect("the rules have this many limits");
     let value = if row.spec.default < row.spec.max {
         row.spec.max
     } else {
@@ -261,6 +267,74 @@ fn leaving_settings_starts_the_catch_up_and_with_no_worker_program_it_ends_and_i
         !started.store.job.running,
         "the match that just failed was started again at once"
     );
+}
+
+impl Started {
+    /// Waits for the catch-up the store started, which cannot run with no
+    /// worker here, and tells the store in its place what a worker says
+    /// that ended well.
+    fn end_the_catch_up_well(&mut self, match_id: MatchId) {
+        loop {
+            let sent = self.from_jobs.recv_timeout(SOON);
+            let sent = sent.expect("a job the store started ends");
+            if matches!(sent, StoreMessage::CatchUpFinished(_)) {
+                break;
+            }
+        }
+        let done = JobRow {
+            state: JobState::Done { match_id },
+            ..catch_up_job(match_id)
+        };
+        self.store.handle(StoreMessage::CatchUpFinished(done));
+    }
+}
+
+#[test]
+fn a_catch_up_that_ends_well_and_leaves_its_match_behind_is_not_started_again() {
+    let mut started = a_store("catch-up-changed-nothing");
+    let match_id = store_a_match(&mut started);
+    started.ask(StoreRequest::ChangeSettings(a_moved_limit()));
+    started.ask(StoreRequest::CatchUpNow);
+    assert!(started.store.job.running, "the stored match catches up");
+
+    // The match is as it was: no worker made its flags again.
+    started.end_the_catch_up_well(match_id);
+    assert!(
+        !started.store.job.running,
+        "a match its catch-up left behind was started again at once"
+    );
+    assert!(
+        started.store.catch_up.is_left(match_id),
+        "it is left until the app starts anew"
+    );
+    let log = std::fs::read_to_string(log_file_of(&started.folder.0));
+    assert!(
+        log.expect("the store keeps a log")
+            .contains("catch_up_changed_nothing"),
+        "and the log has that a catch-up went nowhere"
+    );
+}
+
+#[test]
+fn a_limit_moved_while_a_match_caught_up_has_it_wait_its_turn_again() {
+    let mut started = a_store("catch-up-limit-moved");
+    let match_id = store_a_match(&mut started);
+    started.ask(StoreRequest::ChangeSettings(a_moved_limit()));
+    started.ask(StoreRequest::CatchUpNow);
+    assert!(started.store.job.running, "the stored match catches up");
+
+    started.ask(StoreRequest::ChangeSettings(moved_limit(1)));
+    started.end_the_catch_up_well(match_id);
+    assert!(
+        !started.store.job.running,
+        "a catch-up started while the limits were still being moved"
+    );
+    started.ask(StoreRequest::CatchUpNow);
+    assert!(
+        started.store.job.running && !started.store.catch_up.is_left(match_id),
+        "the match is behind limits that moved after its catch-up began: that is no failure"
+    );
+    started.let_the_job_end();
 }
 
 #[test]

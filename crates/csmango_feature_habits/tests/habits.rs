@@ -15,6 +15,7 @@ fn focus_started_on(flag: Flag) -> HabitChangeAt {
             cue: "Before I peek".to_owned(),
             flag: Some(flag),
             spot: None,
+            flag_of_another_build: None,
         }),
         at: UnixMillis(1_797_638_400_000),
     }

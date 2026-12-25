@@ -8,6 +8,7 @@ use crate::flag_marks::FlagMark;
 use crate::index::MatchRow;
 use crate::jobs::{JobId, JobRow};
 use crate::machine::MachineFacts;
+use crate::match_stats::{MatchStats, StatTotal};
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
 use crate::timings::ProgramUse;
@@ -60,6 +61,14 @@ pub trait LibraryDriver {
     fn staging_folder(&self, id: MatchId) -> Result<PathBuf, DriverError>;
     fn file_facts(&self, file: &Path) -> Result<FileFacts, DriverError>;
     fn commit_bundle(&self, id: MatchId, manifest: &str) -> Result<PathBuf, DriverError>;
+    /// Puts a manifest in the place of a stored match's in one step:
+    /// whoever reads the folder finds the old one or the new one, whole.
+    fn replace_manifest(&self, id: MatchId, manifest: &str) -> Result<(), DriverError>;
+    /// Removes from a stored match's folder every file its manifest does
+    /// not name: tables a newer pair took the place of, and what a pass
+    /// that was cut short left. What cannot be removed now is left for the
+    /// next time.
+    fn remove_unnamed(&self, id: MatchId, named: &[String]);
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -83,6 +92,13 @@ pub trait IndexDriver {
     fn put_marks(&self, id: MatchId, marks: &[FlagMark]) -> Result<(), DriverError>;
     /// Every mark of one player, in every match.
     fn marks_of(&self, player: SteamId) -> Result<Vec<FlagMark>, DriverError>;
+    /// Writes over what the match's rules measured and what each rule's
+    /// part of it was made with. Removing the match removes both.
+    fn put_stats(&self, id: MatchId, stats: &MatchStats) -> Result<(), DriverError>;
+    /// One player's measures summed over every match, a sum for each kind
+    /// and each stamp of the rule that measured it. A kind this build
+    /// does not know is left out.
+    fn stat_totals(&self, player: SteamId) -> Result<Vec<StatTotal>, DriverError>;
     fn put_job(&self, job: &JobRow) -> Result<(), DriverError>;
     fn remove_job(&self, id: JobId) -> Result<(), DriverError>;
     fn jobs(&self) -> Result<Vec<JobRow>, DriverError>;

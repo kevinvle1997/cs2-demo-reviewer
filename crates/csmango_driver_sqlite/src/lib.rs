@@ -3,11 +3,13 @@ mod jobs;
 mod marks;
 mod matches;
 mod schema;
+mod stats;
 
 use std::path::Path;
 
 use csmango_engine::{
-    DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, Reason, SteamId,
+    DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, MatchStats,
+    Reason, StatTotal, SteamId,
 };
 use rusqlite::Connection;
 
@@ -51,6 +53,16 @@ impl IndexDriver for SqliteIndex {
     fn marks_of(&self, player: SteamId) -> Result<Vec<FlagMark>, DriverError> {
         marks::of_player(&self.connection, player)
             .map_err(|error| failed("reading flag marks", &error))
+    }
+
+    fn put_stats(&self, id: MatchId, stats: &MatchStats) -> Result<(), DriverError> {
+        stats::put(&self.connection, id, stats)
+            .map_err(|error| failed("writing a match's measures", &error))
+    }
+
+    fn stat_totals(&self, player: SteamId) -> Result<Vec<StatTotal>, DriverError> {
+        stats::totals_of_player(&self.connection, player)
+            .map_err(|error| failed("summing a player's measures", &error))
     }
 
     fn put_job(&self, job: &JobRow) -> Result<(), DriverError> {

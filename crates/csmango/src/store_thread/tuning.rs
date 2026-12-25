@@ -18,6 +18,11 @@ use crate::log_file::append_log;
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct CatchUp {
     running: Option<MatchId>,
+    /// What a match made today is stamped with, as it was when the
+    /// running catch-up began.
+    began_for: String,
+    /// The match whose catch-up just ended well, and what it began for.
+    done: Option<(MatchId, String)>,
     failed: Vec<MatchId>,
     held: bool,
     shown: CatchUpShown,
@@ -34,9 +39,13 @@ impl CatchUp {
         self.held = false;
     }
 
-    fn started(&mut self, match_id: MatchId, left: usize) {
+    fn started(&mut self, match_id: MatchId, waiting: &[MatchId], today: &str) {
         self.running = Some(match_id);
-        self.shown = CatchUpShown { left, stage: None };
+        today.clone_into(&mut self.began_for);
+        self.shown = CatchUpShown {
+            left: waiting.len(),
+            stage: None,
+        };
     }
 
     fn progressed(&mut self, job: &JobRow) {
@@ -49,6 +58,8 @@ impl CatchUp {
     fn finished(&mut self, job: &JobRow) -> Option<MatchId> {
         let ended = self.running.take();
         self.failed.extend(failure_of(job).and(ended));
+        let ended_well = ended.filter(|_| failure_of(job).is_none());
+        self.done = ended_well.map(|done| (done, std::mem::take(&mut self.began_for)));
         self.shown = CatchUpShown {
             left: self.shown.left.saturating_sub(1),
             stage: None,
@@ -60,6 +71,27 @@ impl CatchUp {
 
     fn nothing_left(&mut self) {
         self.shown = CatchUpShown::default();
+    }
+
+    /// Whether the catch-up that just ended well left its match behind
+    /// the same today's it began for. The worker and the app then do not
+    /// agree on what today's is, and would go round for good: the match
+    /// is left for this run of the app. A limit moved in between is
+    /// another today's, and the match waits its turn as any other.
+    fn changed_nothing(&mut self, stale: &[MatchId], today: &str) -> bool {
+        let Some((done, began_for)) = self.done.take() else {
+            return false;
+        };
+        let changed_nothing = began_for == today && stale.contains(&done);
+        if changed_nothing {
+            self.failed.push(done);
+        }
+        changed_nothing
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_left(&self, match_id: MatchId) -> bool {
+        self.failed.contains(&match_id)
     }
 }
 
@@ -146,6 +178,11 @@ impl Store {
         };
         let today = todays_analysis(&self.tuning, self.library.as_ref());
         let stale = stale_in_index(&rows, &today);
+        if self.catch_up.changed_nothing(&stale, &today) {
+            // Nothing is said: the match opens with today's flags all the
+            // same, and the log has that its catch-up went nowhere.
+            append_log(&self.data_folder, &LogEvent::CatchUpChangedNothing);
+        }
         let failed = &self.catch_up.failed;
         let mut waiting: Vec<MatchId> = stale
             .into_iter()
@@ -158,7 +195,7 @@ impl Store {
             self.catch_up.nothing_left();
             return self.tell(StoreEvent::CatchUp(self.catch_up.shown));
         };
-        self.catch_up.started(match_id, waiting.len());
+        self.catch_up.started(match_id, &waiting, &today);
         self.tell(StoreEvent::CatchUp(self.catch_up.shown));
         self.job.running = true;
         self.job.started = Instant::now();

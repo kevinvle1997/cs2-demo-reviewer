@@ -3,8 +3,8 @@ use std::path::{Path, PathBuf};
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
     FileSeen, Flag, FlagMark, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
-    JobState, MatchId, MatchRow, PlayerLine, Problem, Reason, Score, Side, SteamId, Team, Tick,
-    UnixMillis,
+    JobState, MatchId, MatchRow, MatchStats, MetricKind, PlayerLine, PlayerStat, Problem, Reason,
+    RuleMade, Score, Side, StatTotal, SteamId, Team, Tick, UnixMillis,
 };
 
 fn index_file(test: &str) -> PathBuf {
@@ -284,7 +284,7 @@ fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
     drop(index);
     let newer = rusqlite::Connection::open(&file).expect("the file opens");
     newer
-        .execute_batch("PRAGMA user_version = 6;")
+        .execute_batch("PRAGMA user_version = 7;")
         .expect("made an index of the next version");
     drop(newer);
     let Err(error) = open_index(&file) else {
@@ -297,13 +297,23 @@ fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
     );
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM jobs"),
-        (6, 1),
+        (7, 1),
         "the file keeps its version and its job"
     );
 }
 
-/// What version 4 kept of a mark: no tick. Its other tables are today's.
+/// What version 5 lacked: the measures. Its other tables are today's.
+const TABLES_OF_VERSION_5: &str = "
+    DROP TABLE match_stats;
+    DROP TABLE match_rules;
+    PRAGMA user_version = 5;
+";
+
+/// What version 4 kept of a mark: no tick. It had no measures either, and
+/// its other tables are today's.
 const MARKS_OF_VERSION_4: &str = "
+    DROP TABLE match_stats;
+    DROP TABLE match_rules;
     DROP TABLE flag_marks;
     CREATE TABLE flag_marks (
         match_id TEXT NOT NULL,
@@ -378,9 +388,176 @@ fn an_index_of_the_version_before_keeps_what_only_it_holds_and_has_every_match_i
         .put_marks(MatchId([1; 32]), std::slice::from_ref(&with_tick))
         .expect("the new table takes a mark with its tick");
     assert_eq!(index.marks_of(SteamId(7)), Ok(vec![with_tick]));
+    index
+        .put_stats(MatchId([1; 32]), &stats(7, "a stamp"))
+        .expect("and the tables of the version after take the match's measures");
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM matches"),
-        (5, 1),
+        (6, 1),
+        "the file is of today's version"
+    );
+}
+
+/// What one player's rule measured in one match, made under one stamp.
+fn stats(steam_id: u64, stamp: &str) -> MatchStats {
+    let stat = |kind, part| PlayerStat {
+        steam_id: SteamId(steam_id),
+        rule: "spray_control",
+        kind,
+        part,
+        whole: 10,
+    };
+    MatchStats {
+        measured: vec![
+            stat(MetricKind::FirstBulletHits, 4),
+            stat(MetricKind::SprayHits, 1),
+        ],
+        made_with: vec![RuleMade {
+            rule: "spray_control".to_owned(),
+            stamp: stamp.to_owned(),
+        }],
+    }
+}
+
+fn total(kind: MetricKind, stamp: &str, (part, matches): (u64, u32)) -> StatTotal {
+    StatTotal {
+        kind,
+        stamp: stamp.to_owned(),
+        part,
+        whole: 10 * u64::from(matches),
+        matches,
+    }
+}
+
+/// Three matches. The user's measures are in 1 and 2, each put twice and
+/// last under today's stamp. Match 3 was the user's and is another
+/// player's now.
+fn index_with_stats(file: &Path, me: u64) -> Box<dyn IndexDriver> {
+    let index = open(file);
+    let stamped = [
+        (1, me, "older"),
+        (1, me, "today"),
+        (2, me, "today"),
+        (3, me, "older"),
+        (3, 5, "today"),
+    ];
+    for (id, player, stamp) in stamped {
+        index.put_match(&row(id, 100)).expect("the row is written");
+        index
+            .put_stats(MatchId([id; 32]), &stats(player, stamp))
+            .expect("written, over what the match had");
+    }
+    index
+}
+
+#[test]
+fn a_players_measures_are_summed_over_matches_apart_by_the_stamp_of_their_rule() {
+    let file = index_file("stats");
+    let me = u64::MAX;
+    drop(index_with_stats(&file, me));
+    let index = open(&file);
+    assert_eq!(
+        index.stat_totals(SteamId(me)),
+        Ok(vec![
+            total(MetricKind::FirstBulletHits, "today", (8, 2)),
+            total(MetricKind::SprayHits, "today", (2, 2)),
+        ]),
+        "matches 1 and 2, each counted once, under the stamp each was last put with"
+    );
+    index
+        .put_stats(MatchId([2; 32]), &stats(me, "older"))
+        .expect("written over");
+    assert_eq!(
+        index.stat_totals(SteamId(me)),
+        Ok(vec![
+            total(MetricKind::FirstBulletHits, "older", (4, 1)),
+            total(MetricKind::FirstBulletHits, "today", (4, 1)),
+            total(MetricKind::SprayHits, "older", (1, 1)),
+            total(MetricKind::SprayHits, "today", (1, 1)),
+        ]),
+        "a sum for each stamp of the rule, so that a reader can leave the older one out"
+    );
+}
+
+#[test]
+fn a_matchs_measures_and_what_its_rules_were_made_with_go_with_the_match() {
+    let file = index_file("stats_removed");
+    let index = open(&file);
+    for id in 1..=2 {
+        index.put_match(&row(id, 100)).expect("the row is written");
+        index
+            .put_stats(MatchId([id; 32]), &stats(7, "today"))
+            .expect("written");
+    }
+    index.remove_match(MatchId([1; 32])).expect("removed");
+    assert_eq!(
+        index.stat_totals(SteamId(7)),
+        Ok(vec![
+            total(MetricKind::FirstBulletHits, "today", (4, 1)),
+            total(MetricKind::SprayHits, "today", (1, 1)),
+        ]),
+        "match 2 is left"
+    );
+    assert_eq!(
+        version_and_count(&file, "SELECT count(*) FROM match_rules"),
+        (6, 1),
+        "and one match's rules"
+    );
+}
+
+/// A match, a job, a taken file and a mark, as version 5 left them.
+fn index_of_version_5() -> PathBuf {
+    let file = index_file("version_5");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    index.put_job(&waiting_job()).expect("written");
+    index.put_taken_file(&taken_file()).expect("written");
+    let marked = mark((1, 7), Flag::WhiffedDuel, 2);
+    index
+        .put_marks(MatchId([1; 32]), &[marked])
+        .expect("written");
+    drop(index);
+    let old = rusqlite::Connection::open(&file).expect("the file opens");
+    old.execute_batch(TABLES_OF_VERSION_5)
+        .expect("made an index as version 5 left it");
+    file
+}
+
+#[test]
+fn an_index_of_version_5_keeps_all_it_holds_and_has_every_match_indexed_again_for_its_measures() {
+    let file = index_of_version_5();
+    let index = open(&file);
+    let to_index_again = MatchRow {
+        manifest_digest: String::new(),
+        ..row(1, 100)
+    };
+    assert_eq!(
+        index.matches(),
+        Ok(vec![to_index_again]),
+        "the match keeps the day it was added, and its blank digest has it indexed again"
+    );
+    assert_eq!(index.jobs(), Ok(vec![waiting_job()]), "the job still waits");
+    assert_eq!(
+        index.taken_files(),
+        Ok(vec![taken_file()]),
+        "the file is taken"
+    );
+    assert_eq!(
+        index.marks_of(SteamId(7)),
+        Ok(vec![mark((1, 7), Flag::WhiffedDuel, 2)]),
+        "its marks have their ticks and are kept"
+    );
+    assert_eq!(
+        index.stat_totals(SteamId(7)),
+        Ok(Vec::new()),
+        "there are no measures until the match is indexed again"
+    );
+    index
+        .put_stats(MatchId([1; 32]), &stats(7, "a stamp"))
+        .expect("the new tables take the match's measures");
+    assert_eq!(
+        version_and_count(&file, "SELECT count(*) FROM match_stats"),
+        (6, 2),
         "the file is of today's version"
     );
 }

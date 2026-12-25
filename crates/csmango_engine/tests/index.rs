@@ -3,10 +3,12 @@ mod common;
 use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id, open_imported};
 use csmango_engine::{
     Flag, FlagMark, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, JudgedCounts, Judgment,
-    Judgments, MatchEnd, MatchId, MatchRow, OpenMatch, PlayerLine, Score, ScoreFacts, ScoreLine,
-    Side, SteamId, Team, Tick, UNTUNED, UnixMillis, Verdict, demos_without_a_match, flag_rates,
-    give_up_on_demo, index_match, mistakes_by_kind, my_record, plan_index, refresh_index,
-    scoreboard, stale_in_index, todays_analysis, up_next, usual_rate,
+    Judgments, MatchEnd, MatchId, MatchRow, MeasuredOver, Metric, MetricKind, OpenMatch,
+    PlayerLine, RULES, RuleMade, Score, ScoreFacts, ScoreLine, Side, StatTotal, SteamId, Team,
+    ThresholdOf, Tick, Tuning, UNTUNED, UnixMillis, Verdict, demos_without_a_match, flag_rates,
+    give_up_on_demo, index_match, measured_today, mistakes_by_kind, my_record, plan_index,
+    refresh_index, rules_made_today, scoreboard, stale_in_index, threshold_rows, todays_analysis,
+    up_next, usual_rate,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
@@ -434,4 +436,130 @@ fn a_listed_match_keeps_where_each_flag_happened_for_each_player() {
             .collect();
         assert_eq!(marked, flags, "a mark per flag of {}", player.name);
     }
+}
+
+/// The first threshold of a rule moved to an end of its range.
+fn tuned(rule: &str) -> Tuning {
+    let rows = threshold_rows(RULES, &UNTUNED);
+    let row = rows.iter().find(|row| row.rule == rule);
+    let row = row.expect("the rule has a threshold to move");
+    let ends = [row.spec.min, row.spec.max];
+    let moved = ends.into_iter().find(|end| *end != row.spec.default);
+    let mut tuning = Tuning::default();
+    let threshold = ThresholdOf {
+        rule: row.rule,
+        spec: row.spec,
+    };
+    tuning.set(threshold, moved.expect("a range has two ends"));
+    tuning
+}
+
+fn rule_measuring(kind: MetricKind) -> &'static str {
+    let rule = RULES
+        .iter()
+        .find(|rule| rule.spec().metrics.contains(&kind));
+    rule.expect("a rule declares each kind it measures")
+        .spec()
+        .key
+}
+
+/// One listed match, and each measure of it as the index gives it back
+/// under the rules of a tuning: the measure counted from its one match,
+/// and what the index says of it.
+fn measured_under(tuning: &Tuning) -> Vec<(MeasuredOver, MeasuredOver)> {
+    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
+    import(&store, "1").expect("the demo is sound");
+    let request = IndexRequest {
+        match_id: match_id(&store),
+        now: UnixMillis(1000),
+    };
+    index_match(request, drivers(&store, &index)).expect("the match is stored");
+    let open = open_imported(&store, &UNTUNED);
+    assert!(!open.metrics.is_empty(), "the rules measure the demo");
+    let today = rules_made_today(tuning, &store);
+    let both = |metric: &Metric| {
+        let player = &open.players[usize::from(metric.player.0)];
+        let totals = index.stat_totals(player.steam_id).expect("read");
+        let measured = measured_today(&totals, &today);
+        let said = measured.into_iter().find(|over| over.kind == metric.kind);
+        let counted = MeasuredOver {
+            kind: metric.kind,
+            part: u64::from(metric.part),
+            whole: u64::from(metric.whole),
+            matches: 1,
+            of_matches: 1,
+        };
+        (counted, said.expect("the measure is kept for its player"))
+    };
+    open.metrics.iter().map(both).collect()
+}
+
+fn waiting(counted: MeasuredOver) -> MeasuredOver {
+    MeasuredOver {
+        part: 0,
+        whole: 0,
+        matches: 0,
+        ..counted
+    }
+}
+
+#[test]
+fn a_listed_match_keeps_each_players_measures_under_the_stamp_of_the_rule_that_took_them() {
+    for (counted, said) in measured_under(&UNTUNED) {
+        assert_eq!(said, counted, "made by today's rule");
+    }
+    let moved_rule = rule_measuring(measured_under(&UNTUNED)[0].0.kind);
+    for (counted, said) in measured_under(&tuned(moved_rule)) {
+        let is_of_the_moved_rule = rule_measuring(counted.kind) == moved_rule;
+        assert_eq!(
+            said,
+            if is_of_the_moved_rule {
+                waiting(counted)
+            } else {
+                counted
+            },
+            "a moved limit of {moved_rule} leaves out what that rule measured and nothing else"
+        );
+    }
+    for (counted, said) in measured_under(&tuned("peeks")) {
+        assert_eq!(
+            said,
+            waiting(counted),
+            "a moved peek limit is another model, which every rule reads"
+        );
+    }
+}
+
+#[test]
+fn a_measure_is_summed_over_the_matches_todays_rule_made_and_says_of_how_many() {
+    let total = |stamp: &str, (part, whole, matches)| StatTotal {
+        kind: MetricKind::FirstBulletHits,
+        stamp: stamp.to_owned(),
+        part,
+        whole,
+        matches,
+    };
+    let totals = [total("older", (1, 5, 1)), total("today", (3, 10, 2))];
+    let today = [RuleMade {
+        rule: rule_measuring(MetricKind::FirstBulletHits).to_owned(),
+        stamp: "today".to_owned(),
+    }];
+    assert_eq!(
+        measured_today(&totals, &today),
+        [MeasuredOver {
+            kind: MetricKind::FirstBulletHits,
+            part: 3,
+            whole: 10,
+            matches: 2,
+            of_matches: 3,
+        }],
+        "the match of the older stamp is counted as waiting, and adds nothing"
+    );
+    assert_eq!(
+        measured_today(&totals, &[])
+            .first()
+            .map(|over| over.matches),
+        Some(0),
+        "with no stamp of today's for the rule, no match is today's"
+    );
 }

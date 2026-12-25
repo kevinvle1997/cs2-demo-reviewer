@@ -5,10 +5,10 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoPacking, DriverError, FileFacts, FileSeen, FlagMark, Groups,
-    ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver, MatchAsk, MatchId,
-    MatchRow, OpenMatch, Problem, Reason, RowGroup, SettingsDriver, SteamId, StoreDrivers,
-    StoredDemo, TableDriver, TableRead, TableWrite, Tuning, UNTUNED, import_demo, open_match,
-    packing_of,
+    ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver, Manifest, MatchAsk,
+    MatchId, MatchRow, MatchStats, OpenMatch, Problem, Reason, RowGroup, SettingsDriver, StatTotal,
+    SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite, Tuning, UNTUNED,
+    import_demo, manifest_from_json, manifest_json, open_match, packing_of,
 };
 
 use super::{Scripted, eventful_demo};
@@ -20,6 +20,11 @@ pub(crate) struct MemoryStore {
     pub(crate) files: RefCell<BTreeMap<PathBuf, Vec<RowGroup>>>,
     pub(crate) misreads: bool,
     pub(crate) unpacked: RefCell<Vec<PathBuf>>,
+    /// Every table file written, in order, so a test can say what a pass
+    /// wrote and what it left alone.
+    pub(crate) written: RefCell<Vec<PathBuf>>,
+    /// A library that cannot put a new manifest in place.
+    pub(crate) keeps_its_manifests: bool,
 }
 
 impl LibraryDriver for MemoryStore {
@@ -110,6 +115,8 @@ impl LibraryDriver for MemoryStore {
         let staged = self.staging_folder(id)?;
         let kept = self.bundle_folder(id);
         let mut files = self.files.borrow_mut();
+        // The staged folder takes the place of the kept one, whole.
+        files.retain(|file, _| !file.starts_with(&kept));
         let moved: Vec<PathBuf> = files
             .keys()
             .filter(|file| file.starts_with(&staged))
@@ -123,10 +130,31 @@ impl LibraryDriver for MemoryStore {
         self.manifests.borrow_mut().insert(id, manifest.to_owned());
         Ok(kept)
     }
+
+    fn replace_manifest(&self, id: MatchId, manifest: &str) -> Result<(), DriverError> {
+        if self.keeps_its_manifests {
+            return Err(DriverError {
+                reason: Reason::LibraryWriteFailed("the manifest cannot be replaced".to_owned()),
+            });
+        }
+        self.manifests.borrow_mut().insert(id, manifest.to_owned());
+        Ok(())
+    }
+
+    fn remove_unnamed(&self, id: MatchId, named: &[String]) {
+        let folder = self.bundle_folder(id);
+        let is_named = |file: &Path| {
+            let name = file.file_name().and_then(|name| name.to_str());
+            name.is_some_and(|name| named.iter().any(|kept| kept == name))
+        };
+        let mut files = self.files.borrow_mut();
+        files.retain(|file, _| !file.starts_with(&folder) || is_named(file));
+    }
 }
 
 impl TableDriver for MemoryStore {
     fn write_table(&self, write: &TableWrite<'_>) -> Result<(), DriverError> {
+        self.written.borrow_mut().push(write.file.to_owned());
         self.files
             .borrow_mut()
             .insert(write.file.to_owned(), write.table.groups.clone());
@@ -201,6 +229,30 @@ pub(crate) fn match_id(store: &MemoryStore) -> MatchId {
     store.match_id(DEMO)
 }
 
+pub(crate) fn stored_manifest(store: &MemoryStore) -> Manifest {
+    let json = store.manifests.borrow().get(&match_id(store)).cloned();
+    json.and_then(|json| manifest_from_json(&json).ok())
+        .expect("the import wrote a manifest")
+}
+
+/// The stored match as another build or another day left it.
+pub(crate) fn change_manifest(store: &MemoryStore, change: impl FnOnce(&mut Manifest)) {
+    let mut manifest = stored_manifest(store);
+    change(&mut manifest);
+    let json = manifest_json(&manifest);
+    store.manifests.borrow_mut().insert(match_id(store), json);
+}
+
+/// The names of the files in the stored match's folder.
+pub(crate) fn bundle_files(store: &MemoryStore) -> Vec<String> {
+    let folder = store.bundle_folder(match_id(store));
+    let files = store.files.borrow();
+    let in_folder = files.keys().filter(|file| file.starts_with(&folder));
+    in_folder
+        .filter_map(|file| Some(file.file_name()?.to_str()?.to_owned()))
+        .collect()
+}
+
 pub(crate) fn open_imported(store: &MemoryStore, tuning: &Tuning) -> OpenMatch {
     let ask = MatchAsk {
         match_id: match_id(store),
@@ -222,6 +274,7 @@ pub(crate) struct MemoryIndex {
     pub(crate) jobs: RefCell<Vec<JobRow>>,
     pub(crate) taken: RefCell<Vec<FileSeen>>,
     pub(crate) marks: RefCell<Vec<FlagMark>>,
+    pub(crate) stats: RefCell<Vec<(MatchId, MatchStats)>>,
 }
 
 impl IndexDriver for MemoryIndex {
@@ -246,7 +299,43 @@ impl IndexDriver for MemoryIndex {
     fn remove_match(&self, id: MatchId) -> Result<(), DriverError> {
         self.matches.borrow_mut().retain(|row| row.match_id != id);
         self.marks.borrow_mut().retain(|mark| mark.match_id != id);
+        self.stats.borrow_mut().retain(|(held, _)| *held != id);
         Ok(())
+    }
+
+    fn put_stats(&self, id: MatchId, stats: &MatchStats) -> Result<(), DriverError> {
+        let mut kept = self.stats.borrow_mut();
+        kept.retain(|(held, _)| *held != id);
+        kept.push((id, stats.clone()));
+        Ok(())
+    }
+
+    /// As the index sums them: over the matches, apart by kind and by the
+    /// stamp of the rule that measured the kind.
+    fn stat_totals(&self, player: SteamId) -> Result<Vec<StatTotal>, DriverError> {
+        let mut totals: Vec<StatTotal> = Vec::new();
+        for (_, stats) in self.stats.borrow().iter() {
+            let theirs = stats.measured.iter().filter(|stat| stat.steam_id == player);
+            for stat in theirs {
+                let made = stats.made_with.iter().find(|made| made.rule == stat.rule);
+                let stamp = made.map(|made| made.stamp.clone()).unwrap_or_default();
+                let same = |total: &StatTotal| total.kind == stat.kind && total.stamp == stamp;
+                let at = totals.iter().position(same).unwrap_or_else(|| {
+                    totals.push(StatTotal {
+                        kind: stat.kind,
+                        stamp,
+                        part: 0,
+                        whole: 0,
+                        matches: 0,
+                    });
+                    totals.len() - 1
+                });
+                totals[at].part += u64::from(stat.part);
+                totals[at].whole += u64::from(stat.whole);
+                totals[at].matches += 1;
+            }
+        }
+        Ok(totals)
     }
 
     fn put_marks(&self, id: MatchId, marks: &[FlagMark]) -> Result<(), DriverError> {
