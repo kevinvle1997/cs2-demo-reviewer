@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, Language, MatchId, MatchRow, MistakeCount, SteamId,
-    UpNext, Words, flag_rates, focus_plan_for, focus_progress, judged_in, map_title,
+    UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress, judged_in, map_title,
     mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
 };
-use csmango_feature_review::flag_title;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     AnyElement, App, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement,

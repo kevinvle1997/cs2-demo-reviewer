@@ -3,10 +3,10 @@ use std::iter::successors;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange,
-    Language, Words, focus_plan_for, focus_progress, recurring_habits, spot_title, suggest_focus,
-    words_in,
+    Language, Words, flag_title, focus_plan_for, focus_progress, recurring_habits, spot_title,
+    suggest_focus, words_in,
 };
-use csmango_feature_habits::{FocusLines, flag_name, focus_lines};
+use csmango_feature_habits::{FocusLines, focus_lines};
 use csmango_feature_review::flag_after;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -173,7 +173,10 @@ impl FocusPanel {
 
     fn flag_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let name = |flag: Option<Flag>| {
-            flag.map_or_else(|| "No flag".to_owned(), |flag| flag_name(flag, &self.words))
+            flag.map_or_else(
+                || "No flag".to_owned(),
+                |flag| flag_title(flag, &self.words),
+            )
         };
         let choices: Vec<(Option<Flag>, String)> = std::iter::once(None)
             .chain(successors(flag_after(None), |flag| flag_after(Some(*flag))).map(Some))
@@ -329,7 +332,7 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
             style::column()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_sm().child(flag_name(habit.flag, words)))
+                .child(div().text_sm().child(flag_title(habit.flag, words)))
                 .child(style::note(spot_title(&habit.spot), cx).text_size(style::CAPTION)),
         )
         .child(style::digits(format!("{}×", habit.times), cx).text_sm())

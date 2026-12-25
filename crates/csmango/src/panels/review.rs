@@ -4,15 +4,15 @@ use std::rc::Rc;
 
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Language, NOT_ON_ME, NotOnMe, OpenMatch, PlayerFact,
-    SettingsChange, SteamId, Verdict, Words, flag_topic, shows, words_in,
+    FindingFilter, Flag, FlagTopic, Language, ListStep, NOT_ON_ME, NotOnMe, OpenMatch, PlayerFact,
+    SettingsChange, SteamId, Verdict, Words, flag_title, flag_topic, shows, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    FlagDetail, QueueLine, ReviewQueue, Step, flag_after, flag_detail, flag_title, flagged_rounds,
-    judge_request, judged_line, metric_lines, peek_lines, player_after, queue_line, reason_of,
-    set_aside_findings, verdict_of,
+    FlagDetail, QueueLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge_request,
+    judged_line, metric_lines, peek_lines, player_after, queue_line, reason_of, set_aside_findings,
+    verdict_of,
 };
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -312,7 +312,7 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    pub(crate) fn step(&mut self, step: Step, cx: &mut Context<Self>) {
+    pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
         let to = self.queue.as_mut().and_then(|queue| queue.step(step));
         if let Some(place) = self.queue.as_ref().and_then(ReviewQueue::place) {
             self.scroll.scroll_to_item(place);
@@ -579,7 +579,7 @@ impl ReviewPanel {
 
     fn next_button(id: &'static str, label: &'static str, cx: &Context<Self>) -> Button {
         style::main_button(id, label)
-            .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Next, cx)))
+            .on_click(cx.listener(|panel, _, _, cx| panel.step(ListStep::Next, cx)))
     }
 
     fn open_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
@@ -823,7 +823,7 @@ impl ReviewPanel {
 
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let back = style::quiet_button("previous-flag", "Back")
-            .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Previous, cx)));
+            .on_click(cx.listener(|panel, _, _, cx| panel.step(ListStep::Previous, cx)));
         let actions = style::row()
             .w_full()
             .pt_4()

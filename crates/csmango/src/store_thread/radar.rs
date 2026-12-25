@@ -3,8 +3,9 @@ use std::thread;
 use std::time::Instant;
 
 use csmango_driver_download::open_download_driver;
-use csmango_engine::{LogEvent, MatchRow, RadarImage, radar_file_name};
-use csmango_feature_replay::FetchRadarImagesController;
+use csmango_engine::{
+    LogEvent, MatchRow, Problem, RadarImage, fetch_radar_images, radar_file_name,
+};
 
 use crate::log_file::append_log;
 
@@ -43,11 +44,8 @@ impl Store {
         thread::spawn(move || {
             let started = Instant::now();
             let download = open_download_driver();
-            let controller = FetchRadarImagesController {
-                download: download.as_ref(),
-            };
             let fetch = RadarFetch {
-                fetched: controller.fetch().map(|reply| reply.value),
+                fetched: fetch_radar_images(download.as_ref()).map_err(Problem::from),
                 took: started.elapsed(),
             };
             let _ = work.send(StoreMessage::RadarImagesFetched(fetch));

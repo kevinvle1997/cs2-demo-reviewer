@@ -29,13 +29,12 @@ use csmango_engine::{
     MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
     RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId, StoreDrivers,
     TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, change_kept, problem_message,
-    read_kept, times_measured, words_in,
+    read_kept, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
-use csmango_feature_habits::kept_marks;
 use csmango_feature_import::jobs_at_start;
 use csmango_feature_library::ListMatchesController;
-use csmango_feature_replay::{OpenMatchController, Opened, load_round};
+use csmango_feature_replay::{OpenMatchController, Opened};
 use csmango_feature_review::{JudgeRequest, judge};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
@@ -481,14 +480,14 @@ impl Store {
                     self.say(&Problem::from(error));
                 }
             }
-            StoreRequest::LoadRound(request) => match load_round(request, self.store()) {
+            StoreRequest::LoadRound(request) => match stored_round(request, self.store()) {
                 Ok(ticks) => self.tell(StoreEvent::Round {
                     request,
                     ticks: Box::new(ticks),
                 }),
-                Err(problem) => {
+                Err(failed) => {
                     self.tell(StoreEvent::RoundNotRead(request));
-                    self.say(&problem);
+                    self.say(&Problem::from(failed));
                 }
             },
         }
@@ -578,7 +577,7 @@ impl Store {
         let Some(me) = self.me else {
             return self.tell(StoreEvent::Marks(Vec::new()));
         };
-        match kept_marks(self.index.as_ref(), me) {
+        match self.index.marks_of(me).map_err(Problem::from) {
             Ok(marks) => self.tell(StoreEvent::Marks(marks)),
             Err(problem) => self.say(&problem),
         }

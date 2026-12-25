@@ -4,12 +4,11 @@ use std::time::Instant;
 
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, Settings, SettingsChange,
-    change_settings, read_settings, stale_in_index, stored_match, todays_analysis,
+    IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, RULES, Settings, SettingsChange,
+    change_settings, read_settings, run_rules, stale_in_index, stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
-use csmango_feature_review::retuned;
 
 use super::imports::{PlacesForWorker, failure_of, worker_program};
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
@@ -103,7 +102,7 @@ impl Store {
             }
         }
         let facts = self.open.facts.as_ref().expect("the facts were just read");
-        let run = retuned(facts, &self.tuning);
+        let run = run_rules(RULES, facts, &self.tuning);
         self.tell(StoreEvent::RetunedFindings(Box::new(RetunedFindings {
             match_id,
             findings: run.findings,

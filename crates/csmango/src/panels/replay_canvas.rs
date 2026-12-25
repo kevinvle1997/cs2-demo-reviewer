@@ -6,7 +6,7 @@ use csmango_engine::{
     BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, PlayerSlot,
     ScreenPos, Side, SpotMarks, stack_labels,
 };
-use csmango_feature_replay::{Replay, ReplayPaint};
+use csmango_feature_replay::Replay;
 use gpui_kit::{
     App, BorderStyle, Bounds, Corners, FontWeight, Hsla, PathBuilder, Pixels, Point, RenderImage,
     ShapedLine, SharedString, TextAlign, TextRun, Window, fill, point, px, quad, size,
@@ -74,7 +74,7 @@ pub(crate) fn paint_replay(
         height: bounds.size.height.as_f32(),
     });
     let mut draw_list = job.draw_list.borrow_mut();
-    replay.fill(&ReplayPaint { view: &view }, &mut draw_list);
+    replay.fill(&view, &mut draw_list);
     let radar = square(
         bounds.origin,
         draw_list.radar.top_left,

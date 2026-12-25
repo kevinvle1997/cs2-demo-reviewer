@@ -1,5 +1,4 @@
 use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title};
-use csmango_feature_review::Step;
 use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 
 use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
@@ -24,13 +23,6 @@ const PALETTE_SCOPES: [Scope; 6] = [
 const LOOKS: [ThemeChoice; 3] = [ThemeChoice::System, ThemeChoice::Cream, ThemeChoice::Night];
 
 const NO_FILE_DIALOG: &str = "File picker failed. Drop the demo here.";
-
-fn queue_step(step: ListStep) -> Step {
-    match step {
-        ListStep::Next => Step::Next,
-        ListStep::Previous => Step::Previous,
-    }
-}
 
 fn entry(label: impl Into<SharedString>, run: AppCommand) -> PaletteEntry {
     PaletteEntry {
@@ -246,7 +238,7 @@ impl Workspace {
             Screen::Matches => library.list.update(cx, |list, cx| list.step(step, cx)),
             Screen::Review => library
                 .review
-                .update(cx, |review, cx| review.step(queue_step(step), cx)),
+                .update(cx, |review, cx| review.step(step, cx)),
             Screen::Deaths => library.clips.update(cx, |clips, cx| clips.step(step, cx)),
             Screen::Peeks => library.peeks.update(cx, |peeks, cx| peeks.step(step, cx)),
             Screen::Home
