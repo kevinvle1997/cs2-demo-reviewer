@@ -5,9 +5,9 @@ mod filters;
 
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
-    FlagMark, ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, judged_in,
-    map_title, matches_shown, my_record, place_after, short_day, up_next,
+    FlagMark, ImportStage, JobRow, JobState, JudgedCounts, ListStep, MatchEnd, MatchId, MatchQuery,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, map_title,
+    matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
@@ -20,7 +20,7 @@ use gpui_kit::{
 use crate::radar_image::decode_small_then;
 use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
-use crate::user_state::{SettingsChanged, UserState};
+use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
 const SENTENCES_SHOWN: usize = 3;
@@ -55,6 +55,9 @@ pub(crate) struct LibraryPanel {
     map_art: BTreeMap<String, Arc<RenderImage>>,
     user: Entity<UserState>,
     marks: Vec<FlagMark>,
+    /// Worked out when a mark or a judgment changes, since every row of
+    /// every list reads it at every draw.
+    judged: JudgedCounts,
     arrived: Option<(MatchId, u32)>,
     arrivals: u32,
 }
@@ -63,6 +66,10 @@ impl LibraryPanel {
     pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
         store.ask(StoreRequest::ListMatches);
         cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        cx.subscribe(&user, |list, _, _: &JudgmentsChanged, cx| {
+            list.count_judged(cx)
+        })
+        .detach();
         cx.subscribe(&user, |list, user, changed: &SettingsChanged, cx| {
             if user.read(cx).settings().my_steam_id != changed.before.my_steam_id {
                 list.refresh_shown(cx);
@@ -84,6 +91,7 @@ impl LibraryPanel {
             map_art: BTreeMap::new(),
             user,
             marks: Vec::new(),
+            judged: JudgedCounts::default(),
             arrived: None,
             arrivals: 0,
         }
@@ -91,7 +99,17 @@ impl LibraryPanel {
 
     pub(crate) fn show_marks(&mut self, marks: Vec<FlagMark>, cx: &mut Context<Self>) {
         self.marks = marks;
+        self.count_judged(cx);
         cx.notify();
+    }
+
+    fn count_judged(&mut self, cx: &App) {
+        self.judged = JudgedCounts::of(&self.marks, self.user.read(cx).judgments());
+    }
+
+    /// How many of the user's flags in each match have a verdict.
+    pub(crate) fn judged(&self) -> &JudgedCounts {
+        &self.judged
     }
 
     /// The user's flags across the library; `None` until the user is known.
@@ -107,10 +125,6 @@ impl LibraryPanel {
 
     fn me(&self, cx: &App) -> Option<SteamId> {
         self.user.read(cx).settings().my_steam_id
-    }
-
-    fn judgments<'a>(&self, cx: &'a App) -> &'a Judgments {
-        self.user.read(cx).judgments()
     }
 
     pub(crate) fn matches(&self) -> &[MatchRow] {
@@ -138,8 +152,7 @@ impl LibraryPanel {
         let Some(rows) = self.matches.as_deref() else {
             return;
         };
-        let next =
-            up_next(rows, self.me(cx), self.judgments(cx)).and_then(|next| rows.get(next.row));
+        let next = up_next(rows, self.me(cx), &self.judged).and_then(|next| rows.get(next.row));
         if let Some(row) = next {
             self.store.ask(StoreRequest::OpenMatch(row.match_id));
         }
@@ -264,7 +277,7 @@ impl LibraryPanel {
 
     fn up_next_card(&self, cx: &Context<Self>) -> Option<Div> {
         let matches = self.matches.as_deref().filter(|rows| !rows.is_empty())?;
-        let Some(next) = up_next(matches, self.me(cx), self.judgments(cx)) else {
+        let Some(next) = up_next(matches, self.me(cx), &self.judged) else {
             return Some(caught_up_card(cx));
         };
         let row = &matches[next.row];
@@ -399,7 +412,7 @@ impl LibraryPanel {
         } else {
             flags.text_color(style::quiet_color(cx))
         };
-        let judged = judged_in(self.judgments(cx), row.match_id, line);
+        let judged = self.judged.in_match(row.match_id, line.steam_id);
         vec![
             cell(RESULT_COLUMN_WIDTH).child(result(row, line, cx)),
             cell(KD_COLUMN_WIDTH).child(kills_deaths(line.kills.into(), line.deaths.into(), cx)),
@@ -486,7 +499,7 @@ impl LibraryPanel {
             .matches
             .as_deref()
             .filter(|matches| !matches.is_empty())?;
-        let Some(record) = my_record(matches, self.me(cx), self.judgments(cx)) else {
+        let Some(record) = my_record(matches, self.me(cx), &self.judged) else {
             return Some(style::note(
                 "Press This is me in Review to see your stats.",
                 cx,

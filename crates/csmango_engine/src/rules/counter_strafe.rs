@@ -2,11 +2,12 @@ use crate::constants::ACCURATE_SPEED_SHARE;
 use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, count_evidence, evidence_against, player_evidence, units_measure,
+    EvidenceKind, Finding, Flag, FlagTopic, count_evidence, evidence_against, player_evidence,
+    units_measure,
 };
 use crate::metric::{Metric, MetricKind, metric_per_player};
 use crate::model::{LostDuel, MatchModel};
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 use crate::weapons::WeaponClass;
@@ -40,7 +41,7 @@ static SPEC: RuleSpec = RuleSpec {
     key: "counter_strafe",
     version: 1,
     reads: &READS,
-    flags: &[Flag::ShotWhileMoving],
+    flags: &[FlagSpec::mistake(Flag::ShotWhileMoving, FlagTopic::Aim, 3.0).in_a_fight()],
     thresholds: &THRESHOLDS,
     metrics: &[MetricKind::AccurateSpeedShots],
 };

@@ -8,6 +8,9 @@ use csmango_engine::{BackupPlan, DriverError, Reason, SettingsDriver, backup_pla
 
 const SETTINGS_FILE: &str = "settings.json";
 const JUDGMENTS_FILE: &str = "judgments.json";
+/// The judgments as they were before each was rewritten to name its flag
+/// by a tick. Written once and left alone.
+const JUDGMENTS_BEFORE_TICKS_FILE: &str = "judgments.before-ticks.json";
 const NOTES_FILE: &str = "notes.json";
 const HABITS_FILE: &str = "habits.json";
 const CLIP_QUEUE_FILE: &str = "clip_queue.json";
@@ -35,6 +38,10 @@ pub fn settings_file(data_folder: &Path) -> PathBuf {
 
 pub fn open_judgments_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     open_kept_file(&data_folder.join(JUDGMENTS_FILE))
+}
+
+pub fn open_judgments_before_ticks_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
+    open_kept_file(&data_folder.join(JUDGMENTS_BEFORE_TICKS_FILE))
 }
 
 pub fn open_notes_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {

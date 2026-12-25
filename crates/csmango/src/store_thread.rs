@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, hold_instance_lock, open_clip_queue_driver, open_habits_driver,
-    open_judgments_driver, open_machine_driver, open_notes_driver, open_settings_driver, show_file,
-    write_failure_down,
+    open_judgments_before_ticks_driver, open_judgments_driver, open_machine_driver,
+    open_notes_driver, open_settings_driver, show_file, write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
@@ -31,7 +31,7 @@ use csmango_engine::{
     LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem,
     RadarImage, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId,
     StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, change_kept,
-    problem_message, read_kept, stored_round, times_measured, words_in,
+    problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_import::jobs_at_start;
@@ -305,6 +305,9 @@ struct Store {
     /// The settings did not read and the user was told: the clock's ticks
     /// skip their work without saying it every 30 seconds.
     settings_unread_said: bool,
+    /// A judgment read at the start names its flag by a place in a list,
+    /// as builds before ticks wrote it.
+    judgments_to_name: bool,
     catch_up: CatchUp,
     times: StoreTimes,
     work: Sender<StoreMessage>,
@@ -316,6 +319,7 @@ struct Store {
 struct UserFiles {
     settings: Box<dyn SettingsDriver>,
     judgments: Box<dyn SettingsDriver>,
+    judgments_before_ticks: Box<dyn SettingsDriver>,
     notes: Box<dyn SettingsDriver>,
     habits: Box<dyn SettingsDriver>,
     clip_queue: Box<dyn SettingsDriver>,
@@ -326,6 +330,7 @@ impl UserFiles {
         Self {
             settings: open_settings_driver(data_folder),
             judgments: open_judgments_driver(data_folder),
+            judgments_before_ticks: open_judgments_before_ticks_driver(data_folder),
             notes: open_notes_driver(data_folder),
             habits: open_habits_driver(data_folder),
             clip_queue: open_clip_queue_driver(data_folder),
@@ -456,6 +461,7 @@ impl Store {
             tuning: Tuning::default(),
             me: None,
             settings_unread_said: false,
+            judgments_to_name: false,
             catch_up: CatchUp::default(),
             times: StoreTimes {
                 tally: TimeTally::default(),
@@ -485,10 +491,6 @@ impl Store {
         }
         if let Some(settings) = self.settings_or_say() {
             self.settings_changed(settings);
-        }
-        match read_kept::<Judgments>(self.files.judgments.as_ref()) {
-            Ok(judgments) => self.tell(StoreEvent::Judgments(judgments)),
-            Err(problem) => self.say(&problem),
         }
         self.tell_user_data();
         self.read_the_clip_queue();
@@ -648,6 +650,7 @@ impl Store {
                 for said in reply.sentences {
                     self.tell(StoreEvent::Said(said));
                 }
+                self.name_judgments_by_tick();
             }
             Err(problem) => self.say(&problem),
         }

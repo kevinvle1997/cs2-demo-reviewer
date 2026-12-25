@@ -2,10 +2,10 @@ use crate::constants::TICKS_PER_SECOND;
 use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
+    EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, evidence_against, seconds_measure,
 };
 use crate::model::LostDuel;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 pub(crate) struct WhiffedDuel;
@@ -24,7 +24,7 @@ static SPEC: RuleSpec = RuleSpec {
     key: "whiffed_duel",
     version: 1,
     reads: &READS,
-    flags: &[Flag::WhiffedDuel],
+    flags: &[FlagSpec::mistake(Flag::WhiffedDuel, FlagTopic::Aim, 4.0).in_a_fight()],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

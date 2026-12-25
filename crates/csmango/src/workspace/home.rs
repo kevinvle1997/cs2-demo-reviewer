@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
 use csmango_engine::{
-    Flag, FlagRate, FocusProgress, Habit, Language, MatchId, MatchRow, MistakeCount, SteamId,
-    UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress, judged_in, map_title,
+    Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
+    SteamId, UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress, map_title,
     mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
 };
 use gpui_kit::component::ActiveTheme as _;
@@ -40,6 +40,7 @@ const MAP_NAME_WIDTH: f32 = 90.0;
 
 struct Board<'a> {
     rows: &'a [MatchRow],
+    judged: &'a JudgedCounts,
     me: Option<SteamId>,
     rates: Vec<FlagRate>,
     mistakes: Vec<MistakeCount>,
@@ -68,6 +69,7 @@ impl<'a> Board<'a> {
             .unwrap_or_default();
         Self {
             rows,
+            judged: list.judged(),
             me,
             rates,
             mistakes,
@@ -95,7 +97,7 @@ impl Workspace {
             .child(
                 tile_row()
                     .child(self.focus_tile(library, &board, cx))
-                    .child(record_tile(library, &board, cx)),
+                    .child(record_tile(&board, cx)),
             );
         let top = tile_row()
             .child(self.up_next_tile(library, &board, cx))
@@ -125,8 +127,7 @@ impl Workspace {
         if board.rows.is_empty() {
             return tile.child(empty_library(cx));
         }
-        let judgments = library.user.read(cx).judgments();
-        let Some(next) = up_next(board.rows, board.me, judgments) else {
+        let Some(next) = up_next(board.rows, board.me, board.judged) else {
             return tile.child(caught_up(cx));
         };
         let row = &board.rows[next.row];
@@ -269,7 +270,6 @@ impl Workspace {
     }
 
     fn recent_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
-        let judgments = library.user.read(cx).judgments();
         let rows = board
             .rows
             .iter()
@@ -280,7 +280,7 @@ impl Workspace {
                 let match_id = row.match_id;
                 recent_row(place, row, cx)
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
-                    .child(how_it_went(row, board.me, judgments, cx))
+                    .child(how_it_went(row, board, cx))
             });
         let all = style::small(style::ghost_button("home-recent-all", "All matches")).on_click(
             cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
@@ -359,17 +359,12 @@ fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div>
         )
 }
 
-fn how_it_went(
-    row: &MatchRow,
-    me: Option<SteamId>,
-    judgments: &csmango_engine::Judgments,
-    cx: &App,
-) -> Div {
-    let (result, progress) = match row.line_of(me) {
-        Some(line) => (
-            result(row, line, cx),
-            reviewed(judged_in(judgments, row.match_id, line), line.flags, cx),
-        ),
+fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
+    let (result, progress) = match row.line_of(board.me) {
+        Some(line) => {
+            let judged = board.judged.in_match(row.match_id, line.steam_id);
+            (result(row, line, cx), reviewed(judged, line.flags, cx))
+        }
         None => (style::score(row.score.team_a, row.score.team_b, cx), div()),
     };
     style::row()
@@ -593,7 +588,7 @@ fn big_number(text: String, cx: &App) -> Div {
         .line_height(px(38.))
 }
 
-fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
+fn record_tile(board: &Board<'_>, cx: &App) -> Div {
     let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
     let played: Vec<MatchRow> = board
         .rows
@@ -601,8 +596,7 @@ fn record_tile(library: &Library, board: &Board<'_>, cx: &App) -> Div {
         .filter(|row| board.rates.iter().any(|rate| rate.match_id == row.match_id))
         .cloned()
         .collect();
-    let judgments = library.user.read(cx).judgments();
-    let Some(record) = my_record(&played, board.me, judgments) else {
+    let Some(record) = my_record(&played, board.me, board.judged) else {
         return tile
             .child(style::group_label("Your record", cx))
             .child(style::note("Shows once you press This is me.", cx));

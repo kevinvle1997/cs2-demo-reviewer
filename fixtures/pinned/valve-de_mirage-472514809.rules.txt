@@ -1,0 +1,13 @@
+counter_strafe v1 at 0.34,0.5 | shot_while_moving=4 accurate_speed_shots=126/264 | dd8e245378b6c0c9
+crosshair_far v1 at 45 | crosshair_far=19 | 18acc26b165555ba
+died_flashed v1 at 0.5 | died_flashed=4 | 6e726399a9634948
+no_effect_utility v1 at 1.1,1 | flash_no_effect=5 he_no_effect=11 | 9b3842ca9a1533d7
+off_guard v1 | died_grenade_out=3 | c9eb787f762adf93
+peeks v1 at 80,0.75 | jiggle_shot_at=0/0 jiggle_fights_won=0/0 jiggle_fights_lost=0/0 jiggle_stopped=0/0 tight_swing_shot_at=2/10 tight_swing_fights_won=0/4 tight_swing_fights_lost=2/4 tight_swing_stopped=2/3 wide_swing_shot_at=0/5 wide_swing_fights_won=0/1 wide_swing_fights_lost=0/1 wide_swing_stopped=0/1 | 51924bf46821e362
+places v1 | flags_with_a_place=115 | a2451fd62e52fd01
+repeated_death_spot v2 at 250,400,3 | repeated_death_spot=5 | 14ac17800b139c95
+spray_control v1 at 5,1.5,3 | spray_drift=2 first_bullet_hits=56/81 spray_hits=25/72 | 002da1d4a8ca9398
+team_flash v1 at 1.1 | team_flash=3 team_flash_death=0 | 476bf5ad6f723689
+untraded_death v1 at 5,750 | untraded_death_isolated=14 untraded_death_teammate_close=34 | 84cf3b2def641507
+unused_utility v1 at 2 | died_with_utility=9 | 5fe4c731eab54b6b
+whiffed_duel v1 at 3 | whiffed_duel=2 | 6d36fe5544451e34

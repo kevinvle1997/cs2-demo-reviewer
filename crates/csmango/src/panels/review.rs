@@ -67,7 +67,7 @@ struct ShownFlag {
     line: QueueLine,
     said: Option<Verdict>,
     detail: FlagDetail,
-    topic: FlagTopic,
+    topic: Option<FlagTopic>,
 }
 
 const TILES_A_ROW: usize = 3;
@@ -514,7 +514,11 @@ impl ReviewPanel {
             is_chosen: filter.flag.is_none(),
         };
         let kinds = successors(flag_after(None), |flag| flag_after(Some(*flag)))
-            .filter(|flag| filter.topic.is_none_or(|topic| flag_topic(*flag) == topic))
+            .filter(|flag| {
+                filter
+                    .topic
+                    .is_none_or(|topic| flag_topic(*flag) == Some(topic))
+            })
             .map(|flag| FilterChoice {
                 label: flag_title(flag, &self.words).into(),
                 filter: FindingFilter {
@@ -978,11 +982,13 @@ fn byline(line: &QueueLine) -> String {
     format!("{} · Round {} · {}", line.who, line.round, line.clock)
 }
 
-fn topic_color(topic: FlagTopic, cx: &App) -> Hsla {
+/// A mistake is marked in its topic's colour. A good play has no topic.
+fn topic_color(topic: Option<FlagTopic>, cx: &App) -> Hsla {
     match topic {
-        FlagTopic::Positioning => style::flag_color(cx),
-        FlagTopic::Utility => style::warn_color(cx),
-        FlagTopic::Aim => style::side_color(csmango_engine::Side::Ct, cx),
+        Some(FlagTopic::Positioning) => style::flag_color(cx),
+        Some(FlagTopic::Utility) => style::warn_color(cx),
+        Some(FlagTopic::Aim) => style::side_color(csmango_engine::Side::Ct, cx),
+        None => style::good_color(cx),
     }
 }
 

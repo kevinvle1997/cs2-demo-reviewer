@@ -4,7 +4,6 @@ use crate::constants::{
 };
 use crate::engagements::{Engagement, crosshair_off, round_engagements};
 use crate::facts::RoundTicks;
-use crate::finding::{EvidenceKind, Finding, Flag, Measure};
 use crate::shots::{AimRound, Shot, round_shots};
 use crate::types::{PlayerSlot, Tick};
 
@@ -13,44 +12,6 @@ pub struct AimAsk {
     pub player: PlayerSlot,
     pub tick: Tick,
     pub opponent: Option<PlayerSlot>,
-}
-
-pub fn aim_ask(finding: &Finding) -> Option<AimAsk> {
-    let is_about_a_fight = match finding.flag {
-        Flag::ShotWhileMoving
-        | Flag::SprayDrift
-        | Flag::CrosshairFar
-        | Flag::WhiffedDuel
-        | Flag::UntradedDeathIsolated
-        | Flag::UntradedDeathTeammateClose => true,
-        Flag::TeamFlash
-        | Flag::TeamFlashDeath
-        | Flag::FlashNoEffect
-        | Flag::HeNoEffect
-        | Flag::RepeatedDeathSpot
-        | Flag::DiedFlashed
-        | Flag::DiedWithUtility
-        | Flag::DiedGrenadeOut => false,
-    };
-    let opponent = finding.evidence.iter().find_map(|evidence| {
-        let names_them = matches!(evidence.what, EvidenceKind::Killer | EvidenceKind::Target);
-        match &evidence.value {
-            Measure::Player(slot) if names_them => Some(*slot),
-            Measure::Player(_)
-            | Measure::Millis(_)
-            | Measure::Units(_)
-            | Measure::Count(_)
-            | Measure::Health(_)
-            | Measure::Text(_)
-            | Measure::Rounds(_)
-            | Measure::Degrees(_) => None,
-        }
-    });
-    is_about_a_fight.then_some(AimAsk {
-        player: finding.player,
-        tick: finding.tick,
-        opponent,
-    })
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

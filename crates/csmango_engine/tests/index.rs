@@ -2,11 +2,11 @@ mod common;
 
 use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id, open_imported};
 use csmango_engine::{
-    Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchEnd,
-    MatchId, MatchRow, OpenMatch, PlayerLine, Score, ScoreFacts, ScoreLine, SteamId, Team, UNTUNED,
-    UnixMillis, Verdict, demos_without_a_match, flag_rates, give_up_on_demo, index_match,
-    mistakes_by_kind, my_record, plan_index, refresh_index, scoreboard, stale_in_index,
-    todays_analysis, usual_rate,
+    Flag, FlagMark, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, JudgedCounts, Judgment,
+    Judgments, MatchEnd, MatchId, MatchRow, OpenMatch, PlayerLine, Score, ScoreFacts, ScoreLine,
+    Side, SteamId, Team, Tick, UNTUNED, UnixMillis, Verdict, demos_without_a_match, flag_rates,
+    give_up_on_demo, index_match, mistakes_by_kind, my_record, plan_index, refresh_index,
+    scoreboard, stale_in_index, todays_analysis, up_next, usual_rate,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
@@ -215,26 +215,54 @@ fn my_matches() -> [MatchRow; 4] {
     ]
 }
 
-fn two_judged() -> Judgments {
-    let judged = |round: u16| Judgment {
+fn my_mark(round: u16, tick: i32) -> FlagMark {
+    FlagMark {
+        match_id: MatchId([1; 32]),
+        steam_id: SteamId(7),
+        flag: Flag::TeamFlash,
+        round,
+        event: 0,
+        tick: Tick(tick),
+        side: Side::T,
+        place: String::new(),
+    }
+}
+
+fn my_judgment(round: u16, tick: i32) -> Judgment {
+    Judgment {
         match_id: MatchId([1; 32]),
         flag: Flag::TeamFlash,
         player: SteamId(7),
         round,
         event: 0,
+        tick: Some(Tick(tick)),
         verdict: Verdict::Right,
         evidence: Vec::new(),
         reason: None,
-    };
-    Judgments {
-        judged: vec![judged(3), judged(5)],
     }
+}
+
+/// The first match's four flags, two of them judged, and a third verdict
+/// on a flag of round 9 that is no longer raised.
+fn two_judged() -> JudgedCounts {
+    let marks = [
+        my_mark(3, 300),
+        my_mark(5, 500),
+        my_mark(5, 590),
+        my_mark(8, 800),
+    ];
+    let judgments = Judgments::from(vec![
+        my_judgment(3, 300),
+        my_judgment(5, 502),
+        my_judgment(9, 900),
+    ]);
+    JudgedCounts::of(&marks, &judgments)
 }
 
 #[test]
 fn the_users_record_counts_only_the_matches_they_played_in() {
-    let (rows, judgments) = (my_matches(), two_judged());
-    let record = my_record(&rows, Some(SteamId(7)), &judgments).expect("the user played");
+    let (rows, judged) = (my_matches(), two_judged());
+    let record = my_record(&rows, Some(SteamId(7)), &judged).expect("the user played");
     assert_eq!(
         (record.won, record.lost, record.tied, record.ends.as_slice()),
         (
@@ -259,14 +287,37 @@ fn the_users_record_counts_only_the_matches_they_played_in() {
         "two of the first match's four flags are judged"
     );
     assert_eq!(
-        my_record(&rows, None, &judgments),
+        my_record(&rows, None, &judged),
         None,
         "no record without the user"
     );
     assert_eq!(
-        my_record(&rows, Some(SteamId(8)), &judgments),
+        my_record(&rows, Some(SteamId(8)), &judged),
         None,
         "nor for someone in none of the matches"
+    );
+}
+
+#[test]
+fn a_verdict_counts_where_it_names_a_flag_the_index_lists_and_nowhere_else() {
+    let judged = two_judged();
+    assert_eq!(
+        judged.in_match(MatchId([1; 32]), SteamId(7)),
+        2,
+        "the verdict two ticks off its flag counts, the one on a flag no longer raised does not, \
+         and the second flag of round 5 is not judged by its neighbour's verdict"
+    );
+    assert_eq!(
+        judged.in_match(MatchId([2; 32]), SteamId(7)),
+        0,
+        "nothing is judged in another match"
+    );
+    let rows = my_matches();
+    let next = up_next(&rows, Some(SteamId(7)), &judged).expect("flags are left");
+    assert_eq!(
+        (next.row, next.flags_left),
+        (0, Some(2)),
+        "the first match is up next with the two flags its verdicts do not name"
     );
 }
 
@@ -330,20 +381,19 @@ fn mistakes_count_only_the_users_my_mistake_verdicts_in_the_matches_asked() {
         player: SteamId(player),
         round: 1,
         event: u16::from(match_id),
+        tick: None,
         verdict,
         evidence: Vec::new(),
         reason: None,
     };
-    let judgments = Judgments {
-        judged: vec![
-            judged(1, Flag::TeamFlash, Verdict::Right, 7),
-            judged(1, Flag::ShotWhileMoving, Verdict::Right, 7),
-            judged(2, Flag::ShotWhileMoving, Verdict::Right, 7),
-            judged(2, Flag::DiedFlashed, Verdict::Wrong, 7),
-            judged(2, Flag::DiedFlashed, Verdict::Right, 8),
-            judged(3, Flag::DiedFlashed, Verdict::Right, 7),
-        ],
-    };
+    let judgments = Judgments::from(vec![
+        judged(1, Flag::TeamFlash, Verdict::Right, 7),
+        judged(1, Flag::ShotWhileMoving, Verdict::Right, 7),
+        judged(2, Flag::ShotWhileMoving, Verdict::Right, 7),
+        judged(2, Flag::DiedFlashed, Verdict::Wrong, 7),
+        judged(2, Flag::DiedFlashed, Verdict::Right, 8),
+        judged(3, Flag::DiedFlashed, Verdict::Right, 7),
+    ]);
     let counts = mistakes_by_kind(
         &judgments,
         SteamId(7),

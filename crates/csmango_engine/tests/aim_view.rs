@@ -222,7 +222,7 @@ fn finding(flag: Flag, event: u16) -> Finding {
         player: PlayerSlot(0),
         round: 3,
         event,
-        tick: Tick(500),
+        tick: Tick(500 + 100 * i32::from(event)),
         severity: 4.0,
         evidence: vec![Evidence {
             what: EvidenceKind::ShotsFired,

@@ -30,8 +30,9 @@ pub use recorder::{
     steam_folder_in, steam_libraries_in, steam_listed_in, steam_sign_ins,
 };
 pub use settings::{
-    back_up_user_data, open_clip_queue_driver, open_habits_driver, open_judgments_driver,
-    open_kept_file, open_notes_driver, open_settings_driver, settings_file,
+    back_up_user_data, open_clip_queue_driver, open_habits_driver,
+    open_judgments_before_ticks_driver, open_judgments_driver, open_kept_file, open_notes_driver,
+    open_settings_driver, settings_file,
 };
 pub use updater::start_updater;
 pub use video::{next_jpeg, open_video_driver};

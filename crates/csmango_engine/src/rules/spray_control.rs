@@ -1,11 +1,11 @@
 use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::{PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, count_evidence, degrees_measure, evidence, evidence_against,
-    player_evidence,
+    EvidenceKind, Finding, Flag, FlagTopic, count_evidence, degrees_measure, evidence,
+    evidence_against, player_evidence,
 };
 use crate::metric::{Metric, MetricKind, metric_per_player};
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 
@@ -47,7 +47,7 @@ static SPEC: RuleSpec = RuleSpec {
     key: "spray_control",
     version: 1,
     reads: &READS,
-    flags: &[Flag::SprayDrift],
+    flags: &[FlagSpec::mistake(Flag::SprayDrift, FlagTopic::Aim, 2.0).in_a_fight()],
     thresholds: &THRESHOLDS,
     metrics: &[MetricKind::FirstBulletHits, MetricKind::SprayHits],
 };

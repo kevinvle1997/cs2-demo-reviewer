@@ -145,6 +145,12 @@ pub(crate) const FLAG_LEAD_IN: Duration = Duration::from_secs(5);
 
 pub(crate) const SPRAY_GAP_TICKS: i32 = 16;
 
+/// A verdict names its flag by the tick of the event, and still names it
+/// when a later decode puts that event a few ticks off. Half the gap that
+/// starts a new spray: the closest two flags of one kind about one player
+/// can lie today, so a verdict never reaches the next one.
+pub const SAME_MOMENT_TICKS: u32 = 8;
+
 pub(crate) const TARGET_CONE_DEGREES: f32 = 10.0;
 
 pub(crate) const ENGAGEMENT_GAP_TICKS: i32 = 192;

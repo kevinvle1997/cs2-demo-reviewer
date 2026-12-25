@@ -1,9 +1,11 @@
 use rusqlite::Connection;
 
-/// Raised with every change to the tables below. An index file of an older
-/// version is emptied and filled again from the library. One a newer build
-/// wrote is not opened at all.
-const INDEX_VERSION: i64 = 4;
+/// Raised with every change to the tables below. An index file of the
+/// version before is brought up in place, since the jobs, the files taken
+/// from watched folders and the day each match was added are kept nowhere
+/// else. An older one is emptied and filled again from the library. One a
+/// newer build wrote is not opened at all.
+const INDEX_VERSION: i64 = 5;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -43,17 +45,30 @@ const TABLES: &str = "
         flags INTEGER NOT NULL,
         PRIMARY KEY (match_id, slot)
     ) STRICT;
+";
+
+const FLAG_MARKS: &str = "
     CREATE TABLE flag_marks (
         match_id TEXT NOT NULL,
         steam_id INTEGER NOT NULL,
         flag TEXT NOT NULL,
         round INTEGER NOT NULL,
         event INTEGER NOT NULL,
+        tick INTEGER NOT NULL,
         side INTEGER NOT NULL,
         place TEXT NOT NULL
     ) STRICT;
     CREATE INDEX flag_marks_by_match ON flag_marks (match_id);
     CREATE INDEX flag_marks_by_player ON flag_marks (steam_id);
+";
+
+/// Version 5 added `tick` to a mark. No row of version 4 holds one, so
+/// the marks start empty and every match is listed as never indexed: the
+/// engine then reads each from the library again, and the row keeps the
+/// day it was added.
+const FROM_VERSION_4: &str = "
+    DROP TABLE flag_marks;
+    UPDATE matches SET manifest_digest = '';
 ";
 
 const DROP_TABLES: &str = "
@@ -96,7 +111,16 @@ fn bring_tables_up_to_date(connection: &Connection) -> rusqlite::Result<()> {
     if version == INDEX_VERSION {
         return Ok(());
     }
-    connection.execute_batch(DROP_TABLES)?;
-    connection.execute_batch(TABLES)?;
-    connection.pragma_update(None, "user_version", INDEX_VERSION)
+    // One transaction: an upgrade cut short leaves the version it began
+    // with, tables and all, and begins again at the next start.
+    let changing = connection.unchecked_transaction()?;
+    if version == 4 {
+        changing.execute_batch(FROM_VERSION_4)?;
+    } else {
+        changing.execute_batch(DROP_TABLES)?;
+        changing.execute_batch(TABLES)?;
+    }
+    changing.execute_batch(FLAG_MARKS)?;
+    changing.pragma_update(None, "user_version", INDEX_VERSION)?;
+    changing.commit()
 }

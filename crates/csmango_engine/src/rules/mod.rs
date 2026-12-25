@@ -11,16 +11,21 @@ mod untraded_death;
 mod unused_utility;
 mod whiffed_duel;
 
-pub(crate) use counter_strafe::CounterStrafe;
-pub(crate) use crosshair_far::CrosshairFar;
-pub(crate) use died_flashed::DiedFlashed;
-pub(crate) use no_effect_utility::NoEffectUtility;
-pub(crate) use off_guard::OffGuard;
-pub(crate) use peeks::Peeks;
 pub use peeks::peek_limits;
-pub(crate) use repeated_death_spot::RepeatedDeathSpot;
-pub(crate) use spray_control::SprayControl;
-pub(crate) use team_flash::TeamFlash;
-pub(crate) use untraded_death::UntradedDeath;
-pub(crate) use unused_utility::UnusedUtility;
-pub(crate) use whiffed_duel::WhiffedDuel;
+
+use crate::rule::Rule;
+
+pub static RULES: &[&dyn Rule] = &[
+    &untraded_death::UntradedDeath,
+    &team_flash::TeamFlash,
+    &no_effect_utility::NoEffectUtility,
+    &repeated_death_spot::RepeatedDeathSpot,
+    &counter_strafe::CounterStrafe,
+    &spray_control::SprayControl,
+    &crosshair_far::CrosshairFar,
+    &whiffed_duel::WhiffedDuel,
+    &died_flashed::DiedFlashed,
+    &unused_utility::UnusedUtility,
+    &off_guard::OffGuard,
+    &peeks::Peeks,
+];

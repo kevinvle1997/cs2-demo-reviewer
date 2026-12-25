@@ -2,11 +2,11 @@ use crate::constants::TICKS_PER_SECOND;
 use crate::event_facts::{BLINDS, BlindFact};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, evidence_against, player_evidence, seconds_measure,
+    EvidenceKind, Finding, Flag, FlagTopic, evidence_against, player_evidence, seconds_measure,
 };
 use crate::model::Death;
 use crate::round_view::of_round;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 pub(crate) struct DiedFlashed;
@@ -29,7 +29,11 @@ static SPEC: RuleSpec = RuleSpec {
     key: "died_flashed",
     version: 1,
     reads: &READS,
-    flags: &[Flag::DiedFlashed],
+    flags: &[FlagSpec::mistake(
+        Flag::DiedFlashed,
+        FlagTopic::Positioning,
+        3.0,
+    )],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

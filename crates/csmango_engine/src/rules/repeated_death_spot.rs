@@ -1,9 +1,9 @@
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
+    EvidenceKind, Finding, Flag, FlagTopic, Measure, count_measure, evidence, evidence_against,
 };
 use crate::model::Death;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 /// A player dying in the same spot to the same angle again and again
@@ -46,7 +46,11 @@ static SPEC: RuleSpec = RuleSpec {
     key: "repeated_death_spot",
     version: 2,
     reads: &READS,
-    flags: &[Flag::RepeatedDeathSpot],
+    flags: &[FlagSpec::mistake(
+        Flag::RepeatedDeathSpot,
+        FlagTopic::Positioning,
+        4.0,
+    )],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

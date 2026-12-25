@@ -3,14 +3,20 @@ use std::fs;
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
     BombMoment, Flag, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence, Problem, RULES,
-    ScoreFacts, ScoreLine, Side, Site, Team, UNTUNED, demo_facts, demo_header, demo_outline,
-    run_rules, scoreboard,
+    RuleRun, SAME_MOMENT_TICKS, ScoreFacts, ScoreLine, Side, Site, Team, UNTUNED, demo_facts,
+    demo_header, demo_outline, run_rules, scoreboard,
 };
+
+mod pinned;
+
+use pinned::{Pinned, assert_the_rules_find_what_is_pinned};
 
 const VALVE_FIXTURE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../fixtures/cache/valve-de_mirage-472514809.dem"
 );
+
+const VALVE_FIXTURE_RULES: &str = "fixtures/pinned/valve-de_mirage-472514809.rules.txt";
 
 fn valve_fixture() -> Vec<u8> {
     fs::read(VALVE_FIXTURE).expect("the fixture is in fixtures/cache: run cargo xtask fixtures")
@@ -158,9 +164,6 @@ fn assert_the_aim_facts_are_there(facts: &MatchFacts) {
     );
 }
 
-/// Not ground truth: what the rules flag in this match at their
-/// default thresholds, pinned so that a change to a rule, to the model or
-/// to the decode that moves a flag has to say so here.
 fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
     let found = run_rules(RULES, facts, &UNTUNED);
     assert_eq!(
@@ -168,34 +171,37 @@ fn assert_the_rules_flag_what_they_flagged_before(facts: &MatchFacts) {
         Vec::<&str>::new(),
         "no rule breaks on a real match"
     );
-    let count = |flag: Flag| {
-        let of_kind = found.findings.iter().filter(|finding| finding.flag == flag);
-        of_kind.count()
+    let pinned = Pinned {
+        found: &found,
+        facts,
     };
-    assert_eq!(
-        [
-            count(Flag::UntradedDeathIsolated),
-            count(Flag::UntradedDeathTeammateClose),
-            count(Flag::TeamFlash),
-            count(Flag::TeamFlashDeath),
-            count(Flag::FlashNoEffect),
-            count(Flag::HeNoEffect),
-            count(Flag::RepeatedDeathSpot),
-            count(Flag::ShotWhileMoving),
-            count(Flag::SprayDrift),
-            count(Flag::CrosshairFar),
-            count(Flag::WhiffedDuel),
-            count(Flag::DiedFlashed),
-            count(Flag::DiedWithUtility),
-            count(Flag::DiedGrenadeOut),
-        ],
-        [14, 34, 3, 0, 5, 11, 5, 4, 2, 19, 2, 4, 9, 3],
-        "the flags of the match, by kind"
-    );
+    assert_the_rules_find_what_is_pinned(VALVE_FIXTURE_RULES, &pinned);
+    assert_no_verdict_could_name_two_flags(&found);
     assert_eq!(
         found,
         run_rules(RULES, facts, &UNTUNED),
         "a second run finds the same, in the same order"
+    );
+}
+
+/// A verdict names the flag of its kind, player and round that lies within
+/// `SAME_MOMENT_TICKS` of it, so two such flags have to lie more than
+/// twice that apart.
+fn assert_no_verdict_could_name_two_flags(found: &RuleRun) {
+    let flagged = found.findings.iter().chain(&found.highlights);
+    let mut moments: Vec<(Flag, PlayerSlot, u16, i32)> = flagged
+        .map(|flag| (flag.flag, flag.player, flag.round, flag.tick.0))
+        .collect();
+    moments.sort_unstable();
+    let within_reach_of_one = |pair: &&[(Flag, PlayerSlot, u16, i32)]| {
+        let (one, other) = (pair[0], pair[1]);
+        let of_one_kind = (one.0, one.1, one.2) == (other.0, other.1, other.2);
+        of_one_kind && one.3.abs_diff(other.3) <= 2 * SAME_MOMENT_TICKS
+    };
+    let too_close: Vec<_> = moments.windows(2).filter(within_reach_of_one).collect();
+    assert!(
+        too_close.is_empty(),
+        "one verdict could name both flags of each pair: {too_close:?}"
     );
 }
 

@@ -1,37 +1,20 @@
 use std::cmp::Ordering;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use crate::aim_view::AimAsk;
 use crate::bundle::RuleStamp;
 use crate::constants::{FLAG_LEAD_IN, LOST_ROUND_WEIGHT, TICKS_PER_SECOND};
 use crate::facts::{MatchFacts, RoundFact};
-use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, flag_topic};
+use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence};
 use crate::metric::Metric;
 use crate::model::match_model;
 use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
-use crate::rule::{Rule, RuleInput};
-use crate::rules::{
-    CounterStrafe, CrosshairFar, DiedFlashed, NoEffectUtility, OffGuard, Peeks, RepeatedDeathSpot,
-    SprayControl, TeamFlash, UntradedDeath, UnusedUtility, WhiffedDuel,
-};
+use crate::rule::{FlagKind, FlagSpec, Rule, RuleInput, RuleSpec};
+use crate::rules::RULES;
 use crate::scoreboard::PlayerRound;
 use crate::tuning::{Tuning, rule_limits};
 use crate::types::{PlayerSlot, Tick};
-
-pub static RULES: &[&dyn Rule] = &[
-    &UntradedDeath,
-    &TeamFlash,
-    &NoEffectUtility,
-    &RepeatedDeathSpot,
-    &CounterStrafe,
-    &SprayControl,
-    &CrosshairFar,
-    &WhiffedDuel,
-    &DiedFlashed,
-    &UnusedUtility,
-    &OffGuard,
-    &Peeks,
-];
 
 pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
     let stamp = |rule: &&dyn Rule| RuleStamp {
@@ -54,8 +37,44 @@ const PLACES_STAMP: &str = "places";
 const PLACES_VERSION: u16 = 1;
 
 pub fn rule_of(flag: Flag, rules: &[&dyn Rule]) -> Option<&'static str> {
-    let raises = |rule: &&&dyn Rule| rule.spec().flags.contains(&flag);
+    let raises = |rule: &&&dyn Rule| rule.spec().flag(flag).is_some();
     rules.iter().find(raises).map(|rule| rule.spec().key)
+}
+
+/// What its rule says of a flag.
+pub fn flag_spec(flag: Flag) -> &'static FlagSpec {
+    let declared = RULES.iter().find_map(|rule| rule.spec().flag(flag));
+    declared.expect("a test holds that one rule raises every flag")
+}
+
+/// What a mistake is filed under. A good play has no topic.
+pub fn flag_topic(flag: Flag) -> Option<FlagTopic> {
+    match flag_spec(flag).kind {
+        FlagKind::Mistake { topic, .. } => Some(topic),
+        FlagKind::Highlight => None,
+    }
+}
+
+/// The flags there are to review, in the order of the rules.
+pub fn mistake_flags() -> impl Iterator<Item = Flag> {
+    let declared = RULES.iter().flat_map(|rule| rule.spec().flags);
+    declared
+        .filter(|spec| is_mistake(spec))
+        .map(|spec| spec.flag)
+}
+
+fn is_mistake(spec: &FlagSpec) -> bool {
+    match spec.kind {
+        FlagKind::Mistake { .. } => true,
+        FlagKind::Highlight => false,
+    }
+}
+
+/// A stored match's flags as two lists, the mistakes and the good plays,
+/// each in the order it was kept in.
+pub(crate) fn apart_by_kind(flagged: Vec<Finding>) -> (Vec<Finding>, Vec<Finding>) {
+    let is_a_mistake = |finding: &Finding| is_mistake(flag_spec(finding.flag));
+    flagged.into_iter().partition(is_a_mistake)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -77,11 +96,22 @@ pub fn finding_key(finding: &Finding, rules: &[&dyn Rule]) -> Option<FindingKey>
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RuleRun {
-    /// Ranked, and sorted by key, so that the same match always gives the
-    /// same list.
+    /// The mistakes. Ranked, and sorted by key, so that the same match
+    /// always gives the same list.
     pub findings: Vec<Finding>,
+    /// The good plays, sorted the same way. Nothing that queues, judges or
+    /// counts flags reads this list.
+    pub highlights: Vec<Finding>,
     pub metrics: Vec<Metric>,
     pub failed: Vec<&'static str>,
+}
+
+impl RuleRun {
+    /// Every flag of the run in the order one table keeps them in.
+    pub(crate) fn flagged(&self) -> Vec<Finding> {
+        let both = self.findings.iter().chain(&self.highlights);
+        both.cloned().collect()
+    }
 }
 
 pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> RuleRun {
@@ -91,27 +121,51 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
         model: &model,
     };
     let mut run = RuleRun::default();
+    let mut flagged = Vec::new();
     for rule in rules {
         let limits = rule_limits(*rule, tuning);
         let both = || (rule.run(&input, &limits), rule.measure(&input, &limits));
-        match catch_unwind(AssertUnwindSafe(both)) {
-            Ok((found, measured)) => {
-                run.findings.extend(found);
+        let ran = catch_unwind(AssertUnwindSafe(both)).ok();
+        let declared =
+            ran.and_then(|(found, measured)| Some((declared(rule.spec(), found)?, measured)));
+        match declared {
+            Some((found, measured)) => {
+                flagged.extend(found);
                 run.metrics.extend(measured);
             }
-            Err(_) => run.failed.push(rule.spec().key),
+            None => run.failed.push(rule.spec().key),
         }
     }
     run.metrics.sort_unstable();
-    for finding in &mut run.findings {
-        finding.severity = severity(finding, &model.player_rounds);
-        add_place(finding, facts);
+    for (spec, mut finding) in flagged {
+        finding.severity = severity(spec, &finding, &model.player_rounds);
+        add_place(&mut finding, facts);
+        match spec.kind {
+            FlagKind::Mistake { .. } => run.findings.push(finding),
+            FlagKind::Highlight => run.highlights.push(finding),
+        }
     }
-    run.findings.sort_by(|one, other| {
+    sort_by_key(&mut run.findings, rules);
+    sort_by_key(&mut run.highlights, rules);
+    run
+}
+
+/// Each flag a rule raised with what the rule declares of it. A rule that
+/// raises a flag it does not declare has failed, as one that panicked has:
+/// nothing downstream could say what that flag is.
+fn declared(
+    spec: &'static RuleSpec,
+    found: Vec<Finding>,
+) -> Option<Vec<(&'static FlagSpec, Finding)>> {
+    let with_spec = |finding: Finding| Some((spec.flag(finding.flag)?, finding));
+    found.into_iter().map(with_spec).collect()
+}
+
+fn sort_by_key(findings: &mut [Finding], rules: &[&dyn Rule]) {
+    findings.sort_by(|one, other| {
         let key = |finding: &Finding| (finding_key(finding, rules), finding.flag);
         key(one).cmp(&key(other))
     });
-    run
 }
 
 /// Where the player stood when it happened, as the map's callout names
@@ -148,21 +202,9 @@ pub fn finding_place(finding: &Finding) -> Option<&str> {
         })
 }
 
-fn flag_weight(flag: Flag) -> f32 {
-    match flag {
-        Flag::TeamFlashDeath => 5.0,
-        Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,
-        Flag::UntradedDeathTeammateClose | Flag::ShotWhileMoving | Flag::DiedFlashed => 3.0,
-        Flag::TeamFlash
-        | Flag::CrosshairFar
-        | Flag::SprayDrift
-        | Flag::DiedWithUtility
-        | Flag::DiedGrenadeOut => 2.0,
-        Flag::FlashNoEffect | Flag::HeNoEffect => 1.0,
-    }
-}
-
-fn severity(finding: &Finding, player_rounds: &[PlayerRound]) -> f32 {
+/// A mistake in a round that was lost counts for more. A good play counts
+/// the same in either.
+fn severity(spec: &FlagSpec, finding: &Finding, player_rounds: &[PlayerRound]) -> f32 {
     let at = player_rounds.binary_search_by_key(&(finding.round, finding.player), |row| {
         (row.round, row.slot)
     });
@@ -170,7 +212,8 @@ fn severity(finding: &Finding, player_rounds: &[PlayerRound]) -> f32 {
         .ok()
         .map(|at| &player_rounds[at])
         .is_some_and(|row| !row.won);
-    flag_weight(finding.flag) * if lost { LOST_ROUND_WEIGHT } else { 1.0 }
+    let counts_more = lost && is_mistake(spec);
+    spec.weight * if counts_more { LOST_ROUND_WEIGHT } else { 1.0 }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -185,7 +228,7 @@ pub fn shows(filter: &FindingFilter, finding: &Finding) -> bool {
         && filter.flag.is_none_or(|flag| flag == finding.flag)
         && filter
             .topic
-            .is_none_or(|topic| topic == flag_topic(finding.flag))
+            .is_none_or(|topic| Some(topic) == flag_topic(finding.flag))
 }
 
 pub fn queue_order(findings: &[Finding], filter: &FindingFilter) -> Vec<usize> {
@@ -225,4 +268,32 @@ pub fn flag_markers(
             kind: MarkerKind::Flag(finding.flag),
         })
         .collect()
+}
+
+/// What the aim view is asked to show for a flag: the fight it happened
+/// in. A flag that is not about a fight asks for nothing.
+pub fn aim_ask(finding: &Finding) -> Option<AimAsk> {
+    let in_a_fight = match flag_spec(finding.flag).kind {
+        FlagKind::Mistake { in_a_fight, .. } => in_a_fight,
+        FlagKind::Highlight => false,
+    };
+    let opponent = finding.evidence.iter().find_map(|evidence| {
+        let names_them = matches!(evidence.what, EvidenceKind::Killer | EvidenceKind::Target);
+        match &evidence.value {
+            Measure::Player(slot) if names_them => Some(*slot),
+            Measure::Player(_)
+            | Measure::Millis(_)
+            | Measure::Units(_)
+            | Measure::Count(_)
+            | Measure::Health(_)
+            | Measure::Text(_)
+            | Measure::Rounds(_)
+            | Measure::Degrees(_) => None,
+        }
+    });
+    in_a_fight.then_some(AimAsk {
+        player: finding.player,
+        tick: finding.tick,
+        opponent,
+    })
 }
