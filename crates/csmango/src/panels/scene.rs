@@ -4,18 +4,17 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DotMark, DrawList, PanelSize, Redraw, ScreenPos, Side, TestScene, fill_draw_list, view_fitting,
+    DotMark, DrawList, PanelSize, Redraw, Side, TestScene, fill_draw_list, view_fitting,
 };
 use gpui_kit::{
     App, BorderStyle, Bounds, Context, Corners, Entity, Hsla, IntoElement, Pixels, Point, Render,
-    RenderImage, Styled as _, Window, canvas, fill, point, px, quad, size,
+    RenderImage, Styled as _, Window, canvas, fill, px, quad,
 };
 
+use super::replay_canvas::{DOT_OUTLINE, circle, square};
 use crate::frame_loop::FrameLoop;
 use crate::radar_image::placeholder_radar;
 use crate::style;
-
-const DOT_OUTLINE: f32 = 1.5;
 
 pub(crate) struct ScenePanel {
     frame_loop: Entity<FrameLoop>,
@@ -132,27 +131,16 @@ fn paint_radar(paint: &ScenePaint, radar: Bounds<Pixels>, window: &mut Window) {
 }
 
 fn paint_dot(paint: &ScenePaint, dot: &DotMark, origin: Point<Pixels>, window: &mut Window) {
-    let top_left = ScreenPos {
-        x: dot.center.x - dot.radius,
-        y: dot.center.y - dot.radius,
-    };
     let color = match dot.side {
         Side::T => paint.t,
         Side::Ct => paint.ct,
     };
     window.paint_quad(quad(
-        square(origin, top_left, dot.radius * 2.0),
+        circle(origin, dot.center, dot.radius),
         px(dot.radius),
         color,
         px(DOT_OUTLINE),
         paint.outline,
         BorderStyle::default(),
     ));
-}
-
-fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
-    Bounds::new(
-        point(origin.x + px(top_left.x), origin.y + px(top_left.y)),
-        size(px(side), px(side)),
-    )
 }

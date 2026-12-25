@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use csmango_engine::{NoteChange, PlaybackCommand, Tick};
+use csmango_engine::{MatchId, NoteChange, PlaybackCommand, TICKS_PER_SECOND, Tick};
 use csmango_feature_notes::{MomentLine, ReplayPosition, mark_here, marked_ticks, moment_lines};
 use csmango_feature_replay::Replay;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -17,7 +17,7 @@ use crate::style::{self, Ic};
 use crate::user_state::{NotesChanged, UserState};
 
 /// A note is gone to from a little before it, so what led up to it shows.
-const LEAD_IN_TICKS: i32 = 2 * 64;
+const LEAD_IN_SECONDS: f64 = 2.0;
 
 pub(crate) struct NotesPanel {
     store: StoreHandle,
@@ -56,13 +56,12 @@ impl NotesPanel {
         cx.notify();
     }
 
+    fn match_id(&self) -> Option<MatchId> {
+        Some(self.replay.borrow().as_ref()?.open().match_id)
+    }
+
     fn mark_timeline(&self, cx: &mut Context<Self>) {
-        let match_id = self
-            .replay
-            .borrow()
-            .as_ref()
-            .map(|replay| replay.open().match_id);
-        let Some(match_id) = match_id else {
+        let Some(match_id) = self.match_id() else {
             return;
         };
         let ticks = marked_ticks(self.user.read(cx).notes(), match_id);
@@ -71,8 +70,7 @@ impl NotesPanel {
     }
 
     pub(crate) fn moment_count(&self, cx: &App) -> Option<usize> {
-        let replay = self.replay.borrow();
-        let match_id = replay.as_ref()?.open().match_id;
+        let match_id = self.match_id()?;
         Some(self.user.read(cx).notes().of_match(match_id).len())
     }
 
@@ -107,12 +105,7 @@ impl NotesPanel {
     }
 
     fn remove(&self, tick: Tick) {
-        let match_id = self
-            .replay
-            .borrow()
-            .as_ref()
-            .map(|replay| replay.open().match_id);
-        if let Some(match_id) = match_id {
+        if let Some(match_id) = self.match_id() {
             self.store
                 .ask(StoreRequest::Note(NoteChange::Remove { match_id, tick }));
         }
@@ -121,7 +114,7 @@ impl NotesPanel {
     fn go_to(&self, line: &MomentLine, cx: &mut Context<Self>) {
         let command = PlaybackCommand::PlayFrom {
             round: line.round,
-            tick: Tick(line.tick.0 - LEAD_IN_TICKS),
+            tick: Tick(line.tick.0 - (LEAD_IN_SECONDS * TICKS_PER_SECOND) as i32),
         };
         self.replay_panel
             .update(cx, |replay, cx| replay.command(command, cx));

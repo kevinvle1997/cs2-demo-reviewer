@@ -240,7 +240,7 @@ impl Workspace {
         let Some(library) = self.library() else {
             return;
         };
-        if self.screen == Screen::Deaths && library.replay.read(cx).clips_are_full(cx) {
+        if self.screen == Screen::Deaths && library.replay.read(cx).full_clip_player(cx).is_some() {
             library
                 .clips
                 .update(cx, |clips, cx| clips.step_and_play(step, window, cx));

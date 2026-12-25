@@ -1,7 +1,8 @@
-use csmango_engine::{Bytes, Language, Machine, Problem, WorkerPlan, problem_message, words_in};
+use csmango_engine::{Bytes, Machine, WorkerPlan};
 use gpui_kit::{Context, Div, Entity, IntoElement, ParentElement as _, Render, Window};
 
 use crate::machine_reading::MachineReading;
+use crate::store_thread::sentence;
 use crate::style;
 
 pub(crate) struct MachinePanel {
@@ -70,8 +71,4 @@ fn workers(plan: &WorkerPlan) -> String {
 
 fn gigabytes(bytes: Bytes) -> String {
     format!("{:.1} GB", bytes.gigabytes())
-}
-
-fn sentence(problem: &Problem) -> String {
-    words_in(Language::English).sentence(&problem_message(problem))
 }

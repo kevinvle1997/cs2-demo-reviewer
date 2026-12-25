@@ -61,7 +61,6 @@ impl PeeksPanel {
         cx.notify();
     }
 
-    /// How many peeks the player made in the open match, once known.
     pub(crate) fn peek_count(&self, cx: &gpui_kit::App) -> Option<usize> {
         let clips = self.clips.read(cx);
         let shown = clips.shown()?;

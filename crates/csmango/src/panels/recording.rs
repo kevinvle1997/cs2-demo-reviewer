@@ -26,7 +26,6 @@ pub(crate) struct RecordingPanel {
     deleting: bool,
 }
 
-/// Which clips a delete in Settings would remove.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Sweep {
     Old,

@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use crate::style;
 
-const DOT_OUTLINE: f32 = 1.5;
+pub(super) const DOT_OUTLINE: f32 = 1.5;
 const DEAD_DOT_SCALE: f32 = 0.6;
 const DEAD_DOT_OPACITY: f32 = 0.4;
 const FACING_MARK_SCALE: f32 = 0.4;
@@ -388,7 +388,7 @@ fn paint_circle(window: &mut Window, bounds: Bounds<Pixels>, color: Hsla, outlin
     ));
 }
 
-fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixels> {
+pub(super) fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixels> {
     let top_left = ScreenPos {
         x: center.x - radius,
         y: center.y - radius,
@@ -396,7 +396,7 @@ fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixel
     square(origin, top_left, radius * 2.0)
 }
 
-fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
+pub(super) fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
     Bounds::new(
         point(origin.x + px(top_left.x), origin.y + px(top_left.y)),
         size(px(side), px(side)),
