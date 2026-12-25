@@ -110,9 +110,14 @@ fn scrubbing_goes_to_a_share_of_the_round_and_the_share_reads_back() {
         "a share over 1 is the round's end"
     );
     assert_eq!(
-        round_time(&playing(1, 132.0, Speed::Normal), &rounds),
+        round_time(&playing(1, 142.0, Speed::Normal), &rounds),
         HALF_A_SECOND,
-        "32 ticks into the round is half a second"
+        "32 ticks after freeze time ends at 110 is half a second"
+    );
+    assert_eq!(
+        round_time(&playing(1, 105.0, Speed::Normal), &rounds),
+        Duration::ZERO,
+        "freeze time reads as the clock's start, like the game's round timer"
     );
 }
 
