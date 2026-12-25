@@ -77,3 +77,14 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 debug = "line-tables-only"
+
+# For running the app on a dev box: screenshots, clicking through screens,
+# rough timings. Release speed without whole-program optimisation, and
+# incremental, so a one-line change rebuilds in seconds, not minutes. Ship and
+# measure with release.
+[profile.preview]
+inherits = "release"
+lto = false
+codegen-units = 256
+incremental = true
+debug = false

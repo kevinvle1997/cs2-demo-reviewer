@@ -44,6 +44,15 @@ cargo run --release -p csmango_worker -- parse match.dem
 The first debug build takes a few minutes, since GPUI pulls in about 550
 crates.
 
+To run the app at release speed while changing it, use the `preview`
+profile. It skips whole-program optimisation and builds incrementally, so a
+one-line change rebuilds in about 7 seconds instead of about 3 minutes.
+Measure and ship with `--release`.
+
+```
+cargo run --profile preview -p csmango
+```
+
 ## Checks
 
 CI runs the same command:
