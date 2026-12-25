@@ -1,11 +1,13 @@
+use std::borrow::Cow;
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DemoDriver, Failed, ImportDrivers, ImportOutcome, ImportStage, Imported, LibraryDriver,
-    MatchId, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo, stored_match,
-    stored_round, unpacked_demo,
+    DemoDriver, DemoRecord, Failed, ImportDrivers, ImportOutcome, ImportStage, Imported,
+    LibraryDriver, MatchId, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo,
+    stored_match, stored_round, unpacked_demo,
 };
 
 use crate::Console;
@@ -66,6 +68,7 @@ pub(crate) fn import(
 ) -> Result<ImportSummary, Rejection> {
     let (demo, read_ms) = read_unpacked(path, opened.library.as_ref())?;
     let demo_bytes = demo.len() as u64;
+    let record = record_of(path);
     let started = Instant::now();
     let drivers = ImportDrivers {
         demo: opened.demo.as_ref(),
@@ -73,6 +76,7 @@ pub(crate) fn import(
         now: &|| started.elapsed(),
         stage,
         tuning: &opened.tuning,
+        record: Some(&record),
     };
     let rejected = |failed| Rejection::of(failed, demo_bytes);
     let imported = import_demo(&demo, &drivers).map_err(rejected)?;
@@ -86,6 +90,18 @@ pub(crate) fn import(
         read_ms,
         read_back,
     })
+}
+
+/// What the library keeps of where a demo came from: nothing else knows it
+/// once the file has been moved or deleted.
+fn record_of(path: &Path) -> DemoRecord {
+    let changed = fs::metadata(path).and_then(|facts| facts.modified());
+    let name = path.file_name().map(|name| name.to_string_lossy());
+    DemoRecord {
+        arrived: report::now(),
+        file_name: name.map(Cow::into_owned),
+        file_changed: changed.ok().map(report::unix_millis),
+    }
 }
 
 fn read_unpacked(path: &Path, library: &dyn LibraryDriver) -> Result<(Vec<u8>, u32), Rejection> {

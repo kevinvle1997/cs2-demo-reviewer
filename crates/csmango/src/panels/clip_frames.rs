@@ -4,16 +4,18 @@ use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::time::{Duration, Instant};
 
-use csmango_driver_os::open_video_driver;
 use csmango_engine::{
     FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, Problem, ReadFor,
-    TimeTaken, Timed, VideoAsk,
+    TimeTaken, Timed, VideoAsk, VideoDriver,
 };
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
 use zune_jpeg::zune_core::options::DecoderOptions;
+
+/// What reads a clip's frames: FFmpeg, or a stand-in for it in a test.
+pub(crate) type Video = Arc<dyn VideoDriver>;
 
 /// One frame as FFmpeg sent it. The same frame is the same allocation, so
 /// `Arc::ptr_eq` tells frames apart without numbering them.
@@ -42,16 +44,16 @@ pub(crate) struct Reading {
 
 struct ReadAsk {
     file: PathBuf,
-    tools: PathBuf,
+    video: Video,
     size: FrameSize,
     read_for: ReadFor,
 }
 
 impl Reading {
-    pub(crate) fn start(file: PathBuf, tools: &Path, size: FrameSize, read_for: ReadFor) -> Self {
+    pub(crate) fn start(file: PathBuf, video: &Video, size: FrameSize, read_for: ReadFor) -> Self {
         let ask = ReadAsk {
             file,
-            tools: tools.to_owned(),
+            video: video.clone(),
             size,
             read_for,
         };
@@ -148,7 +150,7 @@ fn read_frames(read: &ReadAsk, sent: &Sender<Result<Jpeg, Problem>>) {
         },
         read_for: read.read_for,
     };
-    let mut stream = match open_video_driver(&read.tools).open(&ask) {
+    let mut stream = match read.video.open(&ask) {
         Ok(stream) => stream,
         Err(error) => {
             let _ = sent.send(Err(Problem::from(error)));
@@ -267,18 +269,157 @@ fn decode_asked(asked: &Receiver<Vec<Jpeg>>, sent: &Sender<Decoded>) {
     }
 }
 
+/// Stand-ins for FFmpeg, so that a player is tested with no FFmpeg on the
+/// PC and no clip on the disk.
+#[cfg(test)]
+pub(crate) mod stand_ins {
+    use std::sync::mpsc::Sender;
+    use std::time::Duration;
+
+    use csmango_engine::{
+        DriverError, FramePixels, FrameStream, Reason, VideoAsk, VideoDriver, VideoFrame,
+    };
+
+    /// An FFmpeg that sends frames for as long as it is read, and says
+    /// when its reader has let go of it.
+    pub(crate) struct Endless {
+        pub(crate) let_go: Sender<()>,
+    }
+
+    struct EndlessFrames {
+        let_go: Sender<()>,
+    }
+
+    impl VideoDriver for Endless {
+        fn open(&self, _: &VideoAsk<'_>) -> Result<Box<dyn FrameStream>, DriverError> {
+            Ok(Box::new(EndlessFrames {
+                let_go: self.let_go.clone(),
+            }))
+        }
+    }
+
+    impl FrameStream for EndlessFrames {
+        fn next_frame(&mut self) -> Option<VideoFrame> {
+            std::thread::sleep(Duration::from_millis(1));
+            Some(VideoFrame {
+                width: 1,
+                height: 1,
+                pixels: FramePixels::Jpeg(vec![0]),
+            })
+        }
+    }
+
+    impl Drop for EndlessFrames {
+        fn drop(&mut self) {
+            let _ = self.let_go.send(());
+        }
+    }
+
+    /// A PC where recording was never set up: there is no FFmpeg to start.
+    pub(crate) struct NoFfmpeg;
+
+    impl VideoDriver for NoFfmpeg {
+        fn open(&self, _: &VideoAsk<'_>) -> Result<Box<dyn FrameStream>, DriverError> {
+            Err(DriverError {
+                reason: Reason::RecorderNotFound,
+            })
+        }
+    }
+
+    /// An FFmpeg that starts and finds no frame: the file is gone, cut
+    /// short or no video.
+    pub(crate) struct NoFrames;
+
+    struct Ended;
+
+    impl VideoDriver for NoFrames {
+        fn open(&self, _: &VideoAsk<'_>) -> Result<Box<dyn FrameStream>, DriverError> {
+            Ok(Box::new(Ended))
+        }
+    }
+
+    impl FrameStream for Ended {
+        fn next_frame(&mut self) -> Option<VideoFrame> {
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::stand_ins::{Endless, NoFfmpeg, NoFrames};
     use super::*;
+
+    /// A reader thread that has not done this by now never will.
+    const SOON: Duration = Duration::from_secs(10);
+    const SIZE: FrameSize = FrameSize {
+        width: 1280,
+        height: 720,
+    };
+
+    fn read_with(video: Video) -> Reading {
+        Reading::start(PathBuf::from("clip.mp4"), &video, SIZE, ReadFor::Now)
+    }
+
+    /// Takes what the reader sent until the reading is as asked.
+    fn wait_until(reading: &mut Reading, is_so: impl Fn(&Reading) -> bool) {
+        let started = Instant::now();
+        while !is_so(reading) {
+            assert!(started.elapsed() < SOON, "the reader thread got nowhere");
+            std::thread::sleep(Duration::from_millis(1));
+            reading.take_arrived();
+        }
+    }
+
+    #[test]
+    fn a_reading_that_is_let_go_stops_its_ffmpeg_within_a_frame() {
+        let (let_go, was_let_go) = channel();
+        let mut reading = read_with(Arc::new(Endless { let_go }));
+        wait_until(&mut reading, |reading| reading.frames().len() >= 5);
+        assert!(
+            was_let_go.try_recv().is_err(),
+            "FFmpeg is read for as long as its view is there"
+        );
+
+        drop(reading);
+
+        assert!(
+            was_let_go.recv_timeout(SOON).is_ok(),
+            "a view that is closed stops the FFmpeg that read for it"
+        );
+    }
+
+    #[test]
+    fn with_no_ffmpeg_to_start_the_reading_ends_and_keeps_why() {
+        let mut reading = read_with(Arc::new(NoFfmpeg));
+        wait_until(&mut reading, Reading::is_complete);
+
+        assert!(reading.frames().is_empty(), "no frame was read");
+        assert_eq!(
+            reading.not_read(),
+            Some(&Problem::RecorderNotFound),
+            "the player can say that recording is not set up"
+        );
+    }
+
+    #[test]
+    fn a_file_with_no_frame_in_it_ends_the_reading_with_nothing_wrong_with_ffmpeg() {
+        let mut reading = read_with(Arc::new(NoFrames));
+        wait_until(&mut reading, Reading::is_complete);
+
+        assert!(reading.frames().is_empty(), "no frame was read");
+        assert_eq!(
+            reading.not_read(),
+            None,
+            "FFmpeg started, so the clip is what cannot be read"
+        );
+    }
 
     fn reading_fed_by_hand() -> (Reading, Sender<Result<Jpeg, Problem>>) {
         let (sent, incoming) = channel();
         let reading = Reading {
             file: PathBuf::from("clip.mp4"),
-            size: FrameSize {
-                width: 1280,
-                height: 720,
-            },
+            size: SIZE,
             frames: Vec::new(),
             incoming: Some(incoming),
             not_read: None,

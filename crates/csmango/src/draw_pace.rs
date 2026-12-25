@@ -15,7 +15,7 @@ impl Global for GameSeen {}
 
 pub(crate) fn note_the_game(told: &StoreEvent, cx: &mut App) {
     if let StoreEvent::Activity(shown) = told {
-        cx.default_global::<GameSeen>().running = shown.game_running;
+        cx.default_global::<GameSeen>().running = shown.pc.game_running;
     }
     if let StoreEvent::Clips(shown) = told {
         cx.default_global::<GameSeen>().recording = shown.recording;

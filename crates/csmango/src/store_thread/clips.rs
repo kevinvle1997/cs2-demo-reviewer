@@ -1,13 +1,14 @@
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use csmango_driver_library::open_library;
-use csmango_driver_os::{RecorderPlaces, open_recorder_driver};
+use csmango_driver_os::{RecorderPlaces, open_recorder_driver, open_recorder_video_driver};
 use csmango_engine::{
-    ClipOutcome, ClipSettings, LogEvent, Problem, Settings, clip_file, read_settings,
-    recorded_nothing, recorder_ready,
+    ClipOutcome, ClipSettings, LogEvent, MatchId, Problem, Settings, VideoDriver, clip_file,
+    pauses_the_queue, read_settings, recorded_nothing, recorder_ready,
 };
 use csmango_feature_clips::{
     ClipsDeleted, KeptClip, MatchClips, PlanClipsController, PlanRequest, RecordClipsController,
@@ -17,7 +18,7 @@ use futures_channel::mpsc::UnboundedSender;
 
 use super::{
     CLIPS_FOLDER, ClipsShown, RECORDING_FOLDER, Recorded, Store, StoreEvent, StoreMessage,
-    TOOLS_FOLDER, WATCH_STARTED, WatchMoment, recorder_places, sentence,
+    WATCH_STARTED, WatchMoment, recorder_places, sentence,
 };
 use crate::log_file::append_log;
 
@@ -35,7 +36,8 @@ impl Store {
 
     fn tell_clips(&self, clips: MatchClips) {
         let folder = self.data_folder.join(CLIPS_FOLDER);
-        let file = |clip| clip_file(&folder, clips.match_id, clip);
+        let match_id = clips.match_id;
+        let file = |clip| clip_file(&folder, match_id, clip);
         let files: Vec<PathBuf> = clips.plan.clips.iter().map(file).collect();
         let size = |file: &PathBuf| std::fs::metadata(file).ok().map(|facts| facts.len());
         self.tell(StoreEvent::Clips(Box::new(ClipsShown {
@@ -43,15 +45,26 @@ impl Store {
             files,
             clips,
             recording: self.recorder.recording,
-            tools: self.data_folder.join(TOOLS_FOLDER),
+            video: self.clip_video(),
+            gave_up: self.recorder.queue.problem_of(match_id).map(sentence),
         })));
     }
 
+    fn clip_video(&self) -> Arc<dyn VideoDriver> {
+        let settings = read_settings(self.files.settings.as_ref()).unwrap_or_default();
+        let places = recorder_places(&settings, &self.data_folder);
+        Arc::from(open_recorder_video_driver(places))
+    }
+
     /// The user asked for this run, which lets a paused queue go on if
-    /// the run makes a clip.
+    /// the run makes a clip. One that did not start shows nothing about
+    /// the recorder, so it leaves the queue as it is.
     pub(super) fn record_clips_as_asked(&mut self, clips: MatchClips) {
-        self.recorder.paused = false;
+        let was_recording = self.recorder.recording;
         self.record_clips(clips);
+        if self.recorder.recording && !was_recording {
+            self.recorder.paused = false;
+        }
     }
 
     pub(super) fn record_clips(&mut self, clips: MatchClips) {
@@ -89,32 +102,36 @@ impl Store {
         Ok(settings)
     }
 
-    /// The demo could not be unpacked, so nothing was recorded. The match
-    /// stays in the queue, which waits for the user: the next look, 30
-    /// seconds on, would only fail the same way.
+    /// The demo could not be unpacked, so nothing was recorded. A disk
+    /// that is full would fail the next match the same way.
     pub(super) fn recording_not_started(&mut self, (clips, problem): (MatchClips, Problem)) {
         self.recorder.recording = false;
-        self.recorder.paused = true;
+        self.clip_run_failed(clips.match_id, &problem);
         self.tell_clips(clips);
         self.say_of_clips(&problem);
+    }
+
+    /// A run that made no clip keeps its match in the queue, with the try
+    /// noted. The queue then waits for the user: a recorder that a CS2
+    /// update broke would otherwise start the game for every queued match
+    /// and make nothing. A PC that was not ready is no sign of that.
+    fn clip_run_failed(&mut self, match_id: MatchId, problem: &Problem) {
+        self.recorder.paused |= pauses_the_queue(problem);
+        self.clip_try_failed(match_id, problem);
         self.tell_recorder();
     }
 
     pub(super) fn clips_recorded(&mut self, recorded: Recorded) {
         self.recorder.recording = false;
         self.log_recorded(&recorded);
-        let made_nothing = match &recorded.takes {
-            Ok(reply) => recorded_nothing(&reply.value),
-            Err(_) => true,
+        let failure = match &recorded.takes {
+            Ok(reply) if recorded_nothing(&reply.value) => Some(Problem::ClipsNotMade),
+            Ok(_) => None,
+            Err(problem) => Some(problem.clone()),
         };
-        if made_nothing {
-            // A run that made no clip keeps its match in the queue. A
-            // recorder that a CS2 update broke would otherwise play every
-            // queued demo for nothing and leave the queue empty.
-            self.recorder.paused = true;
-            self.tell_recorder();
-        } else {
-            self.clips_done_for(recorded.clips.match_id);
+        match &failure {
+            Some(problem) => self.clip_run_failed(recorded.clips.match_id, problem),
+            None => self.clips_done_for(recorded.clips.match_id),
         }
         self.tell_clips(recorded.clips);
         self.measure_clips();

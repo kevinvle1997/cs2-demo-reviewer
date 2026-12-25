@@ -1,0 +1,33 @@
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["INFO: No tasks are running which match the specified criteria.\r\n"]}
+{"call":"Waited","with":[],"answer":["2000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["\r\ncs2.exe                       4321 Console                    1  2,345,678 K\r\n"]}
+{"call":"Waited","with":[],"answer":["4000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"failed":"The system cannot find the file specified. (os error 2)"}
+{"call":"Waited","with":[],"answer":["6000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["INFO: No tasks are running which match the specified criteria.\r\n"]}
+{"call":"Waited","with":[],"answer":["8000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["\r\ncs2.exe                       4321 Console                    1  2,345,678 K\r\n"]}
+{"call":"Waited","with":[],"answer":["10000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["INFO: No tasks are running which match the specified criteria.\r\n"]}
+{"call":"Waited","with":[],"answer":["12000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["INFO: No tasks are running which match the specified criteria.\r\n"]}
+{"call":"Waited","with":[],"answer":["14000"]}
+{"call":"Started","with":[],"answer":["0"]}
+{"call":"FilesUnder","with":["<data>/clips/abababababababab_p0_r03_k4_own"],"answer":["<data>/clips/abababababababab_p0_r03_k4_own/take0000/audio.wav","1764044","<data>/clips/abababababababab_p0_r03_k4_own/take0000/video.mp4","5000000"]}
+{"call":"Rename","with":["<data>/clips/abababababababab_p0_r03_k4_own/take0000/video.mp4","<data>/clips/abababababababab_p0_r03_k4_own.mp4"],"answer":[]}
+{"call":"Remove","with":["<data>/clips/abababababababab_p0_r03_k4_own"],"answer":[]}
+{"call":"FilesUnder","with":["<data>/clips/abababababababab_p0_r03_k4_killer"],"answer":[]}
+{"call":"Remove","with":["<data>/clips/abababababababab_p0_r03_k4_killer"],"answer":[]}
+{"call":"SizeOf","with":["<hlae>/ffmpeg/bin/ffmpeg.exe"],"answer":["140000000"]}
+{"call":"Ffmpeg","with":["300000","<hlae>/ffmpeg/bin/ffmpeg.exe","-hide_banner","-nostdin","-i","<data>/clips/abababababababab_p0_r03_k4_own.mp4","-an","-vf","cropdetect=limit=24:round=2:reset=0","-f","null","-"],"answer":["true","Input #0, mov,mp4,m4a,3gp,3g2,mj2, from '<data>/clips/clip.mp4':\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 4096 kb/s, 60 fps\n[Parsed_cropdetect_0 @ 0x1] x1:240 x2:1679 y1:0 y2:1079 w:1440 h:1080 x:240 y:0 pts:2 t:0.2 limit:0.094 crop=1440:1080:240:0\n"]}
+{"call":"Ffmpeg","with":["300000","<hlae>/ffmpeg/bin/ffmpeg.exe","-v","error","-nostdin","-y","-i","<data>/clips/abababababababab_p0_r03_k4_own.mp4","-an","-vf","crop=1440:1080:240:0,scale=1920:1080,setsar=1","-c:v","libx264","-preset","fast","-crf","18","-pix_fmt","yuv420p","<data>/clips/abababababababab_p0_r03_k4_own.filling.mp4"],"answer":["true",""]}
+{"call":"SizeOf","with":["<data>/clips/abababababababab_p0_r03_k4_own.filling.mp4"],"answer":["4200000"]}
+{"call":"Rename","with":["<data>/clips/abababababababab_p0_r03_k4_own.filling.mp4","<data>/clips/abababababababab_p0_r03_k4_own.mp4"],"answer":[]}
+{"call":"SizeOf","with":["<data>/clips/abababababababab_p0_r03_k4_own.mp4"],"answer":["4200000"]}
+{"call":"Remove","with":["<library 2>/steamapps/common/Counter-Strike Global Offensive/game/bin/win64/../../csgo/cfg/csmango"],"answer":[]}

@@ -226,6 +226,7 @@ fn recorder(game_running: bool) -> Recorder {
             game_found: true,
             recorder_found: true,
             game_running,
+            steam_running: true,
         },
         asked: Mutex::new(Vec::new()),
     }

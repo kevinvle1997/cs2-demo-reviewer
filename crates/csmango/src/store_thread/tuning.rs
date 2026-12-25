@@ -167,7 +167,7 @@ impl Store {
 
     pub(super) fn start_a_catch_up(&mut self) {
         // A catch-up is the app's own work: it waits while CS2 runs.
-        if self.catch_up.held || self.activity.game_running {
+        if self.catch_up.held || self.activity.pc.game_running {
             return;
         }
         // The index keeps what each match's flags were made with, so this

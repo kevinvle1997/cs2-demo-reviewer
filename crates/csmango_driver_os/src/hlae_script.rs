@@ -10,8 +10,8 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ClipRequest, Pass, PlayerFact, RecorderStep, RecordingJob, RecordingPlan, TakeSteps, Tick,
-    WatchRequest, clip_stem, recording_passes,
+    ClipRequest, Pass, PlayerFact, RecorderStep, RecordingJob, RecordingPlan, RunPlayer, TakeSteps,
+    Tick, WatchRequest, clip_stem, recording_passes,
 };
 
 /// The folder under the game's `cfg` folder that holds a run's files.
@@ -51,6 +51,42 @@ pub struct HlaeScript {
 
 fn nameable(name: &str) -> bool {
     !name.is_empty() && !name.chars().any(|c| c == '"' || c == ';' || c.is_control())
+}
+
+/// The line of a script that gives the game a player by name.
+fn spectate(name: &str) -> String {
+    format!("spec_player \"{name}\"")
+}
+
+/// The players whose names can be given to the game, each under the name
+/// a transcript holds in place of its own: the slot of the first player
+/// so named. The game is given a name and not a slot, so two players
+/// with one name are one to it, and a transcript says so.
+pub(crate) fn written_players(players: &[PlayerFact]) -> Vec<RunPlayer> {
+    let first_so_named = |name: &str| players.iter().find(|player| player.name == name);
+    let written = |player: &PlayerFact| {
+        let slot = first_so_named(&player.name).map_or(player.slot, |first| first.slot);
+        RunPlayer {
+            slot: player.slot,
+            name: format!("<player {}>", slot.0),
+        }
+    };
+    let nameable = |player: &&PlayerFact| nameable(&player.name);
+    players.iter().filter(nameable).map(written).collect()
+}
+
+/// Each script line that names a player, after the line a transcript
+/// holds in its place.
+pub(crate) fn player_lines(players: &[PlayerFact]) -> Vec<(String, String)> {
+    let name_of = |slot| players.iter().find(|player| player.slot == slot);
+    let line = |written: RunPlayer| {
+        let player = name_of(written.slot)?;
+        Some((spectate(&written.name), spectate(&player.name)))
+    };
+    written_players(players)
+        .into_iter()
+        .filter_map(line)
+        .collect()
 }
 
 fn viewer_name<'a>(clip: &ClipRequest, players: &'a [PlayerFact]) -> Option<&'a str> {
@@ -132,7 +168,7 @@ fn look_file(clip: usize, job: &RecordingJob<'_>, folder: &Path) -> ScriptFile {
     let request = &job.plan.clips[clip];
     let name = viewer_name(request, job.players).expect("a clip with a take folder has a viewer");
     let lines = [
-        format!("spec_player \"{name}\""),
+        spectate(name),
         HIDE_DEMO_BAR.to_owned(),
         format!("mirv_streams record name \"{}\"", folder.display()),
     ];

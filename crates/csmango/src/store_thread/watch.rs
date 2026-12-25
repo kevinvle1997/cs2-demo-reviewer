@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use csmango_driver_os::open_folder_driver;
 use csmango_engine::{
-    Failure, JobId, JobRow, JobState, RunConditions, Settings, UnixMillis, after_failure,
+    Failure, JobId, JobRow, JobState, PcNow, RunConditions, Settings, UnixMillis, after_failure,
     watched_folders,
 };
 use csmango_feature_import::{TryAgainController, WatchController};
@@ -20,7 +20,7 @@ pub(crate) struct Ended {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct ActivityShown {
-    pub(crate) game_running: bool,
+    pub(crate) pc: PcNow,
     pub(crate) watched: Vec<PathBuf>,
     pub(crate) game_replays: Option<PathBuf>,
     /// Imports that ended since the app started, newest first.
@@ -32,7 +32,7 @@ pub(crate) struct ActivityShown {
 impl ActivityShown {
     pub(crate) fn run_conditions(&self) -> RunConditions<'static> {
         RunConditions {
-            game_running: self.game_running,
+            pc: self.pc,
             now_ms: self.now_ms,
             app_version: APP_VERSION,
         }
@@ -44,7 +44,7 @@ impl Store {
         let Some(settings) = self.settings_or_say() else {
             return;
         };
-        self.activity.game_running = self.recorder_facts(&settings).game_running;
+        self.activity.pc = self.pc_now(&settings);
         self.look_in_watched_folders(&settings);
         self.start_a_job_if_none_runs();
         self.tell_activity();
@@ -86,7 +86,7 @@ impl Store {
 
     pub(super) fn tell_activity(&self) {
         self.tell(StoreEvent::Activity(Box::new(ActivityShown {
-            game_running: self.activity.game_running,
+            pc: self.activity.pc,
             watched: self.activity.watched.clone(),
             game_replays: self.activity.game_replays.clone(),
             recent: self.activity.recent.iter().cloned().collect(),
@@ -115,7 +115,7 @@ impl Store {
 
     pub(super) fn run_conditions(&self) -> RunConditions<'static> {
         RunConditions {
-            game_running: self.activity.game_running,
+            pc: self.activity.pc,
             now_ms: now().0,
             app_version: APP_VERSION,
         }

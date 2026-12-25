@@ -246,6 +246,59 @@ fn a_stored_demo_is_listed_whether_or_not_a_match_was_made_of_it() {
 }
 
 #[test]
+fn a_demo_record_is_written_once_and_a_later_one_does_not_replace_it() {
+    let (library, _) = library("record_once");
+    let demo = demo_bytes();
+    let id = library.match_id(&demo);
+    library.store_demo(id, &demo).expect("the demo is stored");
+    assert_eq!(
+        library.demo_record(id).expect("the folder is read"),
+        None,
+        "a demo has no record until one is kept"
+    );
+    let keep = |record: &str| {
+        library
+            .keep_demo_record(id, record)
+            .expect("the record is kept");
+        library.demo_record(id).expect("the record is read")
+    };
+    assert_eq!(keep("the first").as_deref(), Some("the first"));
+    assert_eq!(
+        keep("a later one").as_deref(),
+        Some("the first"),
+        "what a record holds cannot be worked out again, so it is never written over"
+    );
+    assert_eq!(
+        library.stored_demos().expect("the demos are listed"),
+        vec![id],
+        "a record is not taken for a demo"
+    );
+}
+
+#[test]
+fn a_stored_demo_is_listed_as_without_a_record_until_it_has_one() {
+    let (library, _) = library("without_a_record");
+    let demo = demo_bytes();
+    let mut other = demo.clone();
+    other[100] ^= 1;
+    let (id, other_id) = (library.match_id(&demo), library.match_id(&other));
+    library.store_demo(id, &demo).expect("the demo is stored");
+    library
+        .store_demo(other_id, &other)
+        .expect("the other demo is stored");
+    library
+        .keep_demo_record(id, "kept")
+        .expect("the record is kept");
+    assert_eq!(
+        library
+            .demos_without_a_record()
+            .expect("the demos are read"),
+        vec![other_id],
+        "only the demo with nothing beside it"
+    );
+}
+
+#[test]
 fn a_file_is_described_by_its_size_and_blake3_digest() {
     let (library, root) = library("file_facts");
     let file = root.join("abc.txt");

@@ -12,9 +12,9 @@ use csmango_engine::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, DemoDriver,
     DemoHeader, DemoOutline, DriverBuild, DriverError, Failed, GameBuild, GrenadeKind,
-    GrenadeMoment, JobId, JobOrigin, JobRow, JobState, MatchFacts, Presence, ProjectileSamples,
-    Reason, RoundEvent, RoundEventKind, RunConditions, ScreenPos, Side, SteamId, Tick, TickSample,
-    TickSamples, ViewTransform, demo_facts,
+    GrenadeMoment, JobId, JobOrigin, JobRow, JobState, MatchFacts, PcNow, Presence,
+    ProjectileSamples, Reason, RoundEvent, RoundEventKind, RunConditions, ScreenPos, Side, SteamId,
+    Tick, TickSample, TickSamples, ViewTransform, demo_facts,
 };
 
 /// A demo driver that hands over this demo, stamped with this driver version.
@@ -230,7 +230,21 @@ pub(crate) fn job(id: u64, state: JobState) -> JobRow {
 
 /// A PC with CS2 closed, at a fixed time, in this version of the app.
 pub(crate) const FREE: RunConditions<'static> = RunConditions {
-    game_running: false,
+    pc: PcNow {
+        game_running: false,
+        steam_running: false,
+        idle: None,
+        full_screen: false,
+    },
     now_ms: 1_000_000,
     app_version: "0.1.0",
+};
+
+/// The same PC with CS2 open.
+pub(crate) const PLAYING: RunConditions<'static> = RunConditions {
+    pc: PcNow {
+        game_running: true,
+        ..FREE.pc
+    },
+    ..FREE
 };

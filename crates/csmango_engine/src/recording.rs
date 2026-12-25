@@ -46,6 +46,8 @@ pub struct RecorderFacts {
     pub game_found: bool,
     pub recorder_found: bool,
     pub game_running: bool,
+    /// The game is started through Steam, which has to be open for it.
+    pub steam_running: bool,
 }
 
 /// The seam for the program that records clips in the game. `Send`, so
@@ -166,6 +168,9 @@ pub fn recorder_ready(recorder: &dyn RecorderDriver) -> Result<(), Failed> {
     }
     if facts.game_running {
         return Err(Problem::GameIsOpen.into());
+    }
+    if !facts.steam_running {
+        return Err(Problem::SteamNotRunning.into());
     }
     Ok(())
 }

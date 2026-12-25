@@ -26,6 +26,7 @@ fn places_of(library: &Path) -> WorkerPlaces<'_> {
     WorkerPlaces {
         library,
         settings: "no-settings-here.json".as_ref(),
+        app_build: csmango_worker::BUILD,
     }
 }
 
@@ -33,13 +34,19 @@ fn places_of(library: &Path) -> WorkerPlaces<'_> {
 struct Run<'a> {
     kill_at: Option<ImportStage>,
     kept: Option<&'a KeptOutput>,
+    /// The build the worker is told the app is of, where not its own.
+    app_build: Option<&'a str>,
 }
 
 fn run_job(job: JobRow, library: &Path, run: &Run<'_>) -> JobState {
     let started = Instant::now();
     let kill_at = run.kill_at;
+    let places = WorkerPlaces {
+        app_build: run.app_build.unwrap_or(csmango_worker::BUILD),
+        ..places_of(library)
+    };
     let mut worker = open_worker_driver(WORKER.as_ref(), run.kept)
-        .start(&import_arguments(&job, places_of(library)))
+        .start(&import_arguments(&job, places))
         .expect("the worker starts");
     let mut watch = supervised(job, started.elapsed());
     loop {
@@ -66,6 +73,29 @@ fn a_file_that_is_not_a_demo_fails_its_job_with_the_workers_own_problem() {
         run_job(job_for(NOT_A_DEMO), &library, &Run::default()),
         failed,
         "the job fails as the worker said"
+    );
+}
+
+#[test]
+fn a_worker_told_the_app_is_of_another_build_does_nothing_and_says_so() {
+    let library = scratch_folder("supervised_another_build");
+    let run = Run {
+        app_build: Some("the build before this one"),
+        ..Run::default()
+    };
+    let refused = JobState::Failed {
+        problem: Problem::WorkerOfAnotherBuild,
+    };
+    assert_eq!(
+        run_job(job_for(NOT_A_DEMO), &library, &run),
+        refused,
+        "it says what is wrong, and never looks at the file"
+    );
+    let made = std::fs::read_dir(&library).expect("the scratch folder is there");
+    assert_eq!(
+        made.count(),
+        0,
+        "and it opens no library: a worker of another build stores nothing"
     );
 }
 
@@ -193,13 +223,12 @@ fn a_worker_whose_app_is_gone_stops_at_once_and_stores_no_match() {
     let library = scratch_folder("supervised_app_gone");
     let mut worker = started_by_an_app(&library);
     let said = worker.stdout.take().expect("the worker's output is piped");
-    let mut first_line = String::new();
-    BufReader::new(said)
-        .read_line(&mut first_line)
-        .expect("the worker says which stage it is in");
+    let mut said = BufReader::new(said).lines();
+    let mut next_line = || said.next().and_then(Result::ok).unwrap_or_default();
+    let (first_line, second_line) = (next_line(), next_line());
     assert!(
-        first_line.contains("stage"),
-        "it is importing: {first_line}"
+        first_line.contains("ready") && second_line.contains("stage"),
+        "it is of the app's build and is importing: {first_line} {second_line}"
     );
     drop(worker.stdin.take());
     let asked = Instant::now();

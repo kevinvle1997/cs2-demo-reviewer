@@ -17,6 +17,8 @@ mod words;
 mod log;
 mod timings;
 
+mod needs;
+
 mod jobs;
 
 mod driver;
@@ -74,12 +76,15 @@ mod clips;
 mod look;
 mod settings;
 
+mod game_watch;
 mod recorder_setup;
 mod recording;
+mod run_transcript;
 
 mod check;
 mod perf_report;
 
+mod demo_record;
 mod engine;
 mod import;
 mod index;
@@ -100,6 +105,7 @@ pub use clips::*;
 pub use constants::*;
 pub use decoded::*;
 pub use demo::*;
+pub use demo_record::*;
 pub use driver::*;
 pub use engagements::*;
 pub use engine::*;
@@ -108,6 +114,7 @@ pub use facts::*;
 pub use finding::*;
 pub use flag_marks::*;
 pub use frames::*;
+pub use game_watch::*;
 pub use gear::*;
 pub use habit_patterns::*;
 pub use habits::*;
@@ -127,6 +134,7 @@ pub use match_stats::*;
 pub use metric::*;
 pub use model::*;
 pub use my_record::*;
+pub use needs::*;
 pub use notes::*;
 pub use packed::*;
 pub use peeks::*;
@@ -142,6 +150,7 @@ pub use round_story::*;
 pub use round_view::*;
 pub use rule::*;
 pub use rules::*;
+pub use run_transcript::*;
 pub use scene::*;
 pub use scoreboard::*;
 pub use settings::*;

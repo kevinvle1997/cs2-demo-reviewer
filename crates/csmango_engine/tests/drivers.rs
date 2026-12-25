@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
-    MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_header,
-    demo_outline, read_machine,
+    MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_facts,
+    demo_header, demo_outline, read_machine,
 };
 
 struct FailingDemoDriver {
@@ -33,7 +33,7 @@ impl DemoDriver for FailingDemoDriver {
 
     fn decode(&self, _demo: &[u8]) -> Result<DecodedDemo, DriverError> {
         Err(DriverError {
-            reason: Reason::NotADemo,
+            reason: self.reason.clone(),
         })
     }
 }
@@ -104,6 +104,27 @@ fn each_driver_failure_means_one_problem() {
             "{reason:?} reaches the user as its own Problem"
         );
     }
+}
+
+#[test]
+fn a_decode_the_parser_cannot_finish_waits_for_an_update_and_keeps_the_parsers_words() {
+    let driver = FailingDemoDriver {
+        reason: Reason::Unclaimed("parser said no".to_owned()),
+    };
+    let failed = demo_facts(b"demo", &driver).expect_err("the driver failed");
+    assert_eq!(
+        (failed.problem, failed.said.as_deref()),
+        (Problem::DemoNotDecoded, Some("parser said no")),
+        "a parser older than the game is likelier than a bug of this build"
+    );
+    let cut_off = FailingDemoDriver {
+        reason: Reason::DemoTruncated { bytes_read: 512 },
+    };
+    assert_eq!(
+        demo_facts(b"demo", &cut_off).map_err(|failed| failed.problem),
+        Err(Problem::DemoTruncated { bytes_read: 512 }),
+        "a failure with a reason of its own keeps it"
+    );
 }
 
 #[test]

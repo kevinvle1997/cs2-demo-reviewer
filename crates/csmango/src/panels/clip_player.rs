@@ -19,7 +19,7 @@ use gpui_kit::{
 
 use crate::draw_pace::pace_now;
 use crate::keys::{AppCommand, ClipsCommand, key_on, with_key};
-use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading};
+use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading, Video};
 use crate::perf_watch;
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
@@ -28,7 +28,9 @@ use crate::workspace::Screen;
 const VIEW_GAP: f32 = 12.0;
 const SPEEDS: [PlayerSpeed; 3] = [PlayerSpeed::Quarter, PlayerSpeed::Half, PlayerSpeed::Normal];
 /// Said where a view is when FFmpeg started but sent no frame.
-const NOT_PLAYED: &str = "Can't play this clip here.";
+/// FFmpeg started and no frame came: the file is gone, cut short or not a
+/// video. Why FFmpeg did not start is said in the problem's own sentence.
+const NOT_READ: &str = "This clip can't be read.";
 /// Frames decoded ahead of the clock while it plays: a frame lasts 33 ms
 /// at 1x and a full-size decode can take 30 ms on a slow PC.
 const DECODED_AHEAD: usize = 2;
@@ -139,7 +141,7 @@ pub(crate) struct ClipToPlay {
 pub(crate) struct ClipsToPlay {
     pub(crate) title: SharedString,
     pub(crate) clips: Vec<ClipToPlay>,
-    pub(crate) tools: PathBuf,
+    pub(crate) video: Video,
     /// The next recorded death's views, read ahead in full screen so N
     /// shows them at once.
     pub(crate) next_clip: Vec<PathBuf>,
@@ -171,7 +173,7 @@ pub(crate) struct ClipsReadEarly {
 }
 
 impl ClipsReadEarly {
-    pub(crate) fn read(&mut self, files: &[PathBuf], tools: &std::path::Path, size: FrameSize) {
+    pub(crate) fn read(&mut self, files: &[PathBuf], video: &Video, size: FrameSize) {
         self.readings
             .retain(|reading| files.iter().any(|file| reading.is_of(file, size)));
         let missing: Vec<&PathBuf> = files
@@ -185,7 +187,7 @@ impl ClipsReadEarly {
             .collect();
         for file in missing {
             self.readings
-                .push(Reading::start(file.clone(), tools, size, ReadFor::Now));
+                .push(Reading::start(file.clone(), video, size, ReadFor::Now));
         }
     }
 
@@ -237,7 +239,7 @@ impl View {
         self.reading.is_complete() && self.reading.frames().is_empty() && self.coming.is_none()
     }
 
-    fn read_at(&mut self, size: FrameSize, tools: &std::path::Path) {
+    fn read_at(&mut self, size: FrameSize, video: &Video) {
         if self.reading.is_of(&self.file, size) {
             self.coming = None;
             return;
@@ -247,7 +249,7 @@ impl View {
             .as_ref()
             .is_some_and(|coming| coming.is_of(&self.file, size));
         if !asked_already {
-            self.coming = Some(Reading::start(self.file.clone(), tools, size, ReadFor::Now));
+            self.coming = Some(Reading::start(self.file.clone(), video, size, ReadFor::Now));
         }
     }
 
@@ -397,7 +399,7 @@ impl View {
 pub(crate) struct ClipPlayer {
     title: SharedString,
     views: Vec<View>,
-    tools: PathBuf,
+    video: Video,
     next_clip: Vec<PathBuf>,
     list: Screen,
     spare: Vec<Reading>,
@@ -429,7 +431,7 @@ impl ClipPlayer {
             .into_iter()
             .map(|clip| {
                 let reading = take_reading(&mut readings, &clip.file, size).unwrap_or_else(|| {
-                    Reading::start(clip.file.clone(), &play.tools, size, ReadFor::Now)
+                    Reading::start(clip.file.clone(), &play.video, size, ReadFor::Now)
                 });
                 View::new(clip, reading)
             })
@@ -439,7 +441,7 @@ impl ClipPlayer {
         Self {
             title: play.title,
             views,
-            tools: play.tools,
+            video: play.video,
             next_clip: play.next_clip,
             list: play.list,
             spare,
@@ -463,7 +465,7 @@ impl ClipPlayer {
         }
         let size = size_for(self.full, cx);
         for view in &mut self.views {
-            view.read_at(size, &self.tools);
+            view.read_at(size, &self.video);
         }
         if !self.full {
             self.spare.clear();
@@ -680,7 +682,7 @@ impl ClipPlayer {
             sizes.side_by_side = wanted;
         }
         for view in &mut self.views {
-            view.read_at(wanted, &self.tools);
+            view.read_at(wanted, &self.video);
         }
     }
 
@@ -708,7 +710,7 @@ impl ClipPlayer {
         next.extend(
             missing
                 .into_iter()
-                .map(|file| Reading::start(file, &self.tools, size, ReadFor::Later)),
+                .map(|file| Reading::start(file, &self.video, size, ReadFor::Later)),
         );
         others.append(&mut next);
         self.spare = others;
@@ -844,10 +846,7 @@ impl ClipPlayer {
         };
         let picture = match (&view.on_show, view.failed()) {
             (Some(shown), _) => picture(shown.image.clone(), measure, cx).into_any_element(),
-            (None, true) => {
-                let why = view.reading.not_read().map(sentence);
-                style::note(why.unwrap_or_else(|| NOT_PLAYED.to_owned()), cx).into_any_element()
-            }
+            (None, true) => style::note(why_not_played(&view.reading), cx).into_any_element(),
             (None, false) => div()
                 .children(loading_note.then(|| style::note("Loading clip…", cx)))
                 .into_any_element(),
@@ -937,11 +936,51 @@ impl Render for ClipPlayer {
     }
 }
 
+/// What a view with no picture says: why FFmpeg did not start, or that it
+/// started and found no frame.
+fn why_not_played(reading: &Reading) -> String {
+    let not_started = reading.not_read().map(sentence);
+    not_started.unwrap_or_else(|| NOT_READ.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
+    use csmango_engine::Problem;
+
     use super::*;
+    use crate::panels::clip_frames::stand_ins::{NoFfmpeg, NoFrames};
+
+    /// The reading of a clip once its reader thread has ended.
+    fn read_to_the_end(video: Video) -> Reading {
+        let file = PathBuf::from("clip.mp4");
+        let mut reading = Reading::start(file, &video, SIDE_BY_SIDE, ReadFor::Now);
+        let started = Instant::now();
+        while !reading.is_complete() {
+            assert!(
+                started.elapsed() < Duration::from_secs(10),
+                "the reader thread got nowhere"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+            reading.take_arrived();
+        }
+        reading
+    }
+
+    #[test]
+    fn a_view_with_no_picture_says_whether_ffmpeg_or_the_clip_is_missing() {
+        assert_eq!(
+            why_not_played(&read_to_the_end(Arc::new(NoFfmpeg))),
+            sentence(&Problem::RecorderNotFound),
+            "with no FFmpeg, the way to get one is said"
+        );
+        assert_eq!(
+            why_not_played(&read_to_the_end(Arc::new(NoFrames))),
+            NOT_READ,
+            "with FFmpeg and no frame, the clip is what cannot be read"
+        );
+    }
 
     fn files_read(early: &ClipsReadEarly) -> Vec<&Path> {
         early.readings.iter().map(Reading::file).collect()
@@ -949,20 +988,20 @@ mod tests {
 
     #[test]
     fn reading_early_keeps_the_views_asked_again_and_drops_the_rest() {
-        let tools = Path::new("no-tools-here");
+        let video: Video = Arc::new(NoFrames);
         let (own, killer, next) = (
             PathBuf::from("r4_own.mp4"),
             PathBuf::from("r4_killer.mp4"),
             PathBuf::from("r8_own.mp4"),
         );
         let mut early = ClipsReadEarly::default();
-        early.read(&[own.clone(), killer.clone()], tools, SIDE_BY_SIDE);
+        early.read(&[own.clone(), killer.clone()], &video, SIDE_BY_SIDE);
         assert_eq!(
             files_read(&early),
             [own.as_path(), killer.as_path()],
             "both views asked for are read"
         );
-        early.read(&[killer.clone(), next.clone()], tools, SIDE_BY_SIDE);
+        early.read(&[killer.clone(), next.clone()], &video, SIDE_BY_SIDE);
         assert_eq!(
             files_read(&early),
             [killer.as_path(), next.as_path()],

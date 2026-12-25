@@ -15,24 +15,25 @@ pub(crate) use watch::{ActivityShown, Ended};
 use std::collections::{BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
-    InstanceLock, RecorderPlaces, hold_instance_lock, open_clip_queue_driver, open_habits_driver,
-    open_judgments_before_ticks_driver, open_judgments_driver, open_machine_driver,
-    open_notes_driver, open_settings_driver, show_file, write_failure_down,
+    InstanceLock, RecorderPlaces, RunNotes, hold_instance_lock, open_clip_queue_driver,
+    open_habits_driver, open_judgments_before_ticks_driver, open_judgments_driver,
+    open_machine_driver, open_notes_driver, open_settings_driver, show_file, write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
     ClipOutcome, ClipQueue, DriverError, Failed, FileSeen, Finding, FlagMark, HabitChange, Habits,
     ImportStage, IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver,
-    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem,
+    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, PcNow, Problem,
     RadarImage, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId,
-    StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, change_kept,
+    StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, VideoDriver, change_kept,
     problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
@@ -43,7 +44,7 @@ use csmango_feature_review::{JudgeRequest, judge};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::build_identity::APP_VERSION;
-use crate::log_file::{append_log, failures_file_of, now};
+use crate::log_file::{append_log, failures_file_of, log_folder_of, now};
 use crate::panics::{JOB_THREADS, STORE_THREAD};
 use crate::perf_watch::TIMES_SUMMED_EVERY;
 use tuning::CatchUp;
@@ -101,7 +102,11 @@ pub(crate) struct ClipsShown {
     pub(crate) files: Vec<PathBuf>,
     pub(crate) kept: Vec<Option<u64>>,
     pub(crate) recording: bool,
-    pub(crate) tools: PathBuf,
+    /// The FFmpeg the recorder would use, so that a clip plays wherever
+    /// it could be recorded.
+    pub(crate) video: Arc<dyn VideoDriver>,
+    /// Why recording by itself gave this match up, if it did.
+    pub(crate) gave_up: Option<String>,
 }
 
 pub(crate) enum StoreEvent {
@@ -357,6 +362,8 @@ struct Store {
     /// A judgment read at the start names its flag by a place in a list,
     /// as builds before ticks wrote it.
     judgments_to_name: bool,
+    /// Whether this run has yet to look for stored demos with no record.
+    demo_records_to_keep: bool,
     catch_up: CatchUp,
     times: StoreTimes,
     work: Sender<StoreMessage>,
@@ -396,7 +403,7 @@ struct RunningJob {
 
 #[derive(Default)]
 struct Activity {
-    game_running: bool,
+    pc: PcNow,
     listed: Vec<FileSeen>,
     watched: Vec<PathBuf>,
     game_replays: Option<PathBuf>,
@@ -516,6 +523,7 @@ impl Store {
             me: None,
             settings_unread_said: false,
             judgments_to_name: false,
+            demo_records_to_keep: true,
             catch_up: CatchUp::default(),
             times: StoreTimes {
                 tally: TimeTally::default(),
@@ -705,6 +713,7 @@ impl Store {
         };
         match controller.list(now()) {
             Ok(reply) => {
+                self.keep_missing_demo_records(&reply.value);
                 self.tell_matches(reply.value);
                 for said in reply.sentences {
                     self.tell(StoreEvent::Said(said));
@@ -777,6 +786,10 @@ fn recorder_places(settings: &Settings, data_folder: &Path) -> RecorderPlaces {
         hlae: place(&settings.clips.hlae_folder),
         game: place(&settings.clips.game_folder),
         tools: Some(data_folder.join(TOOLS_FOLDER)),
+        notes: Some(RunNotes {
+            folder: log_folder_of(data_folder),
+            data: data_folder.to_owned(),
+        }),
     }
 }
 

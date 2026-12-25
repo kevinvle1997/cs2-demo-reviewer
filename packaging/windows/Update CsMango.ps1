@@ -1,13 +1,18 @@
 # Fetches the newest Windows build of CsMango that GitHub made from main and
-# puts it in this folder, over the copy that is here. Nothing under
-# %LOCALAPPDATA%\CsMango (the library, settings, clips) is touched.
+# puts it in this folder, in place of the copy that is here. That copy is
+# kept in "previous-build" until the next update, and -Back puts it back.
+# Nothing under %LOCALAPPDATA%\CsMango (the library, settings, clips) is
+# touched.
 #
 # Run it with "Update CsMango.cmd", or from Settings > Updates in the app.
 # It works in the PowerShell that comes with Windows (5.1) and in 7.
 param(
     # Started by the app's Update button: no question before CsMango closes,
     # and CsMango opens again once it is updated.
-    [switch] $FromApp
+    [switch] $FromApp,
+    # Swaps the build the last update replaced back in. Run again, it swaps
+    # the newer one in again.
+    [switch] $Back
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,6 +24,17 @@ $ArtifactName = 'csmango-windows-x64'
 $Programs = @('csmango', 'csmango_worker')
 $AppFolder = $PSScriptRoot
 $BuildFile = Join-Path $AppFolder 'build.txt'
+# The new build, copied and checked here while the installed one is whole.
+$NextFolder = Join-Path $AppFolder 'next-build'
+# The build the last update replaced.
+$PreviousFolder = Join-Path $AppFolder 'previous-build'
+# Where a swap puts the files it replaces, until it has gone through.
+$ReplacedFolder = Join-Path $AppFolder 'replaced-build'
+# The kept build that a newer one takes the place of, on its way out.
+$DroppedFolder = Join-Path $AppFolder 'dropped-build'
+# A program that just exited can hold its file for a moment longer, so a
+# file is tried this often, half a second apart.
+$MoveTries = 10
 $DataFolder = Join-Path $env:LOCALAPPDATA 'CsMango'
 # The token is kept encrypted for this Windows account alone (DPAPI).
 $TokenFile = Join-Path $DataFolder 'github-token.txt'
@@ -139,8 +155,10 @@ function Get-Token {
 
 # --- Which build -------------------------------------------------------------
 
-# The newest run of CI on main that left a Windows build behind. A run whose
-# Windows job failed leaves none, so a broken build is never offered.
+# The newest run of CI on main that passed and left a Windows build behind.
+# A run whose Windows job failed leaves none. One whose tests failed on
+# Linux, where the demo tests also run, leaves one all the same, so the
+# run's own verdict is read too.
 function Find-NewestBuild([string] $Token) {
     $runs = (Invoke-GitHub "repos/$Repository/actions/workflows/$Workflow/runs?branch=main&event=push&per_page=20" $Token).workflow_runs
     $stillBuilding = $null
@@ -149,6 +167,7 @@ function Find-NewestBuild([string] $Token) {
             if ($null -eq $stillBuilding) { $stillBuilding = $run }
             continue
         }
+        if ($run.conclusion -ne 'success') { continue }
         $artifacts = (Invoke-GitHub "repos/$Repository/actions/runs/$($run.id)/artifacts?name=$ArtifactName" $Token).artifacts
         $usable = @($artifacts | Where-Object { -not $_.expired })
         if ($usable.Count -gt 0) {
@@ -158,9 +177,17 @@ function Find-NewestBuild([string] $Token) {
     return [pscustomobject] @{ Run = $null; Artifact = $null; StillBuilding = $stillBuilding }
 }
 
+# What the build.txt of a folder says, or nothing when it has none.
+function Read-BuildName([string] $Folder) {
+    $file = Join-Path $Folder 'build.txt'
+    if (-not (Test-Path -LiteralPath $file)) { return '' }
+    $text = Get-Content -LiteralPath $file -Raw
+    if (-not $text) { return '' }
+    return $text.Trim()
+}
+
 function Get-InstalledCommit {
-    if (-not (Test-Path $BuildFile)) { return $null }
-    $commit = (Get-Content $BuildFile -Raw).Trim()
+    $commit = Read-BuildName $AppFolder
     if ($commit -match '^[0-9a-f]{40}$') { return $commit }
     return $null
 }
@@ -210,7 +237,7 @@ function Close-RunningCopies {
     if ($running.Count -eq 0) { return $false }
     $windows = @($running | Where-Object { $_.ProcessName -eq 'csmango' })
     if ($windows.Count -gt 0 -and -not $FromApp) {
-        Read-Host 'CsMango is open. Press Enter to close it and update (it opens again afterwards), or close this window to stop' | Out-Null
+        Read-Host 'CsMango is open. Press Enter to close it and go on (it opens again afterwards), or close this window to stop' | Out-Null
     }
     Write-Host 'Closing CsMango...'
     foreach ($process in $windows) { [void] $process.CloseMainWindow() }
@@ -224,41 +251,120 @@ function Close-RunningCopies {
     return ($windows.Count -gt 0)
 }
 
-# build.txt names the build this folder holds. It is left out of the copy
-# and written once every other file is checked: a copy that stops midway
-# still reads as the older build, and the next run copies again instead of
-# saying CsMango is up to date.
+# build.txt names the build this folder holds. It is left out of the swap
+# and written once every other file is in place: a swap that stops midway
+# still reads as the older build, and the next run does it again instead
+# of saying CsMango is up to date. By name, so that the order is the same
+# on every disk.
 function Get-BuildFiles([string] $From) {
-    Get-ChildItem -Path $From -File | Where-Object { $_.Name -ne 'build.txt' }
+    Get-ChildItem -LiteralPath $From -File | Where-Object { $_.Name -ne 'build.txt' } | Sort-Object Name
 }
 
-function Copy-Build([string] $From) {
+# Copies the new build into a folder beside the installed one and checks
+# every file there. The installed build is whole while this runs and may
+# still be open: a full disk, or a program the antivirus refuses, stops the
+# update before anything is replaced.
+function Copy-NextBuild([string] $From) {
+    if (Test-Path -LiteralPath $NextFolder) { Remove-Item -LiteralPath $NextFolder -Recurse -Force }
+    New-Item -ItemType Directory -Path $NextFolder | Out-Null
     foreach ($file in (Get-BuildFiles $From)) {
-        $target = Join-Path $AppFolder $file.Name
-        # A program that just exited can hold its file for a moment longer.
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                Copy-Item -Path $file.FullName -Destination $target -Force
-                break
-            } catch {
-                if ($attempt -ge 10) { throw }
-                Start-Sleep -Milliseconds 500
-            }
+        $copied = Join-Path $NextFolder $file.Name
+        Copy-Item -LiteralPath $file.FullName -Destination $copied
+        $want = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        $have = (Get-FileHash -LiteralPath $copied -Algorithm SHA256).Hash
+        if ($want -ne $have) { throw "$($file.Name) did not copy whole, so nothing was replaced." }
+    }
+}
+
+function Move-WithPatience([string] $From, [string] $To) {
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            Move-Item -LiteralPath $From -Destination $To
+            return
+        } catch {
+            if ($attempt -ge $MoveTries) { throw }
+            Start-Sleep -Milliseconds 500
         }
     }
 }
 
-# Checks the copied files against the downloaded ones, so a half-done copy
-# is reported rather than started.
-function Test-CopiedBuild([string] $From) {
-    foreach ($file in (Get-BuildFiles $From)) {
-        $target = Join-Path $AppFolder $file.Name
-        if (-not (Test-Path $target)) { return $false }
-        $want = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
-        $have = (Get-FileHash $target -Algorithm SHA256).Hash
-        if ($want -ne $have) { return $false }
+# Swaps the files of $From in: each installed file moves to the folder for
+# replaced files, and the one from $From takes its name. A move on one disk
+# happens or does not, so no file is ever half written. If a file cannot be
+# swapped, those already swapped are put back: the installed build is as it
+# was, and so is the build kept from the update before.
+function Switch-Build([string] $From) {
+    if (Test-Path -LiteralPath $ReplacedFolder) { Remove-Item -LiteralPath $ReplacedFolder -Recurse -Force }
+    New-Item -ItemType Directory -Path $ReplacedFolder | Out-Null
+    $swapped = @()
+    try {
+        foreach ($file in (Get-BuildFiles $From)) {
+            $installed = Join-Path $AppFolder $file.Name
+            $step = [pscustomobject] @{ Name = $file.Name; Had = (Test-Path -LiteralPath $installed); NewInPlace = $false }
+            if ($step.Had) { Move-WithPatience $installed (Join-Path $ReplacedFolder $file.Name) }
+            $swapped += $step
+            Move-WithPatience $file.FullName $installed
+            $step.NewInPlace = $true
+        }
+    } catch {
+        $why = $_.Exception.Message
+        try {
+            Undo-Switch $swapped $From
+        } catch {
+            throw "A file could not be replaced ($why), and the files already replaced could not be put back ($($_.Exception.Message)). This folder now holds files of two builds. Run this again, and if it repeats unzip a build by hand."
+        }
+        throw "A file could not be replaced, so the build that was here was put back. $why"
     }
-    return $true
+}
+
+function Undo-Switch($Swapped, [string] $From) {
+    $steps = @($Swapped)
+    for ($index = $steps.Count - 1; $index -ge 0; $index--) {
+        $step = $steps[$index]
+        $installed = Join-Path $AppFolder $step.Name
+        if ($step.NewInPlace) { Move-WithPatience $installed (Join-Path $From $step.Name) }
+        if ($step.Had) { Move-WithPatience (Join-Path $ReplacedFolder $step.Name) $installed }
+    }
+    Remove-Item -LiteralPath $ReplacedFolder -Recurse -Force
+}
+
+# After a swap that went through: the build it replaced, with the build.txt
+# that names it, becomes the one kept, in place of the one kept before.
+# Folders are renamed, which happens or does not, so the kept build is
+# always a whole one.
+function Save-ReplacedBuild {
+    try {
+        if (Test-Path -LiteralPath $BuildFile) { Move-WithPatience $BuildFile (Join-Path $ReplacedFolder 'build.txt') }
+        if (Test-Path -LiteralPath $DroppedFolder) { Remove-Item -LiteralPath $DroppedFolder -Recurse -Force }
+        if (Test-Path -LiteralPath $PreviousFolder) { Move-WithPatience $PreviousFolder $DroppedFolder }
+        Move-WithPatience $ReplacedFolder $PreviousFolder
+    } catch {
+        throw "The files were swapped, but the build they replaced could not be kept to return to. $($_.Exception.Message)"
+    }
+    Remove-Item -LiteralPath $DroppedFolder -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# Swaps the copied build in and keeps the one it replaces until the next
+# update. build.txt is written last, and also when the replaced build could
+# not be kept: the new one is in place all the same.
+function Install-NextBuild([string] $Commit) {
+    Switch-Build $NextFolder
+    try { Save-ReplacedBuild } finally { Set-Content -LiteralPath $BuildFile -Value $Commit }
+    Remove-Item -LiteralPath $NextFolder -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+function Test-KeptBuild {
+    return (Test-Path -LiteralPath $PreviousFolder) -and (@(Get-BuildFiles $PreviousFolder).Count -gt 0)
+}
+
+# Swaps the kept build in and keeps the one it replaces in its place, so
+# that the same step run again goes forward again. A file that only the
+# newer build has stays where it is.
+function Switch-ToPreviousBuild {
+    if (-not (Test-KeptBuild)) { throw 'No earlier build is kept here.' }
+    $name = Read-BuildName $PreviousFolder
+    Switch-Build $PreviousFolder
+    try { Save-ReplacedBuild } finally { if ($name) { Set-Content -LiteralPath $BuildFile -Value $name } }
 }
 
 function Start-App {
@@ -317,17 +423,14 @@ function Update-CsMango {
     New-Item -ItemType Directory -Path $work | Out-Null
     try {
         $build = Receive-Build $newest.Artifact $token $work
+        Copy-NextBuild $build
         $wasOpen = Close-RunningCopies
         Write-Host 'Putting the new build in place...'
-        Copy-Build $build
-        if (-not (Test-CopiedBuild $build)) {
-            Stop-WithProblem "The new files did not all land in $AppFolder. Run this again; if it repeats, unzip the build by hand."
-        }
-        Set-Content -Path $BuildFile -Value $commit
+        Install-NextBuild $commit
     } finally {
         Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Write-Host "Updated to build $(Get-Short $commit)."
+    Write-Host "Updated to build $(Get-Short $commit). The build before is kept: ""Go back one build.cmd"" returns to it."
     if ($wasOpen -or $FromApp) {
         Write-Host 'Opening CsMango...'
         Start-App
@@ -335,8 +438,30 @@ function Update-CsMango {
     if ($FromApp) { Start-Sleep -Seconds 6 }
 }
 
-try {
-    Update-CsMango
-} catch {
-    Stop-WithProblem "The update stopped: $($_.Exception.Message)"
+function Restore-PreviousBuild {
+    Write-Host 'CsMango: back one build'
+    Write-Host '======================='
+    if (-not (Test-KeptBuild)) {
+        Stop-WithProblem 'No earlier build is kept in this folder. The next update keeps the one it replaces.'
+    }
+    $wasOpen = Close-RunningCopies
+    Switch-ToPreviousBuild
+    $now = Get-InstalledCommit
+    if ($now) { Write-Host "Back on build $(Get-Short $now)." } else { Write-Host 'Back on the build before.' }
+    Write-Host 'The build it replaced is kept: the same step again returns to it.'
+    Write-Host 'If CsMango now says a newer CsMango has used this library, the newer build changed how matches are kept. Return to it.'
+    if ($wasOpen) {
+        Write-Host 'Opening CsMango...'
+        Start-App
+    }
+}
+
+# Loaded with a dot by the script that tests it, this file only defines
+# what is above.
+if ($MyInvocation.InvocationName -ne '.') {
+    try {
+        if ($Back) { Restore-PreviousBuild } else { Update-CsMango }
+    } catch {
+        Stop-WithProblem "The update stopped: $($_.Exception.Message)"
+    }
 }

@@ -89,8 +89,10 @@ pub(crate) fn file_name(path: &Path) -> String {
 }
 
 pub(crate) fn now() -> UnixMillis {
-    let since_1970 = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
+    unix_millis(SystemTime::now())
+}
+
+pub(crate) fn unix_millis(time: SystemTime) -> UnixMillis {
+    let since_1970 = time.duration_since(UNIX_EPOCH).unwrap_or_default();
     UnixMillis(u64::try_from(since_1970.as_millis()).unwrap_or(u64::MAX))
 }

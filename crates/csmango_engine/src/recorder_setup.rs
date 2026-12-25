@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, Failed};
+use crate::driver::{ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Failed};
 use crate::problem::Problem;
 use crate::recording::RecorderDriver;
 use crate::types::Bytes;
@@ -83,31 +83,46 @@ pub struct SetupDrivers<'a> {
 }
 
 pub fn set_up_recorder(drivers: SetupDrivers<'_>) -> Result<(), Failed> {
-    let failed = |problem| {
-        move |error| Failed {
-            problem,
-            said: Failed::from(error).said,
-        }
-    };
     let release = drivers
         .download
         .file(request(HLAE_RELEASE_URL, RELEASE_LIMIT, RELEASE_TIME))
-        .map_err(failed(Problem::RecorderSetupFailed))?;
+        .map_err(not_downloaded)?;
     let hlae_url = hlae_archive_url(&release).ok_or(Problem::RecorderDownloadUnexpected)?;
     let hlae = drivers
         .download
         .archive(request(&hlae_url, HLAE_LIMIT, ARCHIVE_TIME))
-        .map_err(failed(Problem::RecorderSetupFailed))?;
+        .map_err(not_downloaded)?;
     let mut tools = hlae_files(hlae).ok_or(Problem::RecorderDownloadUnexpected)?;
     let ffmpeg = drivers
         .download
         .archive(request(FFMPEG_ARCHIVE_URL, FFMPEG_LIMIT, ARCHIVE_TIME))
-        .map_err(failed(Problem::RecorderSetupFailed))?;
+        .map_err(not_downloaded)?;
     tools.push(ffmpeg_file(ffmpeg).ok_or(Problem::RecorderDownloadUnexpected)?);
-    drivers
-        .recorder
-        .install(&tools)
-        .map_err(failed(Problem::RecorderNotInstalled))
+    drivers.recorder.install(&tools).map_err(|error| Failed {
+        problem: Problem::RecorderNotInstalled,
+        said: Failed::from(error).said,
+    })
+}
+
+/// What a download that failed means for the setup. An address with no
+/// file is one this build knows wrongly, which an update mends, and a
+/// refusal is no reason to check the internet.
+fn not_downloaded(error: DriverError) -> Failed {
+    let failed = Failed::from(error);
+    Failed {
+        problem: setup_problem(&failed.problem),
+        said: failed.said,
+    }
+}
+
+fn setup_problem(download: &Problem) -> Problem {
+    if *download == Problem::DownloadGone {
+        return Problem::RecorderDownloadUnexpected;
+    }
+    if *download == Problem::DownloadNotAllowed {
+        return Problem::DownloadNotAllowed;
+    }
+    Problem::RecorderSetupFailed
 }
 
 fn request(url: &str, limit: Bytes, time_limit: Duration) -> ArchiveRequest<'_> {

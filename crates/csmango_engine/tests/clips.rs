@@ -518,11 +518,12 @@ fn recorded_with(facts: RecorderFacts) -> Result<Vec<ClipOutcome>, Problem> {
 }
 
 #[test]
-fn the_recorder_starts_only_with_the_game_found_and_its_program_there() {
+fn the_recorder_starts_only_with_the_game_found_its_program_there_and_steam_open() {
     let ready = RecorderFacts {
         game_found: true,
         recorder_found: true,
         game_running: false,
+        steam_running: true,
     };
     let cases = [
         (ready, Ok(vec![ClipOutcome::Recorded { bytes: 1 }; 2])),
@@ -539,6 +540,15 @@ fn the_recorder_starts_only_with_the_game_found_and_its_program_there() {
                 ..ready
             },
             Err(Problem::RecorderNotFound),
+        ),
+        // Said before the game is started, where it used to be found out
+        // by a run that then made nothing.
+        (
+            RecorderFacts {
+                steam_running: false,
+                ..ready
+            },
+            Err(Problem::SteamNotRunning),
         ),
     ];
     for (facts, expected) in cases {

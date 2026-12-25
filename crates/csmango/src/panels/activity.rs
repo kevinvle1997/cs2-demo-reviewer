@@ -59,7 +59,7 @@ impl ActivityPanel {
                 LOOK_EVERY.as_secs()
             ),
         };
-        let game = self.shown.game_running.then(|| {
+        let game = self.shown.pc.game_running.then(|| {
             style::row()
                 .gap_2()
                 .items_center()

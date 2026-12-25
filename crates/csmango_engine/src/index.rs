@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use crate::bundle::{manifest_from_json, stamp_of, stamp_today};
+use crate::demo_record::demo_record;
 use crate::driver::{Failed, IndexDriver, LibraryDriver};
 use crate::facts::{Score, score};
 use crate::flag_marks::flag_marks;
@@ -170,6 +171,9 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
     let read = manifest_from_json(&manifest)?;
     let analysis = library.digest(stamp_of(&read).as_bytes());
     let open = open_stored_match(match_id, drivers.store)?;
+    // A match the index lost is listed under the day it first arrived. The
+    // index keeps the day a row already has.
+    let arrived = demo_record(match_id, library)?.map(|record| record.arrived);
     let row = MatchRow {
         match_id: open.match_id,
         map: open.header.map.clone(),
@@ -181,7 +185,7 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
         lines: player_lines(&open),
         manifest_digest: library.digest(manifest.as_bytes()),
         analysis,
-        added: now,
+        added: arrived.unwrap_or(now),
     };
     let index = drivers.index;
     index

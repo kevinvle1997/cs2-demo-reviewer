@@ -2,7 +2,7 @@ mod common;
 
 use std::time::Duration;
 
-use common::{FREE, job};
+use common::{FREE, PLAYING, job};
 use csmango_engine::{
     Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem, RetryWhen,
     RunConditions, Supervised, Supervision, WorkerEvent, WorkerLine, WorkerPlaces, after_failure,
@@ -80,11 +80,14 @@ fn the_worker_is_started_with_words_that_work_by_hand() {
     let places = WorkerPlaces {
         library: "the-library".as_ref(),
         settings: "settings.json".as_ref(),
+        app_build: "this-build",
     };
     let arguments = import_arguments(&job(1, JobState::Queued), places);
     assert_eq!(
         arguments,
         [
+            "for-build",
+            "this-build",
             "import",
             "--lines",
             "--library",
@@ -93,7 +96,7 @@ fn the_worker_is_started_with_words_that_work_by_hand() {
             "settings.json",
             "demo-1.dem"
         ],
-        "the command, the line format, the library and the demo"
+        "the app's build first, then the command, the line format, the library and the demo"
     );
 }
 
@@ -137,6 +140,7 @@ fn a_worker_that_ends_without_a_last_word_fails_the_job() {
     let stage = said(&WorkerLine::Stage {
         stage: ImportStage::Decode,
     });
+    supervise(&mut watch, &said(&WorkerLine::Ready), SECOND);
     supervise(&mut watch, &stage, SECOND);
     supervise(&mut watch, &WorkerEvent::Exited, SECOND);
     let stopped = JobState::Failed {
@@ -145,6 +149,28 @@ fn a_worker_that_ends_without_a_last_word_fails_the_job() {
     assert_eq!(
         watch.job.state, stopped,
         "a stage line is progress, never an outcome"
+    );
+}
+
+#[test]
+fn a_worker_that_ends_before_it_says_it_is_ready_is_of_another_build() {
+    let mut watch = running();
+    // A worker from before the app told it its build takes the first word
+    // for a command it does not know: it prints how it is used and ends.
+    let usage = WorkerEvent::Line("Usage: csmango_worker parse <demo>".to_owned());
+    supervise(&mut watch, &usage, SECOND);
+    supervise(&mut watch, &WorkerEvent::Exited, SECOND);
+    let another_build = JobState::Failed {
+        problem: Problem::WorkerOfAnotherBuild,
+    };
+    assert_eq!(
+        watch.job.state, another_build,
+        "the user is told to update again, not that the reader broke"
+    );
+    assert_eq!(
+        failed_with(Problem::WorkerOfAnotherBuild, 0),
+        another_build,
+        "and it is not tried again by itself: only an update mends it"
     );
 }
 
@@ -238,8 +264,10 @@ fn a_stored_demo_is_given_up_on_for_what_it_holds_and_not_for_a_full_disk() {
     for stays in [
         Problem::DemoTruncated { bytes_read: 512 },
         Problem::DemoFailedChecks,
+        Problem::DemoNotDecoded,
         Problem::WorkerStopped,
         Problem::WorkerTimedOut,
+        Problem::DownloadGone,
     ] {
         assert!(
             !may_fare_better(&stays),
@@ -305,6 +333,8 @@ fn a_bug_is_tried_once_more_and_a_broken_demo_never() {
         Problem::NotADemo,
         Problem::DemoUnreadable,
         Problem::PackedDemoBroken,
+        Problem::DownloadNotAllowed,
+        Problem::DownloadGone,
     ] {
         assert_eq!(
             failed_with(problem.clone(), 0),
@@ -338,6 +368,23 @@ fn a_demo_the_app_cannot_read_yet_waits_for_another_version_of_the_app() {
     };
     assert!(may_run(&row, &updated), "the next version tries it");
     assert_eq!(tries_of(&row.state), 1, "it has failed once");
+    let failed_again = after_failure(Failure {
+        problem: Problem::DemoNotDecoded,
+        tries_before: 1,
+        now_ms: FREE.now_ms,
+        app_version: updated.app_version,
+    });
+    let waits_again = JobState::Waiting {
+        problem: Problem::DemoNotDecoded,
+        tries: 2,
+        until: RetryWhen::NewerApp {
+            version: "0.2.0".to_owned(),
+        },
+    };
+    assert_eq!(
+        failed_again, waits_again,
+        "the build that reads it may be many updates on, so each one tries"
+    );
 }
 
 #[test]
@@ -387,10 +434,7 @@ fn a_waiting_job_still_waits_after_the_app_starts_again() {
 type WaitCase = (JobRow, RunConditions<'static>, JobWait);
 
 fn wait_cases() -> Vec<WaitCase> {
-    let playing = RunConditions {
-        game_running: true,
-        ..FREE
-    };
+    let playing = PLAYING;
     let found = |state: JobState| JobRow {
         origin: JobOrigin::Found,
         ..job(1, state)
