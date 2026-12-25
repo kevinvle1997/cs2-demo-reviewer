@@ -90,7 +90,7 @@ fn round_marks(kills: &[KillFact], round: &RoundFact, teams: &[Team]) -> Vec<Pla
         let victim_team = team_of(teams, kill.victim);
         if let Some(mark) = marks.get_mut(usize::from(kill.victim.0)) {
             mark.died = true;
-            // KAST counts a trade within a fixed five seconds, as stats sites do, not the tuned window.
+            // KAST keeps the fixed five seconds stats sites count, not the tuned window.
             mark.traded |= traded_within(trade_gap(kills, index, teams), TRADE_WINDOW_TICKS);
         }
         let enemy = |slot: PlayerSlot| team_of(teams, slot) != victim_team;
