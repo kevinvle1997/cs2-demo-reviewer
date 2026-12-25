@@ -6,7 +6,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DRAW_BEHIND_THE_GAME_EVERY, DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw,
-    RosterLine, RoundRequest, RoundTicks, Side, Speed, Tick, round_share, round_time,
+    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text, round_share,
+    round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -40,11 +41,9 @@ const ROUND_CORNER: f32 = 4.0;
 const ROUND_FLAG_SIZE: f32 = 6.0;
 const ROUND_GAP: f32 = 3.0;
 const HALF_TIME_GAP: f32 = 10.0;
-const REGULATION_ROUNDS: usize = 24;
 const OTHER_ROUND_TINT: f32 = 0.10;
-const SECONDS_A_MINUTE: u64 = 60;
 /// The speeds as the menu lists them, slowest first.
-const SPEEDS: [Speed; 5] = [
+pub(crate) const SPEEDS: [Speed; 5] = [
     Speed::Quarter,
     Speed::Half,
     Speed::Normal,
@@ -61,7 +60,7 @@ pub(crate) struct ReplayPanel {
     /// The map whose whole radar `radar` is. `None` while a stand-in shows.
     radar_of: Option<String>,
     /// The grid drawn where a map has no radar image, made once.
-    placeholder: Option<Arc<RenderImage>>,
+    placeholder: Arc<RenderImage>,
     scrub: Entity<SliderState>,
     draw_list: Rc<RefCell<DrawList>>,
     roster: Vec<RosterLine>,
@@ -90,13 +89,13 @@ impl ReplayPanel {
             let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
             panel.command(PlaybackCommand::Scrub(value.end()), cx);
         });
-        let placeholder = placeholder_radar(cx);
+        let placeholder = placeholder_radar();
         Self {
             frame_loop,
             store,
             user,
             replay: Rc::default(),
-            radar: placeholder.clone(),
+            radar: Some(placeholder.clone()),
             radar_of: None,
             placeholder,
             scrub,
@@ -126,7 +125,7 @@ impl ReplayPanel {
     ) {
         let map = opened.opened.open.header.map.clone();
         if self.radar_of.as_deref() != Some(map.as_str()) {
-            self.radar = small.or_else(|| self.placeholder.clone());
+            self.radar = Some(small.unwrap_or_else(|| self.placeholder.clone()));
             self.radar_of = None;
             if let Some(png) = opened.radar_png {
                 self.show_radar(&map, png, cx);
@@ -200,10 +199,6 @@ impl ReplayPanel {
     pub(crate) fn show_flagged_rounds(&mut self, rounds: Vec<u16>, cx: &mut Context<Self>) {
         self.flagged_rounds = rounds;
         cx.notify();
-    }
-
-    pub(crate) fn toggle_playing(&mut self, cx: &mut Context<Self>) {
-        self.command(PlaybackCommand::TogglePlaying, cx);
     }
 
     pub(crate) fn play_clips(
@@ -283,10 +278,6 @@ impl ReplayPanel {
         };
         player.update(cx, |player, cx| player.toggle_full(window, cx));
         true
-    }
-
-    pub(crate) fn clips_are_full(&self, cx: &App) -> bool {
-        self.full_clip_player(cx).is_some()
     }
 
     pub(crate) fn full_clip_player(&self, cx: &App) -> Option<Entity<ClipPlayer>> {
@@ -534,21 +525,23 @@ impl ReplayPanel {
     fn round_strip(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rounds = &replay.open().rounds;
         let now = replay.playback().round;
-        let last_of_first_half = rounds.len().min(REGULATION_ROUNDS) / 2;
         let strip = style::row().w_full().gap(px(ROUND_GAP));
-        rounds.iter().fold(strip, |strip, round| {
-            let square = RoundSquare {
-                number: round.number,
-                winner: round.winner,
-                is_on_show: round.number == now,
-                is_flagged: self.flagged_rounds.contains(&round.number),
-            };
-            let strip = strip.child(self.round_square(square, cx));
-            if usize::from(round.number) == last_of_first_half {
-                return strip.child(div().flex_none().w(px(HALF_TIME_GAP)));
-            }
-            strip
-        })
+        rounds
+            .iter()
+            .enumerate()
+            .fold(strip, |strip, (place, round)| {
+                let square = RoundSquare {
+                    number: round.number,
+                    winner: round.winner,
+                    is_on_show: round.number == now,
+                    is_flagged: self.flagged_rounds.contains(&round.number),
+                };
+                let strip = strip.child(self.round_square(square, cx));
+                if sides_swap_after(rounds, place) {
+                    return strip.child(div().flex_none().w(px(HALF_TIME_GAP)));
+                }
+                strip
+            })
     }
 
     fn round_square(&self, round: RoundSquare, cx: &Context<Self>) -> Stateful<Div> {
@@ -618,11 +611,7 @@ impl ReplayPanel {
         let into_round = round_time(playback, &replay.open().rounds).as_secs();
         HudLine {
             round: playback.round,
-            clock: format!(
-                "{}:{:02}",
-                into_round / SECONDS_A_MINUTE,
-                into_round % SECONDS_A_MINUTE
-            ),
+            clock: clock_text(u32::try_from(into_round).unwrap_or(u32::MAX)),
         }
     }
 
@@ -636,7 +625,9 @@ impl ReplayPanel {
             .secondary()
             .icon(style::button_icon(icon))
             .tooltip(tip)
-            .on_click(cx.listener(|panel, _, _, cx| panel.toggle_playing(cx)))
+            .on_click(cx.listener(|panel, _, _, cx| {
+                panel.command(PlaybackCommand::TogglePlaying, cx);
+            }))
     }
 
     fn flag_switches(replay: &Replay, cx: &Context<Self>) -> Vec<Button> {
@@ -788,12 +779,57 @@ struct RoundSquare {
     is_flagged: bool,
 }
 
-fn speed_label(speed: Speed) -> &'static str {
+pub(crate) fn speed_label(speed: Speed) -> &'static str {
     match speed {
         Speed::Quarter => "0.25x",
         Speed::Half => "0.5x",
         Speed::Normal => "1x",
         Speed::Double => "2x",
         Speed::Quadruple => "4x",
+    }
+}
+
+/// Whether the teams swap sides after the round at `place`: at half time,
+/// and at each half of overtime.
+fn sides_swap_after(rounds: &[RoundFact], place: usize) -> bool {
+    let next = rounds.get(place + 1);
+    next.is_some_and(|next| next.t_team != rounds[place].t_team)
+}
+
+#[cfg(test)]
+mod tests {
+    use csmango_engine::{RoundFact, Side, Team, Tick};
+
+    use super::sides_swap_after;
+
+    fn rounds_with_t(t_teams: &[Team]) -> Vec<RoundFact> {
+        let round = |(place, t_team): (usize, &Team)| RoundFact {
+            number: u16::try_from(place + 1).expect("a few rounds"),
+            start: Tick(0),
+            freeze_end: Tick(0),
+            end: Tick(0),
+            last: Tick(0),
+            winner: Side::T,
+            t_team: *t_team,
+            lineup: 0,
+            reason: String::new(),
+        };
+        t_teams.iter().enumerate().map(round).collect()
+    }
+
+    #[test]
+    fn a_13_3_match_shows_half_time_after_round_12_not_after_round_8() {
+        let first_half = [Team::A; 12];
+        let second_half = [Team::B; 4];
+        let rounds = rounds_with_t(&[first_half.as_slice(), &second_half].concat());
+        let gaps: Vec<u16> = (0..rounds.len())
+            .filter(|place| sides_swap_after(&rounds, *place))
+            .map(|place| rounds[place].number)
+            .collect();
+        assert_eq!(
+            gaps,
+            [12],
+            "the one gap is where the sides swap, after round 12"
+        );
     }
 }

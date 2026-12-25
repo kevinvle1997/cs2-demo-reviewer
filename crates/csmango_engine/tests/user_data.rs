@@ -2,11 +2,11 @@ mod common;
 
 use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    ClipSwitch, DriverError, Flag, FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits,
-    Judged, Judgment, Judgments, Look, MatchId, Moment, NoteChange, Notes, OpenMatch, Problem,
-    Reason, Settings, SettingsChange, SettingsDriver, SteamId, ThemeChoice, Tick, UnixMillis,
-    Verdict, change_kept, change_settings, day_name, read_kept, read_settings, save_kept,
-    settings_from_json, short_day,
+    BackupPlan, ClipSwitch, DriverError, Flag, FocusPlan, FontChoice, HabitChange, HabitChangeAt,
+    Habits, Judged, Judgment, Judgments, Look, MatchAsk, MatchId, Moment, NoteChange, Notes,
+    OpenMatch, Problem, Reason, Settings, SettingsChange, SettingsDriver, SteamId, ThemeChoice,
+    Tick, UNTUNED, UnixMillis, UtcOffset, Verdict, backup_plan, change_kept, change_settings,
+    day_name, open_match, read_kept, read_settings, save_kept, settings_from_json, short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -150,41 +150,71 @@ fn one_focus_at_a_time_and_the_ended_ones_make_the_history() {
     );
 }
 
+const UTC: UtcOffset = UtcOffset(0);
+const US_CENTRAL: UtcOffset = UtcOffset(-6 * 60 * 60);
+const CENTRAL_EUROPE: UtcOffset = UtcOffset(60 * 60);
+/// 2026-12-22 at 01:00 UTC, which is 19:00 on 2026-12-21 in US Central.
+const EVENING_IN_CENTRAL: UnixMillis = UnixMillis(1_797_901_200_000);
+
 #[test]
-fn a_day_is_named_by_its_utc_date() {
+fn a_day_is_named_by_its_date() {
     assert_eq!(
-        day_name(UnixMillis(0)),
+        day_name(UnixMillis(0), UTC),
         "1970-01-01",
-        "the first day of the clock"
+        "the first day of 1970"
     );
     assert_eq!(
-        day_name(UnixMillis(1_797_638_400_000)),
+        day_name(UnixMillis(1_797_638_400_000), UTC),
         "2026-12-19",
-        "a day this year"
+        "a day in 2026"
     );
     assert_eq!(
-        day_name(UnixMillis(951_868_740_000)),
+        day_name(UnixMillis(951_868_740_000), UTC),
         "2000-02-29",
-        "a leap day, a minute before it ends"
+        "the leap day of 2000"
     );
 }
 
 #[test]
 fn a_list_names_a_day_by_its_month_and_date() {
     assert_eq!(
-        short_day(UnixMillis(0)),
+        short_day(UnixMillis(0), UTC),
         "Jan 1",
-        "the first day of the clock"
+        "January's first day"
     );
     assert_eq!(
-        short_day(UnixMillis(1_797_638_400_000)),
+        short_day(UnixMillis(1_797_638_400_000), UTC),
         "Dec 19",
-        "a day this year"
+        "a day in December"
     );
     assert_eq!(
-        short_day(UnixMillis(951_868_740_000)),
+        short_day(UnixMillis(951_868_740_000), UTC),
         "Feb 29",
-        "a leap day"
+        "the leap day of 2000"
+    );
+}
+
+#[test]
+fn a_day_is_the_users_own_day_where_their_clock_is_not_on_utc() {
+    assert_eq!(
+        short_day(EVENING_IN_CENTRAL, US_CENTRAL),
+        "Dec 21",
+        "a match added at 19:00 in US Central is shown on that evening's day"
+    );
+    assert_eq!(
+        day_name(EVENING_IN_CENTRAL, US_CENTRAL),
+        "2026-12-21",
+        "a backup made that evening is named for that evening's day"
+    );
+    assert_eq!(
+        day_name(UnixMillis(0), US_CENTRAL),
+        "1969-12-31",
+        "a moment just after the epoch is still the day before west of UTC"
+    );
+    assert_eq!(
+        short_day(UnixMillis(951_868_740_000), CENTRAL_EUROPE),
+        "Mar 1",
+        "23:59 UTC on the leap day is the next morning in Central Europe"
     );
 }
 

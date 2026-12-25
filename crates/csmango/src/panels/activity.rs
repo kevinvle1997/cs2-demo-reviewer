@@ -4,8 +4,8 @@ use gpui_kit::{
     Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, px,
 };
 
-use super::library::{import_state, job_file_name};
-use crate::store_thread::{ActivityShown, Ended, StoreHandle, StoreRequest, sentence};
+use super::library::stage_name;
+use crate::store_thread::{ActivityShown, Ended, LOOK_EVERY, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 
 const PAGE_WIDTH: f32 = 880.0;
@@ -50,8 +50,14 @@ impl ActivityPanel {
         let folders = &self.shown.watched;
         let text = match folders.len() {
             0 => "No folders watched. Add one in Settings > Library.".to_owned(),
-            1 => "Watching 1 folder, checked every 30 s.".to_owned(),
-            count => format!("Watching {count} folders, checked every 30 s."),
+            1 => format!(
+                "Watching 1 folder, checked every {} s.",
+                LOOK_EVERY.as_secs()
+            ),
+            count => format!(
+                "Watching {count} folders, checked every {} s.",
+                LOOK_EVERY.as_secs()
+            ),
         };
         let game = self.shown.game_running.then(|| {
             style::row()
@@ -96,13 +102,7 @@ impl ActivityPanel {
 
     fn failed_row(&self, place: usize, job: &JobRow, cx: &Context<Self>) -> Stateful<Div> {
         let (store, id) = (self.store.clone(), job.id);
-        let why = match &job.state {
-            JobState::Failed { problem } => sentence(problem),
-            JobState::Queued
-            | JobState::Running { .. }
-            | JobState::Done { .. }
-            | JobState::Waiting { .. } => import_state(&job.state),
-        };
+        let why = import_state(&job.state);
         let again = style::small_button_with_icon(
             style::ButtonKind::Quiet,
             ("activity-try-again", place),
@@ -295,4 +295,20 @@ fn ago(now_ms: u64, at_ms: u64) -> String {
         1 => "a minute ago".to_owned(),
         minutes => format!("{minutes} minutes ago"),
     }
+}
+
+fn import_state(state: &JobState) -> String {
+    match state {
+        JobState::Queued => "Waiting".to_owned(),
+        JobState::Running { stage: None } => "Starting".to_owned(),
+        JobState::Running { stage: Some(stage) } => stage_name(*stage).to_owned(),
+        JobState::Done { .. } => "Done".to_owned(),
+        JobState::Failed { problem } => sentence(problem),
+        JobState::Waiting { .. } => "Failed, retrying".to_owned(),
+    }
+}
+
+fn job_file_name(job: &JobRow) -> String {
+    let name = job.demo.file_name().unwrap_or(job.demo.as_os_str());
+    name.to_string_lossy().into_owned()
 }

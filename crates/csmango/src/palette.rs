@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
 use gpui_kit::component::command::{Command, CommandGroup, CommandItem, CommandState};
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, ParentElement as _, SharedString, Styled as _, Window,
     div, px,
@@ -85,7 +86,7 @@ fn line(entry: &PaletteEntry) -> CommandItem {
     CommandItem::new()
         .label(entry.label.clone())
         .child(move |_: &mut Window, cx: &mut App| {
-            let key = keys.map(|keys| style::key_cap(key_label(keys)));
+            let key = keys.map(|keys| Kbd::label(key_label(keys)));
             style::row()
                 .w_full()
                 .gap_3()

@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
-    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, TimeTaken,
-    player_height, player_width,
+    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, ReadFor,
+    TimeTaken, player_height, player_width,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -20,10 +20,13 @@ use gpui_kit::{
 use crate::draw_pace::pace_now;
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading};
 use crate::perf_watch;
+use crate::store_thread::sentence;
 use crate::style::{self, Ic};
 
 const VIEW_GAP: f32 = 12.0;
 const SPEEDS: [PlayerSpeed; 3] = [PlayerSpeed::Quarter, PlayerSpeed::Half, PlayerSpeed::Normal];
+/// Said where a view is when FFmpeg started but sent no frame.
+const NOT_PLAYED: &str = "Can't play this clip here.";
 /// Frames decoded ahead of the clock while it plays: a frame lasts 33 ms
 /// at 1x and a full-size decode can take 30 ms on a slow PC.
 const DECODED_AHEAD: usize = 2;
@@ -138,6 +141,8 @@ pub(crate) struct ClipsToPlay {
     /// The next recorded death's views, read ahead in full screen so N
     /// shows them at once.
     pub(crate) next_clip: Vec<PathBuf>,
+    /// Whether N and P step through the deaths: not from a peek.
+    pub(crate) steps: bool,
 }
 
 /// What a player leaves to the one that takes its place: whether it was
@@ -177,7 +182,7 @@ impl ClipsReadEarly {
             .collect();
         for file in missing {
             self.readings
-                .push(Reading::start(file.clone(), tools, size));
+                .push(Reading::start(file.clone(), tools, size, ReadFor::Now));
         }
     }
 
@@ -239,7 +244,7 @@ impl View {
             .as_ref()
             .is_some_and(|coming| coming.is_of(&self.file, size));
         if !asked_already {
-            self.coming = Some(Reading::start(self.file.clone(), tools, size));
+            self.coming = Some(Reading::start(self.file.clone(), tools, size, ReadFor::Now));
         }
     }
 
@@ -391,6 +396,7 @@ pub(crate) struct ClipPlayer {
     views: Vec<View>,
     tools: PathBuf,
     next_clip: Vec<PathBuf>,
+    steps: bool,
     spare: Vec<Reading>,
     full: bool,
     shown: usize,
@@ -419,8 +425,9 @@ impl ClipPlayer {
             .clips
             .into_iter()
             .map(|clip| {
-                let reading = take_reading(&mut readings, &clip.file, size)
-                    .unwrap_or_else(|| Reading::start(clip.file.clone(), &play.tools, size));
+                let reading = take_reading(&mut readings, &clip.file, size).unwrap_or_else(|| {
+                    Reading::start(clip.file.clone(), &play.tools, size, ReadFor::Now)
+                });
                 View::new(clip, reading)
             })
             .collect();
@@ -431,6 +438,7 @@ impl ClipPlayer {
             views,
             tools: play.tools,
             next_clip: play.next_clip,
+            steps: play.steps,
             spare,
             full,
             shown,
@@ -488,7 +496,7 @@ impl ClipPlayer {
     }
 
     fn show_view(&mut self, place: usize, cx: &mut Context<Self>) {
-        self.shown = place.min(self.views.len().saturating_sub(1));
+        self.shown = place;
         cx.notify();
     }
 
@@ -697,7 +705,7 @@ impl ClipPlayer {
         next.extend(
             missing
                 .into_iter()
-                .map(|file| Reading::start_ahead(file, &self.tools, size)),
+                .map(|file| Reading::start(file, &self.tools, size, ReadFor::Later)),
         );
         others.append(&mut next);
         self.spare = others;
@@ -748,7 +756,10 @@ impl ClipPlayer {
         style::row()
             .gap_1()
             .items_center()
-            .child(style::note("N next clip, P previous", cx).pr_2())
+            .children(
+                self.steps
+                    .then(|| style::note("N next clip, P previous", cx).pr_2()),
+            )
             .children(buttons)
     }
 
@@ -813,7 +824,10 @@ impl ClipPlayer {
         };
         let picture = match (&view.on_show, view.failed()) {
             (Some(shown), _) => picture(shown.image.clone(), measure, cx).into_any_element(),
-            (None, true) => style::note("Can't play this clip here.", cx).into_any_element(),
+            (None, true) => {
+                let why = view.reading.not_read().map(sentence);
+                style::note(why.unwrap_or_else(|| NOT_PLAYED.to_owned()), cx).into_any_element()
+            }
             (None, false) => div()
                 .children(loading_note.then(|| style::note("Loading clip…", cx)))
                 .into_any_element(),
@@ -923,10 +937,18 @@ mod tests {
         );
         let mut early = ClipsReadEarly::default();
         early.read(&[own.clone(), killer.clone()], tools, SIDE_BY_SIDE);
-        assert_eq!(files_read(&early), [own.as_path(), killer.as_path()]);
+        assert_eq!(
+            files_read(&early),
+            [own.as_path(), killer.as_path()],
+            "both views asked for are read"
+        );
         early.read(&[killer.clone(), next.clone()], tools, SIDE_BY_SIDE);
-        assert_eq!(files_read(&early), [killer.as_path(), next.as_path()]);
+        assert_eq!(
+            files_read(&early),
+            [killer.as_path(), next.as_path()],
+            "the view asked again is kept, the one not asked is dropped and the new one read"
+        );
         early.forget();
-        assert!(early.readings.is_empty());
+        assert!(early.readings.is_empty(), "forgetting drops every reading");
     }
 }

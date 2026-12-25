@@ -204,7 +204,10 @@ impl Render for ThresholdsPanel {
             .gap_4()
             .items_center()
             .justify_between()
-            .child(intro(cx))
+            .child(style::note(
+                "Updates this match now, others when you leave.",
+                cx,
+            ))
             .child(self.reset_button(cx));
         style::column()
             .w_full()
@@ -212,8 +215,4 @@ impl Render for ThresholdsPanel {
             .child(head)
             .child(style::settings_group(cx).children(blocks))
     }
-}
-
-fn intro(cx: &App) -> Div {
-    style::note("Updates this match now, others when you leave.", cx)
 }

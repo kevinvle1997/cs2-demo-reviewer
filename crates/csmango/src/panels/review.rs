@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::iter::successors;
 use std::rc::Rc;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FindingFilter, Flag, FlagTopic, Language, NOT_ON_ME, NotOnMe, OpenMatch, PlayerFact,
     SettingsChange, SteamId, Verdict, Words, flag_topic, shows, words_in,
@@ -110,13 +111,21 @@ impl ReviewPanel {
             .map(|replay| ReviewQueue::new(replay.open(), self.user.read(cx).settings()));
         self.queue = queue;
         self.lists_all = false;
-        self.last_word = None;
+        self.forget_the_last_word();
         self.refresh_set_aside(cx);
         // Drawn as a cached view: it shows the new match only once told.
         cx.notify();
     }
 
+    /// The last word holds places in the list of findings, which name
+    /// other findings once the list is a new one.
+    fn forget_the_last_word(&mut self) {
+        self.last_word = None;
+        self.select_when_judged = None;
+    }
+
     pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
+        self.forget_the_last_word();
         {
             let replay = self.replay.borrow();
             let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
@@ -517,19 +526,10 @@ impl ReviewPanel {
         std::iter::once(all_kinds).chain(kinds).collect()
     }
 
-    fn this_is_me(&self, filter: FindingFilter, open: &OpenMatch, cx: &App) -> Option<Button> {
-        let player = open.players.get(usize::from(filter.player?.0))?;
-        if self.is_me(player, cx) {
-            return None;
-        }
-        let (store, steam_id) = (self.store.clone(), player.steam_id);
-        let button = style::small(style::quiet_button("this-is-me", "This is me")).on_click(
-            move |_, _, _| {
-                store.ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
-                    steam_id,
-                ))))
-            },
-        );
+    fn this_is_me(&self, cx: &Context<Self>) -> Option<Button> {
+        self.shown_stranger(cx)?;
+        let button = style::small(style::quiet_button("this-is-me", "This is me"))
+            .on_click(cx.listener(|panel, _, _, cx| panel.say_this_is_me(cx)));
         Some(button)
     }
 
@@ -549,7 +549,7 @@ impl ReviewPanel {
             .child(self.filter_menu("filter-player", self.player_choices(filter, open, cx), cx))
             .child(self.filter_menu("filter-flag", self.flag_choices(filter), cx))
             .child(div().flex_1())
-            .children(self.this_is_me(filter, open, cx))
+            .children(self.this_is_me(cx))
             .child(view)
     }
 
@@ -864,7 +864,7 @@ impl ReviewPanel {
 impl ReviewPanel {
     fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
         let focus = self.user.read(cx).habits().current()?;
-        let lines = focus_lines(focus, &self.words);
+        let lines = focus_lines(focus, &self.words, &utc_offset_at);
         let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
         let slips = slips.map(|(count, flag)| format!("{flag}: {count}"));
         let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));

@@ -1,6 +1,7 @@
 use csmango_driver_os::start_updater;
 use csmango_engine::Problem;
-use gpui_kit::{AnyElement, Context, IntoElement, ParentElement as _, Render, Window, div};
+use gpui_kit::component::button::Button;
+use gpui_kit::{Context, IntoElement, ParentElement as _, Render, Window, div};
 
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
@@ -25,10 +26,7 @@ impl UpdatesPanel {
         cx.notify();
     }
 
-    fn update_button(&self, cx: &Context<Self>) -> AnyElement {
-        if false && !cfg!(windows) {
-            return style::fact_value("Windows only", cx).into_any_element();
-        }
+    fn update_button(&self, cx: &Context<Self>) -> Button {
         style::small_button_with_icon(
             style::ButtonKind::Main,
             "settings-update",
@@ -36,7 +34,6 @@ impl UpdatesPanel {
             "Update CsMango",
         )
         .on_click(cx.listener(|panel, _, _, cx| panel.update(cx)))
-        .into_any_element()
     }
 }
 

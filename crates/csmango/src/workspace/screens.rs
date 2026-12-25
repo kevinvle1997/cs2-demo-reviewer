@@ -1,7 +1,7 @@
 use gpui_kit::{
     AnyElement, App, Context, Div, Entity, InteractiveElement as _, IntoElement, MouseButton,
     ParentElement as _, Pixels, StatefulInteractiveElement as _, StyleRefinement, Styled as _, div,
-    prelude::FluentBuilder as _, px, relative,
+    px, relative,
 };
 
 use super::library::MatchName;
@@ -191,7 +191,7 @@ impl Workspace {
         )
     }
 
-    pub(super) fn library_screens(&self, library: &Library, scale: f32, cx: &Context<Self>) -> Div {
+    pub(super) fn library_screens(&self, library: &Library, cx: &Context<Self>) -> Div {
         let screen = match self.screen {
             Screen::Home => self.home_screen(library, cx),
             Screen::Matches => library.list.clone().into_any_element(),
@@ -202,20 +202,14 @@ impl Workspace {
             Screen::Scoreboard => self.scoreboard_screen(library, cx),
             Screen::Notes => self.match_screen(library, SideList::Notes, cx),
             Screen::Focus => library.focus.clone().into_any_element(),
-            Screen::Settings => self.settings_screen(cx),
+            Screen::Settings => self.settings_screen(library, cx),
         };
-        let sidebar = match &self.sidebar_view {
-            Some(view) => {
-                let laid = SidebarView::laid_out(self.shows_panel(), self.sidebar_collapsed);
-                view.clone().cached(laid).into_any_element()
-            }
-            None => style::row()
-                .h_full()
-                .flex_none()
-                .child(self.rail(library, scale, cx))
-                .when(self.shows_panel(), |row| row.child(self.panel(library, cx)))
-                .into_any_element(),
-        };
+        let laid = SidebarView::laid_out(self.shows_panel(), self.sidebar_collapsed);
+        let sidebar = self
+            .sidebar_view
+            .clone()
+            .expect("render makes the sidebar view before the screens")
+            .cached(laid);
         style::row()
             .size_full()
             .child(sidebar)

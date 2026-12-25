@@ -46,6 +46,7 @@ pub(super) const SORT_FLAGS: SortColumn = SortColumn {
     name: "Flags",
     id: "sort-flags",
 };
+// The column shows how much is reviewed but sorts by date added, the list's own order.
 pub(super) const SORT_ADDED: SortColumn = SortColumn {
     column: MatchColumn::Added,
     name: "Reviewed",

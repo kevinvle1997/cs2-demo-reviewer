@@ -49,6 +49,10 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: OS_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("jiff"),
+        owner: OS_DRIVER,
+    },
+    OwnedLibrary {
         library: Library::Package("parser"),
         owner: DEMO_DRIVER,
     },

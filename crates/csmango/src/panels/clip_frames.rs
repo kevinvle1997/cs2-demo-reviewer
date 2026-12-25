@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::open_video_driver;
 use csmango_engine::{
-    FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, ReadFor, TimeTaken,
-    Timed, VideoAsk,
+    FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, Problem, ReadFor,
+    TimeTaken, Timed, VideoAsk,
 };
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
@@ -31,14 +31,15 @@ pub(crate) struct Reading {
     file: PathBuf,
     size: FrameSize,
     frames: Vec<Jpeg>,
-    incoming: Option<Receiver<Jpeg>>,
+    incoming: Option<Receiver<Result<Jpeg, Problem>>>,
+    /// Why FFmpeg could not start, said where the view would be.
+    not_read: Option<Problem>,
     /// When a view on screen was asked for, until its first frame came.
     /// A view read ahead waits for N, so its wait says nothing.
     waiting_since: Option<Instant>,
     waited: Option<Duration>,
 }
 
-/// What one FFmpeg is started to read.
 struct ReadAsk {
     file: PathBuf,
     tools: PathBuf,
@@ -47,28 +48,13 @@ struct ReadAsk {
 }
 
 impl Reading {
-    /// Reads a view that is on screen, or about to be.
-    pub(crate) fn start(file: PathBuf, tools: &Path, size: FrameSize) -> Self {
-        Self::begin(ReadAsk {
+    pub(crate) fn start(file: PathBuf, tools: &Path, size: FrameSize, read_for: ReadFor) -> Self {
+        let ask = ReadAsk {
             file,
             tools: tools.to_owned(),
             size,
-            read_for: ReadFor::Now,
-        })
-    }
-
-    /// Reads a view of the next clip while this one plays. Its FFmpeg
-    /// gives way to the one that reads the clip on screen.
-    pub(crate) fn start_ahead(file: PathBuf, tools: &Path, size: FrameSize) -> Self {
-        Self::begin(ReadAsk {
-            file,
-            tools: tools.to_owned(),
-            size,
-            read_for: ReadFor::Later,
-        })
-    }
-
-    fn begin(ask: ReadAsk) -> Self {
+            read_for,
+        };
         let (sent, incoming) = channel();
         let (file, size) = (ask.file.clone(), ask.size);
         let waiting_since = match ask.read_for {
@@ -86,6 +72,7 @@ impl Reading {
             size,
             frames: Vec::new(),
             incoming: Some(incoming),
+            not_read: None,
             waiting_since,
             waited: None,
         }
@@ -120,6 +107,10 @@ impl Reading {
         self.incoming.is_none()
     }
 
+    pub(crate) fn not_read(&self) -> Option<&Problem> {
+        self.not_read.as_ref()
+    }
+
     /// Takes the frames FFmpeg sent since the last call. True when the
     /// first frame or the end came in, which the screen shows.
     pub(crate) fn take_arrived(&mut self) -> bool {
@@ -129,12 +120,13 @@ impl Reading {
         let had_frames = !self.frames.is_empty();
         loop {
             match incoming.try_recv() {
-                Ok(frame) => {
+                Ok(Ok(frame)) => {
                     if let Some(since) = self.waiting_since.take() {
                         self.waited = Some(since.elapsed());
                     }
                     self.frames.push(frame);
                 }
+                Ok(Err(problem)) => self.not_read = Some(problem),
                 Err(TryRecvError::Empty) => return !had_frames && !self.frames.is_empty(),
                 Err(TryRecvError::Disconnected) => {
                     self.incoming = None;
@@ -145,7 +137,7 @@ impl Reading {
     }
 }
 
-fn read_frames(read: &ReadAsk, sent: &Sender<Jpeg>) {
+fn read_frames(read: &ReadAsk, sent: &Sender<Result<Jpeg, Problem>>) {
     let ask = VideoAsk {
         file: &read.file,
         width: read.size.width,
@@ -156,15 +148,19 @@ fn read_frames(read: &ReadAsk, sent: &Sender<Jpeg>) {
         },
         read_for: read.read_for,
     };
-    let Ok(mut stream) = open_video_driver(&read.tools).open(&ask) else {
-        return;
+    let mut stream = match open_video_driver(&read.tools).open(&ask) {
+        Ok(stream) => stream,
+        Err(error) => {
+            let _ = sent.send(Err(Problem::from(error)));
+            return;
+        }
     };
     while let Some(frame) = stream.next_frame() {
         let jpeg = match frame.pixels {
             FramePixels::Jpeg(jpeg) => jpeg,
             FramePixels::Bgra(_) => unreachable!("the player asks FFmpeg for JPEG frames"),
         };
-        if sent.send(jpeg.into()).is_err() {
+        if sent.send(Ok(jpeg.into())).is_err() {
             return;
         }
     }
@@ -275,7 +271,7 @@ fn decode_asked(asked: &Receiver<Vec<Jpeg>>, sent: &Sender<Decoded>) {
 mod tests {
     use super::*;
 
-    fn reading_fed_by_hand() -> (Reading, Sender<Jpeg>) {
+    fn reading_fed_by_hand() -> (Reading, Sender<Result<Jpeg, Problem>>) {
         let (sent, incoming) = channel();
         let reading = Reading {
             file: PathBuf::from("clip.mp4"),
@@ -285,30 +281,44 @@ mod tests {
             },
             frames: Vec::new(),
             incoming: Some(incoming),
+            not_read: None,
             waiting_since: None,
             waited: None,
         };
         (reading, sent)
     }
 
+    fn frame(byte: u8) -> Result<Jpeg, Problem> {
+        Ok(Jpeg::from(vec![byte]))
+    }
+
     #[test]
     fn the_first_frame_and_the_end_are_news_and_the_frames_between_are_not() {
         let (mut reading, sent) = reading_fed_by_hand();
-        assert!(!reading.take_arrived());
-        sent.send(Jpeg::from(vec![1_u8]))
-            .expect("the reading is open");
-        sent.send(Jpeg::from(vec![2_u8]))
-            .expect("the reading is open");
-        assert!(reading.take_arrived());
-        sent.send(Jpeg::from(vec![3_u8]))
-            .expect("the reading is open");
-        assert!(!reading.take_arrived());
-        assert_eq!(reading.frames().len(), 3);
-        assert!(!reading.is_complete());
+        assert!(
+            !reading.take_arrived(),
+            "nothing came yet, so there is no news"
+        );
+        sent.send(frame(1)).expect("the reading is open");
+        sent.send(frame(2)).expect("the reading is open");
+        assert!(reading.take_arrived(), "the first frames are news");
+        sent.send(frame(3)).expect("the reading is open");
+        assert!(
+            !reading.take_arrived(),
+            "a frame after the first is not news"
+        );
+        assert_eq!(reading.frames().len(), 3, "every frame sent is kept");
+        assert!(
+            !reading.is_complete(),
+            "the reading goes on while FFmpeg sends"
+        );
         drop(sent);
-        assert!(reading.take_arrived());
-        assert!(reading.is_complete());
-        assert!(!reading.take_arrived());
+        assert!(reading.take_arrived(), "the end is news");
+        assert!(
+            reading.is_complete(),
+            "the reading is complete once FFmpeg stops"
+        );
+        assert!(!reading.take_arrived(), "the end is news once");
     }
 
     #[test]
@@ -322,9 +332,18 @@ mod tests {
             width: 1920,
             height: 1080,
         };
-        assert!(reading.is_of(Path::new("clip.mp4"), side_by_side));
-        assert!(!reading.is_of(Path::new("clip.mp4"), full));
-        assert!(!reading.is_of(Path::new("other.mp4"), side_by_side));
+        assert!(
+            reading.is_of(Path::new("clip.mp4"), side_by_side),
+            "a reading is of its file at its size"
+        );
+        assert!(
+            !reading.is_of(Path::new("clip.mp4"), full),
+            "a reading is not of its file at another size"
+        );
+        assert!(
+            !reading.is_of(Path::new("other.mp4"), side_by_side),
+            "a reading is not of another file"
+        );
     }
 
     #[test]
@@ -338,16 +357,26 @@ mod tests {
         let picture = picture_of(&jpeg).expect("the frame decodes");
 
         let pixels = picture.as_bytes(0).expect("one frame");
-        assert_eq!(pixels.len(), 16 * 8 * 4);
+        assert_eq!(
+            pixels.len(),
+            16 * 8 * 4,
+            "four bytes for each of the 16 by 8 pixels"
+        );
         let [blue, green, red, alpha] = pixels[..4] else {
             panic!("four bytes a pixel");
         };
-        assert!(blue < 10 && green < 10 && red > 245, "blue, green, red");
-        assert_eq!(alpha, 255);
+        assert!(
+            blue < 10 && green < 10 && red > 245,
+            "a red pixel is written blue, green, red: {blue}, {green}, {red}"
+        );
+        assert_eq!(alpha, 255, "a frame is opaque");
     }
 
     #[test]
     fn bytes_that_are_no_jpeg_give_no_picture() {
-        assert!(picture_of(b"not a frame").is_none());
+        assert!(
+            picture_of(b"not a frame").is_none(),
+            "bytes that are no JPEG decode to nothing"
+        );
     }
 }

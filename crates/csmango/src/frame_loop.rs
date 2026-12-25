@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     CheckFrame, CheckReport, CheckResult, CheckStep, DrawPace, Frame, FrameCheck, FramePlan,
-    FrameReading, FrameTimes, LogEvent, MachineFacts, PowerUse, Redraw, WindowPixels, WindowPlace,
+    FrameReading, FrameTimes, LogEvent, Machine, PowerUse, Redraw, WindowPixels, WindowPlace,
     check_step, plan_frames, refresh_interval, write_check_report,
 };
 use gpui_kit::{
@@ -336,7 +336,7 @@ impl FrameLoop {
         let Some(result) = result else {
             return NO_FRAMES_REPORT.to_owned();
         };
-        let facts = self.machine_facts(cx);
+        let facts = self.machine(cx).map(|machine| &machine.facts);
         let report = CheckReport {
             app_version: env!("CARGO_PKG_VERSION"),
             build: if cfg!(debug_assertions) {
@@ -345,7 +345,7 @@ impl FrameLoop {
                 "release"
             },
             system: &format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
-            machine: facts.as_ref(),
+            machine: facts,
             pixels: Some(WindowPixels {
                 scale: self.surroundings.scale,
                 screen_pixels: self.screen_pixels,
@@ -357,33 +357,27 @@ impl FrameLoop {
         text
     }
 
-    fn machine_facts(&self, cx: &Context<Self>) -> Option<MachineFacts> {
+    fn machine<'a>(&self, cx: &'a Context<Self>) -> Option<&'a Machine> {
         match self.machine.read(cx) {
-            MachineReading::Read(machine) => Some(machine.facts.clone()),
-            MachineReading::Reading | MachineReading::Failed(_) => None,
-        }
-    }
-
-    fn data_folder(&self, cx: &Context<Self>) -> Option<PathBuf> {
-        match self.machine.read(cx) {
-            MachineReading::Read(machine) => Some(machine.data_folder.clone()),
+            MachineReading::Read(machine) => Some(machine),
             MachineReading::Reading | MachineReading::Failed(_) => None,
         }
     }
 
     fn save_report(&self, report: &str, cx: &Context<Self>) -> Option<PathBuf> {
-        let folder = self.data_folder(cx)?;
+        let folder = &self.machine(cx)?.data_folder;
         let path = folder.join(REPORT_FILE);
-        fs::create_dir_all(&folder)
+        fs::create_dir_all(folder)
             .and_then(|()| fs::write(&path, report))
             .ok()
             .map(|()| path)
     }
 
     fn log_frames_measured(&self, cx: &Context<Self>) {
-        let (Some(shown), Some(folder)) = (&self.shown, self.data_folder(cx)) else {
+        let (Some(shown), Some(machine)) = (&self.shown, self.machine(cx)) else {
             return;
         };
+        let folder = machine.data_folder.clone();
         let event = LogEvent::FramesMeasured {
             frames: shown.reading.frames,
             refresh_micros: micros(shown.refresh),

@@ -42,6 +42,8 @@ pub enum Problem {
     UpdaterNotStarted,
     RecorderNotInstalled,
     RecorderDownloadUnexpected,
+    SettingsNotRead,
+    AlreadyRecording,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,5 +90,7 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::UpdaterNotStarted => FailureClass::NeedsUser,
         Problem::RecorderNotInstalled => FailureClass::NeedsUser,
         Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
+        Problem::SettingsNotRead => FailureClass::NeedsUser,
+        Problem::AlreadyRecording => FailureClass::NotReady,
     }
 }

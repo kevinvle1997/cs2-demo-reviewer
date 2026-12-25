@@ -34,6 +34,8 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "updater_not_started",
     "recorder_not_installed",
     "recorder_download_unexpected",
+    "settings_not_read",
+    "already_recording",
 ];
 
 #[test]

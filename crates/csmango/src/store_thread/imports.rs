@@ -4,16 +4,15 @@ use std::thread;
 use std::time::Instant;
 
 use csmango_driver_os::{open_worker_driver, settings_file};
-use csmango_engine::{IndexRequest, JobRow, JobState, LogEvent, Problem, WorkerPlaces};
+use csmango_engine::{JobRow, JobState, LogEvent, Problem, WorkerPlaces};
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, record_job, run_import_job,
     start_next_job,
 };
-use csmango_feature_library::list_match;
 
 use crate::log_file::{append_log, log_file_of};
 
-use super::{Store, StoreEvent, StoreMessage, WORKER_PROGRAM, now};
+use super::{Store, StoreEvent, StoreMessage, WORKER_PROGRAM};
 
 impl Store {
     pub(super) fn import_demos(&mut self, demos: Vec<PathBuf>) {
@@ -60,26 +59,13 @@ impl Store {
         self.tell_activity();
         if let JobState::Done { match_id } = job.state {
             self.queue_clips_of(match_id);
-            let request = IndexRequest {
-                match_id,
-                now: now(),
-            };
-            match list_match(request, self.index_drivers()) {
-                Ok(rows) => self.tell_matches(rows),
-                Err(problem) => self.say(&problem),
-            }
+            self.tell_listed(match_id);
         }
         self.start_a_job_if_none_runs();
     }
 
     fn log_job_ended(&self, job: &JobRow) {
-        let problem = match &job.state {
-            JobState::Failed { problem } => Some(problem.clone()),
-            JobState::Queued
-            | JobState::Running { .. }
-            | JobState::Done { .. }
-            | JobState::Waiting { .. } => None,
-        };
+        let problem = failure_of(job);
         let ran_ms = u32::try_from(self.job.started.elapsed().as_millis()).unwrap_or(u32::MAX);
         append_log(
             &self.data_folder,
@@ -146,6 +132,16 @@ fn run_job_and_report(
         let _ = work.send(StoreMessage::JobProgressed(job.clone()));
     });
     let _ = work.send(StoreMessage::JobFinished(finished));
+}
+
+pub(super) fn failure_of(job: &JobRow) -> Option<Problem> {
+    match &job.state {
+        JobState::Failed { problem } => Some(problem.clone()),
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Done { .. }
+        | JobState::Waiting { .. } => None,
+    }
 }
 
 pub(super) fn worker_program() -> PathBuf {
