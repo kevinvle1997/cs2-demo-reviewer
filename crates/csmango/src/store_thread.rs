@@ -28,8 +28,8 @@ use csmango_engine::{
     IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent,
     MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
     RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId, StoreDrivers,
-    TableDriver, Tick, Tuning, UnixMillis, change_kept, problem_message, read_kept, read_settings,
-    words_in,
+    TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, UnixMillis, change_kept,
+    problem_message, read_kept, read_settings, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_habits::kept_marks;
@@ -40,6 +40,7 @@ use csmango_feature_review::{JudgeRequest, judge};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::log_file::append_log;
+use crate::perf_watch::TIMES_SUMMED_EVERY;
 use tuning::CatchUp;
 
 const LIBRARY_FOLDER: &str = "library";
@@ -80,6 +81,8 @@ pub(crate) enum StoreRequest {
     Habit(HabitChange),
     SetUpRecorder,
     TryAgain(JobId),
+    /// Logs the times measured so far: the app is quitting.
+    SumTimes,
 }
 
 pub(crate) struct WatchMoment {
@@ -152,7 +155,8 @@ pub(crate) struct OpenedMatch {
 }
 
 enum StoreMessage {
-    Request(StoreRequest),
+    /// A request, and when the window asked it.
+    Request(StoreRequest, Instant),
     JobProgressed(JobRow),
     JobFinished(JobRow),
     RadarImagesFetched(RadarFetch),
@@ -181,7 +185,7 @@ pub(crate) struct StoreHandle {
 
 impl StoreHandle {
     pub(crate) fn ask(&self, ask: StoreRequest) {
-        let _ = self.work.send(StoreMessage::Request(ask));
+        let _ = self.work.send(StoreMessage::Request(ask, Instant::now()));
     }
 }
 
@@ -215,6 +219,7 @@ struct Store {
     tuning: Tuning,
     me: Option<SteamId>,
     catch_up: CatchUp,
+    times: StoreTimes,
     work: Sender<StoreMessage>,
     told: UnboundedSender<StoreEvent>,
     _instance: InstanceLock,
@@ -273,6 +278,56 @@ struct Radar {
     maps_told: BTreeSet<String>,
 }
 
+/// How long the store took over each kind of work, since `since`.
+struct StoreTimes {
+    tally: TimeTally,
+    since: Instant,
+}
+
+impl StoreMessage {
+    /// The work's name on a log line.
+    fn log_name(&self) -> &'static str {
+        match self {
+            Self::Request(request, _) => request.log_name(),
+            Self::JobProgressed(_) => "job_progressed",
+            Self::JobFinished(_) => "job_finished",
+            Self::RadarImagesFetched(_) => "radar_images_fetched",
+            Self::ClipsRecorded(_) => "clips_recorded",
+            Self::RecordingNotStarted(_) => "recording_not_started",
+            Self::CatchUpProgressed(_) => "catch_up_progressed",
+            Self::CatchUpFinished(_) => "catch_up_finished",
+            Self::RecorderSetUp(_) => "recorder_set_up",
+            Self::RecordingTick(_) => "recording_tick",
+        }
+    }
+}
+
+impl StoreRequest {
+    fn log_name(&self) -> &'static str {
+        match self {
+            Self::ListMatches => "list_matches",
+            Self::ImportDemos(_) => "import_demos",
+            Self::ClearFailedImports => "clear_failed_imports",
+            Self::OpenMatch(_) => "open_match",
+            Self::LoadRound(_) => "load_round",
+            Self::ChangeSettings(_) => "change_settings",
+            Self::Judge(_) => "judge",
+            Self::PlanClips(_) => "plan_clips",
+            Self::RecordClips(_) => "record_clips",
+            Self::WatchInGame(_) => "watch_in_game",
+            Self::ShowClip(_) => "show_clip",
+            Self::DeleteClips(_) => "delete_clips",
+            Self::MeasureClips => "measure_clips",
+            Self::CatchUpNow => "catch_up_now",
+            Self::Note(_) => "note",
+            Self::Habit(_) => "habit",
+            Self::SetUpRecorder => "set_up_recorder",
+            Self::TryAgain(_) => "try_again",
+            Self::SumTimes => "sum_times",
+        }
+    }
+}
+
 #[derive(Default)]
 struct OpenMatchState {
     match_id: Option<MatchId>,
@@ -309,6 +364,10 @@ impl Store {
             tuning: Tuning::default(),
             me: None,
             catch_up: CatchUp::default(),
+            times: StoreTimes {
+                tally: TimeTally::default(),
+                since: Instant::now(),
+            },
             work,
             told,
             _instance: instance,
@@ -344,22 +403,54 @@ impl Store {
         // folders; what settled is taken on the next, 30 seconds later.
         self.start_a_job_if_none_runs();
         for work in work {
-            match work {
-                StoreMessage::Request(request) => self.answer(request),
-                StoreMessage::JobProgressed(job) => self.keep_job(&job),
-                StoreMessage::JobFinished(job) => self.job_finished(&job),
-                StoreMessage::RadarImagesFetched(fetch) => self.radar_images_fetched(fetch),
-                StoreMessage::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
-                StoreMessage::RecordingNotStarted(not) => self.recording_not_started(*not),
-                StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
-                StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
-                StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
-                StoreMessage::RecordingTick(looked) => {
-                    self.looked_at_the_pc(looked);
-                    self.recording_tick();
-                    self.watch_tick();
-                }
+            let (name, started) = (work.log_name(), Instant::now());
+            if let StoreMessage::Request(_, asked) = &work {
+                self.times.tally.note(TimeTaken {
+                    what: Timed::StoreWait,
+                    of: name,
+                    took: started.duration_since(*asked),
+                });
             }
+            self.handle(work);
+            self.times.tally.note(TimeTaken {
+                what: Timed::StoreRequest,
+                of: name,
+                took: started.elapsed(),
+            });
+            self.sum_times_when_due();
+        }
+    }
+
+    fn handle(&mut self, work: StoreMessage) {
+        match work {
+            StoreMessage::Request(request, _) => self.answer(request),
+            StoreMessage::JobProgressed(job) => self.keep_job(&job),
+            StoreMessage::JobFinished(job) => self.job_finished(&job),
+            StoreMessage::RadarImagesFetched(fetch) => self.radar_images_fetched(fetch),
+            StoreMessage::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
+            StoreMessage::RecordingNotStarted(not) => self.recording_not_started(*not),
+            StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
+            StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
+            StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
+            StoreMessage::RecordingTick(looked) => {
+                self.looked_at_the_pc(looked);
+                self.recording_tick();
+                self.watch_tick();
+            }
+        }
+    }
+
+    fn sum_times_when_due(&mut self) {
+        if self.times.since.elapsed() >= TIMES_SUMMED_EVERY {
+            self.sum_times();
+        }
+    }
+
+    fn sum_times(&mut self) {
+        let period = self.times.since.elapsed();
+        self.times.since = Instant::now();
+        for summary in self.times.tally.take_summaries() {
+            append_log(&self.data_folder, &times_measured(&summary, period));
         }
     }
 
@@ -381,6 +472,7 @@ impl Store {
             StoreRequest::Habit(change) => self.change_habit(change),
             StoreRequest::SetUpRecorder => self.set_up_recorder(),
             StoreRequest::TryAgain(id) => self.try_again(id),
+            StoreRequest::SumTimes => self.sum_times(),
             StoreRequest::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say(&Problem::from(error));

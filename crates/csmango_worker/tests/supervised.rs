@@ -37,7 +37,7 @@ fn places_of(library: &Path) -> WorkerPlaces<'_> {
 
 fn run_job(job: JobRow, library: &Path, kill_at: Option<ImportStage>) -> JobState {
     let started = Instant::now();
-    let mut worker = open_worker_driver(WORKER.as_ref())
+    let mut worker = open_worker_driver(WORKER.as_ref(), None)
         .start(&import_arguments(&job, places_of(library)))
         .expect("the worker starts");
     let mut watch = supervised(job, started.elapsed());
@@ -71,7 +71,7 @@ fn a_file_that_is_not_a_demo_fails_its_job_with_the_workers_own_problem() {
 
 #[test]
 fn a_program_that_is_not_there_is_reported_as_a_worker_that_did_not_start() {
-    let nowhere = open_worker_driver("no-such-folder/no-such-worker".as_ref());
+    let nowhere = open_worker_driver("no-such-folder/no-such-worker".as_ref(), None);
     let Err(error) = nowhere.start(&[]) else {
         panic!("a program that does not exist cannot start");
     };

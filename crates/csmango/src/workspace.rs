@@ -17,7 +17,8 @@ use crate::draw_pace;
 use crate::frame_loop::FrameLoop;
 use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
-use crate::panels::{FramesPanel, MachinePanel, ScenePanel, UpdatesPanel};
+use crate::panels::{FramesPanel, MachinePanel, ReportsPanel, ScenePanel, UpdatesPanel};
+use crate::perf_watch;
 use crate::store_thread::{StoreEvent, StoreRequest};
 use crate::style::{self, FontChoice, Ic, ThemeChoice};
 use library::{Library, open_library};
@@ -38,6 +39,22 @@ pub(crate) enum Screen {
 }
 
 impl Screen {
+    /// The screen's name on a log line.
+    fn log_name(self) -> &'static str {
+        match self {
+            Self::Home => "home",
+            Self::Matches => "matches",
+            Self::Activity => "activity",
+            Self::Review => "review",
+            Self::Deaths => "deaths",
+            Self::Peeks => "peeks",
+            Self::Scoreboard => "scoreboard",
+            Self::Notes => "notes",
+            Self::Focus => "focus",
+            Self::Settings => "settings",
+        }
+    }
+
     fn plays_the_match(self) -> bool {
         match self {
             Self::Review | Self::Deaths | Self::Peeks | Self::Notes => true,
@@ -128,7 +145,7 @@ const SETTINGS_PARTS: [PartName; 8] = [
         id: "part-performance",
         icon: Ic::ChartPie,
         label: "Performance",
-        words: "frames fps refresh frame time check budget",
+        words: "frames fps refresh frame time check budget report log speed",
     },
     PartName {
         part: SettingsPart::Updates,
@@ -149,6 +166,7 @@ pub(crate) struct Workspace {
     machine: Entity<MachinePanel>,
     frames: Entity<FramesPanel>,
     updates: Entity<UpdatesPanel>,
+    reports: Entity<ReportsPanel>,
     shows: WindowContent,
     screen: Screen,
     settings: settings::SettingsPage,
@@ -190,6 +208,7 @@ impl Workspace {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
             frames: cx.new(|cx| FramesPanel::new(frame_loop.clone(), cx)),
             updates: cx.new(|_| UpdatesPanel::new()),
+            reports: cx.new(|_| ReportsPanel::new()),
             frame_loop,
             shows,
             screen: Screen::Home,
@@ -261,6 +280,7 @@ impl Workspace {
             library.store.ask(StoreRequest::MeasureClips);
         }
         self.screen = screen;
+        perf_watch::note_screen(screen.log_name(), cx);
         cx.notify();
     }
 
@@ -355,6 +375,7 @@ fn listen_to_the_store(
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        perf_watch::note_window(window, cx);
         let scale = window.scale_factor();
         if self.screen == Screen::Settings {
             self.prepare_settings(window, cx);

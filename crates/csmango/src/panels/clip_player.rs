@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
-    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed,
+    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, TimeTaken,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -16,6 +16,7 @@ use gpui_kit::{
 
 use crate::draw_pace::pace_now;
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading};
+use crate::perf_watch;
 use crate::style::{self, Ic};
 
 const VIEW_GAP: f32 = 12.0;
@@ -122,6 +123,7 @@ struct View {
     on_show: Option<OnShow>,
     decoded: Vec<Decoded>,
     asked: Vec<Jpeg>,
+    measured: Vec<TimeTaken>,
 }
 
 impl View {
@@ -135,6 +137,7 @@ impl View {
             on_show: None,
             decoded: Vec::new(),
             asked: Vec::new(),
+            measured: Vec::new(),
         }
     }
 
@@ -160,11 +163,14 @@ impl View {
     /// or the frames at a new size taking over.
     fn take_arrived(&mut self, frame: usize) -> bool {
         let mut news = self.reading.take_arrived();
+        self.measured.extend(self.reading.take_first_frame_wait());
         if let Some(coming) = &mut self.coming {
             coming.take_arrived();
+            self.measured.extend(coming.take_first_frame_wait());
         }
         news |= self.take_over_when_caught_up(frame);
         for decoded in self.decoder.take_decoded() {
+            self.measured.push(decoded.took);
             self.asked.retain(|jpeg| !decoded.is_of(jpeg));
             self.decoded.push(decoded);
         }
@@ -498,6 +504,12 @@ impl ClipPlayer {
         for view in &mut self.views {
             news |= view.take_arrived(frame_before);
         }
+        let measured: Vec<TimeTaken> = self
+            .views
+            .iter_mut()
+            .flat_map(|view| view.measured.drain(..))
+            .collect();
+        perf_watch::note_times(measured, cx);
         self.advance_clock();
         let frame = self.frame();
         let ahead = if self.clock.playing { DECODED_AHEAD } else { 0 };

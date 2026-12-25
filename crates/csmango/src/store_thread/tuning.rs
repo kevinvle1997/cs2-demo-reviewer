@@ -198,7 +198,7 @@ fn catch_up_and_report(
     started: Instant,
     work: &Sender<StoreMessage>,
 ) {
-    let worker = open_worker_driver(&worker_program());
+    let worker = open_worker_driver(&worker_program(), Some(&places.log));
     let run = JobRun {
         worker: worker.as_ref(),
         places: places.places(),

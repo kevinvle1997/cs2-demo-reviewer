@@ -1,10 +1,12 @@
 use std::io::{self, Write};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use strum::EnumIter;
 
 use crate::frames::Redraw;
 use crate::problem::Problem;
+use crate::timings::{Timed, TimesSummary};
 
 #[derive(Clone, Debug, PartialEq, Serialize, EnumIter)]
 #[serde(tag = "event", rename_all = "snake_case")]
@@ -81,6 +83,88 @@ pub enum LogEvent {
         cost_p99_micros: u32,
         redraw: Redraw,
     },
+    AppStarted {
+        version: &'static str,
+        build: &'static str,
+        system: &'static str,
+    },
+    WindowShown {
+        first_frame_ms: u32,
+        refresh_micros: u32,
+        scale_percent: u16,
+        width_px: u32,
+        height_px: u32,
+    },
+    TimesMeasured {
+        what: Timed,
+        of: &'static str,
+        period_s: u32,
+        count: u32,
+        total_ms: u32,
+        p50_micros: u32,
+        p90_micros: u32,
+        p99_micros: u32,
+        max_micros: u32,
+    },
+    WindowHung {
+        trigger: Hang,
+        at_startup: bool,
+        during_use: bool,
+        stall_micros: u32,
+        active_micros: u32,
+        waited_micros: u32,
+        busy_percent: u8,
+        causes: Vec<HangCause>,
+    },
+    ProgramMeasured {
+        period_s: u32,
+        active_s: u32,
+        memory_mb: u64,
+        cpu_ms: u32,
+        late_frames: u32,
+    },
+    ReportWritten {
+        lines_read: u32,
+        lines_unread: u32,
+    },
+}
+
+/// Why GPUI's hang monitor counted a stretch of window-thread work as a hang.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Hang {
+    /// One piece of work held the window thread past the hang limit.
+    #[default]
+    Blocked,
+    /// A frame's work ran past one refresh, and some of it past the limit.
+    LateFrame,
+    /// No frame was drawn, and one piece of work ran past the limit.
+    BlockingWork,
+}
+
+/// One piece of work a hang was made of, longest first.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct HangCause {
+    pub kind: HangCauseKind,
+    /// The view's type, the action, the input, or the source file a task was
+    /// spawned in: all names the program wrote.
+    pub name: &'static str,
+    pub line: u32,
+    pub micros: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HangCauseKind {
+    #[default]
+    Task,
+    Action,
+    Input,
+    Draw,
+    View,
+    Present,
+    /// Many short tasks GPUI folds into one entry.
+    SmallTasks,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -122,6 +206,12 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         },
         LogEvent::MatchOpened { .. } => Outcome::Noted,
         LogEvent::FramesMeasured { .. } => Outcome::Noted,
+        LogEvent::AppStarted { .. } => Outcome::Noted,
+        LogEvent::WindowShown { .. } => Outcome::Noted,
+        LogEvent::TimesMeasured { .. } => Outcome::Noted,
+        LogEvent::WindowHung { .. } => Outcome::Noted,
+        LogEvent::ProgramMeasured { .. } => Outcome::Noted,
+        LogEvent::ReportWritten { .. } => Outcome::Noted,
     }
 }
 
@@ -148,7 +238,36 @@ pub fn level(event: &LogEvent) -> Level {
         },
         LogEvent::MatchOpened { .. } => Level::Info,
         LogEvent::FramesMeasured { .. } => Level::Info,
+        LogEvent::AppStarted { .. } => Level::Info,
+        LogEvent::WindowShown { .. } => Level::Info,
+        LogEvent::TimesMeasured { .. } => Level::Info,
+        LogEvent::WindowHung { .. } => Level::Warn,
+        LogEvent::ProgramMeasured { .. } => Level::Info,
+        LogEvent::ReportWritten { .. } => Level::Info,
     }
+}
+
+/// One kind's times over a period of `period`, as its log line.
+pub fn times_measured(summary: &TimesSummary, period: Duration) -> LogEvent {
+    LogEvent::TimesMeasured {
+        what: summary.what,
+        of: summary.of,
+        period_s: whole(period.as_secs()),
+        count: summary.count,
+        total_ms: whole(summary.total.as_millis()),
+        p50_micros: micros(summary.p50),
+        p90_micros: micros(summary.p90),
+        p99_micros: micros(summary.p99),
+        max_micros: micros(summary.max),
+    }
+}
+
+pub fn micros(duration: Duration) -> u32 {
+    whole(duration.as_micros())
+}
+
+fn whole(count: impl TryInto<u32>) -> u32 {
+    count.try_into().unwrap_or(u32::MAX)
 }
 
 /// Milliseconds since 1970. The shells read the clock; the engine has none.
@@ -171,6 +290,9 @@ pub fn write_log_line(out: &mut dyn Write, at: UnixMillis, event: &LogEvent) -> 
         outcome: outcome(event),
         event,
     };
-    let json = serde_json::to_string(&line).expect("a LogEvent holds only numbers and enums");
-    writeln!(out, "{json}")
+    let mut json = serde_json::to_string(&line).expect("a LogEvent holds only numbers and enums");
+    // One write a line: the app's threads and the worker's relay add to
+    // one file, and two writes a line could interleave.
+    json.push('\n');
+    out.write_all(json.as_bytes())
 }
