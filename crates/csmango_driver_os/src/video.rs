@@ -3,10 +3,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 use csmango_engine::{
-    DriverError, FrameFormat, FramePixels, FrameStream, ReadFor, Reason, VideoAsk, VideoDriver,
-    VideoFrame,
+    DriverError, FrameFormat, FramePixels, FrameStream, ReadFor, VideoAsk, VideoDriver, VideoFrame,
 };
 
+use crate::recorder::failed;
 use crate::worker::{in_the_background, without_a_console_window};
 
 const FFMPEG_IN_TOOLS: &str = "ffmpeg/bin/ffmpeg.exe";
@@ -29,12 +29,6 @@ pub(crate) fn ffmpeg_in(tools: &Path) -> PathBuf {
 
 struct Ffmpeg {
     program: PathBuf,
-}
-
-fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
-    DriverError {
-        reason: Reason::RecorderFailed(format!("{what}: {error}")),
-    }
 }
 
 /// The rate comes first: a clip recorded at 120 frames a second is read

@@ -14,15 +14,15 @@ mod worker;
 pub use fill::{Crop, crop_in, fill_clip, fill_filter, frame_size_in};
 pub use folders::open_folder_driver;
 pub use hlae_script::{
-    HlaePlaces, HlaeScript, RECORD_ENTRY, SCRIPT_FOLDER, ScriptFile, WATCH_ENTRY, hlae_arguments,
-    hlae_script, hlae_watch_script, steam_environment,
+    HlaePlaces, HlaeScript, ScriptFile, hlae_arguments, hlae_script, hlae_watch_script,
+    steam_environment,
 };
 pub use idle::idle_time;
 pub use instance::{InstanceLock, hold_instance_lock};
 pub use machine::open_machine_driver;
 pub use pixels::{PixelMode, draw_at_screen_pixels};
 pub use recorder::{
-    RecorderPlaces, game_listed_in, install_tools, open_recorder_driver, show_file,
+    RecorderPlaces, game_listed_in, gather_take, install_tools, open_recorder_driver, show_file,
     steam_folder_in, steam_libraries_in, steam_listed_in, steam_sign_ins,
 };
 pub use settings::{
