@@ -1,3 +1,5 @@
+use strum::EnumIter;
+
 use crate::demo::DemoHeader;
 use crate::types::{Side, SteamId, Tick};
 
@@ -96,7 +98,7 @@ pub struct DecodedBlind {
     pub seconds: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumIter)]
 pub enum GrenadeKind {
     Flash,
     He,
@@ -123,7 +125,7 @@ pub struct DecodedGrenadeEvent {
     pub z: f32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, EnumIter)]
 pub enum BombMoment {
     PickedUp,
     Dropped,
@@ -161,7 +163,7 @@ pub struct ProjectileSamples {
     pub z: Vec<f32>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, EnumIter)]
 pub enum Presence {
     #[default]
     Absent,
@@ -268,37 +270,6 @@ impl TickSamples {
         self.walking.push(sample.walking);
         self.keys.push(sample.keys);
         self.spotted_by.push(sample.spotted_by);
-    }
-
-    pub fn sample(&self, row: usize) -> TickSample {
-        TickSample {
-            tick: self.tick[row],
-            steam_id: self.steam_id[row].0,
-            position: [self.x[row], self.y[row], self.z[row]],
-            yaw: self.yaw[row],
-            pitch: self.pitch[row],
-            velocity: [
-                self.velocity_x[row],
-                self.velocity_y[row],
-                self.velocity_z[row],
-            ],
-            health: self.health[row],
-            armor: self.armor[row],
-            helmet: self.helmet[row],
-            defuser: self.defuser[row],
-            money: self.money[row],
-            weapon: self.weapon[row],
-            flash_seconds: self.flash_seconds[row],
-            scoped: self.scoped[row],
-            place: self.place[row],
-            alive: self.alive[row],
-            presence: self.presence[row],
-            duck: self.duck[row],
-            airborne: self.airborne[row],
-            walking: self.walking[row],
-            keys: self.keys[row],
-            spotted_by: self.spotted_by[row],
-        }
     }
 
     pub fn spotter_bit(&mut self, steam_id: SteamId) -> Option<u32> {

@@ -3,7 +3,7 @@
 
 use crate::finding::Finding;
 use crate::import::OpenMatch;
-use crate::scoreboard::{ScoreFacts, scoreboard};
+use crate::scoreboard::{ScoreFacts, scoreboard, share};
 use crate::types::{PlayerSlot, SteamId, Team};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -19,10 +19,7 @@ pub struct PlayerLine {
 
 impl PlayerLine {
     pub fn adr(&self) -> f32 {
-        if self.rounds == 0 {
-            return 0.0;
-        }
-        self.damage as f32 / f32::from(self.rounds)
+        share(self.damage, u32::from(self.rounds))
     }
 }
 

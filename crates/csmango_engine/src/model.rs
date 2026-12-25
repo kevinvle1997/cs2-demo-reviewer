@@ -6,11 +6,11 @@ use crate::aim::Spot;
 use crate::constants::EFFECT_JOIN_TICKS;
 use crate::decoded::GrenadeKind;
 use crate::engagements::{Engagement, Fighter, round_engagements};
-use crate::event_facts::{BlindFact, DamageFact, GrenadeFact};
+use crate::event_facts::GrenadeFact;
 use crate::facts::{KillFact, MatchFacts, RoundFact, RoundTicks};
 use crate::round_view::of_round;
-use crate::scoreboard::{PlayerRound, ScoreFacts, player_rounds, round_kills, team_of};
-use crate::shots::{AimRound, Shot, round_shots};
+use crate::scoreboard::{PlayerRound, ScoreFacts, player_rounds, team_of, trade_gap};
+use crate::shots::{AimRound, Shot, round_shots, spot_at};
 use crate::types::{PlayerSlot, Side, Team, Tick};
 use crate::weapons::{WeaponTable, weapon_table};
 
@@ -156,9 +156,8 @@ struct RoundScene<'a> {
 
 fn deaths(facts: &MatchFacts, teams: &[Team]) -> Vec<Death> {
     let mut deaths = Vec::with_capacity(facts.kills.len());
-    let mut first = 0;
     for round in &facts.rounds {
-        let kills = round_kills(&facts.kills, round.number, &mut first);
+        let kills = of_round(&facts.kills, round.number, |kill| kill.round);
         let Some(ticks) = round_ticks(&facts.ticks, round.number) else {
             continue;
         };
@@ -200,21 +199,12 @@ fn death(scene: &RoundScene<'_>, index: usize) -> Option<Death> {
         killer_spot: killer
             .and_then(|killer| scene.ticks.row(killer, kill.tick))
             .map(|row| spot_at(scene.ticks, row)),
-        place: scene.ticks.place.get(row).copied().unwrap_or_default(),
-        traded_after: traded_after(scene, index),
+        place: scene.ticks.place[row],
+        traded_after: trade_gap(scene.kills, index, scene.teams),
         teammates_alive,
         nearest_teammate,
         after_the_end: kill.tick > scene.round.end,
     })
-}
-
-fn spot_at(ticks: &RoundTicks, row: usize) -> Spot {
-    let at = |column: &[f32]| column.get(row).copied().unwrap_or_default();
-    Spot {
-        x: at(&ticks.x),
-        y: at(&ticks.y),
-        z: at(&ticks.z),
-    }
 }
 
 fn teammates(scene: &RoundScene<'_>, kill: &KillFact, spot: Spot) -> (u8, Option<f32>) {
@@ -226,29 +216,13 @@ fn teammates(scene: &RoundScene<'_>, kill: &KillFact, spot: Spot) -> (u8, Option
         let Some(row) = scene.ticks.row(slot, kill.tick).filter(|_| is_teammate) else {
             continue;
         };
-        if scene.ticks.alive.get(row).copied().unwrap_or_default() {
+        if scene.ticks.alive[row] {
             alive += 1;
             let away = spot.distance(spot_at(scene.ticks, row));
             nearest = Some(nearest.map_or(away, |nearest| nearest.min(away)));
         }
     }
     (alive, nearest)
-}
-
-fn traded_after(scene: &RoundScene<'_>, index: usize) -> Option<i32> {
-    let kill = scene.kills.get(index)?;
-    let team = team_of(scene.teams, kill.victim);
-    let killer = kill
-        .attacker
-        .filter(|attacker| team_of(scene.teams, *attacker) != team)?;
-    let later = scene.kills.get(index + 1..)?;
-    let avenged = later.iter().find(|next| {
-        next.victim == killer
-            && next
-                .attacker
-                .is_some_and(|avenger| team_of(scene.teams, avenger) == team)
-    })?;
-    Some(avenged.tick.0 - kill.tick.0)
 }
 
 fn grenade_effects(facts: &MatchFacts, teams: &[Team]) -> Vec<GrenadeEffect> {
@@ -276,7 +250,10 @@ struct Joined<'a> {
 }
 
 fn grenade_effect(grenade: &GrenadeFact, joined: &Joined<'_>) -> Option<GrenadeEffect> {
-    let has_an_effect_to_judge = matches!(grenade.kind, GrenadeKind::Flash | GrenadeKind::He);
+    let has_an_effect_to_judge = match grenade.kind {
+        GrenadeKind::Flash | GrenadeKind::He => true,
+        GrenadeKind::Smoke | GrenadeKind::Fire | GrenadeKind::Decoy => false,
+    };
     let (thrower, tick) = (grenade.thrower?, grenade.effect?);
     if !has_an_effect_to_judge {
         return None;
@@ -305,7 +282,7 @@ struct Thrown {
 
 fn blinded(thrown: &Thrown, joined: &Joined<'_>) -> Vec<Blinded> {
     let team = team_of(joined.teams, thrown.thrower);
-    blinds_at(&joined.facts.events.blinds, thrown.tick)
+    near(&joined.facts.events.blinds, thrown.tick, |blind| blind.tick)
         .iter()
         .filter(|blind| blind.attacker == Some(thrown.thrower) && blind.victim != thrown.thrower)
         .map(|blind| Blinded {
@@ -318,7 +295,7 @@ fn blinded(thrown: &Thrown, joined: &Joined<'_>) -> Vec<Blinded> {
 
 fn he_damage(thrown: &Thrown, joined: &Joined<'_>) -> (u16, u16) {
     let team = team_of(joined.teams, thrown.thrower);
-    let hits = damages_at(&joined.facts.events.damages, thrown.tick)
+    let hits = near(&joined.facts.events.damages, thrown.tick, |hit| hit.tick)
         .iter()
         .filter(|hit| hit.attacker == Some(thrown.thrower) && hit.victim != thrown.thrower)
         .filter(|hit| hit.weapon == HE_DAMAGE_NAME);
@@ -335,14 +312,8 @@ fn he_damage(thrown: &Thrown, joined: &Joined<'_>) -> (u16, u16) {
 
 const HE_DAMAGE_NAME: &str = "hegrenade";
 
-fn blinds_at(blinds: &[BlindFact], tick: Tick) -> &[BlindFact] {
-    let first = blinds.partition_point(|blind| blind.tick.0 < tick.0 - EFFECT_JOIN_TICKS);
-    let end = blinds.partition_point(|blind| blind.tick.0 <= tick.0 + EFFECT_JOIN_TICKS);
-    blinds.get(first..end).unwrap_or_default()
-}
-
-fn damages_at(damages: &[DamageFact], tick: Tick) -> &[DamageFact] {
-    let first = damages.partition_point(|hit| hit.tick.0 < tick.0 - EFFECT_JOIN_TICKS);
-    let end = damages.partition_point(|hit| hit.tick.0 <= tick.0 + EFFECT_JOIN_TICKS);
-    damages.get(first..end).unwrap_or_default()
+fn near<T>(rows: &[T], tick: Tick, tick_of: impl Fn(&T) -> Tick) -> &[T] {
+    let first = rows.partition_point(|row| tick_of(row).0 < tick.0 - EFFECT_JOIN_TICKS);
+    let end = rows.partition_point(|row| tick_of(row).0 <= tick.0 + EFFECT_JOIN_TICKS);
+    &rows[first..end]
 }

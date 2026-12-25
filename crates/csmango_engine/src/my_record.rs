@@ -1,6 +1,7 @@
 use crate::index::MatchRow;
 use crate::judgment::{JudgedCounts, Judgments};
 use crate::match_line::PlayerLine;
+use crate::scoreboard::share;
 use crate::types::{MatchId, SteamId, Team};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,10 +60,7 @@ pub struct MyRecord {
 
 impl MyRecord {
     pub fn adr(&self) -> f32 {
-        if self.rounds == 0 {
-            return 0.0;
-        }
-        self.damage as f32 / self.rounds as f32
+        share(self.damage, self.rounds)
     }
 }
 

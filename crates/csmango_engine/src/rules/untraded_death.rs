@@ -6,6 +6,7 @@ use crate::finding::{
 };
 use crate::model::Death;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::scoreboard::traded_within;
 use crate::table::TableSpec;
 
 pub(crate) struct UntradedDeath;
@@ -62,10 +63,8 @@ impl Rule for UntradedDeath {
 fn untraded(death: &Death, window: f32, far: f32) -> Option<Finding> {
     let killer = death.killer?;
     let nearest = death.nearest_teammate?;
-    let window_ticks = f64::from(window) * TICKS_PER_SECOND;
-    let traded = death
-        .traded_after
-        .is_some_and(|ticks| f64::from(ticks) <= window_ticks);
+    let window_ticks = (f64::from(window) * TICKS_PER_SECOND) as i32;
+    let traded = traded_within(death.traded_after, window_ticks);
     if traded || death.after_the_end {
         return None;
     }

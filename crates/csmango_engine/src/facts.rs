@@ -1,3 +1,5 @@
+use strum::IntoEnumIterator;
+
 use crate::constants::TICKS_PER_SECOND;
 use crate::decoded::{Presence, SampleAt};
 use crate::demo::DemoHeader;
@@ -299,22 +301,11 @@ pub(crate) static NAMES: TableSpec = TableSpec {
 const NO_PLAYER: i32 = -1;
 
 pub(crate) fn player_rows(players: &[PlayerFact]) -> RowGroup {
-    let column = |value: fn(&PlayerFact) -> i32| players.iter().map(value).collect();
     vec![
-        Column::Ints(column(|player| i32::from(player.slot.0))),
-        Column::Longs(
-            players
-                .iter()
-                .map(|player| player.steam_id.0.cast_signed())
-                .collect(),
-        ),
-        Column::Texts(players.iter().map(|player| player.name.clone()).collect()),
-        Column::Texts(
-            players
-                .iter()
-                .map(|player| team_name(player.team))
-                .collect(),
-        ),
+        ints(players, |player| i32::from(player.slot.0)),
+        longs(players, |player| player.steam_id.0.cast_signed()),
+        texts(players, |player| player.name.clone()),
+        texts(players, |player| team_name(player.team).to_owned()),
     ]
 }
 
@@ -327,24 +318,23 @@ pub(crate) fn players_from(group: RowGroup) -> Result<Vec<PlayerFact>, Damage> {
             slot: slot_from(slot[row])?.ok_or(Damage("a player has no slot"))?,
             steam_id: SteamId(steam_id[row].cast_unsigned()),
             name: name[row].clone(),
-            team: team_named(&team[row])?,
+            team: named(team[row].as_str(), team_name, TEAM_UNKNOWN)?,
         })
     };
     (0..slot.len()).map(player).collect()
 }
 
 pub(crate) fn round_rows(rounds: &[RoundFact]) -> RowGroup {
-    let column = |value: fn(&RoundFact) -> i32| rounds.iter().map(value).collect();
     vec![
-        Column::Ints(column(|round| i32::from(round.number))),
-        Column::Ints(column(|round| round.start.0)),
-        Column::Ints(column(|round| round.freeze_end.0)),
-        Column::Ints(column(|round| round.end.0)),
-        Column::Ints(column(|round| round.last.0)),
-        Column::Texts(rounds.iter().map(|round| side_name(round.winner)).collect()),
-        Column::Texts(rounds.iter().map(|round| team_name(round.t_team)).collect()),
-        Column::Ints(column(|round| i32::from(round.lineup))),
-        Column::Texts(rounds.iter().map(|round| round.reason.clone()).collect()),
+        ints(rounds, |round| i32::from(round.number)),
+        ints(rounds, |round| round.start.0),
+        ints(rounds, |round| round.freeze_end.0),
+        ints(rounds, |round| round.end.0),
+        ints(rounds, |round| round.last.0),
+        texts(rounds, |round| side_name(round.winner).to_owned()),
+        texts(rounds, |round| team_name(round.t_team).to_owned()),
+        ints(rounds, |round| i32::from(round.lineup)),
+        texts(rounds, |round| round.reason.clone()),
     ]
 }
 
@@ -361,8 +351,12 @@ pub(crate) fn rounds_from(group: RowGroup) -> Result<Vec<RoundFact>, Damage> {
             freeze_end: Tick(freeze_end[row]),
             end: Tick(end[row]),
             last: Tick(last[row]),
-            winner: side_named(&winner[row])?,
-            t_team: team_named(&t_team[row])?,
+            winner: named(
+                winner[row].as_str(),
+                side_name,
+                "a side is neither t nor ct",
+            )?,
+            t_team: named(t_team[row].as_str(), team_name, TEAM_UNKNOWN)?,
             lineup: u16::try_from(lineup[row]).map_err(|_| Damage("a lineup is out of range"))?,
             reason: reason[row].clone(),
         })
@@ -371,16 +365,15 @@ pub(crate) fn rounds_from(group: RowGroup) -> Result<Vec<RoundFact>, Damage> {
 }
 
 pub(crate) fn kill_rows(kills: &[KillFact]) -> RowGroup {
-    let column = |value: fn(&KillFact) -> i32| kills.iter().map(value).collect();
     vec![
-        Column::Ints(column(|kill| i32::from(kill.round))),
-        Column::Ints(column(|kill| kill.tick.0)),
-        Column::Ints(column(|kill| i32::from(kill.victim.0))),
-        Column::Ints(column(|kill| slot_number(kill.attacker))),
-        Column::Ints(column(|kill| slot_number(kill.assister))),
-        Column::Texts(kills.iter().map(|kill| kill.weapon.clone()).collect()),
-        Column::Flags(kills.iter().map(|kill| kill.headshot).collect()),
-        Column::Flags(kills.iter().map(|kill| kill.flash_assist).collect()),
+        ints(kills, |kill| i32::from(kill.round)),
+        ints(kills, |kill| kill.tick.0),
+        ints(kills, |kill| i32::from(kill.victim.0)),
+        ints(kills, |kill| slot_number(kill.attacker)),
+        ints(kills, |kill| slot_number(kill.assister)),
+        texts(kills, |kill| kill.weapon.clone()),
+        flags(kills, |kill| kill.headshot),
+        flags(kills, |kill| kill.flash_assist),
     ]
 }
 
@@ -434,7 +427,14 @@ pub(crate) fn round_tick_rows(round: &RoundTicks) -> RowGroup {
         Column::Flags(round.scoped.clone()),
         index(&round.place),
         Column::Flags(round.alive.clone()),
-        Column::Ints(round.presence.iter().map(presence_number).collect()),
+        Column::Ints(
+            round
+                .presence
+                .iter()
+                .copied()
+                .map(presence_number)
+                .collect(),
+        ),
         small(&round.duck),
         Column::Flags(round.airborne.clone()),
         Column::Flags(round.walking.clone()),
@@ -547,7 +547,13 @@ pub(crate) fn round_ticks_from(group: RowGroup) -> Result<RoundTicks, Damage> {
         presence: columns
             .presence
             .into_iter()
-            .map(presence_from)
+            .map(|number| {
+                named(
+                    number,
+                    presence_number,
+                    "a presence is none of absent, T and CT",
+                )
+            })
             .collect::<Result<_, _>>()?,
         duck: narrowed(columns.duck, "a crouch is out of range")?,
         airborne: columns.airborne,
@@ -586,37 +592,60 @@ pub(crate) fn slot_from(number: i32) -> Result<Option<PlayerSlot>, Damage> {
     Ok(Some(PlayerSlot(slot)))
 }
 
-fn team_name(team: Team) -> String {
+pub(crate) fn ints<T>(rows: &[T], value: fn(&T) -> i32) -> Column {
+    Column::Ints(rows.iter().map(value).collect())
+}
+
+fn longs<T>(rows: &[T], value: fn(&T) -> i64) -> Column {
+    Column::Longs(rows.iter().map(value).collect())
+}
+
+pub(crate) fn floats<T>(rows: &[T], value: fn(&T) -> f32) -> Column {
+    Column::Floats(rows.iter().map(value).collect())
+}
+
+pub(crate) fn texts<T>(rows: &[T], value: fn(&T) -> String) -> Column {
+    Column::Texts(rows.iter().map(value).collect())
+}
+
+pub(crate) fn flags<T>(rows: &[T], value: fn(&T) -> bool) -> Column {
+    Column::Flags(rows.iter().map(value).collect())
+}
+
+pub(crate) fn named<E: IntoEnumIterator + Copy, K: PartialEq>(
+    key: K,
+    key_of: fn(E) -> K,
+    damage: &'static str,
+) -> Result<E, Damage> {
+    E::iter()
+        .find(|each| key_of(*each) == key)
+        .ok_or(Damage(damage))
+}
+
+pub(crate) fn one_group(spec: &'static TableSpec, group: RowGroup) -> StoredTable {
+    StoredTable {
+        spec,
+        groups: vec![group],
+    }
+}
+
+const TEAM_UNKNOWN: &str = "a team is neither a nor b";
+
+fn team_name(team: Team) -> &'static str {
     match team {
-        Team::A => "a".to_owned(),
-        Team::B => "b".to_owned(),
+        Team::A => "a",
+        Team::B => "b",
     }
 }
 
-fn team_named(name: &str) -> Result<Team, Damage> {
-    match name {
-        "a" => Ok(Team::A),
-        "b" => Ok(Team::B),
-        _ => Err(Damage("a team is neither a nor b")),
-    }
-}
-
-fn side_name(side: Side) -> String {
+fn side_name(side: Side) -> &'static str {
     match side {
-        Side::T => "t".to_owned(),
-        Side::Ct => "ct".to_owned(),
+        Side::T => "t",
+        Side::Ct => "ct",
     }
 }
 
-fn side_named(name: &str) -> Result<Side, Damage> {
-    match name {
-        "t" => Ok(Side::T),
-        "ct" => Ok(Side::Ct),
-        _ => Err(Damage("a side is neither t nor ct")),
-    }
-}
-
-fn presence_number(presence: &Presence) -> i32 {
+fn presence_number(presence: Presence) -> i32 {
     match presence {
         Presence::Absent => 0,
         Presence::T => 1,
@@ -624,37 +653,16 @@ fn presence_number(presence: &Presence) -> i32 {
     }
 }
 
-fn presence_from(number: i32) -> Result<Presence, Damage> {
-    match number {
-        0 => Ok(Presence::Absent),
-        1 => Ok(Presence::T),
-        2 => Ok(Presence::Ct),
-        _ => Err(Damage("a presence is none of absent, T and CT")),
-    }
-}
-
 pub(crate) fn fact_tables(facts: &MatchFacts) -> Vec<StoredTable> {
     let mut tables = vec![
-        StoredTable {
-            spec: &PLAYERS,
-            groups: vec![player_rows(&facts.players)],
-        },
-        StoredTable {
-            spec: &ROUNDS,
-            groups: vec![round_rows(&facts.rounds)],
-        },
-        StoredTable {
-            spec: &KILLS,
-            groups: vec![kill_rows(&facts.kills)],
-        },
+        one_group(&PLAYERS, player_rows(&facts.players)),
+        one_group(&ROUNDS, round_rows(&facts.rounds)),
+        one_group(&KILLS, kill_rows(&facts.kills)),
         StoredTable {
             spec: &TICKS,
             groups: facts.ticks.iter().map(round_tick_rows).collect(),
         },
-        StoredTable {
-            spec: &NAMES,
-            groups: vec![name_rows(&facts.names)],
-        },
+        one_group(&NAMES, name_rows(&facts.names)),
     ];
     tables.extend(event_tables(&facts.events));
     tables

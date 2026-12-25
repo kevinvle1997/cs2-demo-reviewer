@@ -466,6 +466,18 @@ fn every_flag_is_raised_by_exactly_one_rule() {
 }
 
 #[test]
+fn every_flag_and_kind_of_evidence_is_saved_under_the_key_the_findings_table_uses() {
+    for flag in Flag::iter() {
+        let saved = serde_json::to_value(flag).expect("a flag saves as text");
+        assert_eq!(saved, flag_key(flag), "{flag:?} saves under its key");
+    }
+    for kind in EvidenceKind::iter() {
+        let saved = serde_json::to_value(kind).expect("a kind of evidence saves as text");
+        assert_eq!(saved, evidence_key(kind), "{kind:?} saves under its key");
+    }
+}
+
+#[test]
 fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
     let words = words_in(Language::English);
     let has = |key: String| words.placeholders(&key).is_some();

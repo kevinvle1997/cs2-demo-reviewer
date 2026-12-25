@@ -71,21 +71,25 @@ pub(crate) fn samples(ticks: std::ops::RangeInclusive<i32>) -> TickSamples {
     let mut samples = TickSamples::default();
     for tick in ticks {
         for steam_id in 1..=4_u8 {
-            let on_t = steam_id <= 2;
-            let y = f32::from(i16::try_from(tick).expect("a small tick"));
-            samples.push(&TickSample {
-                tick: Tick(tick),
-                steam_id: u64::from(steam_id),
-                position: [f32::from(steam_id), y, 0.0],
-                yaw: 90.0,
-                health: 100,
-                alive: true,
-                presence: if on_t { Presence::T } else { Presence::Ct },
-                ..TickSample::default()
-            });
+            samples.push(&sample_at(tick, steam_id));
         }
     }
     samples
+}
+
+pub(crate) fn sample_at(tick: i32, steam_id: u8) -> TickSample {
+    let on_t = steam_id <= 2;
+    let y = f32::from(i16::try_from(tick).expect("a small tick"));
+    TickSample {
+        tick: Tick(tick),
+        steam_id: u64::from(steam_id),
+        position: [f32::from(steam_id), y, 0.0],
+        yaw: 90.0,
+        health: 100,
+        alive: true,
+        presence: if on_t { Presence::T } else { Presence::Ct },
+        ..TickSample::default()
+    }
 }
 
 pub(crate) fn two_round_demo() -> DecodedDemo {
