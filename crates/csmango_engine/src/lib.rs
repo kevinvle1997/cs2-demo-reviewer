@@ -187,7 +187,7 @@ pub use perf_report::{
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
 };
-pub use problem::{FailureClass, Problem, failure_class};
+pub use problem::Problem;
 pub use progress::{FlagRate, MistakeCount, flag_rates, mistakes_by_kind, usual_rate};
 pub use recorder_setup::{
     FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE, HLAE_PROGRAM, HLAE_RELEASE_URL, SetupDrivers, ffmpeg_file,

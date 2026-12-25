@@ -6,7 +6,13 @@ use csmango_engine::{DriverError, Reason};
 const LOCK_FILE: &str = "csmango.lock";
 
 pub struct InstanceLock {
-    _locked: Option<File>,
+    locked: Option<File>,
+}
+
+impl InstanceLock {
+    pub fn is_held(&self) -> bool {
+        self.locked.is_some()
+    }
 }
 
 /// `AlreadyRunning` when another app holds the data folder: two apps on one
@@ -21,15 +27,13 @@ pub fn hold_instance_lock(data_folder: &Path) -> Result<InstanceLock, DriverErro
             .open(data_folder.join(LOCK_FILE))
     });
     let Ok(file) = opened else {
-        return Ok(InstanceLock { _locked: None });
+        return Ok(InstanceLock { locked: None });
     };
     match file.try_lock() {
-        Ok(()) => Ok(InstanceLock {
-            _locked: Some(file),
-        }),
+        Ok(()) => Ok(InstanceLock { locked: Some(file) }),
         Err(TryLockError::WouldBlock) => Err(DriverError {
             reason: Reason::AlreadyRunning,
         }),
-        Err(TryLockError::Error(_)) => Ok(InstanceLock { _locked: None }),
+        Err(TryLockError::Error(_)) => Ok(InstanceLock { locked: None }),
     }
 }

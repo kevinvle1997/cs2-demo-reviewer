@@ -1,22 +1,11 @@
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 
-use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    MatchAsk, NoteChange, Notes, OpenMatch, TICKS_PER_SECOND, Tick, UNTUNED, change_kept,
-    open_match, read_kept,
+    NoteChange, Notes, OpenMatch, TICKS_PER_SECOND, Tick, change_kept, read_kept,
 };
 use csmango_feature_notes::{ReplayPosition, mark_here, marked_ticks, moment_lines};
-
-fn opened() -> OpenMatch {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    let ask = MatchAsk {
-        match_id: match_id(&store),
-        tuning: &UNTUNED,
-    };
-    open_match(ask, drivers_of(&store)).expect("the match is stored")
-}
 
 fn with_freeze_time(mut open: OpenMatch) -> OpenMatch {
     let freeze_time = 15.0 * TICKS_PER_SECOND;

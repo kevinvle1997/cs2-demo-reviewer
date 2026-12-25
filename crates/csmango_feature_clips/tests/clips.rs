@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryStore, drivers_of, import, match_id, open_imported, opened};
 use csmango_engine::{
-    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, FightEnd, MatchAsk, Peek,
-    PeekFight, PeekKind, PeekOutcome, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
-    RecordingJob, Settings, SteamId, TICKS_PER_SECOND, Tick, UNTUNED, WatchRequest, open_match,
+    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, FightEnd, Peek, PeekFight,
+    PeekKind, PeekOutcome, PlayerSlot, Problem, RecorderDriver, RecorderFacts, RecordingJob,
+    Settings, SteamId, TICKS_PER_SECOND, Tick, UNTUNED, WatchRequest,
 };
 use csmango_feature_clips::{
     ClipLineKind, MatchClips, PlanClipsController, RecordClipsController, RecordRequest,
@@ -22,14 +22,7 @@ use csmango_feature_clips::{
 fn clips_of(steam_id: u64) -> MatchClips {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let open = open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    )
-    .expect("the match is stored");
+    let open = open_imported(&store, &UNTUNED);
     let settings = Settings {
         my_steam_id: Some(SteamId(steam_id)),
         ..Settings::default()
@@ -79,16 +72,7 @@ fn my_death_is_planned_as_two_clips_and_listed_as_one_line() {
 
 #[test]
 fn nothing_is_planned_until_i_say_who_i_am_or_when_i_did_not_play() {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    let open = open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    )
-    .expect("the match is stored");
+    let open = opened();
     assert_eq!(
         plan_request(&open, &Settings::default()),
         None,

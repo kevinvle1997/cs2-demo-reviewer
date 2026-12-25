@@ -5,19 +5,15 @@ mod common;
 
 use std::time::Duration;
 
+use common::UNMOVED;
 use common::duel::{DEATH, duel_demo};
 use common::store::{MemoryStore, drivers_of, import, import_of, match_id};
 use csmango_engine::{
     AimAsk, BombShown, Buy, Clutch, DrawList, FightEnd, FindingFilter, Flag, Language, MarkerKind,
-    MatchAsk, MatchId, Opening, Plant, PlaybackCommand, PlayerSlot, Problem, RoundStory, ScreenPos,
-    Side, Site, Tick, UNTUNED, ViewTransform, stored_round, story_lines, words_in,
+    MatchAsk, MatchId, Opening, Plant, PlaybackCommand, PlayerSlot, Problem, RoundStory, Side,
+    Site, Tick, UNTUNED, stored_round, story_lines, words_in,
 };
 use csmango_feature_replay::{OpenMatchController, Replay, ReplayMoment};
-
-const UNMOVED: ViewTransform = ViewTransform {
-    scale: 1.0,
-    shift: ScreenPos { x: 0.0, y: 0.0 },
-};
 
 fn dots_drawn(replay: &Replay) -> usize {
     let mut list = DrawList::default();

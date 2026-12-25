@@ -1,22 +1,12 @@
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 
-use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Language, MatchAsk, OpenMatch, UNTUNED,
-    UnixMillis, UtcOffset, change_kept, open_match, read_kept, words_in,
+    Flag, FocusPlan, HabitChange, HabitChangeAt, Habits, Language, UnixMillis, UtcOffset,
+    change_kept, read_kept, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
-
-fn opened() -> OpenMatch {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    let ask = MatchAsk {
-        match_id: match_id(&store),
-        tuning: &UNTUNED,
-    };
-    open_match(ask, drivers_of(&store)).expect("the match is stored")
-}
 
 fn focus_started_on(flag: Flag) -> HabitChangeAt {
     HabitChangeAt {

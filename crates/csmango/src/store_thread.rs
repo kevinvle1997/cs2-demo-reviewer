@@ -224,7 +224,7 @@ struct Store {
     times: StoreTimes,
     work: Sender<StoreMessage>,
     told: UnboundedSender<StoreEvent>,
-    _instance: InstanceLock,
+    instance: InstanceLock,
 }
 
 /// The user's own files, each read and written whole.
@@ -261,6 +261,9 @@ struct Activity {
     listed: Vec<FileSeen>,
     watched: Vec<PathBuf>,
     game_replays: Option<PathBuf>,
+    // The look repeats every 30 s, so a folder that can't be listed is said
+    // once, not every time.
+    unlisted_said: Vec<String>,
     /// The imports that ended since the app started, newest first.
     recent: VecDeque<Ended>,
 }
@@ -373,13 +376,16 @@ impl Store {
             },
             work,
             told,
-            _instance: instance,
+            instance,
         })
     }
 
     fn run(&mut self, work: &Receiver<StoreMessage>) {
         // A recording left by a run that ended midway is never finished.
         let _ = std::fs::remove_dir_all(self.data_folder.join(RECORDING_FOLDER));
+        if !self.instance.is_held() {
+            self.say(&Problem::InstanceNotLocked);
+        }
         // The list shows what the index holds at once; the window's ask
         // to list the matches then brings the index in line with the
         // library, which lists every bundle folder.

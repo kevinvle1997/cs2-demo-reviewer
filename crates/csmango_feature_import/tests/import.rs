@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::store::MemoryIndex;
+use common::{FREE, job};
 use csmango_engine::{
     DriverError, FileSeen, FolderDriver, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
     JobState, MatchId, Problem, Reason, RunConditions, RunningWorker, WorkerDriver, WorkerEvent,
@@ -19,15 +20,6 @@ use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, StartedJob, TryAgainController,
     WatchController, WatchScan, jobs_at_start, record_job, run_import_job, start_next_job,
 };
-
-fn job(id: u64, state: JobState) -> JobRow {
-    JobRow {
-        id: JobId(id),
-        demo: PathBuf::from(format!("demo-{id}.dem")),
-        state,
-        origin: JobOrigin::Handed,
-    }
-}
 
 struct ScriptedWorker {
     lines: Vec<WorkerLine>,
@@ -77,6 +69,10 @@ fn demos_handed_over_become_queued_jobs_in_the_index() {
     let reply = controller.import(demos).expect("the index takes jobs");
     let ids: Vec<u64> = reply.value.iter().map(|job| job.id.0).collect();
     assert_eq!(ids, [4, 5], "numbered on from job 3");
+    assert!(
+        reply.value.iter().all(|job| job.state == JobState::Queued),
+        "a new job waits its turn"
+    );
     assert_eq!(
         index.jobs().map(|jobs| jobs.len()),
         Ok(3),
@@ -117,13 +113,6 @@ fn the_oldest_queued_job_starts_and_then_nothing_waits() {
         "nothing else waits"
     );
 }
-
-/// A PC with CS2 closed, at a fixed time, in this version of the app.
-const FREE: RunConditions<'static> = RunConditions {
-    game_running: false,
-    now_ms: 1_000_000,
-    app_version: "0.1.0",
-};
 
 fn found(path: &str, size: u64) -> FileSeen {
     FileSeen {

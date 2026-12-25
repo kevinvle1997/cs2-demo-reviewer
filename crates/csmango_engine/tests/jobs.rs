@@ -1,13 +1,12 @@
 mod common;
 
-use std::path::PathBuf;
 use std::time::Duration;
 
 use common::{FREE, job};
 use csmango_engine::{
     Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem, RetryWhen,
     RunConditions, Supervised, Supervision, WorkerEvent, WorkerLine, WorkerPlaces, after_failure,
-    import_arguments, job_state_from_json, job_state_json, job_wait, may_run, new_jobs, next_job,
+    import_arguments, job_state_from_json, job_state_json, job_wait, may_run, next_job,
     resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from, worker_line_text,
 };
 
@@ -20,15 +19,6 @@ fn said(line: &WorkerLine) -> WorkerEvent {
 }
 
 const SECOND: Duration = Duration::from_secs(1);
-
-#[test]
-fn a_new_job_is_queued() {
-    let added = new_jobs(vec![PathBuf::from("a.dem"), PathBuf::from("b.dem")], &[]);
-    assert!(
-        added.iter().all(|job| job.state == JobState::Queued),
-        "a new job waits its turn"
-    );
-}
 
 #[test]
 fn the_oldest_queued_job_runs_next() {

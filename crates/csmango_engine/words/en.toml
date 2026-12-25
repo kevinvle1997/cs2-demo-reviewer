@@ -34,6 +34,7 @@ updater_not_started = "Couldn't start the updater. Run Update CsMango.cmd instea
 recorder_not_installed = "Couldn't put HLAE and FFmpeg in CsMango's folder. Check disk space."
 recorder_download_unexpected = "HLAE or FFmpeg didn't download as expected. Try again after an update."
 settings_not_read = "Can't read your settings file, so it isn't in use. CsMango won't save over it."
+instance_not_locked = "This disk can't lock files, so CsMango won't notice if a second copy opens. Keep one open."
 already_recording = "Another match is recording. Record this one when it's done."
 
 # The review queue. A rule, each flag it raises (with why it matters), each

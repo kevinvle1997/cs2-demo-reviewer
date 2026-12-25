@@ -36,6 +36,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "recorder_download_unexpected",
     "settings_not_read",
     "already_recording",
+    "instance_not_locked",
 ];
 
 #[test]

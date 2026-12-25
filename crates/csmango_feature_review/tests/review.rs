@@ -3,30 +3,17 @@
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 
-use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, MatchAsk, Metric, MetricKind,
-    OpenMatch, PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, TICKS_PER_SECOND, Tick,
-    UNTUNED, Verdict, change_kept, open_match, read_kept, words_in,
+    FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, Metric, MetricKind, OpenMatch,
+    PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, TICKS_PER_SECOND, Tick, Verdict,
+    change_kept, read_kept, words_in,
 };
 use csmango_feature_review::{
     EvidenceTile, MetricLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge,
     judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after, queue_line,
     set_aside_findings, verdict_of,
 };
-
-fn opened() -> OpenMatch {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    )
-    .expect("the match is stored")
-}
 
 fn i_am(steam_id: u64) -> Settings {
     Settings {

@@ -44,10 +44,11 @@ pub enum Problem {
     RecorderDownloadUnexpected,
     SettingsNotRead,
     AlreadyRecording,
+    InstanceNotLocked,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FailureClass {
+pub(crate) enum FailureClass {
     Transient,
     NotReady,
     NeedsUser,
@@ -56,7 +57,7 @@ pub enum FailureClass {
     Bug,
 }
 
-pub fn failure_class(problem: &Problem) -> FailureClass {
+pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
     match problem {
         Problem::DemoUnreadable => FailureClass::NeedsUser,
         Problem::NotADemo => FailureClass::Corrupt,
@@ -92,5 +93,6 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
         Problem::SettingsNotRead => FailureClass::NeedsUser,
         Problem::AlreadyRecording => FailureClass::NotReady,
+        Problem::InstanceNotLocked => FailureClass::Unsupported,
     }
 }

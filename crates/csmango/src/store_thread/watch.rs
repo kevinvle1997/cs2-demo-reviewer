@@ -63,6 +63,7 @@ impl Store {
         self.activity.watched = watched;
         match looked {
             Ok(reply) => {
+                self.say_new_sentences(reply.sentences);
                 self.activity.listed = reply.value.listed;
                 if !reply.value.queued.is_empty() {
                     self.tell_imports();
@@ -70,6 +71,17 @@ impl Store {
             }
             Err(problem) => self.say(&problem),
         }
+    }
+
+    fn say_new_sentences(&mut self, sentences: Vec<String>) {
+        let new: Vec<String> = sentences
+            .iter()
+            .filter(|said| !self.activity.unlisted_said.contains(said))
+            .cloned()
+            .collect();
+        new.into_iter()
+            .for_each(|said| self.tell(StoreEvent::Said(said)));
+        self.activity.unlisted_said = sentences;
     }
 
     pub(super) fn tell_activity(&self) {
