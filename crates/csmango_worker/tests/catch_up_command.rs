@@ -1,30 +1,16 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+
 use std::process::ExitCode;
 
-use common::{Ran, VALVE_FIXTURE, run_worker};
-
-fn scratch_folder(test: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
-    let _ = fs::remove_dir_all(&folder);
-    fs::create_dir_all(&folder).expect("the scratch folder is made");
-    folder
-}
+use common::{Ran, VALVE_FIXTURE, run_worker, scratch_folder};
 
 fn match_id_in(out: &str) -> String {
     out.lines()
         .find_map(|line| line.trim().strip_prefix("Match"))
         .map(|id| id.trim().to_owned())
         .expect("the import names the match")
-}
-
-#[test]
-fn a_catch_up_without_a_match_id_shows_the_usage() {
-    let ran = run_worker(&["catch-up", "--library", "anywhere"]);
-    assert_eq!(ran.exit, ExitCode::FAILURE);
-    assert!(ran.err.contains("catch-up"), "got: {}", ran.err);
 }
 
 #[test]

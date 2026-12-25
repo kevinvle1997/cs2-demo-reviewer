@@ -99,68 +99,25 @@ fn a_match_put_again_is_replaced_and_keeps_the_time_it_was_added() {
 }
 
 #[test]
-fn an_index_of_version_1_keeps_its_matches_and_reads_them_again() {
-    let file = index_file("version_1");
-    let old = rusqlite::Connection::open(&file).expect("a file can be made");
-    old.execute_batch(
-        "CREATE TABLE matches (
-            match_id TEXT PRIMARY KEY, map TEXT NOT NULL, game_build INTEGER NOT NULL,
-            rounds INTEGER NOT NULL, score_a INTEGER NOT NULL, score_b INTEGER NOT NULL,
-            players INTEGER NOT NULL, kills INTEGER NOT NULL, manifest_digest TEXT NOT NULL,
-            added_ms INTEGER NOT NULL
-        ) STRICT;
-        CREATE TABLE jobs (id INTEGER PRIMARY KEY, demo TEXT NOT NULL, state TEXT NOT NULL) STRICT;
-        INSERT INTO matches VALUES (
-            '0101010101010101010101010101010101010101010101010101010101010101',
-            'de_mirage', 14169, 30, 16, 14, 10, 214, 'digest 1', 100
-        );
-        PRAGMA user_version = 1;",
-    )
-    .expect("a version 1 index is written");
-    drop(old);
-    let expected = MatchRow {
-        lines: Vec::new(),
-        manifest_digest: String::new(),
-        analysis: String::new(),
-        ..row(1, 100)
-    };
-    assert_eq!(
-        open(&file).matches(),
-        Ok(vec![expected]),
-        "the match keeps the time it was added, with no lines and no digest, so it is read again"
-    );
-}
-
-#[test]
-fn an_index_of_version_2_keeps_its_jobs_as_the_user_s_own() {
-    let file = index_file("version_2");
-    let old = rusqlite::Connection::open(&file).expect("a file can be made");
-    old.execute_batch(
-        "CREATE TABLE matches (
-            match_id TEXT PRIMARY KEY, map TEXT NOT NULL, game_build INTEGER NOT NULL,
-            rounds INTEGER NOT NULL, score_a INTEGER NOT NULL, score_b INTEGER NOT NULL,
-            players INTEGER NOT NULL, kills INTEGER NOT NULL, manifest_digest TEXT NOT NULL,
-            added_ms INTEGER NOT NULL
-        ) STRICT;
-        CREATE TABLE jobs (id INTEGER PRIMARY KEY, demo TEXT NOT NULL, state TEXT NOT NULL) STRICT;
-        INSERT INTO jobs VALUES (4, 'old.dem', '{\"state\":\"queued\"}');
-        PRAGMA user_version = 2;",
-    )
-    .expect("a version 2 index is written");
+fn an_index_of_another_version_is_emptied_to_be_filled_again_from_the_library() {
+    let file = index_file("other_version");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    drop(index);
+    let old = rusqlite::Connection::open(&file).expect("the file opens");
+    old.execute_batch("PRAGMA user_version = 3;")
+        .expect("the index is marked as an older version");
     drop(old);
     let index = open(&file);
-    let kept = JobRow {
-        id: JobId(4),
-        demo: PathBuf::from("old.dem"),
-        state: JobState::Queued,
-        origin: JobOrigin::Handed,
-    };
+    assert_eq!(index.matches(), Ok(Vec::new()), "the old rows are gone");
+    index
+        .put_match(&row(1, 100))
+        .expect("the new tables take a row");
     assert_eq!(
-        index.jobs(),
-        Ok(vec![kept]),
-        "the queued job is kept, as handed over"
+        index.matches(),
+        Ok(vec![row(1, 100)]),
+        "the emptied index is filled again"
     );
-    assert_eq!(index.taken_files(), Ok(Vec::new()), "no file was taken yet");
 }
 
 #[test]
@@ -248,8 +205,8 @@ fn a_file_that_is_not_an_index_is_reported_with_sqlites_own_text() {
         panic!("a text file is not an index");
     };
     assert!(
-        matches!(&error.reason, Reason::IndexFailed(text) if text.contains("index")),
-        "the failure is the index's and says what was being done, got {error:?}"
+        matches!(&error.reason, Reason::IndexFailed(text) if text.contains("file is not a database")),
+        "the failure is the index's and carries SQLite's own text, got {error:?}"
     );
 }
 
@@ -299,27 +256,4 @@ fn flag_marks_read_back_by_player_and_go_with_their_match() {
     assert_eq!(index.marks_of(SteamId(5)), Ok(Vec::new()));
     index.remove_match(MatchId([2; 32])).expect("removed");
     assert_eq!(index.marks_of(SteamId(me)), Ok(vec![again[0].clone()]));
-}
-
-#[test]
-fn an_index_of_version_3_keeps_its_matches_and_reads_them_again_for_their_marks() {
-    let file = index_file("version_3");
-    let index = open(&file);
-    index.put_match(&row(1, 100)).expect("the row is written");
-    drop(index);
-    let old = rusqlite::Connection::open(&file).expect("the file opens");
-    old.execute_batch("DROP TABLE flag_marks; PRAGMA user_version = 3;")
-        .expect("made a version 3 index");
-    drop(old);
-    let index = open(&file);
-    let expected = MatchRow {
-        manifest_digest: String::new(),
-        ..row(1, 100)
-    };
-    assert_eq!(
-        index.matches(),
-        Ok(vec![expected]),
-        "the match is kept with no digest, so it is read again"
-    );
-    assert_eq!(index.marks_of(SteamId(u64::MAX)), Ok(Vec::new()));
 }

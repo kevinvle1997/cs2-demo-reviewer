@@ -138,7 +138,7 @@ pub use frames::{
 };
 pub use gear::Buy;
 pub use habit_patterns::{
-    FocusProgress, FocusSuggestion, Habit, MyFlags, focus_plan_for, focus_progress,
+    FocusProgress, FocusSuggestion, Habit, MyFlags, flag_title, focus_plan_for, focus_progress,
     recurring_habits, spot_title, suggest_focus,
 };
 pub use habits::{Focus, FocusPlan, FocusSpot, HabitChange, HabitChangeAt, Habits};

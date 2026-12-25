@@ -6,7 +6,7 @@
 # It works in the PowerShell that comes with Windows (5.1) and in 7.
 param(
     # Started by the app's Update button: no question before CsMango closes,
-    # and CsMango opens again even when there is nothing new.
+    # and CsMango opens again once it is updated.
     [switch] $FromApp
 )
 
@@ -26,8 +26,6 @@ $NewTokenPage = 'https://github.com/settings/personal-access-tokens/new'
 
 # Windows PowerShell 5.1 on an older .NET may not offer TLS 1.2 by itself.
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-
-function Say([string] $Text) { Write-Host $Text }
 
 function Stop-WithProblem([string] $Text) {
     Write-Host ''
@@ -56,9 +54,9 @@ function Invoke-GitHub([string] $Path, [string] $Token) {
 }
 
 # --- The token ---------------------------------------------------------------
-# The repository is private, so GitHub hands its builds only to someone signed
-# in. The GitHub CLI's sign-in is used when it is there; otherwise a token is
-# asked for once and kept.
+# GitHub hands the builds a workflow made only to someone signed in, even from
+# a public repository. The GitHub CLI's sign-in is used when it is there;
+# otherwise a token is asked for once and kept.
 
 function Get-GhToken {
     if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return $null }
@@ -99,14 +97,14 @@ function Test-Token([string] $Token) {
 }
 
 function Read-NewToken {
-    Say ''
-    Say 'CsMango needs a GitHub token once, to download its builds from your private repository.'
-    Say "1. In the page that opens ($NewTokenPage):"
-    Say '   Token name: CsMango updates. Expiration: whatever you like (a year is fine).'
-    Say "   Repository access: Only select repositories, then $Repository."
-    Say '   Permissions > Repository permissions: Actions = Read-only, Contents = Read-only.'
-    Say '2. Press "Generate token", copy it, and paste it here (it stays hidden).'
-    Say ''
+    Write-Host ''
+    Write-Host 'CsMango needs a GitHub token once: GitHub only hands out builds to a signed-in account.'
+    Write-Host "1. In the page that opens ($NewTokenPage):"
+    Write-Host '   Token name: CsMango updates. Expiration: whatever you like (a year is fine).'
+    Write-Host "   Repository access: Only select repositories, then $Repository."
+    Write-Host '   Permissions > Repository permissions: Actions = Read-only, Contents = Read-only.'
+    Write-Host '2. Press "Generate token", copy it, and paste it here (it stays hidden).'
+    Write-Host ''
     try { Start-Process $NewTokenPage } catch { }
     for ($attempt = 1; $attempt -le 3; $attempt++) {
         $secure = Read-Host 'Token' -AsSecureString
@@ -115,10 +113,10 @@ function Read-NewToken {
         if (Test-Token $token) {
             New-Item -ItemType Directory -Force -Path $DataFolder | Out-Null
             ConvertTo-SecureString $token -AsPlainText -Force | ConvertFrom-SecureString | Set-Content $TokenFile
-            Say "Token kept, encrypted for this Windows account, in $TokenFile"
+            Write-Host "Token kept, encrypted for this Windows account, in $TokenFile"
             return $token
         }
-        Say 'GitHub did not accept that token for this repository. Check its repository and Actions permission, and paste it again.'
+        Write-Host 'GitHub did not accept that token for this repository. Check its repository and Actions permission, and paste it again.'
     }
     Stop-WithProblem 'No working token, so nothing was downloaded.'
 }
@@ -133,7 +131,7 @@ function Get-Token {
     $saved = Get-SavedToken
     if ($saved) {
         if (Test-Token $saved) { return $saved }
-        Say 'The saved GitHub token no longer works (expired or removed), so a new one is needed.'
+        Write-Host 'The saved GitHub token no longer works (expired or removed), so a new one is needed.'
         Remove-Item $TokenFile -Force -ErrorAction SilentlyContinue
     }
     return Read-NewToken
@@ -175,24 +173,24 @@ function Show-Changes([string] $From, [string] $To, [string] $Token) {
     try {
         $compare = Invoke-GitHub "repos/$Repository/compare/$From...$To" $Token
     } catch {
-        Say '(The list of changes could not be read. The token needs Contents = Read-only for it.)'
+        Write-Host '(The list of changes could not be read. The token needs Contents = Read-only for it.)'
         return
     }
     $lines = @($compare.commits | Where-Object { $_.parents.Count -lt 2 } | ForEach-Object { ($_.commit.message -split "`n")[0] })
     if ($lines.Count -eq 0) { return }
-    Say 'What changed:'
+    Write-Host 'What changed:'
     $shown = [Math]::Min($lines.Count, 25)
     # Oldest first from GitHub; the newest is the most interesting.
     for ($index = $lines.Count - 1; $index -ge $lines.Count - $shown; $index--) {
-        Say "  - $($lines[$index])"
+        Write-Host "  - $($lines[$index])"
     }
-    if ($lines.Count -gt $shown) { Say "  ... and $($lines.Count - $shown) older ones" }
+    if ($lines.Count -gt $shown) { Write-Host "  ... and $($lines.Count - $shown) older ones" }
 }
 
 function Show-StillBuilding($Run) {
     if ($null -eq $Run) { return }
     $started = ([datetime] $Run.created_at).ToLocalTime().ToString('HH:mm')
-    Say "A newer build is still being made on GitHub (started $started). It takes about 40 minutes; run this again after that for it."
+    Write-Host "A newer build is still being made on GitHub (started $started). It takes about 40 minutes; run this again after that for it."
 }
 
 # --- Swapping it in ------------------------------------------------------------
@@ -214,7 +212,7 @@ function Close-RunningCopies {
     if ($windows.Count -gt 0 -and -not $FromApp) {
         Read-Host 'CsMango is open. Press Enter to close it and update (it opens again afterwards), or close this window to stop' | Out-Null
     }
-    Say 'Closing CsMango...'
+    Write-Host 'Closing CsMango...'
     foreach ($process in $windows) { [void] $process.CloseMainWindow() }
     $deadline = (Get-Date).AddSeconds(60)
     while (@(Get-RunningCopies).Count -gt 0) {
@@ -263,7 +261,7 @@ function Start-App {
 function Receive-Build($Artifact, [string] $Token, [string] $Into) {
     $zip = Join-Path $Into 'build.zip'
     $megabytes = [Math]::Round($Artifact.size_in_bytes / 1MB, 1)
-    Say "Downloading $megabytes MB..."
+    Write-Host "Downloading $megabytes MB..."
     # curl.exe comes with Windows 10 and 11. It follows GitHub's redirect to
     # the file's storage without passing the token on to that other host, and
     # reads the token from its input so it never shows in a command line.
@@ -283,13 +281,13 @@ function Receive-Build($Artifact, [string] $Token, [string] $Into) {
 # --- The steps -------------------------------------------------------------------
 
 function Update-CsMango {
-    Say 'CsMango update'
-    Say '=============='
+    Write-Host 'CsMango update'
+    Write-Host '=============='
     $token = Get-Token
     $installed = Get-InstalledCommit
-    if ($installed) { Say "This copy: build $(Get-Short $installed)" } else { Say 'This copy: no build number (made before builds were stamped, or on this PC).' }
+    if ($installed) { Write-Host "This copy: build $(Get-Short $installed)" } else { Write-Host 'This copy: no build number (made before builds were stamped, or on this PC).' }
 
-    Say 'Looking for the newest build on GitHub...'
+    Write-Host 'Looking for the newest build on GitHub...'
     $newest = Find-NewestBuild $token
     if ($null -eq $newest.Artifact) {
         Show-StillBuilding $newest.StillBuilding
@@ -298,12 +296,12 @@ function Update-CsMango {
     $commit = $newest.Run.head_sha
     $made = ([datetime] $newest.Run.updated_at).ToLocalTime().ToString('yyyy-MM-dd HH:mm')
     if ($installed -eq $commit) {
-        Say "CsMango is up to date: build $(Get-Short $commit), made $made."
+        Write-Host "CsMango is up to date: build $(Get-Short $commit), made $made."
         Show-StillBuilding $newest.StillBuilding
         if ($FromApp) { Start-Sleep -Seconds 6 }
         return
     }
-    Say "Newest build: $(Get-Short $commit), made $made."
+    Write-Host "Newest build: $(Get-Short $commit), made $made."
     if ($installed) { Show-Changes $installed $commit $token }
     Show-StillBuilding $newest.StillBuilding
 
@@ -313,7 +311,7 @@ function Update-CsMango {
     try {
         $build = Receive-Build $newest.Artifact $token $work
         $wasOpen = Close-RunningCopies
-        Say 'Putting the new build in place...'
+        Write-Host 'Putting the new build in place...'
         Copy-Build $build
         if (-not (Test-CopiedBuild $build)) {
             Stop-WithProblem "The new files did not all land in $AppFolder. Run this again; if it repeats, unzip the build by hand."
@@ -322,9 +320,9 @@ function Update-CsMango {
     } finally {
         Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Say "Updated to build $(Get-Short $commit)."
+    Write-Host "Updated to build $(Get-Short $commit)."
     if ($wasOpen -or $FromApp) {
-        Say 'Opening CsMango...'
+        Write-Host 'Opening CsMango...'
         Start-App
     }
     if ($FromApp) { Start-Sleep -Seconds 6 }

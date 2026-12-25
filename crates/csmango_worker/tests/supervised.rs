@@ -3,7 +3,7 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use common::VALVE_FIXTURE;
+use common::{NOT_A_DEMO, VALVE_FIXTURE, scratch_folder};
 use csmango_driver_library::open_library;
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
@@ -12,12 +12,6 @@ use csmango_engine::{
 };
 
 const WORKER: &str = env!("CARGO_BIN_EXE_csmango_worker");
-
-fn scratch_library(test: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
-    let _ = std::fs::remove_dir_all(&folder);
-    folder
-}
 
 fn job_for(demo: &str) -> JobRow {
     JobRow {
@@ -57,13 +51,12 @@ fn run_job(job: JobRow, library: &Path, kill_at: Option<ImportStage>) -> JobStat
 
 #[test]
 fn a_file_that_is_not_a_demo_fails_its_job_with_the_workers_own_problem() {
-    let library = scratch_library("supervised_not_a_demo");
-    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
+    let library = scratch_folder("supervised_not_a_demo");
     let failed = JobState::Failed {
         problem: Problem::NotADemo,
     };
     assert_eq!(
-        run_job(job_for(not_a_demo), &library, None),
+        run_job(job_for(NOT_A_DEMO), &library, None),
         failed,
         "the job fails as the worker said"
     );
@@ -84,7 +77,7 @@ fn a_program_that_is_not_there_is_reported_as_a_worker_that_did_not_start() {
 #[test]
 #[ignore = "needs the fixture demos: cargo xtask fixtures"]
 fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() {
-    let library = scratch_library("supervised_killed");
+    let library = scratch_folder("supervised_killed");
     let killed = run_job(job_for(VALVE_FIXTURE), &library, Some(ImportStage::Write));
     let stopped = JobState::Failed {
         problem: Problem::WorkerStopped,
@@ -121,7 +114,7 @@ fn started_by_an_app(library: &Path) -> std::process::Child {
 #[ignore = "needs the fixture demos: cargo xtask fixtures"]
 fn a_worker_whose_app_is_gone_stops_at_once_and_stores_no_match() {
     use std::io::{BufRead, BufReader};
-    let library = scratch_library("supervised_app_gone");
+    let library = scratch_folder("supervised_app_gone");
     let mut worker = started_by_an_app(&library);
     let said = worker.stdout.take().expect("the worker's output is piped");
     let mut first_line = String::new();

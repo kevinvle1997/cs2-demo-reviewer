@@ -1,16 +1,10 @@
 mod common;
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use common::{Ran, VALVE_FIXTURE, run_worker};
-
-fn scratch_library(test: &str) -> PathBuf {
-    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
-    let _ = fs::remove_dir_all(&folder);
-    folder
-}
+use common::{NOT_A_DEMO, Ran, VALVE_FIXTURE, run_worker, scratch_folder};
 
 fn files_under(folder: &PathBuf) -> Vec<PathBuf> {
     let Ok(entries) = fs::read_dir(folder) else {
@@ -31,10 +25,9 @@ fn files_under(folder: &PathBuf) -> Vec<PathBuf> {
 
 #[test]
 fn a_file_that_is_not_a_demo_is_refused_and_nothing_is_stored() {
-    let library = scratch_library("import_not_a_demo");
+    let library = scratch_folder("import_not_a_demo");
     let library_argument = library.to_string_lossy();
-    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
-    let ran = run_worker(&["import", "--library", &library_argument, not_a_demo]);
+    let ran = run_worker(&["import", "--library", &library_argument, NOT_A_DEMO]);
     assert_eq!(ran.exit, ExitCode::FAILURE, "the import fails");
     assert!(
         ran.err.contains("Cargo.toml: That's not a CS2 demo."),
@@ -51,7 +44,7 @@ fn a_file_that_is_not_a_demo_is_refused_and_nothing_is_stored() {
 #[test]
 #[ignore = "needs fixture demos: run cargo xtask fixtures"]
 fn importing_a_demo_stores_it_once_and_importing_it_again_does_nothing() {
-    let library = scratch_library("import_fixture");
+    let library = scratch_folder("import_fixture");
     let library_argument = library.to_string_lossy();
     let import = ["import", "--library", &library_argument, VALVE_FIXTURE];
     let ran = run_worker(&import);
@@ -137,15 +130,14 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
 
 #[test]
 fn with_lines_a_refused_file_is_one_failed_line_on_standard_output() {
-    let library = scratch_library("import_lines_not_a_demo");
+    let library = scratch_folder("import_lines_not_a_demo");
     let library_argument = library.to_string_lossy();
-    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
     let ran = run_worker(&[
         "import",
         "--lines",
         "--library",
         &library_argument,
-        not_a_demo,
+        NOT_A_DEMO,
     ]);
     assert_eq!(ran.exit, ExitCode::FAILURE, "the import fails");
     assert_eq!(
@@ -157,7 +149,7 @@ fn with_lines_a_refused_file_is_one_failed_line_on_standard_output() {
 #[test]
 #[ignore = "needs the fixture demos: cargo xtask fixtures"]
 fn with_lines_an_import_names_each_stage_and_then_the_match() {
-    let library = scratch_library("import_lines_fixture");
+    let library = scratch_folder("import_lines_fixture");
     let library_argument = library.to_string_lossy();
     let arguments = [
         "import",
@@ -196,12 +188,12 @@ fn packed_demo(library: &PathBuf) -> PathBuf {
 #[test]
 #[ignore = "needs fixture demos: run cargo xtask fixtures"]
 fn a_packed_demo_is_unpacked_and_stored_as_the_same_match() {
-    let first = scratch_library("import_packed_source");
+    let first = scratch_folder("import_packed_source");
     let first_argument = first.to_string_lossy();
     let plain = run_worker(&["import", "--library", &first_argument, VALVE_FIXTURE]);
     assert_eq!(plain.exit, ExitCode::SUCCESS, "stored: {}", plain.err);
     let packed = packed_demo(&first);
-    let second = scratch_library("import_packed");
+    let second = scratch_folder("import_packed");
     let (second_argument, packed_argument) = (second.to_string_lossy(), packed.to_string_lossy());
     let ran = run_worker(&["import", "--library", &second_argument, &packed_argument]);
     assert_eq!(ran.exit, ExitCode::SUCCESS, "stored: {}", ran.err);
@@ -218,4 +210,55 @@ fn a_packed_demo_is_unpacked_and_stored_as_the_same_match() {
         "the packed file names the match its demo names"
     );
     assert_one_demo_and_one_bundle(&second);
+}
+
+fn import_with_settings(test: &str, settings: &Path) -> Ran {
+    let library = scratch_folder(test).join("library");
+    let library_argument = library.to_string_lossy();
+    let settings_argument = settings.to_string_lossy();
+    run_worker(&[
+        "import",
+        "--lines",
+        "--library",
+        &library_argument,
+        "--settings",
+        &settings_argument,
+        NOT_A_DEMO,
+    ])
+}
+
+#[test]
+fn a_settings_file_that_is_not_there_means_the_default_thresholds() {
+    let settings = scratch_folder("import_settings_missing").join("settings.json");
+    let ran = import_with_settings("import_settings_missing_run", &settings);
+    assert_eq!(
+        ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"not_a_demo\"}}\n",
+        "the import goes on to the demo with the default thresholds"
+    );
+}
+
+#[test]
+fn a_settings_file_that_does_not_read_fails_the_import_and_never_uses_the_defaults() {
+    let folder = scratch_folder("import_settings_unread");
+    let not_json = folder.join("not-json.json");
+    fs::write(&not_json, "{ not json").expect("the settings file is written");
+    let a_folder = folder.join("a-folder.json");
+    fs::create_dir_all(&a_folder).expect("a folder stands where the settings file should be");
+    for (settings, what) in [(&not_json, "does not parse"), (&a_folder, "cannot be read")] {
+        let ran = import_with_settings("import_settings_unread_run", settings);
+        assert_eq!(
+            ran.exit,
+            ExitCode::FAILURE,
+            "a file that {what} fails the run"
+        );
+        assert_eq!(
+            ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"settings_not_kept\"}}\n",
+            "a file that {what} is the settings problem, before any demo is read"
+        );
+        assert!(
+            !ran.err.contains("not a CS2 demo"),
+            "no demo is imported with the defaults when the file {what}, got: {}",
+            ran.err
+        );
+    }
 }

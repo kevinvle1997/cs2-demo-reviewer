@@ -57,7 +57,7 @@ struct HlaeRecorder {
     asked: RecorderPlaces,
 }
 
-fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
+pub(crate) fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
     DriverError {
         reason: Reason::RecorderFailed(format!("{what}: {error}")),
     }
@@ -213,11 +213,12 @@ fn start(places: &HlaePlaces, entry: &str) -> Result<(), DriverError> {
 
 fn fill_each(ffmpeg: &Path, job: &RecordingJob<'_>, takes: &mut [ClipOutcome]) {
     for (take, clip) in takes.iter_mut().zip(&job.plan.clips) {
-        if let ClipOutcome::Recorded { bytes } = take {
+        if let ClipOutcome::Recorded { bytes } = *take {
             let file = clip_file(job.clips, job.match_id, clip);
-            if let Ok(filled) = fill_clip(ffmpeg, &file) {
-                *bytes = filled;
-            }
+            *take = match fill_clip(ffmpeg, &file) {
+                Ok(filled) => ClipOutcome::Recorded { bytes: filled },
+                Err(_) => ClipOutcome::NotFilled { bytes },
+            };
         }
     }
 }
@@ -267,18 +268,36 @@ fn recorded_in(folder: &Path, depth: u8) -> Option<PathBuf> {
         .find_map(below)
 }
 
-fn gather(take: &Path, kept: &Path) -> ClipOutcome {
-    let moved = recorded_in(take, TAKE_DEPTH).and_then(|recorded| {
-        let bytes = fs::metadata(&recorded).ok()?.len();
-        let _ = fs::remove_file(kept);
-        fs::rename(&recorded, kept).ok()?;
-        Some(bytes)
-    });
-    // What the game left beside the clip is not kept.
-    let _ = fs::remove_dir_all(take);
-    match moved {
-        Some(bytes) if bytes > 0 => ClipOutcome::Recorded { bytes },
-        Some(_) | None => ClipOutcome::Missing,
+pub fn gather_take(take: &Path, kept: &Path) -> ClipOutcome {
+    let outcome = match recorded_in(take, TAKE_DEPTH) {
+        Some(recorded) => replaced_by(&recorded, kept),
+        None => ClipOutcome::Missing,
+    };
+    // A take that could not replace the old clip stays where the user can find it.
+    if outcome != ClipOutcome::NotReplaced {
+        // What the game left beside the clip is not kept.
+        let _ = fs::remove_dir_all(take);
+    }
+    outcome
+}
+
+fn replaced_by(recorded: &Path, kept: &Path) -> ClipOutcome {
+    let bytes = fs::metadata(recorded).map_or(0, |metadata| metadata.len());
+    if bytes == 0 {
+        return ClipOutcome::Missing;
+    }
+    // A rename replaces the old clip in one step, so one that fails (the old
+    // clip is open in another program) leaves the old clip whole.
+    match fs::rename(recorded, kept) {
+        Ok(()) => ClipOutcome::Recorded { bytes },
+        Err(_) => ClipOutcome::NotReplaced,
+    }
+}
+
+fn clear_takes(takes: &[Option<PathBuf>]) {
+    // A take left by an earlier run would be gathered in place of this one's.
+    for take in takes.iter().flatten() {
+        let _ = fs::remove_dir_all(take);
     }
 }
 
@@ -304,10 +323,11 @@ impl RecorderDriver for HlaeRecorder {
         let cfg = cfg_folder(&places);
         write_script(&cfg, &script.files)?;
         fs::create_dir_all(job.clips).map_err(|error| failed("making the clips folder", &error))?;
+        clear_takes(&script.takes);
         start(&places, RECORD_ENTRY)?;
         let ended = wait_for_the_game(limit);
         let take = |(folder, clip)| match folder {
-            Some(folder) => gather(folder, &clip_file(job.clips, job.match_id, clip)),
+            Some(folder) => gather_take(folder, &clip_file(job.clips, job.match_id, clip)),
             None => ClipOutcome::Skipped,
         };
         let folders = script.takes.iter().map(Option::as_deref);

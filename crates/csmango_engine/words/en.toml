@@ -237,3 +237,14 @@ story_end_defused = "CT won: bomb defused."
 story_end_defused_by = "CT won: {player} defused."
 story_end_other = "{side} won."
 player_unknown = "player {number}"
+
+# Clips recorded. The first sentence always, then one for each kind of take
+# that was not plainly recorded.
+clips_recorded = "Recorded {recorded} of {planned} clips."
+clips_not_filled = "{count} not widened: FFmpeg couldn't fill them."
+clips_missing = "{count} missing."
+clips_not_replaced = "{count} recorded but not kept: the old clip couldn't be replaced. Is it open in another program?"
+clips_skipped = "{count} skipped: player name not supported."
+
+# Watched folders.
+watched_folder_unlisted = "Can't look in {folder} for demos. Is its drive connected?"

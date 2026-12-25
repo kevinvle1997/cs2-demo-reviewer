@@ -18,7 +18,3 @@ flate2 = "1"
 
 [lints]
 workspace = true
-
-[dev-dependencies]
-flate2 = "1"
-zstd = "0.14"

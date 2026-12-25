@@ -1,15 +1,9 @@
 use csmango_engine::{
-    Finding, FindingFilter, Flag, FlagTopic, Message, OpenMatch, PlayerSlot, RULES, Settings,
-    Words, evidence_message, finding_place, flag_key, place_title, queue_order,
+    Finding, FindingFilter, Flag, FlagTopic, ListStep, Message, OpenMatch, PlayerSlot, RULES,
+    Settings, Words, clock_text, finding_place, flag_title, place_after, place_title, queue_order,
 };
 
 use crate::constants::SHORT_LIST;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Step {
-    Next,
-    Previous,
-}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReviewQueue {
@@ -160,16 +154,11 @@ impl ReviewQueue {
         &self.order[..SHORT_LIST.min(self.order.len())]
     }
 
-    pub fn step(&mut self, step: Step) -> Option<usize> {
+    pub fn step(&mut self, step: ListStep) -> Option<usize> {
         let at = self
             .selected
             .and_then(|finding| self.order.iter().position(|shown| *shown == finding));
-        let last = self.order.len().checked_sub(1)?;
-        let to = match (at, step) {
-            (None, Step::Next | Step::Previous) => 0,
-            (Some(at), Step::Next) => (at + 1).min(last),
-            (Some(at), Step::Previous) => at.saturating_sub(1),
-        };
+        let to = place_after(at, step, self.order.len())?;
         self.selected = self.order.get(to).copied();
         self.selected
     }
@@ -257,10 +246,6 @@ pub fn flag_after(flag: Option<Flag>) -> Option<Flag> {
     }
 }
 
-pub fn flag_title(flag: Flag, words: &Words) -> String {
-    words.sentence(&plain(format!("flag_{}", flag_key(flag))))
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QueueLine {
     pub title: String,
@@ -277,10 +262,7 @@ pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLi
         .rounds
         .iter()
         .find(|round| round.number == finding.round);
-    let ticks_in = round.map_or(0, |round| (finding.tick.0 - round.start.0).max(0));
-    // The game runs 64 ticks a second, on every server.
-    let seconds = ticks_in / 64;
-    let clock = format!("{}:{:02}", seconds / 60, seconds % 60);
+    let clock = round.map_or_else(|| clock_text(0), |round| round.clock_at(finding.tick));
     QueueLine {
         title: flag_title(finding.flag, words),
         who: player.map(|player| player.name.clone()).unwrap_or_default(),
@@ -289,18 +271,6 @@ pub fn queue_line(finding: &Finding, open: &OpenMatch, words: &Words) -> QueueLi
         clock,
         place: finding_place(finding).map(place_title),
     }
-}
-
-pub fn evidence_sentences(finding: &Finding, open: &OpenMatch, words: &Words) -> Vec<String> {
-    let why = plain(format!("flag_{}_why", flag_key(finding.flag)));
-    let evidence = finding
-        .evidence
-        .iter()
-        .map(|evidence| evidence_message(evidence, &open.players));
-    std::iter::once(why)
-        .chain(evidence)
-        .map(|message| words.sentence(&message))
-        .collect()
 }
 
 pub(crate) fn plain(key: String) -> Message {

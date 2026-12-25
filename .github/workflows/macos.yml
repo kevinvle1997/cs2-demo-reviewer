@@ -1,8 +1,6 @@
 name: macOS
 
-# Only when started by hand (Actions, macOS, Run workflow). macOS minutes on a
-# private repo are billed at ten times the Linux rate, so it no longer runs on
-# a schedule.
+# Only when started by hand (Actions, macOS, Run workflow).
 on:
   workflow_dispatch:
 

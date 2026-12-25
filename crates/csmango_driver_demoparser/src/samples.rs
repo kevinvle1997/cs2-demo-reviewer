@@ -19,14 +19,12 @@ const CT_TEAM: u32 = 3;
 
 /// The two tick passes: the columns the parser read in pieces, and the
 /// ones it read in order.
-pub(crate) struct TickPasses<'a> {
-    pub(crate) piecewise: &'a DemoOutput,
-    pub(crate) sequential: &'a DemoOutput,
-}
-
-pub(crate) fn samples(passes: &TickPasses<'_>) -> Result<TickSamples, DriverError> {
+pub(crate) fn samples(
+    piecewise: &DemoOutput,
+    sequential: &DemoOutput,
+) -> Result<TickSamples, DriverError> {
     let mut samples = TickSamples::default();
-    let named = joined_columns(passes)?;
+    let named = joined_columns(piecewise, sequential)?;
     let columns = Columns::of(&named, &mut samples)?;
     for row in 0..columns.tick.len() {
         if let Some(mut sample) = columns.sample(row) {
@@ -65,9 +63,12 @@ struct Columns<'a> {
 /// both must list the same player at the same tick on every row; a parser
 /// that ever orders them differently fails the import rather than mixing
 /// one player's keys into another's.
-fn joined_columns<'a>(passes: &TickPasses<'a>) -> Result<Named<'a>, DriverError> {
-    let mut piecewise = Named::of(passes.piecewise);
-    let sequential = Named::of(passes.sequential);
+fn joined_columns<'a>(
+    piecewise: &'a DemoOutput,
+    sequential: &'a DemoOutput,
+) -> Result<Named<'a>, DriverError> {
+    let mut piecewise = Named::of(piecewise);
+    let sequential = Named::of(sequential);
     let same_rows = piecewise.whole_numbers(TICK)? == sequential.whole_numbers(TICK)?
         && piecewise.steam_ids(STEAM_ID)? == sequential.steam_ids(STEAM_ID)?;
     if !same_rows {

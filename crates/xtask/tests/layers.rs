@@ -57,11 +57,23 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: DEMO_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("ahash"),
+        owner: DEMO_DRIVER,
+    },
+    OwnedLibrary {
         library: Library::Package("blake3"),
         owner: LIBRARY_DRIVER,
     },
     OwnedLibrary {
         library: Library::Package("zstd"),
+        owner: LIBRARY_DRIVER,
+    },
+    OwnedLibrary {
+        library: Library::Package("bzip2-rs"),
+        owner: LIBRARY_DRIVER,
+    },
+    OwnedLibrary {
+        library: Library::Package("flate2"),
         owner: LIBRARY_DRIVER,
     },
     OwnedLibrary {
@@ -184,6 +196,21 @@ fn nothing_depends_on_xtask() {
 #[test]
 fn an_outside_library_is_named_by_its_owner_alone() {
     let broken: Vec<String> = OWNED_LIBRARIES.iter().flat_map(broken_owner).collect();
+    assert_holds(&broken);
+}
+
+#[test]
+fn every_outside_library_a_driver_names_has_its_row_in_the_table() {
+    let broken = broken_names(
+        |named| {
+            let is_owned = OWNED_LIBRARIES
+                .iter()
+                .any(|row| covers(&row.library, named.dependency));
+            is_driver(named.krate) && !is_ours(named.dependency) && !is_owned
+        },
+        "A library a driver depends on has a row in OWNED_LIBRARIES naming that driver, so no \
+         other crate can start to depend on it unseen.",
+    );
     assert_holds(&broken);
 }
 

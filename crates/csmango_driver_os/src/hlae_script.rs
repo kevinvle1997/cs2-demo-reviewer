@@ -15,10 +15,10 @@ use csmango_engine::{
 };
 
 /// The folder under the game's `cfg` folder that holds a run's files.
-pub const SCRIPT_FOLDER: &str = "csmango";
-pub const RECORD_ENTRY: &str = "csmango/record";
+pub(crate) const SCRIPT_FOLDER: &str = "csmango";
+pub(crate) const RECORD_ENTRY: &str = "csmango/record";
 /// The file a "watch in CS2" run starts with.
-pub const WATCH_ENTRY: &str = "csmango/watch";
+pub(crate) const WATCH_ENTRY: &str = "csmango/watch";
 
 /// The demo has to be loaded before a jump means anything, and loading
 /// is not instant. The run's first command waits for the demo's own tick
@@ -85,7 +85,10 @@ pub fn hlae_script(job: &RecordingJob<'_>) -> HlaeScript {
         files.push(pass_file(number, pass, &kept));
         for take in &pass.takes {
             let clip = kept[take.clip];
-            files.push(look_file(clip, job, takes[clip].as_deref()));
+            let folder = takes[clip]
+                .as_deref()
+                .expect("a kept clip is one with a take folder");
+            files.push(look_file(clip, job, folder));
             files.push(stop_file(clip, take, number));
         }
     }
@@ -125,10 +128,9 @@ fn pass_file(number: usize, pass: &Pass, kept: &[usize]) -> ScriptFile {
     file(&format!("pass_{number}"), &lines)
 }
 
-fn look_file(clip: usize, job: &RecordingJob<'_>, folder: Option<&Path>) -> ScriptFile {
+fn look_file(clip: usize, job: &RecordingJob<'_>, folder: &Path) -> ScriptFile {
     let request = &job.plan.clips[clip];
-    let name = viewer_name(request, job.players).unwrap_or_default();
-    let folder = folder.unwrap_or(job.clips);
+    let name = viewer_name(request, job.players).expect("a clip with a take folder has a viewer");
     let lines = [
         format!("spec_player \"{name}\""),
         HIDE_DEMO_BAR.to_owned(),

@@ -9,6 +9,9 @@ pub struct InstanceLock {
     _locked: Option<File>,
 }
 
+/// `AlreadyRunning` when another app holds the data folder: two apps on one
+/// library would each restart the other's imports. A disk that cannot lock
+/// files leaves the app unguarded rather than unusable.
 pub fn hold_instance_lock(data_folder: &Path) -> Result<InstanceLock, DriverError> {
     let opened = fs::create_dir_all(data_folder).and_then(|()| {
         File::options()

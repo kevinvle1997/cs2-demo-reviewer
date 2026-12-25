@@ -9,9 +9,12 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use csmango_driver_demoparser::open_demo_driver;
+use csmango_driver_library::open_library;
+use csmango_driver_os::{open_kept_file, open_machine_driver};
+use csmango_driver_parquet::open_table_driver;
 use csmango_engine::{
-    DemoDriver, DriverError, Failed, Language, LibraryDriver, MachineDriver, Problem, TableDriver,
-    Tuning, problem_message, settings_from_json, words_in,
+    DriverError, Failed, Language, Problem, Tuning, problem_message, read_settings, words_in,
 };
 
 use crate::import::Opened;
@@ -42,22 +45,15 @@ pub struct Console<'a> {
     pub err: &'a mut dyn Write,
 }
 
-pub struct Openers {
-    pub demo: fn() -> Result<Box<dyn DemoDriver>, DriverError>,
-    pub library: fn(&Path) -> Result<Box<dyn LibraryDriver>, DriverError>,
-    pub tables: fn() -> Box<dyn TableDriver>,
-    pub machine: fn() -> Result<Box<dyn MachineDriver>, DriverError>,
-}
-
-pub fn run(arguments: &[String], openers: &Openers, console: &mut Console<'_>) -> ExitCode {
+pub fn run(arguments: &[String], console: &mut Console<'_>) -> ExitCode {
     let (command, rest) = match arguments.split_first() {
         Some((command, rest)) => (command.as_str(), rest),
         None => ("", arguments),
     };
     let outcome = match command {
-        "parse" => parse_command(rest, openers, console),
-        "import" => import_command(rest, openers, console),
-        "catch-up" => catch_up_command(rest, openers, console),
+        "parse" => parse_command(rest, console),
+        "import" => import_command(rest, console),
+        "catch-up" => catch_up_command(rest, console),
         _ => usage(console),
     };
     // A console that cannot be written to, such as a closed pipe, is a failed run.
@@ -76,18 +72,11 @@ fn exit_for(every_demo_succeeded: bool) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn parse_command(
-    demos: &[String],
-    openers: &Openers,
-    console: &mut Console<'_>,
-) -> io::Result<ExitCode> {
+fn parse_command(demos: &[String], console: &mut Console<'_>) -> io::Result<ExitCode> {
     if demos.is_empty() {
         return usage(console);
     }
-    let Ok(driver) = (openers.demo)() else {
-        report::write_problem(console.err, &Problem::Unexpected)?;
-        return Ok(ExitCode::FAILURE);
-    };
+    let driver = open_demo_driver();
     let mut every_demo_parsed = true;
     for demo in demos {
         every_demo_parsed &= parse::parse_one(demo.as_ref(), driver.as_ref(), console)?;
@@ -131,15 +120,11 @@ fn store_request(arguments: &[String]) -> Option<StoreRequest<'_>> {
     }
 }
 
-fn import_command(
-    arguments: &[String],
-    openers: &Openers,
-    console: &mut Console<'_>,
-) -> io::Result<ExitCode> {
+fn import_command(arguments: &[String], console: &mut Console<'_>) -> io::Result<ExitCode> {
     let Some(request) = store_request(arguments) else {
         return usage(console);
     };
-    let Some(opened) = opened_or_reported(&request, openers, console)? else {
+    let Some(opened) = opened_or_reported(&request, console)? else {
         return Ok(ExitCode::FAILURE);
     };
     let mut every_demo_imported = true;
@@ -156,15 +141,11 @@ fn import_command(
     Ok(exit_for(every_demo_imported))
 }
 
-fn catch_up_command(
-    arguments: &[String],
-    openers: &Openers,
-    console: &mut Console<'_>,
-) -> io::Result<ExitCode> {
+fn catch_up_command(arguments: &[String], console: &mut Console<'_>) -> io::Result<ExitCode> {
     let Some(request) = store_request(arguments) else {
         return usage(console);
     };
-    let Some(opened) = opened_or_reported(&request, openers, console)? else {
+    let Some(opened) = opened_or_reported(&request, console)? else {
         return Ok(ExitCode::FAILURE);
     };
     let run = catch_up::CatchUpRun {
@@ -180,12 +161,11 @@ fn catch_up_command(
 
 fn opened_or_reported(
     request: &StoreRequest<'_>,
-    openers: &Openers,
     console: &mut Console<'_>,
 ) -> io::Result<Option<Opened>> {
-    let failed = match open_for_store(request, openers) {
+    let failed = match open_for_store(request) {
         Ok(opened) => return Ok(Some(opened)),
-        Err(error) => Failed::from(error),
+        Err(failed) => failed,
     };
     let problem = failed.problem;
     if request.lines {
@@ -196,26 +176,25 @@ fn opened_or_reported(
     Ok(None)
 }
 
-fn open_for_store(request: &StoreRequest<'_>, openers: &Openers) -> Result<Opened, DriverError> {
+fn open_for_store(request: &StoreRequest<'_>) -> Result<Opened, Failed> {
     let folder = match request.library {
         Some(folder) => folder.to_owned(),
-        None => default_library(openers)?,
+        None => default_library()?,
+    };
+    let tuning = match request.settings {
+        Some(file) => read_settings(open_kept_file(file).as_ref())?.thresholds,
+        None => Tuning::default(),
     };
     Ok(Opened {
-        demo: (openers.demo)()?,
-        library: (openers.library)(&folder)?,
-        tables: (openers.tables)(),
-        tuning: request.settings.map(kept_tuning).unwrap_or_default(),
+        demo: open_demo_driver(),
+        library: open_library(&folder)?,
+        tables: open_table_driver(),
+        tuning,
     })
 }
 
-fn kept_tuning(file: &Path) -> Tuning {
-    let text = std::fs::read_to_string(file).unwrap_or_default();
-    settings_from_json(&text).thresholds
-}
-
-fn default_library(openers: &Openers) -> Result<PathBuf, DriverError> {
-    let data_folder = (openers.machine)()?.data_folder()?;
+fn default_library() -> Result<PathBuf, DriverError> {
+    let data_folder = open_machine_driver()?.data_folder()?;
     Ok(data_folder.join(LIBRARY_FOLDER))
 }
 

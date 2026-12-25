@@ -21,12 +21,13 @@ pub(crate) fn put(
     marks: &[FlagMark],
 ) -> rusqlite::Result<()> {
     let writing = connection.unchecked_transaction()?;
-    writing.execute("DELETE FROM flag_marks WHERE match_id = ?1", [id.hex()])?;
+    let hex = id.hex();
+    writing.execute("DELETE FROM flag_marks WHERE match_id = ?1", [&hex])?;
     {
         let mut insert = writing.prepare_cached(PUT)?;
         for mark in marks {
             insert.execute(params![
-                id.hex(),
+                hex,
                 mark.steam_id.0.cast_signed(),
                 flag_key(mark.flag),
                 mark.round,

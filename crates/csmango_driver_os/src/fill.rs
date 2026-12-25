@@ -2,8 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use csmango_engine::{DriverError, Reason};
+use csmango_engine::DriverError;
 
+use crate::recorder::failed;
 use crate::worker::without_a_console_window;
 
 const LEAST_BAR_SHARE: f64 = 0.02;
@@ -86,12 +87,6 @@ pub fn fill_filter(frame: (u32, u32), crop: Option<Crop>) -> Option<String> {
     }
     steps.push("setsar=1".to_owned());
     Some(steps.join(","))
-}
-
-fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
-    DriverError {
-        reason: Reason::RecorderFailed(format!("{what}: {error}")),
-    }
 }
 
 pub fn fill_clip(ffmpeg: &Path, clip: &Path) -> Result<u64, DriverError> {
