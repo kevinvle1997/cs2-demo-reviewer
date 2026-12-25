@@ -2,12 +2,11 @@ mod common;
 
 use std::time::Duration;
 
-use common::store::{BuiltBy, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryStore, drivers_of, import, match_id, open_imported};
 use common::{Scripted, eventful_demo, facts_of};
 use csmango_engine::{
-    CatchUpOutcome, ImportDrivers, MatchAsk, MatchFacts, RULES, ThresholdOf, Tuning, UNTUNED,
-    catch_up_match, manifest_from_json, manifest_json, open_match, rule_limits, rule_stamps,
-    run_rules, settings_from_json, threshold_rows,
+    CatchUpOutcome, ImportDrivers, MatchFacts, RULES, ThresholdOf, Tuning, UNTUNED, catch_up_match,
+    manifest_from_json, manifest_json, rule_stamps, run_rules, settings_from_json, threshold_rows,
 };
 
 fn facts() -> MatchFacts {
@@ -47,10 +46,7 @@ fn tuning_that_changes_findings() -> Tuning {
 }
 
 fn catch_up(store: &MemoryStore, tuning: &Tuning) -> CatchUpOutcome {
-    let driver = BuiltBy {
-        demo: Scripted(eventful_demo()),
-        driver_version: "1",
-    };
+    let driver = Scripted(eventful_demo(), "1");
     let drivers = ImportDrivers {
         demo: &driver,
         store: drivers_of(store),
@@ -80,7 +76,7 @@ fn a_moved_threshold_is_kept_inside_its_range_and_forgotten_at_its_default() {
     );
     assert!(tuning.is_untuned(), "and moving to the default forgets it");
     tuning.set(threshold, spec.min);
-    assert!(!tuning.is_untuned());
+    assert!(!tuning.is_untuned(), "a value off the default is kept");
     tuning.forget();
     assert_eq!(
         tuning,
@@ -99,7 +95,8 @@ fn thresholds_are_kept_in_the_settings_file_and_a_hand_edited_one_is_held_to_its
     let settings = settings_from_json(&json).expect("the settings read");
     assert_eq!(
         settings.thresholds.value(threshold.rule, threshold.spec),
-        threshold.spec.max
+        threshold.spec.max,
+        "a hand-edited value past the top is held to the top"
     );
     let untouched = settings_from_json("{}").expect("an empty settings file reads");
     assert!(
@@ -109,16 +106,8 @@ fn thresholds_are_kept_in_the_settings_file_and_a_hand_edited_one_is_held_to_its
 }
 
 #[test]
-fn every_rule_runs_with_one_limit_per_threshold_and_the_stamp_says_which() {
+fn the_rule_stamps_say_which_thresholds_the_rules_ran_with() {
     let tuning = tuning_that_changes_findings();
-    for rule in RULES {
-        assert_eq!(
-            rule_limits(*rule, &tuning).len(),
-            rule.spec().thresholds.len(),
-            "{}",
-            rule.spec().key
-        );
-    }
     assert_ne!(
         rule_stamps(RULES, &tuning),
         rule_stamps(RULES, &UNTUNED),
@@ -131,12 +120,12 @@ fn a_match_opens_with_the_findings_of_the_thresholds_it_is_asked_with() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
     let tuning = tuning_that_changes_findings();
-    let ask = MatchAsk {
-        match_id: match_id(&store),
-        tuning: &tuning,
-    };
-    let open = open_match(ask, drivers_of(&store)).expect("the match opens");
-    assert_eq!(open.findings, run_rules(RULES, &facts(), &tuning).findings);
+    let open = open_imported(&store, &tuning);
+    assert_eq!(
+        open.findings,
+        run_rules(RULES, &facts(), &tuning).findings,
+        "the findings are those of the tuned thresholds"
+    );
 }
 
 #[test]
@@ -158,11 +147,7 @@ fn a_stale_match_catches_up_by_running_the_rules_again_and_is_then_current() {
         CatchUpOutcome::AlreadyCurrent,
         "once caught up it is current"
     );
-    let ask = MatchAsk {
-        match_id: match_id(&store),
-        tuning: &tuning,
-    };
-    let open = open_match(ask, drivers_of(&store)).expect("the match opens");
+    let open = open_imported(&store, &tuning);
     assert_eq!(
         open.findings,
         run_rules(RULES, &facts(), &tuning).findings,

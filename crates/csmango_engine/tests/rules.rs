@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use csmango_engine::{
     Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind,
     Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
-    evidence_key, flag_key, match_model, metric_key, words_in,
+    UNTUNED, evidence_key, flag_key, match_model, metric_key, rule_limits, words_in,
 };
 use strum::IntoEnumIterator;
 
@@ -353,12 +353,7 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
             model: &model,
         };
         let rule = rule_named(scenario.rule);
-        let limits: Vec<f32> = rule
-            .spec()
-            .thresholds
-            .iter()
-            .map(|spec| spec.default)
-            .collect();
+        let limits = rule_limits(rule, &UNTUNED);
         let found: Vec<Flag> = rule
             .run(&input, &limits)
             .iter()

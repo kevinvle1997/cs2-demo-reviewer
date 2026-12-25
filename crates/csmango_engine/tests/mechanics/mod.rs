@@ -1,6 +1,6 @@
 use csmango_engine::{
     Aim, Death, Engagement, Fighter, Flag, Hit, MatchModel, Metric, MetricKind, PlayerSlot,
-    RuleInput, Shot, Tick, WeaponClass, match_model,
+    RuleInput, Shot, Tick, UNTUNED, WeaponClass, match_model, rule_limits,
 };
 
 use super::common::{facts_of, two_round_demo};
@@ -212,13 +212,7 @@ fn measured(rule: &str, shots: Vec<Shot>) -> Vec<Metric> {
         model: &model,
     };
     let rule = rule_named(rule);
-    let limits: Vec<f32> = rule
-        .spec()
-        .thresholds
-        .iter()
-        .map(|spec| spec.default)
-        .collect();
-    rule.measure(&input, &limits)
+    rule.measure(&input, &rule_limits(rule, &UNTUNED))
 }
 
 #[test]

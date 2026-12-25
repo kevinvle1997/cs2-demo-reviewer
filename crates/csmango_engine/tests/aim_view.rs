@@ -3,8 +3,8 @@ mod common;
 use std::cell::RefCell;
 
 use common::duel::{DEATH, FIRST_SHOT, SEEN_FROM, duel_demo};
-use common::facts_of;
 use common::store::MemoryFile;
+use common::{close, facts_of};
 use csmango_engine::{
     AimAnswer, AimAsk, AimRound, AimView, Evidence, EvidenceKind, FightEnd, Finding, Flag, Judged,
     Judgments, Keys, MatchFacts, MatchId, Measure, Playback, PlaybackCommand, PlayerSlot, Problem,
@@ -39,10 +39,6 @@ fn asked_at(tick: i32) -> AimAsk {
 
 fn the_view() -> AimView {
     view_of(&facts(), &asked_at(DEATH)).expect("the death ended a fight")
-}
-
-fn close(one: f32, other: f32) -> bool {
-    (one - other).abs() < 0.01
 }
 
 #[test]

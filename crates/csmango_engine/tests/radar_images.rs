@@ -117,7 +117,11 @@ fn a_failed_download_is_one_problem_and_the_networks_text_stays_in_the_diagnosti
 fn an_archive_without_a_radar_image_counts_as_not_fetched() {
     let archive = Archive::holding(&[("readme.txt", b"moved")]);
     let failed = fetch_radar_images(&archive).expect_err("an empty answer is no answer");
-    assert_eq!(failed.problem, Problem::RadarImagesNotFetched);
+    assert_eq!(
+        failed.problem,
+        Problem::RadarImagesNotFetched,
+        "the user hears the map pictures did not arrive"
+    );
     assert!(failed.said.is_some(), "and the reason is noted");
 }
 

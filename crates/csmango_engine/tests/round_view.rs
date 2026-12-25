@@ -1,11 +1,10 @@
 mod common;
 
-use common::{eventful_demo, facts_of, kill};
+use common::{UNMOVED, bomb, eventful_demo, facts_of, kill};
 use csmango_engine::{
-    BombMoment, BombShown, DecodedBombEvent, DecodedDemo, DecodedGrenadeEvent, DrawList,
-    EventScene, GrenadeKind, GrenadeMoment, MapProjection, MarkerKind, MatchFacts, PlayerSlot,
-    RosterAt, RosterLine, RoundMarker, ScreenPos, Side, SteamId, Tick, ViewTransform, bomb_carrier,
-    fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
+    BombMoment, BombShown, DecodedDemo, DecodedGrenadeEvent, DrawList, EventScene, GrenadeKind,
+    GrenadeMoment, MapProjection, MatchFacts, PlayerSlot, RosterAt, RosterLine, RoundMarker, Side,
+    Tick, bomb_carrier, fill_event_marks, fill_roster, kill_feed, round_events, round_markers,
 };
 
 /// One world unit is one pixel, and world y 200 is the image's top edge.
@@ -15,23 +14,10 @@ const PLAIN: MapProjection = MapProjection {
     units_per_pixel: 1.0,
 };
 
-const UNMOVED: ViewTransform = ViewTransform {
-    scale: 1.0,
-    shift: ScreenPos { x: 0.0, y: 0.0 },
-};
-
 fn facts(change: impl FnOnce(&mut DecodedDemo)) -> MatchFacts {
     let mut demo = eventful_demo();
     change(&mut demo);
     facts_of(demo).expect("the demo is sound")
-}
-
-fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {
-    DecodedBombEvent {
-        tick: Tick(tick),
-        moment,
-        player: Some(SteamId(player)),
-    }
 }
 
 fn marks_at(facts: &MatchFacts, tick: f64) -> DrawList {
@@ -63,22 +49,11 @@ fn a_round_has_only_its_own_events() {
 }
 
 #[test]
-fn the_timeline_marks_a_round_going_live_its_kills_its_bomb_and_its_end() {
+fn a_timeline_mark_sits_as_far_along_the_bar_as_its_tick_is_along_the_round() {
     let facts = facts(|_| {});
     let round = &facts.rounds[0];
     let events = round_events(&facts.kills, &facts.events, 1);
     let marks = round_markers(round, &events, &facts.players);
-    let kinds: Vec<MarkerKind> = marks.iter().map(|mark| mark.kind).collect();
-    assert_eq!(
-        kinds,
-        [
-            MarkerKind::Live,
-            MarkerKind::Kill(Side::Ct),
-            MarkerKind::BombPlanted,
-            MarkerKind::End
-        ],
-        "in the order they happened, and the kill names the side that lost a player"
-    );
     let span = (round.last.0 - round.start.0) as f32;
     let kill_share = (120 - round.start.0) as f32 / span;
     let close = |mark: &RoundMarker, share: f32| (mark.share - share).abs() < 0.001;

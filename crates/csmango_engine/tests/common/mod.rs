@@ -6,20 +6,24 @@
 pub(crate) mod duel;
 pub(crate) mod store;
 
+use std::path::PathBuf;
+
 use csmango_engine::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, DemoDriver,
     DemoHeader, DemoOutline, DriverBuild, DriverError, Failed, GameBuild, GrenadeKind,
-    GrenadeMoment, MatchFacts, Presence, ProjectileSamples, Reason, RoundEvent, RoundEventKind,
-    Side, SteamId, Tick, TickSample, TickSamples, demo_facts,
+    GrenadeMoment, JobId, JobOrigin, JobRow, JobState, MatchFacts, Presence, ProjectileSamples,
+    Reason, RoundEvent, RoundEventKind, RunConditions, ScreenPos, Side, SteamId, Tick, TickSample,
+    TickSamples, ViewTransform, demo_facts,
 };
 
-pub(crate) struct Scripted(pub(crate) DecodedDemo);
+/// A demo driver that hands over this demo, stamped with this driver version.
+pub(crate) struct Scripted(pub(crate) DecodedDemo, pub(crate) &'static str);
 
 impl DemoDriver for Scripted {
     fn build(&self) -> DriverBuild {
         DriverBuild {
-            driver_version: "test",
+            driver_version: self.1,
             parser_commit: "test",
         }
     }
@@ -40,7 +44,7 @@ impl DemoDriver for Scripted {
 }
 
 pub(crate) fn facts_of(decoded: DecodedDemo) -> Result<MatchFacts, Failed> {
-    demo_facts(b"a demo", &Scripted(decoded))
+    demo_facts(b"a demo", &Scripted(decoded, "test"))
 }
 
 pub(crate) fn event(tick: i32, rounds_played: u16, kind: RoundEventKind) -> RoundEvent {
@@ -141,11 +145,7 @@ pub(crate) fn eventful_demo() -> DecodedDemo {
         cost: 2700,
         sold: false,
     });
-    demo.events.bomb.push(DecodedBombEvent {
-        tick: at(130),
-        moment: BombMoment::Planted,
-        player: Some(SteamId(1)),
-    });
+    demo.events.bomb.push(bomb(130, BombMoment::Planted, 1));
     add_a_flash(&mut demo);
     demo
 }
@@ -167,7 +167,7 @@ fn an_ak_shot(tick: Tick) -> DecodedShot {
     }
 }
 
-fn add_a_flash(demo: &mut DecodedDemo) {
+pub(crate) fn add_a_flash(demo: &mut DecodedDemo) {
     let at = |tick: i32| Tick(tick);
     for tick in 112..=115 {
         demo.projectiles.tick.push(at(tick));
@@ -201,3 +201,36 @@ pub(crate) fn kill(tick: i32, victim: u64) -> DecodedKill {
         flash_assist: false,
     }
 }
+
+pub(crate) fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {
+    DecodedBombEvent {
+        tick: Tick(tick),
+        moment,
+        player: Some(SteamId(player)),
+    }
+}
+
+pub(crate) fn close(one: f32, other: f32) -> bool {
+    (one - other).abs() < 0.01
+}
+
+pub(crate) const UNMOVED: ViewTransform = ViewTransform {
+    scale: 1.0,
+    shift: ScreenPos { x: 0.0, y: 0.0 },
+};
+
+pub(crate) fn job(id: u64, state: JobState) -> JobRow {
+    JobRow {
+        id: JobId(id),
+        demo: PathBuf::from(format!("demo-{id}.dem")),
+        state,
+        origin: JobOrigin::Handed,
+    }
+}
+
+/// A PC with CS2 closed, at a fixed time, in this version of the app.
+pub(crate) const FREE: RunConditions<'static> = RunConditions {
+    game_running: false,
+    now_ms: 1_000_000,
+    app_version: "0.1.0",
+};

@@ -1,7 +1,7 @@
 mod common;
 
 use common::duel::{DEATH, FIRST_SHOT, SEEN_FROM, duel_demo};
-use common::facts_of;
+use common::{close, facts_of};
 use csmango_engine::{
     Aim, Body, GameBuild, Hit, MatchModel, PlayerSlot, Spot, Tick, WeaponClass, angle_off,
     angle_off_body, eye, match_model, weapon_table,
@@ -19,10 +19,6 @@ fn at(x: f32, y: f32, z: f32) -> Spot {
 
 fn looking(pitch: f32, yaw: f32) -> Aim {
     Aim { pitch, yaw }
-}
-
-fn close(one: f32, other: f32) -> bool {
-    (one - other).abs() < 0.01
 }
 
 #[test]

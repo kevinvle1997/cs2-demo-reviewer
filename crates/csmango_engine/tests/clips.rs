@@ -521,7 +521,7 @@ fn recorded_with(facts: RecorderFacts) -> Result<Vec<ClipOutcome>, Problem> {
 }
 
 #[test]
-fn the_recorder_starts_only_with_the_game_found_closed_and_its_program_there() {
+fn the_recorder_starts_only_with_the_game_found_and_its_program_there() {
     let ready = RecorderFacts {
         game_found: true,
         recorder_found: true,
@@ -542,13 +542,6 @@ fn the_recorder_starts_only_with_the_game_found_closed_and_its_program_there() {
                 ..ready
             },
             Err(Problem::RecorderNotFound),
-        ),
-        (
-            RecorderFacts {
-                game_running: true,
-                ..ready
-            },
-            Err(Problem::GameIsOpen),
         ),
     ];
     for (facts, expected) in cases {

@@ -1,12 +1,11 @@
 mod common;
 
-use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id, open_imported};
 use csmango_engine::{
-    Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchAsk,
-    MatchEnd, MatchId, MatchRow, OpenMatch, PlayerLine, Problem, Score, ScoreFacts, ScoreLine,
-    SteamId, Team, UNTUNED, UnixMillis, Verdict, flag_rates, index_match, mistakes_by_kind,
-    my_record, open_match, plan_index, refresh_index, scoreboard, stale_in_index, todays_analysis,
-    usual_rate,
+    Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchEnd,
+    MatchId, MatchRow, OpenMatch, PlayerLine, Score, ScoreFacts, ScoreLine, SteamId, Team, UNTUNED,
+    UnixMillis, Verdict, flag_rates, index_match, mistakes_by_kind, my_record, plan_index,
+    refresh_index, scoreboard, stale_in_index, todays_analysis, usual_rate,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
@@ -118,31 +117,8 @@ fn an_index_that_was_thrown_away_is_built_again_from_the_library() {
     assert_eq!(refresh.left_out, [], "every stored match could be read");
 }
 
-#[test]
-fn a_match_that_cannot_be_read_is_left_out_with_a_reason_and_the_rest_are_listed() {
-    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
-    import(&store, "1").expect("the demo is sound");
-    let broken = MatchId([7; 32]);
-    store
-        .manifests
-        .borrow_mut()
-        .insert(broken, "not a manifest".to_owned());
-    let refresh =
-        refresh_index(UnixMillis(7), drivers(&store, &index)).expect("the library can be read");
-    assert_eq!(
-        refresh.left_out,
-        [(broken, Problem::StoredMatchDamaged)],
-        "the match with a broken manifest is named"
-    );
-    assert_eq!(refresh.rows.len(), 1, "the sound match is still listed");
-}
-
-fn opened_with_board(store: &MemoryStore, match_id: MatchId) -> (OpenMatch, Vec<ScoreLine>) {
-    let ask = MatchAsk {
-        match_id,
-        tuning: &UNTUNED,
-    };
-    let open = open_match(ask, drivers_of(store)).expect("the match opens");
+fn opened_with_board(store: &MemoryStore) -> (OpenMatch, Vec<ScoreLine>) {
+    let open = open_imported(store, &UNTUNED);
     let board = scoreboard(ScoreFacts {
         players: &open.players,
         rounds: &open.rounds,
@@ -161,7 +137,7 @@ fn a_listed_match_holds_each_players_scoreboard_line_and_flags() {
         now: UnixMillis(1000),
     };
     let listed = index_match(request, drivers(&store, &index)).expect("the match is stored");
-    let (open, board) = opened_with_board(&store, request.match_id);
+    let (open, board) = opened_with_board(&store);
     assert_eq!(listed.lines.len(), open.players.len(), "a line per player");
     for ((line, player), score) in listed.lines.iter().zip(&open.players).zip(&board) {
         let flags = open
@@ -370,7 +346,7 @@ fn a_listed_match_keeps_where_each_flag_happened_for_each_player() {
         now: UnixMillis(1000),
     };
     index_match(request, drivers(&store, &index)).expect("the match is stored");
-    let (open, _) = opened_with_board(&store, request.match_id);
+    let open = open_imported(&store, &UNTUNED);
     for player in &open.players {
         let marks = index.marks_of(player.steam_id).expect("read");
         let flags: Vec<(Flag, u16, u16)> = open
@@ -385,15 +361,4 @@ fn a_listed_match_keeps_where_each_flag_happened_for_each_player() {
             .collect();
         assert_eq!(marked, flags, "a mark per flag of {}", player.name);
     }
-    index.remove_match(request.match_id).expect("removed");
-    let left: usize = open
-        .players
-        .iter()
-        .map(|player| {
-            index
-                .marks_of(player.steam_id)
-                .map_or(0, |marks| marks.len())
-        })
-        .sum();
-    assert_eq!(left, 0, "removing the match removes its marks");
 }

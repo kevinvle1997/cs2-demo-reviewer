@@ -21,7 +21,11 @@ fn ready() -> AutoRecordFacts {
 
 #[test]
 fn a_waiting_match_starts_once_everything_is_ready() {
-    assert_eq!(auto_record(&ready()), AutoRecord::Start);
+    assert_eq!(
+        auto_record(&ready()),
+        AutoRecord::Start,
+        "on, set up, me known, a match waiting and the PC idle"
+    );
 }
 
 type Change = fn(&mut AutoRecordFacts);
@@ -59,7 +63,11 @@ fn the_game_being_open_is_said_before_the_pc_being_in_use() {
         ..ready()
     };
 
-    assert_eq!(auto_record(&facts), AutoRecord::GameOpen);
+    assert_eq!(
+        auto_record(&facts),
+        AutoRecord::GameOpen,
+        "the open game is named, not the busy PC"
+    );
 }
 
 #[test]
@@ -68,14 +76,24 @@ fn the_line_says_what_the_queue_waits_for() {
 
     assert_eq!(
         line(AutoRecord::GameOpen, 1).as_deref(),
-        Some("1 match to record once CS2 closes.")
+        Some("1 match to record once CS2 closes."),
+        "the queue waits for the game"
     );
     assert_eq!(
         line(AutoRecord::NotIdle, 2).as_deref(),
-        Some("2 matches to record after 5 idle minutes.")
+        Some("2 matches to record after 5 idle minutes."),
+        "the queue waits for the PC to be left alone"
     );
-    assert_eq!(line(AutoRecord::Start, 1), None);
-    assert_eq!(line(AutoRecord::Off, 3), None);
+    assert_eq!(
+        line(AutoRecord::Start, 1),
+        None,
+        "nothing to say once it starts"
+    );
+    assert_eq!(
+        line(AutoRecord::Off, 3),
+        None,
+        "nothing to say while it is off"
+    );
 }
 
 #[test]
@@ -87,8 +105,16 @@ fn a_match_is_queued_once_and_leaves_when_done() {
     queue.add(second);
     queue.add(first);
 
-    assert_eq!(queue.matches, [first, second]);
-    assert_eq!(queue.next(), Some(first));
+    assert_eq!(
+        queue.matches,
+        [first, second],
+        "a match added twice is queued once"
+    );
+    assert_eq!(queue.next(), Some(first), "the first added goes first");
     queue.remove(first);
-    assert_eq!(queue.next(), Some(second));
+    assert_eq!(
+        queue.next(),
+        Some(second),
+        "a finished match leaves the queue"
+    );
 }
