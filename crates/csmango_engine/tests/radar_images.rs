@@ -2,7 +2,7 @@ use std::cell::RefCell;
 
 use csmango_engine::{
     ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Failed, Problem, RadarImage, Reason,
-    fetch_radar_images, map_title, radar_file_name,
+    fetch_radar_images, map_title, place_title, radar_file_name,
 };
 
 const PNG_START: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
@@ -145,5 +145,19 @@ fn a_map_is_titled_as_players_say_it() {
     ];
     for (map, title) in said {
         assert_eq!(map_title(map), title, "the title of {map:?}");
+    }
+}
+
+#[test]
+fn callouts_read_as_words() {
+    let said = [
+        ("PalaceInterior", "Palace Interior"),
+        ("CTSpawn", "CT Spawn"),
+        ("BombsiteA", "Bombsite A"),
+        ("Middle", "Middle"),
+        ("back_alley", "back alley"),
+    ];
+    for (place, title) in said {
+        assert_eq!(place_title(place), title, "the title of {place:?}");
     }
 }
