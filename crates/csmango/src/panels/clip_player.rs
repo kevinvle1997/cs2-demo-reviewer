@@ -1,17 +1,20 @@
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
     ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
     FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, TimeTaken,
+    player_height, player_width,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
-    App, Bounds, Context, Corners, Div, EventEmitter, FontWeight, IntoElement, ParentElement as _,
-    Pixels, Render, RenderImage, SharedString, Styled as _, Window, canvas, div, fill, point, px,
-    size,
+    App, Bounds, Context, Corners, Div, EventEmitter, FontWeight, Global, IntoElement,
+    ParentElement as _, Pixels, Render, RenderImage, SharedString, Styled as _, WeakEntity, Window,
+    canvas, div, fill, point, px, size,
 };
 
 use crate::draw_pace::pace_now;
@@ -33,6 +36,11 @@ const STAND_IN_FRAMES: usize = 8;
 /// "Loading clip…" waits this long: a clip read ahead shows within a few
 /// frames, and a note flashed for that long reads as a flicker.
 const LOADING_NOTE_AFTER: Duration = Duration::from_millis(300);
+/// A picture has to keep a new size this long before its clip is read
+/// again: a window dragged wider passes through many sizes on the way.
+const SIZE_SETTLES: Duration = Duration::from_millis(300);
+/// The largest frames each layout reads, and what it reads until a
+/// picture has been drawn and measured.
 const SIDE_BY_SIDE: FrameSize = FrameSize {
     width: PLAYER_WIDTH,
     height: PLAYER_HEIGHT,
@@ -41,6 +49,82 @@ const FULL_SCREEN: FrameSize = FrameSize {
     width: FULL_PLAYER_WIDTH,
     height: FULL_PLAYER_HEIGHT,
 };
+
+/// The sizes clips were last read at. Kept between players, so that the
+/// next clip, and a clip read before Play here, start at the size this
+/// window draws them.
+#[derive(Clone, Copy)]
+struct SizesRead {
+    side_by_side: FrameSize,
+    full: FrameSize,
+}
+
+impl Default for SizesRead {
+    fn default() -> Self {
+        Self {
+            side_by_side: SIDE_BY_SIDE,
+            full: FULL_SCREEN,
+        }
+    }
+}
+
+impl Global for SizesRead {}
+
+fn size_for(full: bool, cx: &App) -> FrameSize {
+    let sizes = cx.try_global::<SizesRead>().copied().unwrap_or_default();
+    if full { sizes.full } else { sizes.side_by_side }
+}
+
+/// The size to read a death's clips at before Play here shows them.
+pub(crate) fn side_by_side_size(cx: &App) -> FrameSize {
+    size_for(false, cx)
+}
+
+/// How wide a view's picture was when it last drew, in the display's own
+/// pixels, and in which layout.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Drawn {
+    full: bool,
+    width: u32,
+}
+
+impl Drawn {
+    /// The frames that cover the picture and no more, up to the largest
+    /// its layout reads.
+    fn frames(self) -> FrameSize {
+        let widest = if self.full { FULL_SCREEN } else { SIDE_BY_SIDE };
+        let width = player_width(self.width, widest.width);
+        FrameSize {
+            width,
+            height: player_height(width),
+        }
+    }
+}
+
+/// Tells the player how wide its pictures draw. Only painting knows.
+struct Measure {
+    drawn: Rc<Cell<Option<Drawn>>>,
+    full: bool,
+    player: WeakEntity<ClipPlayer>,
+}
+
+impl Measure {
+    fn note(&self, width: Pixels, window: &mut Window) {
+        let width = (f32::from(width) * window.scale_factor()).ceil();
+        let now = Drawn {
+            full: self.full,
+            width: width as u32,
+        };
+        if self.drawn.replace(Some(now)) == Some(now) {
+            return;
+        }
+        // A paused player draws nothing by itself, and would not see it.
+        let player = self.player.clone();
+        window.on_next_frame(move |_, cx| {
+            player.update(cx, |_, cx| cx.notify()).ok();
+        });
+    }
+}
 
 pub(crate) struct ClipToPlay {
     pub(crate) label: &'static str,
@@ -79,21 +163,21 @@ pub(crate) struct ClipsReadEarly {
 }
 
 impl ClipsReadEarly {
-    pub(crate) fn read(&mut self, files: &[PathBuf], tools: &std::path::Path) {
+    pub(crate) fn read(&mut self, files: &[PathBuf], tools: &std::path::Path, size: FrameSize) {
         self.readings
-            .retain(|reading| files.iter().any(|file| reading.is_of(file, SIDE_BY_SIDE)));
+            .retain(|reading| files.iter().any(|file| reading.is_of(file, size)));
         let missing: Vec<&PathBuf> = files
             .iter()
             .filter(|file| {
                 !self
                     .readings
                     .iter()
-                    .any(|reading| reading.is_of(file, SIDE_BY_SIDE))
+                    .any(|reading| reading.is_of(file, size))
             })
             .collect();
         for file in missing {
             self.readings
-                .push(Reading::start(file.clone(), tools, SIDE_BY_SIDE));
+                .push(Reading::start(file.clone(), tools, size));
         }
     }
 
@@ -316,16 +400,20 @@ pub(crate) struct ClipPlayer {
     stale: Vec<Arc<RenderImage>>,
     started: Instant,
     loading_note_shown: bool,
+    drawn: Rc<Cell<Option<Drawn>>>,
+    /// A size the picture asks for that the clip is not read at, and
+    /// since when it has asked.
+    settling: Option<(FrameSize, Instant)>,
 }
 
 impl EventEmitter<ClipPlayerEvent> for ClipPlayer {}
 
 impl ClipPlayer {
-    pub(crate) fn new(play: ClipsToPlay, handed: HandedOn) -> Self {
+    pub(crate) fn new(play: ClipsToPlay, handed: HandedOn, cx: &App) -> Self {
         let mut clock = ClipClock::new(PLAYER_FRAMES_PER_SECOND);
         clock.playing = true;
         let full = handed.full.is_some();
-        let size = size_for(full);
+        let size = size_for(full, cx);
         let mut readings = handed.readings;
         let views: Vec<View> = play
             .clips
@@ -352,6 +440,8 @@ impl ClipPlayer {
             stale: Vec::new(),
             started: Instant::now(),
             loading_note_shown: false,
+            drawn: Rc::default(),
+            settling: None,
         }
     }
 
@@ -360,7 +450,7 @@ impl ClipPlayer {
         if window.is_fullscreen() != self.full {
             window.toggle_fullscreen();
         }
-        let size = size_for(self.full);
+        let size = size_for(self.full, cx);
         for view in &mut self.views {
             view.read_at(size, &self.tools);
         }
@@ -468,7 +558,7 @@ impl ClipPlayer {
     fn request_tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let frame = self.frame();
         let waiting = self.views.iter().any(|view| view.is_waiting(frame));
-        if !self.clock.playing && !waiting {
+        if !self.clock.playing && !waiting && self.settling.is_none() {
             self.last_tick = None;
             return;
         }
@@ -517,7 +607,8 @@ impl ClipPlayer {
             news |= view.bring_up(frame, ahead, &mut self.stale);
         }
         news |= frame != frame_before || playing_before != self.clock.playing;
-        self.read_ahead();
+        self.read_at_the_size_drawn(cx);
+        self.read_ahead(cx);
         self.free_stale(window);
         news |= self.loading_note_is_due() && !self.loading_note_shown;
         if news {
@@ -552,21 +643,47 @@ impl ClipPlayer {
         self.clock.advance(elapsed, self.held());
     }
 
+    /// Reads the clip again once its picture has settled at a size that
+    /// wants other frames. The frames on show stay until those catch up.
+    fn read_at_the_size_drawn(&mut self, cx: &mut Context<Self>) {
+        let read_at = size_for(self.full, cx);
+        let drawn = self.drawn.get().filter(|drawn| drawn.full == self.full);
+        let wanted = drawn.map(Drawn::frames).filter(|wanted| *wanted != read_at);
+        let Some(wanted) = wanted else {
+            self.settling = None;
+            return;
+        };
+        let since = match self.settling {
+            Some((size, since)) if size == wanted => since,
+            Some(_) | None => Instant::now(),
+        };
+        self.settling = Some((wanted, since));
+        if since.elapsed() < SIZE_SETTLES {
+            return;
+        }
+        self.settling = None;
+        let sizes = cx.default_global::<SizesRead>();
+        if self.full {
+            sizes.full = wanted;
+        } else {
+            sizes.side_by_side = wanted;
+        }
+        for view in &mut self.views {
+            view.read_at(wanted, &self.tools);
+        }
+    }
+
     /// In full screen, starts reading the next clip once this one shows,
     /// and keeps the clip before, so N and P switch without a wait.
-    fn read_ahead(&mut self) {
+    fn read_ahead(&mut self, cx: &App) {
         if !self.full || !self.views.iter().all(View::has_begun) {
             return;
         }
+        let size = size_for(true, cx);
         let missing: Vec<PathBuf> = self
             .next_clip
             .iter()
-            .filter(|file| {
-                !self
-                    .spare
-                    .iter()
-                    .any(|reading| reading.is_of(file, FULL_SCREEN))
-            })
+            .filter(|file| !self.spare.iter().any(|reading| reading.is_of(file, size)))
             .cloned()
             .collect();
         if missing.is_empty() {
@@ -574,13 +691,13 @@ impl ClipPlayer {
         }
         let (mut next, mut others): (Vec<Reading>, Vec<Reading>) = std::mem::take(&mut self.spare)
             .into_iter()
-            .filter(|reading| reading.size() == FULL_SCREEN)
+            .filter(|reading| reading.size() == size)
             .partition(|reading| self.next_clip.iter().any(|file| file == reading.file()));
         others.truncate(SPARE_READINGS.saturating_sub(self.next_clip.len()));
         next.extend(
             missing
                 .into_iter()
-                .map(|file| Reading::start_ahead(file, &self.tools, FULL_SCREEN)),
+                .map(|file| Reading::start_ahead(file, &self.tools, size)),
         );
         others.append(&mut next);
         self.spare = others;
@@ -687,9 +804,15 @@ impl ClipPlayer {
         format!("{now:.2} s, reading the clip")
     }
 
-    fn view(view: &View, full: bool, loading_note: bool, cx: &Context<Self>) -> Div {
+    fn view(&self, view: &View, loading_note: bool, cx: &Context<Self>) -> Div {
+        let full = self.full;
+        let measure = Measure {
+            drawn: self.drawn.clone(),
+            full,
+            player: cx.weak_entity(),
+        };
         let picture = match (&view.on_show, view.failed()) {
-            (Some(shown), _) => picture(shown.image.clone(), cx).into_any_element(),
+            (Some(shown), _) => picture(shown.image.clone(), measure, cx).into_any_element(),
             (None, true) => style::note("Can't play this clip here.", cx).into_any_element(),
             (None, false) => div()
                 .children(loading_note.then(|| style::note("Loading clip…", cx)))
@@ -706,13 +829,14 @@ impl ClipPlayer {
     }
 }
 
-fn picture(image: Arc<RenderImage>, cx: &App) -> impl IntoElement + use<> {
+fn picture(image: Arc<RenderImage>, measure: Measure, cx: &App) -> impl IntoElement + use<> {
     let background = style::line_color(cx);
     canvas(
         |_, _, _| {},
         move |bounds, (), window, _| {
             window.paint_quad(fill(bounds, background));
             let fitted = fit(bounds);
+            measure.note(fitted.size.width, window);
             window
                 .paint_image(fitted, fitted, Corners::default(), image, 0, false)
                 .ok();
@@ -737,10 +861,6 @@ fn fit(bounds: Bounds<Pixels>) -> Bounds<Pixels> {
     )
 }
 
-fn size_for(full: bool) -> FrameSize {
-    if full { FULL_SCREEN } else { SIDE_BY_SIDE }
-}
-
 fn take_reading(
     readings: &mut Vec<Reading>,
     file: &std::path::Path,
@@ -754,6 +874,7 @@ fn take_reading(
 
 impl Render for ClipPlayer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.read_at_the_size_drawn(cx);
         self.request_tick(window, cx);
         self.free_stale(window);
         self.loading_note_shown = self.loading_note_is_due();
@@ -763,7 +884,7 @@ impl Render for ClipPlayer {
             .iter()
             .enumerate()
             .filter(|(place, _)| !self.full || *place == shown)
-            .map(|(_, view)| Self::view(view, self.full, loading_note, cx));
+            .map(|(_, view)| self.view(view, loading_note, cx));
         style::column()
             .size_full()
             .px_5()
@@ -801,9 +922,9 @@ mod tests {
             PathBuf::from("r8_own.mp4"),
         );
         let mut early = ClipsReadEarly::default();
-        early.read(&[own.clone(), killer.clone()], tools);
+        early.read(&[own.clone(), killer.clone()], tools, SIDE_BY_SIDE);
         assert_eq!(files_read(&early), [own.as_path(), killer.as_path()]);
-        early.read(&[killer.clone(), next.clone()], tools);
+        early.read(&[killer.clone(), next.clone()], tools, SIDE_BY_SIDE);
         assert_eq!(files_read(&early), [killer.as_path(), next.as_path()]);
         early.forget();
         assert!(early.readings.is_empty());

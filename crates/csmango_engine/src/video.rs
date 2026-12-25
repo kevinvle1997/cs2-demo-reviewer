@@ -3,18 +3,37 @@ use std::time::Duration;
 
 use crate::driver::DriverError;
 
-/// Two views side by side are read at this size. The player keeps each
-/// frame as a JPEG, about 100 KB at this size, so a six-second view
+/// Two views side by side are read at this size at most. The player keeps
+/// each frame as a JPEG, about 100 KB at this size, so a six-second view
 /// holds about 20 MB where raw pixels would take 660 MB.
 pub const PLAYER_WIDTH: u32 = 1280;
 pub const PLAYER_HEIGHT: u32 = 720;
 pub const FULL_PLAYER_WIDTH: u32 = 1920;
 pub const FULL_PLAYER_HEIGHT: u32 = 1080;
+/// A clip is read at the narrowest of these widths that covers its picture
+/// on screen. This far apart, resizing the window seldom has FFmpeg read
+/// the clip again, and a frame is at most this much wider than it is drawn.
+const PLAYER_WIDTH_STEP: u32 = 160;
+const NARROWEST_PLAYER_WIDTH: u32 = 640;
 /// FFmpeg's JPEG quality for player frames, 2 (best) to 31.
 pub const PLAYER_JPEG_QUALITY: u8 = 3;
 /// Read back at this rate whatever the clip was recorded at: enough for
 /// a fight at a quarter of its speed.
 pub const PLAYER_FRAMES_PER_SECOND: u16 = 30;
+
+/// The width to read a clip at for a picture drawn `drawn` device pixels
+/// wide, `widest` at most. A frame larger than its picture costs more to
+/// decode and to send to the GPU for nothing the eye gets back.
+pub fn player_width(drawn: u32, widest: u32) -> u32 {
+    let over = drawn.saturating_sub(NARROWEST_PLAYER_WIDTH);
+    let stepped = NARROWEST_PLAYER_WIDTH + over.div_ceil(PLAYER_WIDTH_STEP) * PLAYER_WIDTH_STEP;
+    stepped.min(widest)
+}
+
+/// Every player frame has the shape of `PLAYER_WIDTH` by `PLAYER_HEIGHT`.
+pub fn player_height(width: u32) -> u32 {
+    width * PLAYER_HEIGHT / PLAYER_WIDTH
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VideoFrame {
