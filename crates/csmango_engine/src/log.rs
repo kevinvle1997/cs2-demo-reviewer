@@ -151,6 +151,11 @@ pub enum LogEvent {
         ran_ms: u32,
         problem: Option<Problem>,
     },
+    /// The one rewrite of the judgments from places in a list to ticks.
+    JudgmentsNamed {
+        named: u32,
+        left: u32,
+    },
 }
 
 /// Why GPUI's hang monitor counted a stretch of window-thread work as a hang.
@@ -243,6 +248,7 @@ pub fn outcome(event: &LogEvent) -> Outcome {
             Some(_) => Outcome::Failed,
             None => Outcome::Noted,
         },
+        LogEvent::JudgmentsNamed { .. } => Outcome::Noted,
     }
 }
 
@@ -282,6 +288,7 @@ pub fn level(event: &LogEvent) -> Level {
             Some(_) => Level::Warn,
             None => Level::Info,
         },
+        LogEvent::JudgmentsNamed { .. } => Level::Info,
     }
 }
 

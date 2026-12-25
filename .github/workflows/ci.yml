@@ -65,6 +65,10 @@ jobs:
           key: fixtures-${{ hashFiles('crates/xtask/src/fixtures.rs') }}
       - name: Download fixture demos
         run: cargo xtask fixtures
+      # The app is for Windows, and its maths library is not the one the
+      # Linux job runs the rules with: both have to find what is pinned.
+      - name: Test against the fixture demos
+        run: cargo test -p csmango_driver_demoparser -- --ignored
       - name: Parse a fixture demo with the release worker
         run: target/release/csmango_worker.exe parse fixtures/cache/valve-de_mirage-472514809.dem
       - name: Import the fixture demo with the release worker, twice

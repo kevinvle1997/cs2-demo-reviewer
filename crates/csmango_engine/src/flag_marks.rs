@@ -4,8 +4,9 @@
 
 use crate::finding::Flag;
 use crate::import::OpenMatch;
+use crate::judgment::FlagName;
 use crate::review::finding_place;
-use crate::types::{MatchId, Side, SteamId};
+use crate::types::{MatchId, Side, SteamId, Tick};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlagMark {
@@ -13,12 +14,28 @@ pub struct FlagMark {
     pub steam_id: SteamId,
     pub flag: Flag,
     pub round: u16,
-    /// The event the flag is about, which with the round names it the way
-    /// a judgment does.
+    /// Where the event stood in its list: what a judgment from before
+    /// ticks were kept names the flag by.
     pub event: u16,
+    /// The tick of the event, which with the rest names the flag the way
+    /// a judgment does.
+    pub tick: Tick,
     pub side: Side,
     /// The map's callout as the game names it, empty where it named none.
     pub place: String,
+}
+
+impl FlagMark {
+    pub(crate) fn name(&self) -> FlagName {
+        FlagName {
+            match_id: self.match_id,
+            flag: self.flag,
+            player: self.steam_id,
+            round: self.round,
+            event: self.event,
+            tick: self.tick,
+        }
+    }
 }
 
 pub(crate) fn flag_marks(open: &OpenMatch) -> Vec<FlagMark> {
@@ -36,6 +53,7 @@ pub(crate) fn flag_marks(open: &OpenMatch) -> Vec<FlagMark> {
                 flag: finding.flag,
                 round: finding.round,
                 event: finding.event,
+                tick: finding.tick,
                 side: round.side_of(player.team),
                 place: finding_place(finding).unwrap_or_default().to_owned(),
             })

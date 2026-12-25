@@ -1,12 +1,13 @@
 mod common;
 
-use common::store::{MemoryFile, opened};
+use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    ClipSwitch, DriverError, Flag, FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits,
-    Judged, Judgment, Judgments, Look, MatchId, Moment, NoteChange, Notes, OpenMatch, Problem,
-    Reason, Settings, SettingsChange, SettingsDriver, SteamId, ThemeChoice, Tick, UnixMillis,
-    UtcOffset, Verdict, change_kept, change_settings, day_name, read_kept, read_settings,
-    save_kept, settings_from_json, short_day,
+    ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange, HabitChangeAt,
+    Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId, Moment,
+    NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange, SettingsDriver, Side,
+    SteamId, ThemeChoice, Tick, UnixMillis, UtcOffset, Verdict, change_kept, change_settings,
+    day_name, name_judgments_by_tick, read_kept, read_settings, save_kept, settings_from_json,
+    short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -51,6 +52,218 @@ fn a_flag_set_aside_stays_set_aside_after_the_library_is_rebuilt() {
         judgments.verdict(&judged(&rebuilt, 0)),
         Some(Verdict::Wrong),
         "the flag set aside is the same one"
+    );
+}
+
+/// The match as another decode could give it: every event one further
+/// on in its list and two ticks later.
+fn decoded_again(open: &OpenMatch) -> OpenMatch {
+    let mut again = open.clone();
+    for finding in &mut again.findings {
+        finding.event += 1;
+        finding.tick = Tick(finding.tick.0 + 2);
+    }
+    again
+}
+
+#[test]
+fn a_verdict_names_its_flag_by_the_tick_of_the_event_and_finds_it_after_another_decode() {
+    let open = opened();
+    let mut judgments = Judgments::default();
+    judgments.judge(&judged(&open, 0), Some(Verdict::Wrong));
+    let again = decoded_again(&open);
+    assert_eq!(
+        judgments.verdict(&judged(&again, 0)),
+        Some(Verdict::Wrong),
+        "the same event keeps its verdict at another place in the list and two ticks off"
+    );
+    let mut another_moment = open.clone();
+    another_moment.findings[0].tick = Tick(open.findings[0].tick.0 + 32);
+    assert_eq!(
+        judgments.verdict(&judged(&another_moment, 0)),
+        None,
+        "what stands at the old place in the list half a second later is another event"
+    );
+    judgments.judge(&judged(&again, 0), Some(Verdict::Right));
+    assert_eq!(
+        judgments.judged.len(),
+        1,
+        "a verdict given after the decode takes the place of the one before it"
+    );
+}
+
+/// A judgment as a build from before ticks left it: named by the place
+/// of the event in its list.
+fn from_before_ticks(open: &OpenMatch, round: u16) -> Judgment {
+    let finding = &open.findings[0];
+    Judgment {
+        match_id: open.match_id,
+        flag: finding.flag,
+        player: open.players[usize::from(finding.player.0)].steam_id,
+        round,
+        event: finding.event,
+        tick: None,
+        verdict: Verdict::Wrong,
+        evidence: Vec::new(),
+        reason: None,
+    }
+}
+
+/// The index with the mark of the open match's first flag.
+fn index_listing(open: &OpenMatch) -> MemoryIndex {
+    let judgment = from_before_ticks(open, open.findings[0].round);
+    let mark = FlagMark {
+        match_id: judgment.match_id,
+        steam_id: judgment.player,
+        flag: judgment.flag,
+        round: judgment.round,
+        event: judgment.event,
+        tick: open.findings[0].tick,
+        side: Side::T,
+        place: String::new(),
+    };
+    let index = MemoryIndex::default();
+    index.put_marks(mark.match_id, &[mark]).expect("kept");
+    index
+}
+
+#[test]
+fn a_judgment_from_before_ticks_names_the_flag_at_its_place_in_the_list() {
+    let open = opened();
+    let old = Judgments::from(vec![from_before_ticks(&open, open.findings[0].round)]);
+    assert_eq!(
+        old.verdict(&judged(&open, 0)),
+        Some(Verdict::Wrong),
+        "as every build before ticks read it"
+    );
+    assert_eq!(
+        old.verdict(&judged(&decoded_again(&open), 0)),
+        None,
+        "which is why another decode loses it"
+    );
+    let by_tick = Judgment {
+        tick: Some(Tick(open.findings[0].tick.0 + 2)),
+        verdict: Verdict::Right,
+        ..old.judged[0].clone()
+    };
+    let both = Judgments::from(vec![old.judged[0].clone(), by_tick]);
+    assert_eq!(
+        both.verdict(&judged(&open, 0)),
+        Some(Verdict::Right),
+        "a verdict that names the flag by its tick is read before one that names a place"
+    );
+}
+
+#[test]
+fn judgments_from_before_ticks_are_given_theirs_once_after_a_copy_is_kept() {
+    let open = opened();
+    let round = open.findings[0].round;
+    let no_longer_raised = from_before_ticks(&open, round + 20);
+    let old = Judgments::from(vec![
+        from_before_ticks(&open, round),
+        no_longer_raised.clone(),
+    ]);
+    let (kept, copy, index) = (
+        MemoryFile::default(),
+        MemoryFile::default(),
+        index_listing(&open),
+    );
+    save_kept(&old, &kept).expect("kept");
+    let as_it_was = kept_text(&kept);
+    let files = JudgmentFiles {
+        judgments: &kept,
+        as_they_were: &copy,
+        index: &index,
+    };
+    let named = name_judgments_by_tick(files).expect("no driver fails");
+    let named = named.expect("there is a judgment to name");
+    assert_eq!((named.named, named.left), (1, 1), "the one the index lists");
+    assert_eq!(kept_text(&copy), as_it_was, "the file as it was is kept");
+    let read = read_kept::<Judgments>(&kept).expect("read");
+    assert_eq!(read, named.judgments, "what was told is what was written");
+    assert_eq!(
+        read.verdict(&judged(&decoded_again(&open), 0)),
+        Some(Verdict::Wrong),
+        "the judgment now finds its flag after another decode"
+    );
+    assert_eq!(
+        read.judged[1], no_longer_raised,
+        "the other is left as it was"
+    );
+    assert_eq!(
+        name_judgments_by_tick(files),
+        Ok(None),
+        "and it is done once"
+    );
+}
+
+#[test]
+fn a_rewrite_cut_short_after_its_copy_begins_again_and_keeps_the_first_copy() {
+    let open = opened();
+    let old = Judgments::from(vec![from_before_ticks(&open, open.findings[0].round)]);
+    let (kept, copy, index) = (
+        MemoryFile::default(),
+        MemoryFile::default(),
+        index_listing(&open),
+    );
+    save_kept(&old, &kept).expect("kept");
+    copy.write("the file as the first try found it")
+        .expect("kept");
+    let files = JudgmentFiles {
+        judgments: &kept,
+        as_they_were: &copy,
+        index: &index,
+    };
+    let named = name_judgments_by_tick(files).expect("no driver fails");
+    assert_eq!(
+        named.map(|named| (named.named, named.left)),
+        Some((1, 0)),
+        "a copy alone does not say the rewrite was done"
+    );
+    assert_eq!(
+        kept_text(&copy),
+        "the file as the first try found it",
+        "the first copy is the one kept"
+    );
+    copy.0.replace(None);
+    assert_eq!(
+        name_judgments_by_tick(files),
+        Ok(None),
+        "the judgments themselves say it was done, with or without the copy"
+    );
+}
+
+#[test]
+fn judgments_that_all_have_their_tick_are_left_alone_and_no_copy_is_made() {
+    let open = opened();
+    let mut judgments = Judgments::default();
+    judgments.judge(&judged(&open, 0), Some(Verdict::Wrong));
+    let (kept, copy, index) = (
+        MemoryFile::default(),
+        MemoryFile::default(),
+        index_listing(&open),
+    );
+    let files = JudgmentFiles {
+        judgments: &kept,
+        as_they_were: &copy,
+        index: &index,
+    };
+    assert_eq!(
+        name_judgments_by_tick(files),
+        Ok(None),
+        "no file, nothing to name"
+    );
+    save_kept(&judgments, &kept).expect("kept");
+    let written = kept_text(&kept);
+    assert_eq!(
+        name_judgments_by_tick(files),
+        Ok(None),
+        "every judgment has its tick"
+    );
+    assert_eq!(
+        (kept_text(&kept), copy.0.borrow().clone()),
+        (written, None),
+        "the file is not written and no copy is made"
     );
 }
 
@@ -226,34 +439,62 @@ fn kept_text(file: &MemoryFile) -> String {
     file.0.borrow().clone().expect("written")
 }
 
-#[test]
-fn a_judgment_or_focus_on_a_kind_of_flag_no_longer_raised_is_left_out() {
-    let judgment = |flag| Judgment {
+fn judgment_of(flag: Flag) -> Judgment {
+    Judgment {
         match_id: MatchId([7; 32]),
         flag,
         player: SteamId(1),
         round: 3,
         event: 1,
+        tick: Some(Tick(640)),
         verdict: Verdict::Right,
         evidence: Vec::new(),
         reason: None,
-    };
-    let judgments = Judgments {
-        judged: vec![judgment(Flag::DiedFlashed), judgment(Flag::WhiffedDuel)],
-    };
+    }
+}
+
+#[test]
+fn a_judgment_of_a_flag_this_build_does_not_raise_is_kept_and_written_back_as_it_was() {
+    let judgments = Judgments::from(vec![
+        judgment_of(Flag::DiedFlashed),
+        judgment_of(Flag::WhiffedDuel),
+    ]);
     let kept = MemoryFile::default();
     save_kept(&judgments, &kept).expect("kept");
-    let written = kept_text(&kept);
-    let older = written.replace("died_flashed", "lost_on_time");
-    let read = read_kept::<Judgments>(&file_holding(&older)).expect("read");
-    let flags: Vec<Flag> = read.judged.iter().map(|judgment| judgment.flag).collect();
-    assert_eq!(flags, [Flag::WhiffedDuel], "the retired kind is dropped");
-    let unknown = written.replace("died_flashed", "no_such_flag");
-    assert!(
-        read_kept::<Judgments>(&file_holding(&unknown)).is_err(),
-        "a kind never known is still an error, so the file is not written over"
+    // What a build with a flag of its own leaves behind: its key, and a
+    // fact about the judgment this build has never heard of.
+    let of_another_build = kept_text(&kept).replace(
+        "\"flag\": \"died_flashed\"",
+        "\"flag\": \"seen_first\",\n      \"their_fact\": 5",
     );
+    let file = file_holding(&of_another_build);
+    let mut read = read_kept::<Judgments>(&file).expect("the file still reads");
+    let flags: Vec<Flag> = read.judged.iter().map(|judgment| judgment.flag).collect();
+    assert_eq!(
+        flags,
+        [Flag::WhiffedDuel],
+        "the other build's judgment is not among those this build goes by"
+    );
+    read.judged.clear();
+    save_kept(&read, &file).expect("kept");
+    let written = kept_text(&file);
+    assert!(
+        written.contains("\"seen_first\"") && written.contains("\"their_fact\": 5"),
+        "saving writes it back with everything it held, got {written}"
+    );
+    assert!(
+        !written.contains("whiffed_duel"),
+        "and a judgment of this build that was taken back is gone"
+    );
+    let no_verdict = kept_text(&kept).replace("\"right\"", "\"perhaps\"");
+    assert!(
+        read_kept::<Judgments>(&file_holding(&no_verdict)).is_err(),
+        "a judgment of a known flag that does not read is an error, so the file is not written over"
+    );
+}
 
+#[test]
+fn a_focus_on_a_kind_of_flag_no_longer_raised_is_kept_without_its_flag() {
     let mut habits = Habits::default();
     habits.change(at(HabitChange::Start(plan("buy with the team")), 10));
     let kept = MemoryFile::default();

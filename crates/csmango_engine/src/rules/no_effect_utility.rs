@@ -2,11 +2,11 @@ use crate::decoded::GrenadeKind;
 use crate::event_facts::{BLINDS, DAMAGES, GRENADES};
 use crate::facts::{PLAYERS, ROUNDS};
 use crate::finding::{
-    Evidence, EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
-    seconds_measure,
+    Evidence, EvidenceKind, Finding, Flag, FlagTopic, Measure, count_measure, evidence,
+    evidence_against, seconds_measure,
 };
 use crate::model::GrenadeEffect;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
 pub(crate) struct NoEffectUtility;
@@ -34,7 +34,10 @@ static SPEC: RuleSpec = RuleSpec {
     key: "no_effect_utility",
     version: 1,
     reads: &READS,
-    flags: &[Flag::FlashNoEffect, Flag::HeNoEffect],
+    flags: &[
+        FlagSpec::mistake(Flag::FlashNoEffect, FlagTopic::Utility, 1.0),
+        FlagSpec::mistake(Flag::HeNoEffect, FlagTopic::Utility, 1.0),
+    ],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

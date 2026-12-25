@@ -1,11 +1,11 @@
 use crate::decoded::GrenadeKind;
 use crate::event_facts::{GRENADES, GrenadeFact, PURCHASES, PurchaseFact};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
-use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence, evidence_against};
+use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, evidence_against};
 use crate::gear::real_purchases;
 use crate::model::Death;
 use crate::round_view::of_round;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 pub(crate) struct UnusedUtility;
@@ -36,7 +36,11 @@ static SPEC: RuleSpec = RuleSpec {
     key: "unused_utility",
     version: 1,
     reads: &READS,
-    flags: &[Flag::DiedWithUtility],
+    flags: &[FlagSpec::mistake(
+        Flag::DiedWithUtility,
+        FlagTopic::Utility,
+        2.0,
+    )],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

@@ -1,6 +1,7 @@
 use csmango_engine::{
-    Finding, FindingFilter, Flag, FlagTopic, ListStep, Message, OpenMatch, PlayerSlot, RULES,
-    Settings, Words, clock_text, finding_place, flag_title, place_after, place_title, queue_order,
+    Finding, FindingFilter, Flag, FlagTopic, ListStep, Message, OpenMatch, PlayerSlot, Settings,
+    Words, clock_text, finding_place, flag_title, mistake_flags, place_after, place_title,
+    queue_order,
 };
 
 use crate::constants::SHORT_LIST;
@@ -237,9 +238,7 @@ pub fn player_after(player: Option<PlayerSlot>, open: &OpenMatch) -> Option<Play
 }
 
 pub fn flag_after(flag: Option<Flag>) -> Option<Flag> {
-    let mut flags = RULES
-        .iter()
-        .flat_map(|rule| rule.spec().flags.iter().copied());
+    let mut flags = mistake_flags();
     match flag {
         None => flags.next(),
         Some(flag) => flags.skip_while(|listed| *listed != flag).nth(1),

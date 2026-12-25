@@ -1,10 +1,10 @@
 use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, degrees_measure, evidence_against, player_evidence,
+    EvidenceKind, Finding, Flag, FlagTopic, degrees_measure, evidence_against, player_evidence,
 };
 use crate::model::LostDuel;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::table::TableSpec;
 
 pub(crate) struct CrosshairFar;
@@ -29,7 +29,7 @@ static SPEC: RuleSpec = RuleSpec {
     key: "crosshair_far",
     version: 1,
     reads: &READS,
-    flags: &[Flag::CrosshairFar],
+    flags: &[FlagSpec::mistake(Flag::CrosshairFar, FlagTopic::Aim, 2.0).in_a_fight()],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

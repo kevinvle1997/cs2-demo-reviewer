@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 
-use crate::aim_view::aim_ask;
 use crate::constants::{
     CLIP_AFTER_DEATH_MILLIS, CLIP_BEFORE_DUEL_MILLIS, CLIP_FRAMES_PER_SECOND,
     CLIP_LEAST_BEFORE_TICKS, CLIP_MERGE_GAP_TICKS, CLIP_MOST_BEFORE_TICKS, TICKS_PER_SECOND,
@@ -9,6 +8,7 @@ use crate::facts::RoundFact;
 use crate::finding::{Finding, Flag};
 use crate::model::{Death, MatchModel};
 use crate::peeks::PeekOutcome;
+use crate::review::aim_ask;
 use crate::types::{MatchId, PlayerSlot, Tick};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

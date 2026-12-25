@@ -1,15 +1,15 @@
-use csmango_engine::{FlagMark, MatchId, Side, SteamId, flag_key, flag_named};
+use csmango_engine::{FlagMark, MatchId, Side, SteamId, Tick, flag_key, flag_named};
 use rusqlite::{Connection, Row, params};
 
 use crate::failure::not_ours;
 
 const PUT: &str = "
-    INSERT INTO flag_marks (match_id, steam_id, flag, round, event, side, place)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+    INSERT INTO flag_marks (match_id, steam_id, flag, round, event, tick, side, place)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
 ";
 
 const OF_PLAYER: &str = "
-    SELECT match_id, steam_id, flag, round, event, side, place
+    SELECT match_id, steam_id, flag, round, event, tick, side, place
     FROM flag_marks
     WHERE steam_id = ?1
     ORDER BY match_id, round, event
@@ -32,6 +32,7 @@ pub(crate) fn put(
                 flag_key(mark.flag),
                 mark.round,
                 mark.event,
+                mark.tick.0,
                 side_number(mark.side),
                 mark.place,
             ])?;
@@ -70,8 +71,9 @@ fn mark(row: &Row<'_>) -> rusqlite::Result<Option<FlagMark>> {
         flag,
         round: row.get(3)?,
         event: row.get(4)?,
-        side: side_from(row.get(5)?).ok_or_else(|| not_ours(5, "not a side"))?,
-        place: row.get(6)?,
+        tick: Tick(row.get(5)?),
+        side: side_from(row.get(6)?).ok_or_else(|| not_ours(6, "not a side"))?,
+        place: row.get(7)?,
     }))
 }
 

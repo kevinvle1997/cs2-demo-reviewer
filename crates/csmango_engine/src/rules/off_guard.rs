@@ -1,7 +1,7 @@
 use crate::facts::{KILLS, NAMES, PLAYERS, ROUNDS, TICKS};
-use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence};
+use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence};
 use crate::model::{Death, round_ticks};
-use crate::rule::{Rule, RuleInput, RuleSpec, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, death_finding};
 use crate::rules::unused_utility::grenade_named;
 use crate::table::TableSpec;
 use crate::types::Tick;
@@ -16,7 +16,11 @@ static SPEC: RuleSpec = RuleSpec {
     key: "off_guard",
     version: 1,
     reads: &READS,
-    flags: &[Flag::DiedGrenadeOut],
+    flags: &[FlagSpec::mistake(
+        Flag::DiedGrenadeOut,
+        FlagTopic::Positioning,
+        2.0,
+    )],
     thresholds: &[],
     metrics: &[],
 };

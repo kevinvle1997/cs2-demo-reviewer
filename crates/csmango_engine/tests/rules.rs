@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use csmango_engine::{
     Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind,
     Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
-    UNTUNED, evidence_key, flag_key, match_model, metric_key, rule_limits, words_in,
+    UNTUNED, evidence_key, flag_key, match_model, metric_key, mistake_flags, rule_limits, words_in,
 };
 use strum::IntoEnumIterator;
 
@@ -389,9 +389,9 @@ fn every_rule_has_a_scenario_it_flags_one_it_does_not_and_both_sides_of_each_thr
             "{} has a scenario it does not flag",
             rule.spec().key
         );
-        for flag in rule.spec().flags {
+        for flag in rule.spec().flags.iter().map(|declared| declared.flag) {
             assert!(
-                own().any(|scenario| scenario.flags.contains(flag)),
+                own().any(|scenario| scenario.flags.contains(&flag)),
                 "{} has a scenario that raises {flag:?}",
                 rule.spec().key
             );
@@ -453,9 +453,7 @@ fn every_rule_declares_a_unique_key_what_it_reads_and_thresholds_inside_their_ra
 #[test]
 fn every_flag_is_raised_by_exactly_one_rule() {
     for flag in Flag::iter() {
-        let raisers = RULES
-            .iter()
-            .filter(|rule| rule.spec().flags.contains(&flag));
+        let raisers = RULES.iter().filter(|rule| rule.spec().flag(flag).is_some());
         assert_eq!(raisers.count(), 1, "{flag:?} belongs to one rule");
     }
 }
@@ -473,7 +471,7 @@ fn every_flag_and_kind_of_evidence_is_saved_under_the_key_the_findings_table_use
 }
 
 #[test]
-fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
+fn every_rule_flag_threshold_and_metric_has_its_words() {
     let words = words_in(Language::English);
     let has = |key: String| words.placeholders(&key).is_some();
     for rule in RULES {
@@ -497,8 +495,15 @@ fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
     for flag in Flag::iter() {
         let key = flag_key(flag);
         assert!(has(format!("flag_{key}")), "{key} has a name");
+    }
+    for key in mistake_flags().map(flag_key) {
         assert!(has(format!("flag_{key}_why")), "{key} says why it matters");
     }
+}
+
+#[test]
+fn every_kind_of_evidence_has_its_sentence_and_the_label_of_its_tile() {
+    let words = words_in(Language::English);
     let fillable = BTreeSet::from(["value".to_owned(), "limit".to_owned()]);
     for kind in EvidenceKind::iter() {
         let key = format!("evidence_{}", evidence_key(kind));
@@ -506,6 +511,13 @@ fn every_rule_flag_threshold_and_kind_of_evidence_has_its_words() {
         assert!(
             placeholders.is_some_and(|names| names.contains("value") && names.is_subset(&fillable)),
             "{key} is a sentence around the value, and the limit if it has one"
+        );
+        let tile = format!("tile_{}", evidence_key(kind));
+        assert!(
+            words
+                .placeholders(&tile)
+                .is_some_and(|names| names.is_empty()),
+            "{tile} is the label of its tile, which the review screen builds by this name"
         );
     }
 }

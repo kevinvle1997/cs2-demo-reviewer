@@ -68,6 +68,10 @@ cargo xtask fixtures
 cargo test --workspace -- --include-ignored
 ```
 
+One of them compares what each rule finds in a fixture demo with its file in
+`fixtures/pinned`. When a change moves a flag, the test fails and prints the
+file as it would be now.
+
 `cargo bench -p csmango_engine` runs the frame-path benchmarks.
 
 ## Layout

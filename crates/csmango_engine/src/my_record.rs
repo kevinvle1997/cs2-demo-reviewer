@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+
+use crate::flag_marks::FlagMark;
 use crate::index::MatchRow;
-use crate::judgment::{JudgedCounts, Judgments};
+use crate::judgment::{JudgedFlags, Judgments};
 use crate::match_line::PlayerLine;
 use crate::scoreboard::share;
 use crate::types::{MatchId, SteamId, Team};
@@ -30,19 +33,30 @@ impl MatchRow {
     }
 }
 
-pub fn judged_in(judgments: &Judgments, match_id: MatchId, line: &PlayerLine) -> u16 {
-    let judged = judgments
-        .judged
-        .iter()
-        .filter(|judgment| judgment.match_id == match_id && judgment.player == line.steam_id);
-    u16::try_from(judged.count())
-        .unwrap_or(u16::MAX)
-        .min(line.flags)
-}
+/// How many of each player's flags in each match have a verdict. A
+/// verdict counts where it names a flag the index lists, so one whose
+/// flag is no longer raised does not make a match look reviewed. Worked
+/// out once for the whole library when a mark or a judgment changes: every
+/// row of every list reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JudgedCounts(HashMap<(MatchId, SteamId), u16>);
 
-/// `judged_in` for many matches: the counts are gathered once.
-fn judged_counted(counts: &JudgedCounts, match_id: MatchId, line: &PlayerLine) -> u16 {
-    counts.of_player(match_id, line.steam_id).min(line.flags)
+impl JudgedCounts {
+    pub fn of(marks: &[FlagMark], judgments: &Judgments) -> Self {
+        let judged = JudgedFlags::of(judgments);
+        let mut counts: HashMap<(MatchId, SteamId), u16> = HashMap::new();
+        for mark in marks {
+            if judged.about(&mark.name()).is_some() {
+                let count = counts.entry((mark.match_id, mark.steam_id)).or_default();
+                *count = count.saturating_add(1);
+            }
+        }
+        Self(counts)
+    }
+
+    pub fn in_match(&self, match_id: MatchId, player: SteamId) -> u16 {
+        self.0.get(&(match_id, player)).copied().unwrap_or_default()
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -67,10 +81,9 @@ impl MyRecord {
 pub fn my_record(
     rows: &[MatchRow],
     me: Option<SteamId>,
-    judgments: &Judgments,
+    judged: &JudgedCounts,
 ) -> Option<MyRecord> {
     let mut record = MyRecord::default();
-    let counts = JudgedCounts::of(judgments);
     for row in rows {
         let Some(line) = row.line_of(me) else {
             continue;
@@ -86,7 +99,7 @@ pub fn my_record(
         record.deaths += u32::from(line.deaths);
         record.damage += line.damage;
         record.rounds += u32::from(line.rounds);
-        let judged = judged_counted(&counts, row.match_id, line);
+        let judged = judged.in_match(row.match_id, line.steam_id);
         record.to_review += u32::from(line.flags.saturating_sub(judged));
     }
     (!record.ends.is_empty()).then_some(record)
@@ -99,19 +112,18 @@ pub struct UpNext {
     pub flags_left: Option<u16>,
 }
 
-pub fn up_next(rows: &[MatchRow], me: Option<SteamId>, judgments: &Judgments) -> Option<UpNext> {
+pub fn up_next(rows: &[MatchRow], me: Option<SteamId>, judged: &JudgedCounts) -> Option<UpNext> {
     let newest_first = {
         let mut places: Vec<usize> = (0..rows.len()).collect();
         places.sort_by_key(|place| std::cmp::Reverse(rows[*place].added));
         places
     };
-    let counts = JudgedCounts::of(judgments);
     let mine = |place: &usize| {
         let row = &rows[*place];
         let line = row.line_of(me)?;
         let left = line
             .flags
-            .saturating_sub(judged_counted(&counts, row.match_id, line));
+            .saturating_sub(judged.in_match(row.match_id, line.steam_id));
         (left > 0).then_some(UpNext {
             row: *place,
             end: Some(row.end_for(line.team)),

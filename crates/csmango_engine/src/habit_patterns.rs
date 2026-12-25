@@ -8,7 +8,7 @@ use crate::finding::{Flag, flag_key};
 use crate::flag_marks::FlagMark;
 use crate::habits::{Focus, FocusPlan, FocusSpot};
 use crate::index::MatchRow;
-use crate::judgment::{Judgments, SetAside};
+use crate::judgment::{JudgedFlags, Judgments};
 use crate::maps::{map_title, place_title};
 use crate::types::{MatchId, Side, SteamId};
 use crate::words::{Message, Words, matches_text};
@@ -63,10 +63,10 @@ impl MyFlags<'_> {
 
     /// The user's marks that count: those not set aside.
     fn counted(&self) -> impl Iterator<Item = &FlagMark> {
-        let set_aside = SetAside::of(self.judgments);
+        let judged = JudgedFlags::of(self.judgments);
         self.marks
             .iter()
-            .filter(move |mark| mark.steam_id == self.me && !set_aside.holds(mark))
+            .filter(move |mark| mark.steam_id == self.me && !judged.set_aside(mark))
     }
 
     fn rounds_in(&self, row: &MatchRow) -> u32 {

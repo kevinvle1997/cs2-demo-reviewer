@@ -1,11 +1,11 @@
 use crate::constants::TICKS_PER_SECOND;
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
+    EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, evidence_against, seconds_measure,
     units_measure,
 };
 use crate::model::Death;
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
 use crate::scoreboard::traded_within;
 use crate::table::TableSpec;
 
@@ -37,8 +37,13 @@ static SPEC: RuleSpec = RuleSpec {
     version: 1,
     reads: &READS,
     flags: &[
-        Flag::UntradedDeathIsolated,
-        Flag::UntradedDeathTeammateClose,
+        FlagSpec::mistake(Flag::UntradedDeathIsolated, FlagTopic::Positioning, 4.0).in_a_fight(),
+        FlagSpec::mistake(
+            Flag::UntradedDeathTeammateClose,
+            FlagTopic::Positioning,
+            3.0,
+        )
+        .in_a_fight(),
     ],
     thresholds: &THRESHOLDS,
     metrics: &[],

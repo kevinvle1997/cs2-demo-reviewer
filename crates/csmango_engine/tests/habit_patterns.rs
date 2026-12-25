@@ -1,9 +1,8 @@
 use csmango_engine::{
     Flag, FlagMark, Focus, FocusPlan, FocusSpot, GameBuild, Habit, Judgment, Judgments, Language,
-    MatchId, MatchRow, MyFlags, PlayerLine, Score, Side, SteamId, Team, UnixMillis, Verdict,
-    flag_key, focus_progress, recurring_habits, suggest_focus, words_in,
+    MatchId, MatchRow, MyFlags, PlayerLine, Score, Side, SteamId, Team, Tick, UnixMillis, Verdict,
+    flag_key, focus_progress, mistake_flags, recurring_habits, suggest_focus, words_in,
 };
-use strum::IntoEnumIterator;
 
 const ME: SteamId = SteamId(7);
 
@@ -38,6 +37,7 @@ fn mark(id: u8, flag: Flag, (place, round): (&str, u16)) -> FlagMark {
         flag,
         round,
         event: 0,
+        tick: Tick(i32::from(round) * 100),
         side: Side::T,
         place: place.to_owned(),
     }
@@ -59,6 +59,7 @@ fn judged(flag: Flag, round: u16, verdict: Verdict) -> Judgment {
         player: ME,
         round,
         event: 0,
+        tick: Some(Tick(i32::from(round) * 100)),
         verdict,
         evidence: Vec::new(),
         reason: None,
@@ -106,9 +107,7 @@ fn a_habit_is_one_kind_at_one_spot_in_more_than_one_match() {
         }],
         "only the untraded deaths at Apartments on Mirage, in two matches, are a habit"
     );
-    let set_aside = Judgments {
-        judged: vec![judged(untraded, 7, Verdict::Wrong)],
-    };
+    let set_aside = Judgments::from(vec![judged(untraded, 7, Verdict::Wrong)]);
     assert!(
         recurring_habits(&mine(&rows, &marks, &set_aside)).is_empty(),
         "a flag set aside is not counted"
@@ -180,9 +179,7 @@ fn with_no_habit_the_most_frequent_kind_is_suggested_unless_mostly_rejected() {
         match_id: MatchId([9; 32]),
         ..judged(Flag::WhiffedDuel, round, Verdict::Wrong)
     };
-    let mostly_wrong = Judgments {
-        judged: vec![rejected(1), rejected(2), rejected(3)],
-    };
+    let mostly_wrong = Judgments::from(vec![rejected(1), rejected(2), rejected(3)]);
     let suggested =
         suggest_focus(&mine(&rows, &marks, &mostly_wrong), &words).expect("the next kind");
     assert_eq!(
@@ -282,10 +279,10 @@ fn a_focus_on_a_spot_counts_only_its_map_side_and_place() {
 }
 
 #[test]
-fn every_kind_of_flag_has_a_focus_goal_and_cue() {
+fn every_kind_of_mistake_has_a_focus_goal_and_cue() {
     let words = words_in(Language::English);
     let keys: Vec<&str> = words.keys().collect();
-    for flag in Flag::iter() {
+    for flag in mistake_flags() {
         for part in ["goal", "cue"] {
             let key = format!("focus_{part}_{}", flag_key(flag));
             assert!(keys.contains(&key.as_str()), "words/en.toml has {key}");

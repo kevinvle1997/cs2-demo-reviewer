@@ -24,7 +24,8 @@ use crate::finding::{FINDINGS, Finding, findings_from, findings_table};
 use crate::jobs::ImportStage;
 use crate::metric::{METRICS, Metric, metrics_from, metrics_table};
 use crate::problem::Problem;
-use crate::review::{RULES, RuleRun, rule_stamps, run_rules};
+use crate::review::{RuleRun, apart_by_kind, rule_stamps, run_rules};
+use crate::rules::RULES;
 use crate::table::{Damage, RowGroup, StoredTable, TableSpec};
 use crate::tuning::Tuning;
 use crate::types::{Bytes, GameBuild, MatchId};
@@ -233,7 +234,7 @@ fn write_bundle<'a>(
     let mut manifest = new_manifest(run.match_id, &facts.header.map, run.today.decode.clone());
     manifest.rules.clone_from(&run.today.rules);
     let mut stored = fact_tables(facts);
-    stored.push(findings_table(&found.findings));
+    stored.push(findings_table(&found.flagged()));
     stored.push(metrics_table(&found.metrics));
     for table in stored {
         let file = folder.join(table.spec.file);
@@ -276,7 +277,7 @@ fn check_and_commit(run: &ImportRun<'_>, staged: &Staged<'_>) -> Result<(), Fail
     let metrics = read_metrics(&staged.folder, tables)?;
     let found = staged.found;
     let reads_as_written =
-        read_back == *staged.facts && findings == found.findings && metrics == found.metrics;
+        read_back == *staged.facts && findings == found.flagged() && metrics == found.metrics;
     if !reads_as_written {
         return Err(Problem::StoredMatchDiffers.into());
     }
@@ -301,7 +302,10 @@ pub struct OpenMatch {
     pub kills: Vec<KillFact>,
     pub events: EventFacts,
     pub names: Vec<String>,
+    /// The mistakes the rules flagged: what is queued, judged and counted.
     pub findings: Vec<Finding>,
+    /// The good plays they flagged, which are only shown.
+    pub highlights: Vec<Finding>,
     /// What the rules measured, by kind, then player.
     pub metrics: Vec<Metric>,
 }
@@ -336,6 +340,7 @@ fn opened(match_id: MatchId, facts: MatchFacts, found: RuleRun) -> OpenMatch {
         events: facts.events,
         names: facts.names,
         findings: found.findings,
+        highlights: found.highlights,
         metrics: found.metrics,
     }
 }
@@ -347,6 +352,7 @@ fn open_as_kept(
 ) -> Result<OpenMatch, DriverError> {
     let folder = drivers.library.bundle_folder(match_id);
     let events = read_events(&folder, drivers.tables)?;
+    let (findings, highlights) = apart_by_kind(read_findings(&folder, drivers.tables)?);
     Ok(OpenMatch {
         match_id,
         header: stored_header(manifest),
@@ -355,7 +361,8 @@ fn open_as_kept(
         kills: events.kills,
         events: events.events,
         names: events.names,
-        findings: read_findings(&folder, drivers.tables)?,
+        findings,
+        highlights,
         metrics: read_metrics(&folder, drivers.tables)?,
     })
 }

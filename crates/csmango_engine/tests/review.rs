@@ -3,10 +3,11 @@ mod common;
 use common::store::{MemoryStore, import, match_id, open_imported};
 use common::{eventful_demo, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
-    DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagTopic, ImportOutcome,
-    LibraryDriver, MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, RuleSpec, Side,
-    SteamId, Tick, UNTUNED, finding_key, finding_place, flag_markers, flag_start, flag_topic,
-    manifest_from_json, manifest_json, match_model, queue_order, run_rules, shows,
+    Death, DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagSpec, FlagTopic,
+    ImportOutcome, LibraryDriver, MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput,
+    RuleSpec, Side, SteamId, Tick, UNTUNED, finding_key, finding_place, flag_markers, flag_spec,
+    flag_start, flag_topic, manifest_from_json, manifest_json, match_model, mistake_flags,
+    queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -194,6 +195,105 @@ fn a_rule_that_breaks_costs_its_own_findings_and_nobody_elses() {
     );
 }
 
+/// Flags every death, with the flag and under the spec it is given.
+struct EveryDeath(Flag, &'static RuleSpec);
+
+impl Rule for EveryDeath {
+    fn spec(&self) -> &'static RuleSpec {
+        self.1
+    }
+
+    fn run(&self, input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Finding> {
+        let flagged = |death: &Death| Finding {
+            flag: self.0,
+            player: death.victim,
+            round: death.round,
+            event: death.order,
+            tick: death.tick,
+            severity: 0.0,
+            evidence: Vec::new(),
+        };
+        input.model.deaths.iter().map(flagged).collect()
+    }
+}
+
+static GOOD_PLAYS: RuleSpec = RuleSpec {
+    key: "good_plays",
+    version: 1,
+    reads: &[],
+    flags: &[FlagSpec::highlight(Flag::DiedFlashed, 2.0)],
+    thresholds: &[],
+    metrics: &[],
+};
+
+#[test]
+fn a_good_play_is_kept_apart_from_the_mistakes_and_a_lost_round_adds_nothing_to_it() {
+    let facts = two_deaths();
+    let mistakes = run_rules(RULES, &facts, &UNTUNED).findings;
+    let good_plays = EveryDeath(Flag::DiedFlashed, &GOOD_PLAYS);
+    let mut rules: Vec<&dyn Rule> = vec![&good_plays];
+    rules.extend(RULES);
+    let run = run_rules(&rules, &facts, &UNTUNED);
+    assert_eq!(
+        run.findings, mistakes,
+        "the list that is queued, judged and counted holds the mistakes alone"
+    );
+    let deaths = match_model(&facts).deaths.len();
+    let weights: Vec<f32> = run.highlights.iter().map(|play| play.severity).collect();
+    assert_eq!(
+        weights,
+        vec![2.0; deaths],
+        "every good play is in its own list at its plain weight, the lost round's too"
+    );
+}
+
+static DECLARES_ANOTHER: RuleSpec = RuleSpec {
+    key: "declares_another",
+    version: 1,
+    reads: &[],
+    flags: &[FlagSpec::mistake(Flag::TeamFlash, FlagTopic::Utility, 1.0)],
+    thresholds: &[],
+    metrics: &[],
+};
+
+#[test]
+fn a_rule_that_raises_a_flag_it_does_not_declare_has_failed() {
+    let facts = two_deaths();
+    let run = run_rules(
+        &[&EveryDeath(Flag::DiedFlashed, &DECLARES_ANOTHER)],
+        &facts,
+        &UNTUNED,
+    );
+    assert_eq!(run.failed, ["declares_another"], "the rule is named");
+    assert_eq!(
+        (run.findings, run.highlights),
+        (Vec::new(), Vec::new()),
+        "and nothing it raised is kept, since nothing says what kind of flag it is"
+    );
+}
+
+#[test]
+fn every_flag_there_is_today_is_a_mistake_to_review() {
+    let mistakes: Vec<Flag> = mistake_flags().collect();
+    let declared: Vec<Flag> = RULES
+        .iter()
+        .flat_map(|rule| rule.spec().flags)
+        .map(|declared| declared.flag)
+        .collect();
+    assert_eq!(
+        mistakes, declared,
+        "the flag menus offer every flag, in the order of the rules"
+    );
+    assert_eq!(
+        (
+            flag_spec(Flag::TeamFlashDeath).weight,
+            flag_spec(Flag::FlashNoEffect).weight
+        ),
+        (5.0, 1.0),
+        "a flash that got a teammate killed weighs most, one that did nothing least"
+    );
+}
+
 #[test]
 fn the_same_match_gives_the_same_findings_sorted_by_their_keys() {
     let facts = two_deaths();
@@ -292,7 +392,11 @@ fn a_topic_filter_shows_the_flags_on_that_topic_alone() {
             flag_topic(Flag::HeNoEffect),
             flag_topic(Flag::WhiffedDuel)
         ),
-        (FlagTopic::Positioning, FlagTopic::Utility, FlagTopic::Aim),
+        (
+            Some(FlagTopic::Positioning),
+            Some(FlagTopic::Utility),
+            Some(FlagTopic::Aim)
+        ),
         "a death spot is positioning, a grenade is utility, a duel is aim"
     );
 }

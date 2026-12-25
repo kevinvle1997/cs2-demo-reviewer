@@ -3,11 +3,11 @@ use crate::decoded::GrenadeKind;
 use crate::event_facts::{BLINDS, DAMAGES, GRENADES};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
-    EvidenceKind, Finding, Flag, count_measure, evidence, evidence_against, player_evidence,
-    seconds_measure,
+    EvidenceKind, Finding, Flag, FlagTopic, count_measure, evidence, evidence_against,
+    player_evidence, seconds_measure,
 };
 use crate::model::{Blinded, Death, GrenadeEffect};
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
 pub(crate) struct TeamFlash;
@@ -32,7 +32,10 @@ static SPEC: RuleSpec = RuleSpec {
     key: "team_flash",
     version: 1,
     reads: &READS,
-    flags: &[Flag::TeamFlash, Flag::TeamFlashDeath],
+    flags: &[
+        FlagSpec::mistake(Flag::TeamFlash, FlagTopic::Utility, 2.0),
+        FlagSpec::mistake(Flag::TeamFlashDeath, FlagTopic::Utility, 5.0),
+    ],
     thresholds: &THRESHOLDS,
     metrics: &[],
 };

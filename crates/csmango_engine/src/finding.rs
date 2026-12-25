@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use strum::{EnumIter, IntoEnumIterator};
+use strum::{EnumIter, IntoEnumIterator, IntoStaticStr};
 
 use crate::facts::{PlayerFact, column, floats, ints, one_group, texts};
 use crate::maps::place_title;
@@ -9,10 +9,24 @@ use crate::table::{ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, 
 use crate::types::{PlayerSlot, Tick};
 use crate::words::Message;
 
+/// A flag is kept under its name here in snake case, in a stored match
+/// and in the user's own files alike: a variant is never renamed.
 #[derive(
-    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, EnumIter,
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Serialize,
+    Deserialize,
+    EnumIter,
+    IntoStaticStr,
 )]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum Flag {
     UntradedDeathIsolated,
     UntradedDeathTeammateClose,
@@ -31,22 +45,7 @@ pub enum Flag {
 }
 
 pub fn flag_key(flag: Flag) -> &'static str {
-    match flag {
-        Flag::UntradedDeathIsolated => "untraded_death_isolated",
-        Flag::UntradedDeathTeammateClose => "untraded_death_teammate_close",
-        Flag::TeamFlash => "team_flash",
-        Flag::TeamFlashDeath => "team_flash_death",
-        Flag::FlashNoEffect => "flash_no_effect",
-        Flag::HeNoEffect => "he_no_effect",
-        Flag::RepeatedDeathSpot => "repeated_death_spot",
-        Flag::ShotWhileMoving => "shot_while_moving",
-        Flag::SprayDrift => "spray_drift",
-        Flag::CrosshairFar => "crosshair_far",
-        Flag::WhiffedDuel => "whiffed_duel",
-        Flag::DiedFlashed => "died_flashed",
-        Flag::DiedWithUtility => "died_with_utility",
-        Flag::DiedGrenadeOut => "died_grenade_out",
-    }
+    flag.into()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
@@ -54,24 +53,6 @@ pub enum FlagTopic {
     Positioning,
     Utility,
     Aim,
-}
-
-pub fn flag_topic(flag: Flag) -> FlagTopic {
-    match flag {
-        Flag::UntradedDeathIsolated
-        | Flag::UntradedDeathTeammateClose
-        | Flag::RepeatedDeathSpot
-        | Flag::DiedFlashed
-        | Flag::DiedGrenadeOut => FlagTopic::Positioning,
-        Flag::TeamFlash
-        | Flag::TeamFlashDeath
-        | Flag::FlashNoEffect
-        | Flag::HeNoEffect
-        | Flag::DiedWithUtility => FlagTopic::Utility,
-        Flag::ShotWhileMoving | Flag::SprayDrift | Flag::CrosshairFar | Flag::WhiffedDuel => {
-            FlagTopic::Aim
-        }
-    }
 }
 
 pub fn flag_named(key: &str) -> Option<Flag> {
@@ -92,8 +73,9 @@ pub(crate) fn is_retired(key: &str) -> bool {
     RETIRED_FLAGS.contains(&key)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, EnumIter)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, EnumIter, IntoStaticStr)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 pub enum EvidenceKind {
     Killer,
     TeammatesAlive,
@@ -126,36 +108,7 @@ pub enum EvidenceKind {
 }
 
 pub fn evidence_key(kind: EvidenceKind) -> &'static str {
-    match kind {
-        EvidenceKind::Killer => "killer",
-        EvidenceKind::TeammatesAlive => "teammates_alive",
-        EvidenceKind::NearestTeammate => "nearest_teammate",
-        EvidenceKind::TradeWindow => "trade_window",
-        EvidenceKind::TeammatesBlinded => "teammates_blinded",
-        EvidenceKind::LongestBlind => "longest_blind",
-        EvidenceKind::DiedBlind => "died_blind",
-        EvidenceKind::EnemiesBlinded => "enemies_blinded",
-        EvidenceKind::LongestEnemyBlind => "longest_enemy_blind",
-        EvidenceKind::EnemyDamage => "enemy_damage",
-        EvidenceKind::DeathsHere => "deaths_here",
-        EvidenceKind::Place => "place",
-        EvidenceKind::Rounds => "rounds",
-        EvidenceKind::Target => "target",
-        EvidenceKind::ShotsFired => "shots_fired",
-        EvidenceKind::ShotsHit => "shots_hit",
-        EvidenceKind::MovingShots => "moving_shots",
-        EvidenceKind::FastestShot => "fastest_shot",
-        EvidenceKind::SprayBullets => "spray_bullets",
-        EvidenceKind::OffAtStart => "off_at_start",
-        EvidenceKind::OffAtEnd => "off_at_end",
-        EvidenceKind::CrosshairOff => "crosshair_off",
-        EvidenceKind::DuelLength => "duel_length",
-        EvidenceKind::BlindLeft => "blind_left",
-        EvidenceKind::FlashedBy => "flashed_by",
-        EvidenceKind::UnusedGrenades => "unused_grenades",
-        EvidenceKind::UnusedValue => "unused_value",
-        EvidenceKind::Holding => "holding",
-    }
+    kind.into()
 }
 
 /// A measured value with its unit. Whole numbers only, so that a finding
@@ -225,7 +178,14 @@ pub struct Finding {
     pub flag: Flag,
     pub player: PlayerSlot,
     pub round: u16,
+    /// Where the event stands in the list its rule read it from. It orders
+    /// a round's flags and names a clip. It does not name the flag: a list
+    /// is numbered again at every decode.
     pub event: u16,
+    /// The tick of the event the flag is about: the kill, the grenade
+    /// going off, the first bullet. With the flag, the player and the
+    /// round it names the flag for good, so a verdict finds it again.
+    /// Another moment worth showing belongs in the evidence.
     pub tick: Tick,
     pub severity: f32,
     pub evidence: Vec<Evidence>,

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
     FileSeen, Flag, FlagMark, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
-    JobState, MatchId, MatchRow, PlayerLine, Problem, Reason, Score, Side, SteamId, Team,
+    JobState, MatchId, MatchRow, PlayerLine, Problem, Reason, Score, Side, SteamId, Team, Tick,
     UnixMillis,
 };
 
@@ -218,6 +218,7 @@ fn mark((id, steam_id): (u8, u64), flag: Flag, round: u16) -> FlagMark {
         flag,
         round,
         event: round + 1,
+        tick: Tick(i32::from(round) * 6_400),
         side: if round.is_multiple_of(2) {
             Side::T
         } else {
@@ -283,7 +284,7 @@ fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
     drop(index);
     let newer = rusqlite::Connection::open(&file).expect("the file opens");
     newer
-        .execute_batch("PRAGMA user_version = 5;")
+        .execute_batch("PRAGMA user_version = 6;")
         .expect("made an index of the next version");
     drop(newer);
     let Err(error) = open_index(&file) else {
@@ -296,7 +297,90 @@ fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
     );
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM jobs"),
-        (5, 1),
+        (6, 1),
         "the file keeps its version and its job"
+    );
+}
+
+/// What version 4 kept of a mark: no tick. Its other tables are today's.
+const MARKS_OF_VERSION_4: &str = "
+    DROP TABLE flag_marks;
+    CREATE TABLE flag_marks (
+        match_id TEXT NOT NULL,
+        steam_id INTEGER NOT NULL,
+        flag TEXT NOT NULL,
+        round INTEGER NOT NULL,
+        event INTEGER NOT NULL,
+        side INTEGER NOT NULL,
+        place TEXT NOT NULL
+    ) STRICT;
+    INSERT INTO flag_marks VALUES ('01', 7, 'whiffed_duel', 2, 3, 0, 'Spot 2');
+    PRAGMA user_version = 4;
+";
+
+fn waiting_job() -> JobRow {
+    JobRow {
+        id: JobId(1),
+        demo: PathBuf::from("replays/match.dem"),
+        state: JobState::Queued,
+        origin: JobOrigin::Found,
+    }
+}
+
+fn taken_file() -> FileSeen {
+    FileSeen {
+        path: PathBuf::from("replays/match.dem"),
+        size: 40_000_000,
+        changed_ms: 1_766_000_000_000,
+    }
+}
+
+/// A match, a job, a taken file and a mark, as version 4 left them.
+fn index_of_version_4() -> PathBuf {
+    let file = index_file("version_4");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    index.put_job(&waiting_job()).expect("written");
+    index.put_taken_file(&taken_file()).expect("written");
+    drop(index);
+    let old = rusqlite::Connection::open(&file).expect("the file opens");
+    old.execute_batch(MARKS_OF_VERSION_4)
+        .expect("made an index as version 4 left it");
+    file
+}
+
+#[test]
+fn an_index_of_the_version_before_keeps_what_only_it_holds_and_has_every_match_indexed_again() {
+    let file = index_of_version_4();
+    let index = open(&file);
+    let to_index_again = MatchRow {
+        manifest_digest: String::new(),
+        ..row(1, 100)
+    };
+    assert_eq!(
+        index.matches(),
+        Ok(vec![to_index_again]),
+        "the match keeps the day it was added, and its blank digest has it indexed again"
+    );
+    assert_eq!(index.jobs(), Ok(vec![waiting_job()]), "the job still waits");
+    assert_eq!(
+        index.taken_files(),
+        Ok(vec![taken_file()]),
+        "the file is taken"
+    );
+    assert_eq!(
+        index.marks_of(SteamId(7)),
+        Ok(Vec::new()),
+        "a mark with no tick is not kept: indexing the match again writes its marks"
+    );
+    let with_tick = mark((1, 7), Flag::WhiffedDuel, 2);
+    index
+        .put_marks(MatchId([1; 32]), std::slice::from_ref(&with_tick))
+        .expect("the new table takes a mark with its tick");
+    assert_eq!(index.marks_of(SteamId(7)), Ok(vec![with_tick]));
+    assert_eq!(
+        version_and_count(&file, "SELECT count(*) FROM matches"),
+        (5, 1),
+        "the file is of today's version"
     );
 }

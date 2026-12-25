@@ -53,6 +53,9 @@ The app is a pipeline, and every feature fits into it rather than beside it.
 - Inside the engine, modules depend in one order, lowest first, as `lib.rs`
   lists them: types and constants, plumbing (problems, words, log), the
   driver traits, domain modules, the planners, then the entries. Why: no cycle.
+- The engine's `lib.rs` offers each module whole (`pub use module::*;`), so
+  `pub` on an item is what offers it and `pub(crate)` is what keeps it in.
+  Why: a second list of every name was the file every change met in.
 - **A trait waits for its second implementation.** Two exceptions: a seam a
   shell injects at its edge (a driver), so a test double plugs in at one
   place, and `Rule`, which is a trait from the first rule because the rule
@@ -286,17 +289,17 @@ More:
 | A foreign library | A driver crate that alone depends on it, and a row in the layer test's table | The layer test |
 | A limit that depends on the PC | One field of the resource plan, worked out in `plan_resources` | The planner's tests on a small PC, a large one, and one short of memory |
 | A constant | In the crate's `constants.rs`, with its why | The compiler: an unread constant is a warning, and a warning fails the build |
-| A fixture demo | One row in `crates/xtask/src/fixtures.rs` with its SHA-256 | The download checks the digest |
+| A fixture demo | One row in `crates/xtask/src/fixtures.rs` with its SHA-256, and what the rules find in it as a file in `fixtures/pinned`, which the fixture test prints | The download checks the digest, and the fixture test holds the file on Windows and on Linux |
 | A stored table | Its `TableSpec` in the engine, its two functions under it, one entry where the bundle's tables are listed and one where they are read | The import's read-back: a table that does not read back as it was built is never committed |
 | A column | One line in the table's `TableSpec` and one in each of its two functions, in the same place in all three. Bump `SCHEMA_VERSION` if an older reader could not follow | The same read-back, and the driver refuses a table that does not hold its declared columns |
 | A check of the gate | One `GateCheck` variant and the function that fails with it, called from `check_facts` | A test that builds the smallest demo that fails it |
 | A user action | One that only changes a kept file: see "A setting". Any other: an `<Action>Controller` in its feature crate with its job beside it, one `StoreRequest` and the `StoreEvent` it answers with in the app's store thread, and a handler that only sends the request | The feature's tests against stores kept in memory |
 | A map | One row of the engine's projection table, from the game's overview file | A test that a known position lands on its pixel |
-| A rule | A `rules/<key>.rs` in the engine (and a line in `rules/mod.rs`) with its `RuleSpec` (key, version, tables it reads, flags, thresholds each with its why, metrics) and its `run`, one line in `RULES`, its flags in `Flag` with a weight each, its words, and its scenarios in the engine's `tests/rules.rs`. Bump the `version` in its spec when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words |
+| A rule | A `rules/<key>.rs` in the engine with its `RuleSpec` (key, version, tables it reads, thresholds each with its why, metrics, and each flag as a `FlagSpec`: a mistake with its topic and weight, or a highlight) and its `run`, one line in `RULES` in `rules/mod.rs`, its flags in `Flag`, its words, its scenarios in the engine's `tests/rules.rs`, and its line in each file of `fixtures/pinned`. Bump the `version` in its spec when it would flag a match differently | Tests: every rule has a scenario it flags, one it does not and one on each side of every threshold; every flag belongs to one rule; every rule, flag, threshold and kind of evidence has its words; a rule that finds something else in a fixture demo at the version it had fails the fixture test |
 | A metric | One `MetricKind` variant with its key and its name in the words, named in its rule's `metrics()` and counted in its `measure()` as a part of a whole | Tests: every kind belongs to one rule, every rule measures only what it declares, every kind has its words |
 | A gun, or a patch that changes one | One line of `data/weapons.toml` in the engine, in the newest block, or a new block with the build it holds `since` | The weapon table's test |
 | A clip trigger | One line in `TRIGGERS` in the engine's `clips.rs`, with its key and what it follows, and its name in the words | Tests: every trigger has its own key and its words, and a rule in the list raises the flag it follows |
-| A kind of evidence | One `EvidenceKind` variant, its key, and its sentence around `{value}` (and `{limit}`) | The same words test |
+| A kind of evidence | One `EvidenceKind` variant, its sentence around `{value}` (and `{limit}`) under its name in snake case, and the label of its tile under `tile_<key>` | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads. If the user changes it in the app, one `SettingsChange` arm and its line in `Settings::change`, sent as `StoreRequest::ChangeSettings` | The settings driver's test, and the engine's `user_data` tests against a file kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
 | A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `AppCommand` and its arm in `run` | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys |
@@ -406,7 +409,8 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | grenade effect | | A flash or HE grenade that went off, with whom it blinded or hurt |
 | rule | | Pure code that reads one match's facts and model and returns findings. One line of the rule list |
 | flag | flag | What a finding says happened. Each belongs to one rule; its key is never renamed |
-| finding | flag (one of them) | One flagged moment for one player: flag, round, the event it hangs on, tick, severity, evidence |
+| highlight | good play | A flag that says something went well. Kept apart from the mistakes from the rule run on: never queued, judged, counted or offered as a habit |
+| finding | flag (one of them) | One flagged moment for one player: flag, round, tick, severity, evidence. The flag, the player, the round and the tick of its event name it for good. Its place in a list (`event`) only orders it |
 | evidence | the sentences under a flag | A measured value behind a finding, with the threshold it was held against |
 | threshold | | A number a rule compares against, declared with its default, range and unit |
 | severity | the order of the queue | A flag's weight, raised in a round the player's team lost |
@@ -416,7 +420,7 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | engagement | fight | Every bullet two enemies meant for each other with no pause over three seconds, ended by one killing the other |
 | metric | the numbers over the queue | One count a rule makes for one player over a match, kept as a part of a whole |
 | aim view | Aim view | One fight seen from one of its players, tick by tick: crosshair error, speed, keys, spray, time to the first bullet. Built from one round, never stored |
-| judgment | right, wrong | The user's word on one flag, kept with the evidence it was made on, outside the library |
+| judgment | right, wrong | The user's word on one flag, kept with the evidence it was made on, outside the library. It names its flag as a finding is named, with the Steam ID for the player, so it finds the flag again after another decode |
 | weapon table | | Each gun's class and top speeds as a data file, keyed by game build |
 | clip | clip | A recording of some ticks of a demo through one player's eyes, kept as one video file named by match, player, round, kill and view |
 | trigger | | A kind of moment that gets clips without being asked: every death, or one flag |
