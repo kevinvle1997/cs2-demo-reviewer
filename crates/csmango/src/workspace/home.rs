@@ -46,6 +46,8 @@ struct Board<'a> {
     mistakes: Vec<MistakeCount>,
     habits: Vec<Habit>,
     progress: Option<FocusProgress>,
+    /// Read once a draw: reading the words parses the whole file.
+    words: Words,
 }
 
 impl<'a> Board<'a> {
@@ -72,6 +74,7 @@ impl<'a> Board<'a> {
             mistakes,
             habits,
             progress,
+            words: words_in(Language::English),
         }
     }
 }
@@ -227,14 +230,14 @@ impl Workspace {
         if board.habits.is_empty() {
             return None;
         }
-        let words = words_in(Language::English);
+        let words = &board.words;
         let rows = board
             .habits
             .iter()
             .take(HABITS_SHOWN)
             .enumerate()
             .map(|(at, habit)| {
-                let plan = focus_plan_for(habit.flag, Some(habit.spot.clone()), &words);
+                let plan = focus_plan_for(habit.flag, Some(habit.spot.clone()), words);
                 let focus = library.focus.clone();
                 let id = gpui_kit::SharedString::from(format!("home-habit-{at}"));
                 let work_on = style::small(style::ghost_button(id, "Work on this")).on_click(
@@ -244,7 +247,7 @@ impl Workspace {
                         workspace.show_screen(Screen::Focus, cx);
                     }),
                 );
-                habit_line(habit, &words, cx).child(work_on)
+                habit_line(habit, words, cx).child(work_on)
             });
         Some(
             tile(cx)
@@ -311,7 +314,7 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
     style::note(
         format!(
             "{}: your mistake {count} {times} in your last {} matches.",
-            flag_title(flag, &words_in(Language::English)),
+            flag_title(flag, &board.words),
             board.rates.len()
         ),
         cx,
@@ -634,7 +637,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
             cx,
         ));
     };
-    let words = words_in(Language::English);
+    let words = &board.words;
     let lines = board
         .mistakes
         .iter()
@@ -650,7 +653,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
                 Some(flag) => counted.flag == flag,
                 None => place == 0,
             };
-            kind_line(counted, &words, share, marked, cx)
+            kind_line(counted, words, share, marked, cx)
         });
     tile.child(label).children(lines)
 }

@@ -359,7 +359,6 @@ fn listen_to_the_store(
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         perf_watch::note_window(window, cx);
-        let scale = window.scale_factor();
         if self.screen == Screen::Settings {
             self.prepare_settings(window, cx);
         }
@@ -390,7 +389,7 @@ impl Render for Workspace {
                     .on_drop(move |dropped: &ExternalPaths, _, _| {
                         store.ask(StoreRequest::ImportDemos(dropped.paths().to_vec()));
                     })
-                    .child(self.library_screens(library, scale, cx))
+                    .child(self.library_screens(library, cx))
             }
         };
         window

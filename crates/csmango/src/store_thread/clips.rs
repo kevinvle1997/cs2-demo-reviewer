@@ -302,14 +302,8 @@ mod tests {
         std::fs::write(file, vec![0_u8; bytes]).expect("the temp folder is writable");
     }
 
-    #[test]
-    fn only_recorded_clips_in_the_clips_folder_are_listed_and_removed() {
-        let clips = folder("clips-kept");
-        let clip = clips.join("01fdf65659abd603_p0_r04_k1_own.mp4");
-        let note = clips.join("notes.txt");
-        write(&clip, 2_000);
-        write(&note, 10);
-        let kept = kept_clips(&clips);
+    fn assert_kept_is_the_clip_alone(clips: &Path, clip: &Path) {
+        let kept = kept_clips(clips);
         assert_eq!(
             kept.len(),
             1,
@@ -317,6 +311,16 @@ mod tests {
         );
         assert_eq!(kept[0].file, clip, "the listed clip is the recorded file");
         assert_eq!(kept[0].bytes, 2_000, "the listed clip has its size on disk");
+    }
+
+    #[test]
+    fn only_recorded_clips_in_the_clips_folder_are_listed_and_removed() {
+        let clips = folder("clips-kept");
+        let clip = clips.join("01fdf65659abd603_p0_r04_k1_own.mp4");
+        let note = clips.join("notes.txt");
+        write(&clip, 2_000);
+        write(&note, 10);
+        assert_kept_is_the_clip_alone(&clips, &clip);
 
         assert!(
             matches!(remove_clip(&note, &clips), Removed::Stayed),

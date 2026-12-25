@@ -79,6 +79,14 @@ impl Workspace {
         }
     }
 
+    /// The library a command acts on. A command runs only in a library
+    /// window: `run_shortcut` checks, and the palette and the sidebar are
+    /// made only there.
+    fn shown_library(&self) -> &Library {
+        self.library()
+            .expect("commands run only in a window that shows the library")
+    }
+
     fn live_scopes(&self) -> &'static [Scope] {
         if self.library().is_none() {
             return &[];
@@ -127,21 +135,15 @@ impl Workspace {
             AppCommand::OpenRow => self.open_row(cx),
             AppCommand::Playback(command) => self.play(command, cx),
             AppCommand::Players => self.toggle_players(cx),
-            AppCommand::Loop => {
-                if let Some(library) = self.library() {
-                    library.replay.update(cx, ReplayPanel::toggle_loop);
-                }
-            }
-            AppCommand::Zoom => {
-                if let Some(library) = self.library() {
-                    library.replay.update(cx, ReplayPanel::toggle_zoom);
-                }
-            }
-            AppCommand::Bookmark => {
-                if let Some(library) = self.library() {
-                    library.notes.read(cx).bookmark_here();
-                }
-            }
+            AppCommand::Loop => self
+                .shown_library()
+                .replay
+                .update(cx, ReplayPanel::toggle_loop),
+            AppCommand::Zoom => self
+                .shown_library()
+                .replay
+                .update(cx, ReplayPanel::toggle_zoom),
+            AppCommand::Bookmark => self.shown_library().notes.read(cx).bookmark_here(),
             AppCommand::Review(what) => self.run_in_review(what, cx),
             AppCommand::Clips(what) => self.run_in_clips(what, window, cx),
         }
@@ -166,8 +168,8 @@ impl Workspace {
     fn close_what_is_open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.is_some() {
             self.close_overlay(window, cx);
-        } else if let Some(library) = self.library() {
-            library
+        } else {
+            self.shown_library()
                 .replay
                 .update(cx, |replay, cx| replay.close_what_lies_over(window, cx));
         }
@@ -202,9 +204,7 @@ impl Workspace {
         if self.overlay.is_some() {
             self.close_overlay(window, cx);
         }
-        let Some(store) = self.library().map(|library| library.store.clone()) else {
-            return;
-        };
+        let store = self.shown_library().store.clone();
         let picked = cx.prompt_for_paths(PathPromptOptions {
             files: true,
             directories: false,
@@ -223,23 +223,19 @@ impl Workspace {
     }
 
     fn say_no_file_dialog(&mut self, cx: &mut Context<Self>) {
-        if let Some(library) = self.library() {
-            library.list.update(cx, |list, cx| {
-                list.show_sentence(NO_FILE_DIALOG.to_owned(), cx)
-            });
-        }
+        self.shown_library().list.update(cx, |list, cx| {
+            list.show_sentence(NO_FILE_DIALOG.to_owned(), cx)
+        });
     }
 
     fn open_match(&self, match_id: MatchId) {
-        if let Some(library) = self.library() {
-            library.store.ask(StoreRequest::OpenMatch(match_id));
-        }
+        self.shown_library()
+            .store
+            .ask(StoreRequest::OpenMatch(match_id));
     }
 
     fn step_row(&self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(library) = self.library() else {
-            return;
-        };
+        let library = self.shown_library();
         if self.screen == Screen::Deaths && library.replay.read(cx).full_clip_player(cx).is_some() {
             library
                 .clips
@@ -263,9 +259,7 @@ impl Workspace {
     }
 
     fn open_row(&self, cx: &mut Context<Self>) {
-        let Some(library) = self.library() else {
-            return;
-        };
+        let library = self.shown_library();
         match self.screen {
             Screen::Home => library.list.read(cx).open_up_next(cx),
             Screen::Matches => library.list.read(cx).open_highlighted(),
@@ -281,23 +275,19 @@ impl Workspace {
     }
 
     fn play(&self, command: PlaybackCommand, cx: &mut Context<Self>) {
-        if let Some(library) = self.library() {
-            library
-                .replay
-                .update(cx, |replay, cx| replay.command(command, cx));
-        }
+        self.shown_library()
+            .replay
+            .update(cx, |replay, cx| replay.command(command, cx));
     }
 
     fn toggle_players(&self, cx: &mut Context<Self>) {
-        if let Some(library) = self.library() {
-            library.replay.update(cx, ReplayPanel::toggle_players);
-        }
+        self.shown_library()
+            .replay
+            .update(cx, ReplayPanel::toggle_players);
     }
 
     fn run_in_review(&mut self, what: ReviewCommand, cx: &mut Context<Self>) {
-        let Some(review) = self.library().map(|library| library.review.clone()) else {
-            return;
-        };
+        let review = self.shown_library().review.clone();
         self.show_screen(Screen::Review, cx);
         match what {
             ReviewCommand::Judge(verdict) => {
@@ -321,9 +311,7 @@ impl Workspace {
     }
 
     fn run_in_clips(&mut self, what: ClipsCommand, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(library) = self.library() else {
-            return;
-        };
+        let library = self.shown_library();
         let (clips, replay) = (library.clips.clone(), library.replay.clone());
         if what == ClipsCommand::FullScreen {
             replay.update(cx, |replay, cx| replay.toggle_full_clips(window, cx));
@@ -338,9 +326,7 @@ impl Workspace {
     }
 
     fn palette_groups(&self, cx: &Context<Self>) -> Vec<PaletteGroup> {
-        let Some(library) = self.library() else {
-            return Vec::new();
-        };
+        let library = self.shown_library();
         let has_match = library.match_name(cx).is_some();
         let live = self.live_scopes();
         let group_of = |scope: Scope| {

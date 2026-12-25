@@ -70,9 +70,9 @@ impl Render for SidebarView {
             return div();
         };
         workspace.update(cx, |workspace, cx| {
-            let Some(library) = workspace.library() else {
-                return div();
-            };
+            let library = workspace
+                .library()
+                .expect("a sidebar is made only for a window that shows the library");
             style::row()
                 .size_full()
                 .child(workspace.rail(library, scale, cx))

@@ -286,29 +286,18 @@ impl ClipsPanel {
 
     fn head(&self, shown: &ClipsShown, deaths: usize, cx: &Context<Self>) -> Div {
         let recorded = shown.kept.iter().flatten().count();
-        let planned = shown.clips.plan.clips.len();
-        let clips = if recorded == 0 {
-            "no clips yet".to_owned()
-        } else {
-            format!("{recorded} of {planned} clips")
-        };
         let action = self.head_action(shown, cx);
         let trash = (recorded > 0 && !shown.recording).then(|| {
             style::small_icon_button("delete-match-clips", Ic::Trash, "Delete this match's clips")
                 .on_click(cx.listener(|panel, _, _, cx| panel.ask_to_delete(true, cx)))
         });
+        let counted = count_text(deaths, recorded, shown.clips.plan.clips.len());
         let line = style::row()
             .w_full()
             .px_4()
             .items_center()
             .justify_between()
-            .child(style::note(
-                format!(
-                    "{} \u{b7} {clips}",
-                    style::plural(deaths, "death", "deaths")
-                ),
-                cx,
-            ))
+            .child(style::note(counted, cx))
             .child(
                 style::row()
                     .gap_2()
@@ -692,6 +681,14 @@ pub(crate) fn has_recorded(line: &ClipLine, shown: &ClipsShown) -> bool {
 
 pub(crate) fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
     shown.kept.get(clip).copied().flatten().is_some()
+}
+
+fn count_text(deaths: usize, recorded: usize, planned: usize) -> String {
+    let deaths = style::plural(deaths, "death", "deaths");
+    if recorded == 0 {
+        return format!("{deaths} \u{b7} no clips yet");
+    }
+    format!("{deaths} \u{b7} {recorded} of {planned} clips")
 }
 
 fn deaths_in(lines: &[ClipLine]) -> usize {

@@ -9,7 +9,7 @@ use gpui_kit::{
 };
 
 use super::sidebar::PANEL_WIDTH;
-use super::{SETTINGS_PARTS, SettingsPart, WindowContent, Workspace};
+use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::panels::this_build;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
@@ -105,23 +105,28 @@ impl Workspace {
 
     /// The section list sits right beside the rail, where the open match's
     /// panel sits on other screens; the sections scroll in the space left.
-    pub(super) fn settings_screen(&self, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn settings_screen(&self, library: &Library, cx: &Context<Self>) -> AnyElement {
         let shown = self.settings.shown_parts();
         style::row()
             .size_full()
             .child(self.settings_nav(&shown, cx))
-            .child(self.settings_sections(&shown, cx))
+            .child(self.settings_sections(library, &shown, cx))
             .into_any_element()
     }
 
-    fn settings_sections(&self, shown: &[SettingsPart], cx: &Context<Self>) -> Stateful<Div> {
+    fn settings_sections(
+        &self,
+        library: &Library,
+        shown: &[SettingsPart],
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
         let tiles = self
             .settings
             .query
             .trim()
             .is_empty()
-            .then(|| self.overview_tiles(cx));
-        let sections = shown.iter().map(|part| self.section(*part, cx));
+            .then(|| self.overview_tiles(library, cx));
+        let sections = shown.iter().map(|part| self.section(library, *part, cx));
         let nothing = shown.is_empty().then(|| {
             style::note("No setting has that name.", cx)
                 .w_full()
@@ -185,10 +190,7 @@ impl Workspace {
             .children(items)
     }
 
-    fn overview_tiles(&self, cx: &Context<Self>) -> Div {
-        let WindowContent::Library(library) = &self.shows else {
-            return div();
-        };
+    fn overview_tiles(&self, library: &Library, cx: &Context<Self>) -> Div {
         let tiles = overview_facts(library, cx);
         let tiles = tiles.into_iter().map(|(id, label, value, said, part)| {
             overview_tile(id, label, value, said, cx).on_click(cx.listener(
@@ -206,33 +208,25 @@ impl Workspace {
             .children(tiles)
     }
 
-    fn section(&self, part: SettingsPart, cx: &Context<Self>) -> Div {
-        let Some(named) = SETTINGS_PARTS.iter().find(|named| named.part == part) else {
-            return div();
-        };
-        let body: AnyElement = match (part, &self.shows) {
-            (SettingsPart::Account, WindowContent::Library(library)) => {
-                self.account_group(library, cx).into_any_element()
-            }
-            (SettingsPart::Library, WindowContent::Library(library)) => {
-                library.folders.clone().into_any_element()
-            }
-            (SettingsPart::Clips, WindowContent::Library(library)) => {
-                library.recording.clone().into_any_element()
-            }
-            (SettingsPart::Thresholds, WindowContent::Library(library)) => {
-                library.thresholds.clone().into_any_element()
-            }
-            (SettingsPart::Appearance, _) => self.appearance(cx).into_any_element(),
-            (SettingsPart::ThisPc, _) => facts_card(cx)
+    fn section(&self, library: &Library, part: SettingsPart, cx: &Context<Self>) -> Div {
+        let named = SETTINGS_PARTS
+            .iter()
+            .find(|named| named.part == part)
+            .expect("every part shown is one of SETTINGS_PARTS");
+        let body: AnyElement = match part {
+            SettingsPart::Account => self.account_group(library, cx).into_any_element(),
+            SettingsPart::Library => library.folders.clone().into_any_element(),
+            SettingsPart::Clips => library.recording.clone().into_any_element(),
+            SettingsPart::Thresholds => library.thresholds.clone().into_any_element(),
+            SettingsPart::Appearance => self.appearance(cx).into_any_element(),
+            SettingsPart::ThisPc => facts_card(cx)
                 .child(self.machine.clone())
                 .into_any_element(),
-            (SettingsPart::Performance, _) => style::column()
+            SettingsPart::Performance => style::column()
                 .child(facts_card(cx).child(self.frames.clone()))
                 .child(self.reports.clone())
                 .into_any_element(),
-            (SettingsPart::Updates, _) => self.updates.clone().into_any_element(),
-            (_, WindowContent::Check(_)) => div().into_any_element(),
+            SettingsPart::Updates => self.updates.clone().into_any_element(),
         };
         let head = style::row()
             .gap_2p5()
@@ -248,7 +242,7 @@ impl Workspace {
             .child(body)
     }
 
-    fn account_group(&self, library: &super::Library, cx: &Context<Self>) -> Div {
+    fn account_group(&self, library: &Library, cx: &Context<Self>) -> Div {
         let settings = library.user.read(cx).settings();
         let group = style::settings_group(cx);
         let Some(me) = settings.my_steam_id else {
@@ -278,7 +272,7 @@ impl Workspace {
                         .gap_1()
                         .child(style::fact_name(name, cx))
                         .child(style::note(
-                            format!("{how} Stats and clips follow this player."),
+                            format!("{how}. Stats and clips follow this player."),
                             cx,
                         )),
                 )
@@ -315,22 +309,21 @@ fn who_i_am(settings: &Settings, me: SteamId) -> (String, &'static str) {
         .clone()
         .unwrap_or_else(|| format!("Steam ID {}", me.0));
     let how = match settings.me_found {
-        Some(MeFound::SteamSignIn) => "Your Steam account on this PC.",
-        Some(MeFound::InEveryMatch) => "The player in all your demos.",
-        None => "Picked with This is me.",
+        Some(MeFound::SteamSignIn) => "Your Steam account on this PC",
+        Some(MeFound::InEveryMatch) => "The player in all your demos",
+        None => "Picked with This is me",
     };
     (name, how)
 }
 
 type OverviewFact = (&'static str, &'static str, String, String, SettingsPart);
 
-fn overview_facts(library: &super::Library, cx: &App) -> [OverviewFact; 4] {
+fn overview_facts(library: &Library, cx: &App) -> [OverviewFact; 4] {
     let list = library.list.read(cx);
     let settings = library.user.read(cx).settings();
-    let (who, how) = match (settings.my_steam_id, &settings.me_name) {
-        (Some(_), Some(name)) => (name.clone(), "Found in Steam on this PC"),
-        (Some(id), None) => (format!("{}", id.0), "Picked with This is me"),
-        (None, _) => ("Not set".to_owned(), "Press This is me in Review"),
+    let (who, how) = match settings.my_steam_id {
+        Some(me) => who_i_am(settings, me),
+        None => ("Not set".to_owned(), "Press This is me in Review"),
     };
     let matches = list.matches().len();
     let folders = library.folders.read(cx).watched_count(cx);
