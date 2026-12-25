@@ -128,7 +128,7 @@ impl ClipClock {
         }
         let step = elapsed.as_secs_f64() * f64::from(self.frames_per_second) * self.speed.share();
         let last = frames.held.saturating_sub(1) as f64;
-        self.position = (self.position + step).min(last.max(0.0));
+        self.position = (self.position + step).min(last);
         if frames.complete && self.position >= last {
             self.playing = false;
         }
@@ -152,7 +152,7 @@ impl ClipClock {
         let now = self.frame(frames.held) as f64;
         let last = frames.held.saturating_sub(1) as f64;
         self.position = if forwards {
-            (now + 1.0).min(last.max(0.0))
+            (now + 1.0).min(last)
         } else {
             (now - 1.0).max(0.0)
         };

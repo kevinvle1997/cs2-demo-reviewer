@@ -1,8 +1,8 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    DrawList, LabelBox, PanelSize, RadarPos, ScreenPos, Side, TestScene, fill_draw_list,
-    screen_pos, stack_labels, view_fitting,
+    DrawList, LabelBox, PanelSize, RadarBox, RadarPos, ScreenPos, Side, TestScene, fill_draw_list,
+    screen_pos, stack_labels, view_fitting, view_focusing,
 };
 
 #[test]
@@ -123,4 +123,27 @@ fn labels_that_only_touch_are_left_where_they_are() {
     let before = labels;
     stack_labels(&mut labels, 3.0);
     assert_eq!(labels, before, "side by side and one under the other");
+}
+
+#[test]
+fn a_zoomed_view_frames_the_box_and_never_shrinks_the_map() {
+    let panel = PanelSize {
+        width: 1000.0,
+        height: 1000.0,
+    };
+    let small = RadarBox {
+        min: RadarPos { x: 400.0, y: 400.0 },
+        max: RadarPos { x: 500.0, y: 500.0 },
+    };
+    let view = view_focusing(panel, small, 2.5);
+    let fitted = view_fitting(panel);
+    assert!(
+        (view.scale - fitted.scale * 2.5).abs() < 1e-4,
+        "the zoom is capped at 2.5 times the fitted view"
+    );
+    let center = screen_pos(RadarPos { x: 450.0, y: 450.0 }, &view);
+    assert!(
+        (center.x - 500.0).abs() < 1e-3 && (center.y - 500.0).abs() < 1e-3,
+        "the box's middle is the panel's middle"
+    );
 }

@@ -52,7 +52,7 @@ impl Rule for CounterStrafe {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[accurate, share] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let lost = input.model.lost_duels();
         lost.filter_map(|duel| moving_in(input.model, &duel, (accurate, share)))
@@ -60,13 +60,13 @@ impl Rule for CounterStrafe {
     }
 
     fn measure(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Metric> {
-        let Some(accurate) = limits.first() else {
-            return Vec::new();
+        let &[accurate, _] = limits else {
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let shots = input.model.shots.iter();
         metric_per_player(
             MetricKind::AccurateSpeedShots,
-            shots.map(|shot| (shot.shooter, !shot.moving(*accurate))),
+            shots.map(|shot| (shot.shooter, !shot.moving(accurate))),
         )
     }
 }

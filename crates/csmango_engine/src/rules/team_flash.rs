@@ -42,7 +42,7 @@ impl Rule for TeamFlash {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[long] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let flashes = input.model.grenades.iter();
         flashes

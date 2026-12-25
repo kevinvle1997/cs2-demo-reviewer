@@ -45,7 +45,7 @@ impl Rule for NoEffectUtility {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[long, hurt] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let grenades = input.model.grenades.iter();
         grenades

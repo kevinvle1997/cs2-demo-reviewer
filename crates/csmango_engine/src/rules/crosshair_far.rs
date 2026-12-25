@@ -41,7 +41,7 @@ impl Rule for CrosshairFar {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[far] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let lost = input.model.lost_duels();
         lost.filter_map(|duel| far_off(&duel, far)).collect()

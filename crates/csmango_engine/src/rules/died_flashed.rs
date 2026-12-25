@@ -41,7 +41,7 @@ impl Rule for DiedFlashed {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[least] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let blinds = &input.facts.events.blinds;
         let deaths = input.model.deaths.iter();

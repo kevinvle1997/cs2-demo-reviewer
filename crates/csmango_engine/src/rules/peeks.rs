@@ -64,11 +64,16 @@ static SPEC: RuleSpec = RuleSpec {
 /// The peek thresholds as tuned: what the Peeks screen and the clips of
 /// peeks read peeks with, so that they find the peeks the counts count.
 pub fn peek_limits(tuning: &Tuning) -> PeekLimits {
-    let limits = rule_limits(&Peeks, tuning);
-    let value = |at: usize, default: f32| limits.get(at).copied().unwrap_or(default);
+    peek_limits_of(&rule_limits(&Peeks, tuning))
+}
+
+fn peek_limits_of(limits: &[f32]) -> PeekLimits {
+    let &[wide_units, back_seconds] = limits else {
+        unreachable!("rule_limits gives one limit per declared threshold");
+    };
     PeekLimits {
-        wide_units: value(0, WIDE_SWING_UNITS),
-        back_seconds: value(1, JIGGLE_BACK_SECONDS),
+        wide_units,
+        back_seconds,
     }
 }
 
@@ -82,15 +87,7 @@ impl Rule for Peeks {
     }
 
     fn measure(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Metric> {
-        let &[wide_units, back_seconds] = limits else {
-            return Vec::new();
-        };
-        let limits = PeekLimits {
-            wide_units,
-            back_seconds,
-        };
-
-        let peeks = match_peeks(input.facts, input.model, limits);
+        let peeks = match_peeks(input.facts, input.model, peek_limits_of(limits));
         PEEK_KINDS
             .into_iter()
             .flat_map(|kind| kind_metrics(&peeks, kind))

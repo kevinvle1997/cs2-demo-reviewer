@@ -59,7 +59,7 @@ impl Rule for SprayControl {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[long, on_target, drift] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let limits = Limits {
             long,

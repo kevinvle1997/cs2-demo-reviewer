@@ -11,22 +11,15 @@ use crate::types::SteamId;
 use crate::watch::{WatchChange, WatchSettings, watch_changed};
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
-    #[serde(default)]
     pub my_steam_id: Option<SteamId>,
-    #[serde(default)]
     pub me_found: Option<MeFound>,
-    #[serde(default)]
     pub me_name: Option<String>,
-    #[serde(default)]
     pub me_guess_off: bool,
-    #[serde(default)]
     pub clips: ClipSettings,
-    #[serde(default)]
     pub thresholds: Tuning,
-    #[serde(default)]
     pub watch: WatchSettings,
-    #[serde(default)]
     pub look: Look,
 }
 

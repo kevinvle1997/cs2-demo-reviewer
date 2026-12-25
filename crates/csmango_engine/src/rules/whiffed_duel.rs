@@ -36,7 +36,7 @@ impl Rule for WhiffedDuel {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[enough] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let lost = input.model.lost_duels();
         lost.filter_map(|duel| whiffed(&duel, enough)).collect()

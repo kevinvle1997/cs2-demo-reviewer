@@ -53,8 +53,8 @@ impl MatchId {
         }
         let mut id = [0; 32];
         for (byte, pair) in id.iter_mut().zip(hex.as_bytes().chunks(2)) {
-            let pair = std::str::from_utf8(pair).ok()?;
-            *byte = u8::from_str_radix(pair, 16).ok()?;
+            let pair = std::str::from_utf8(pair).expect("checked as ASCII hex above");
+            *byte = u8::from_str_radix(pair, 16).expect("checked as ASCII hex above");
         }
         Some(Self(id))
     }

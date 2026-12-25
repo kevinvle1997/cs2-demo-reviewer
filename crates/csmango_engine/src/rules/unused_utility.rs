@@ -48,7 +48,7 @@ impl Rule for UnusedUtility {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[least] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let deaths = input.model.deaths.iter();
         deaths
@@ -75,7 +75,7 @@ fn unused_at(input: &RuleInput<'_>, death: &Death) -> Unused {
         let mine: Vec<&PurchaseFact> = bought
             .iter()
             .filter(|buy| buy.buyer == death.victim)
-            .filter(|buy| grenade_bought(&buy.item) == Some(kind))
+            .filter(|buy| grenade_named(&buy.item) == Some(kind))
             .copied()
             .collect();
         let used = thrown_before(thrown, death, kind);
@@ -103,7 +103,7 @@ fn carried(kind: GrenadeKind) -> usize {
     }
 }
 
-pub(crate) fn grenade_bought(item: &str) -> Option<GrenadeKind> {
+pub(crate) fn grenade_named(item: &str) -> Option<GrenadeKind> {
     match item {
         "Flashbang" => Some(GrenadeKind::Flash),
         "High Explosive Grenade" => Some(GrenadeKind::He),

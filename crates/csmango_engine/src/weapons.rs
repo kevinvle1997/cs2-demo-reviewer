@@ -70,9 +70,8 @@ impl WeaponTable {
 }
 
 pub fn weapon_table(build: GameBuild) -> WeaponTable {
-    let Ok(file) = toml::from_str::<WeaponsFile>(WEAPONS_FILE) else {
-        return WeaponTable::default();
-    };
+    let file: WeaponsFile = toml::from_str(WEAPONS_FILE)
+        .expect("the weapon table is our own file, checked by its test");
     let fitting = file
         .builds
         .into_iter()

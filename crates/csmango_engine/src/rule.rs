@@ -4,7 +4,6 @@ use crate::metric::{Metric, MetricKind};
 use crate::model::{Death, MatchModel};
 use crate::table::TableSpec;
 
-/// What a threshold is measured in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unit {
     Seconds,

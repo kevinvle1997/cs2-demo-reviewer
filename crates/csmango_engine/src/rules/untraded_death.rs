@@ -51,7 +51,7 @@ impl Rule for UntradedDeath {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[window, far] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let deaths = input.model.deaths.iter();
         deaths
