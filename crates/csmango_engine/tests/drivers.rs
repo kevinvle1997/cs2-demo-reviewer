@@ -1,9 +1,10 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use csmango_engine::{
     Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild,
-    MachineDriver, MachineFacts, Problem, Reason, check_demo_size, demo_header, demo_outline,
-    read_machine,
+    MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_header,
+    demo_outline, read_machine,
 };
 
 struct FailingDemoDriver {
@@ -81,6 +82,13 @@ impl MachineDriver for FixedMachine {
             memory_total: Bytes(16 * Bytes::GIGABYTE),
             memory_free: Bytes(12 * Bytes::GIGABYTE),
             disk_free: Bytes(300 * Bytes::GIGABYTE),
+        })
+    }
+
+    fn program_use(&self) -> Result<ProgramUse, DriverError> {
+        Ok(ProgramUse {
+            memory: Bytes(300 * Bytes::MEGABYTE),
+            cpu_time: Duration::from_secs(2),
         })
     }
 }

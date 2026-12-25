@@ -1,5 +1,6 @@
 use std::ffi::OsString;
-use std::io::{BufRead, BufReader};
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
@@ -8,31 +9,48 @@ use std::time::Duration;
 
 use csmango_engine::{DriverError, Reason, RunningWorker, WorkerDriver, WorkerEvent};
 
-pub fn open_worker_driver(program: &Path) -> Box<dyn WorkerDriver> {
+/// How a log line the worker writes begins: `write_log_line` puts the time
+/// first. Anything else it prints, such as a panic's text, may hold a path
+/// and never reaches the log.
+const LOG_LINE_START: &str = "{\"at_ms\":";
+
+/// `log_to` is the app's log file: the worker's own log lines are added to
+/// it as they come, so an import's timings sit beside the app's.
+pub fn open_worker_driver(program: &Path, log_to: Option<&Path>) -> Box<dyn WorkerDriver> {
     Box::new(WorkerProgram {
         program: program.to_owned(),
+        log_to: log_to.map(Path::to_owned),
     })
 }
 
 struct WorkerProgram {
     program: PathBuf,
+    log_to: Option<PathBuf>,
 }
 
 impl WorkerDriver for WorkerProgram {
     fn start(&self, arguments: &[OsString]) -> Result<Box<dyn RunningWorker>, DriverError> {
         let mut command = Command::new(&self.program);
-        // Only its lines are read. What it logs is not kept yet. Its input
-        // is a pipe nothing is written to: the worker watches it close.
+        // Its input is a pipe nothing is written to: the worker watches it
+        // close.
+        let logged = if self.log_to.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        };
         command
             .args(arguments)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(logged);
         in_the_background(&mut command);
         let mut child = command.spawn().map_err(|error| not_started(self, &error))?;
         let said = child.stdout.take().expect("the worker's output is piped");
         let (send, lines) = channel();
         thread::spawn(move || pass_lines_on(said, &send));
+        if let (Some(log_to), Some(logged)) = (self.log_to.clone(), child.stderr.take()) {
+            thread::spawn(move || keep_log_lines(logged, &log_to));
+        }
         Ok(Box::new(WorkerProcess {
             held_open: child.stdin.take(),
             child,
@@ -110,6 +128,24 @@ fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
         if nobody_listens {
             return;
         }
+    }
+}
+
+fn keep_log_lines(logged: impl Read, log_to: &Path) {
+    for line in BufReader::new(logged).lines() {
+        let Ok(line) = line else {
+            return;
+        };
+        if !line.starts_with(LOG_LINE_START) {
+            continue;
+        }
+        // A line that cannot be kept has nowhere to be reported, and the
+        // import works the same without it.
+        let _unkept = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(log_to)
+            .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()));
     }
 }
 

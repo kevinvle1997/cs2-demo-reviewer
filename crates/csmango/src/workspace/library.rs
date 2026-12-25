@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, SteamId, map_title, score};
 use csmango_feature_clips::ClipSpace;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
@@ -218,6 +220,25 @@ pub(super) fn open_library(
     Box::new(library)
 }
 
+/// Well inside the 200 ms GPUI waits for quit handlers, and far longer
+/// than logging a few lines takes.
+const STORE_SUMS_WITHIN: Duration = Duration::from_millis(50);
+
+/// The store's last minutes of timings would go with the app. It is asked
+/// to log them, and given a moment to.
+fn sum_store_times_on_quit(store: StoreHandle, cx: &Context<Workspace>) {
+    // The app's own hook, not the workspace's: the window and its
+    // workspace are gone by the time the app quits.
+    App::on_app_quit(cx, move |cx| {
+        store.ask(StoreRequest::SumTimes);
+        let waited = cx.background_executor().timer(STORE_SUMS_WITHIN);
+        async move {
+            waited.await;
+        }
+    })
+    .detach();
+}
+
 fn open_library_panels(
     frame_loop: &Entity<FrameLoop>,
     window: &Window,
@@ -225,6 +246,7 @@ fn open_library_panels(
 ) -> Library {
     let (store, told) = start_store_thread();
     listen_to_the_store(told, window, cx);
+    sum_store_times_on_quit(store.clone(), cx);
     let user = cx.new(|_| UserState::default());
     let replay = cx.new(|cx| ReplayPanel::new(frame_loop.clone(), user.clone(), store.clone(), cx));
     let list = cx.new(|cx| LibraryPanel::new(user.clone(), store.clone(), cx));

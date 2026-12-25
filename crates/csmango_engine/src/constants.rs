@@ -266,3 +266,55 @@ pub(crate) const PEEK_FIGHT_TICKS: i32 = 64;
 /// What the peek thresholds start at.
 pub(crate) const WIDE_SWING_UNITS: f32 = 80.0;
 pub(crate) const JIGGLE_BACK_SECONDS: f32 = 0.75;
+
+/// Times kept a kind for its percentiles over one period: 6 minutes of
+/// frames at 240 Hz, about 400 KB. Past it only the count, total and worst
+/// are kept.
+pub(crate) const TIMES_KEPT_PER_KIND: usize = 100_000;
+
+/// A freeze this long is one a user feels: a click that does nothing for a
+/// tenth of a second reads as lag.
+pub(crate) const HANG_WORTH_A_LOOK: Duration = Duration::from_millis(100);
+
+/// How many freezes and causes the report lists, longest first.
+pub(crate) const HANGS_LISTED: usize = 15;
+
+/// One frame in ten waiting this long after a click or a store reply feels
+/// slow, though no single piece of work froze the window.
+pub(crate) const FRAME_WAIT_SLOW: Duration = Duration::from_millis(100);
+
+/// A request this slow keeps the user looking at an old screen: opening a
+/// match or a round should feel immediate.
+pub(crate) const STORE_REQUEST_SLOW: Duration = Duration::from_millis(250);
+
+/// The store answers one request at a time; a request waiting this long sat
+/// behind another one.
+pub(crate) const STORE_WAIT_SLOW: Duration = Duration::from_millis(100);
+
+/// The clip player shows 30 frames a second, so a frame that takes longer
+/// than one of them to decode drops the next.
+pub(crate) const CLIP_DECODE_SLOW: Duration = Duration::from_millis(33);
+
+/// The wait after N or a click on a clip before it moves.
+pub(crate) const CLIP_FIRST_FRAME_SLOW: Duration = Duration::from_millis(300);
+
+/// The window should be up well inside the time a user waits for a desktop
+/// app; 0.5 s was measured on the cloud box.
+pub(crate) const FIRST_FRAME_SLOW: Duration = Duration::from_millis(1500);
+
+/// 290 MB was measured with one match open. Past this the app is holding
+/// more than the minimum PC can spare beside CS2.
+pub(crate) const MEMORY_HIGH_MB: f64 = 1500.0;
+
+/// An app nobody is using should be close to asleep: idle drawing was
+/// measured at no frames, and 0.6% of a core with a replay paused.
+pub(crate) const IDLE_CPU_PERCENT_HIGH: f64 = 2.0;
+
+/// Imports ran 2.5 to 3.4 s per 100 MB on the 4-core cloud box after the
+/// speed-ups. Ten seconds is several times that on any PC that runs CS2.
+pub(crate) const IMPORT_SLOW_PER_100_MB: Duration = Duration::from_secs(10);
+
+/// A screen's slow end is judged only over this many frames: with fewer,
+/// the 99th percentile is one or two unlucky frames, such as the first
+/// after a screen change.
+pub(crate) const FRAMES_FOR_A_VERDICT: f64 = 100.0;

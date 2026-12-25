@@ -15,6 +15,7 @@ mod problem;
 mod words;
 
 mod log;
+mod timings;
 
 mod jobs;
 
@@ -77,6 +78,7 @@ mod recorder_setup;
 mod recording;
 
 mod check;
+mod perf_report;
 
 mod engine;
 mod import;
@@ -160,7 +162,10 @@ pub use jobs::{
 pub use judgment::{Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict};
 pub use kept::{change_kept, read_kept, save_kept};
 pub use list_place::{ListStep, place_after};
-pub use log::{Level, LogEvent, Outcome, UnixMillis, level, outcome, write_log_line};
+pub use log::{
+    Hang, HangCause, HangCauseKind, Level, LogEvent, Outcome, UnixMillis, level, micros, outcome,
+    times_measured, write_log_line,
+};
 pub use look::{FontChoice, Look, ThemeChoice};
 pub use machine::MachineFacts;
 pub use maps::{
@@ -176,6 +181,9 @@ pub use notes::{Moment, NoteChange, Notes};
 pub use packed::{DemoPacking, packing_of};
 pub use peeks::{
     Peek, PeekFight, PeekKind, PeekLimits, PeekOutcome, PlayerPeeks, match_peeks, player_peeks,
+};
+pub use perf_report::{
+    PerfReport, perf_report, perf_report_file_name, utc_minute, write_perf_report,
 };
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
@@ -220,6 +228,7 @@ pub use steam_account::{
 pub use table::{
     Column, ColumnKind, ColumnSpec, Damage, Packing, RowGroup, StoredTable, TableSpec,
 };
+pub use timings::{ProgramUse, TimeTaken, TimeTally, Timed, TimesSummary};
 pub use tuning::{ThresholdOf, ThresholdRow, Tuning, UNTUNED, rule_limits, threshold_rows};
 pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick};
 pub use video::{

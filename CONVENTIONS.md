@@ -345,6 +345,8 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | `Problem` | | A failure the user is told about, by a stable key |
 | words file | | The catalog of user-facing sentences, by key |
 | `LogEvent` | | One kind of line the app can log |
+| time tally | | Times measured since the last summary, by what they were spent on and of which screen or request. Summed into the log every 5 minutes |
+| performance report | performance report | Markdown written from the log since the last report: what is worth a look, then each area's numbers |
 | machine facts | This PC | What the OS driver reports: threads, memory, free disk |
 | resource plan | What CsMango will use | Every limit worked out from the machine facts |
 | frame cost | frame time | UI-thread time spent drawing one frame |

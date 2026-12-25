@@ -11,7 +11,7 @@ use csmango_feature_import::{
 };
 use csmango_feature_library::list_match;
 
-use crate::log_file::append_log;
+use crate::log_file::{append_log, log_file_of};
 
 use super::{Store, StoreEvent, StoreMessage, WORKER_PROGRAM, now};
 
@@ -110,6 +110,7 @@ impl Store {
         PlacesForWorker {
             library: self.library_folder.clone(),
             settings: settings_file(&self.data_folder),
+            log: log_file_of(&self.data_folder),
         }
     }
 }
@@ -117,6 +118,7 @@ impl Store {
 pub(super) struct PlacesForWorker {
     library: PathBuf,
     settings: PathBuf,
+    pub(super) log: PathBuf,
 }
 
 impl PlacesForWorker {
@@ -134,7 +136,7 @@ fn run_job_and_report(
     started: Instant,
     work: &Sender<StoreMessage>,
 ) {
-    let worker = open_worker_driver(&worker_program());
+    let worker = open_worker_driver(&worker_program(), Some(&places.log));
     let run = JobRun {
         worker: worker.as_ref(),
         places: places.places(),

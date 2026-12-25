@@ -9,6 +9,8 @@ mod log_file;
 mod machine_reading;
 mod palette;
 mod panels;
+mod perf_reports;
+mod perf_watch;
 mod radar_image;
 mod store_thread;
 mod style;
@@ -17,6 +19,7 @@ mod workspace;
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::time::Instant;
 
 use csmango_driver_os::{PixelMode, draw_at_screen_pixels};
 use gpui_kit::{
@@ -49,6 +52,7 @@ fn launch(pixels: PixelMode) -> Launch {
 }
 
 fn main() {
+    let launched = Instant::now();
     // Before anything opens a window: Windows decides here whether it draws
     // the window itself at full sharpness or stretches a 100% drawing.
     let pixels = draw_at_screen_pixels();
@@ -61,6 +65,7 @@ fn main() {
             style::install_themes(cx);
             keys::bind_keys(cx);
             gpui_kit::set_trace_enabled(true);
+            perf_watch::start_perf_watch(launched, cx);
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
                     cx.quit();

@@ -10,6 +10,7 @@ use crate::jobs::{JobId, JobRow};
 use crate::machine::MachineFacts;
 use crate::problem::Problem;
 use crate::table::{RowGroup, StoredTable, TableSpec};
+use crate::timings::ProgramUse;
 use crate::types::{Bytes, MatchId, SteamId};
 use crate::watch::FileSeen;
 
@@ -131,6 +132,7 @@ pub trait FolderDriver {
 pub trait MachineDriver {
     fn data_folder(&self) -> Result<PathBuf, DriverError>;
     fn facts(&self, folder: &Path) -> Result<MachineFacts, DriverError>;
+    fn program_use(&self) -> Result<ProgramUse, DriverError>;
 }
 
 pub trait SettingsDriver {

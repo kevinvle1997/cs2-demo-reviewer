@@ -1,7 +1,12 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{Bytes, DriverError, MachineDriver, MachineFacts, Reason};
-use sysinfo::{CpuRefreshKind, Disk, DiskRefreshKind, Disks, System};
+use std::time::Duration;
+
+use csmango_engine::{Bytes, DriverError, MachineDriver, MachineFacts, ProgramUse, Reason};
+use sysinfo::{
+    CpuRefreshKind, Disk, DiskRefreshKind, Disks, ProcessRefreshKind, ProcessesToUpdate, System,
+    get_current_pid,
+};
 
 const DATA_FOLDER_NAME: &str = "CsMango";
 
@@ -35,6 +40,23 @@ impl MachineDriver for OsMachineDriver {
             memory_total: Bytes(system.total_memory()),
             memory_free: Bytes(system.available_memory()),
             disk_free: Bytes(disk.available_space()),
+        })
+    }
+
+    fn program_use(&self) -> Result<ProgramUse, DriverError> {
+        let this = get_current_pid().map_err(unclaimed)?;
+        let mut system = System::new().map_err(unclaimed)?;
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[this]),
+            false,
+            ProcessRefreshKind::nothing().with_memory().with_cpu(),
+        );
+        let process = system.process(this).ok_or(DriverError {
+            reason: Reason::Unclaimed("this program is not in the process list".to_owned()),
+        })?;
+        Ok(ProgramUse {
+            memory: Bytes(process.memory()),
+            cpu_time: Duration::from_millis(process.accumulated_cpu_time()),
         })
     }
 }

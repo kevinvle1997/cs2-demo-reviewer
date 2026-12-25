@@ -227,9 +227,10 @@ impl Workspace {
             (SettingsPart::ThisPc, _) => facts_card(cx)
                 .child(self.machine.clone())
                 .into_any_element(),
-            (SettingsPart::Performance, _) => {
-                facts_card(cx).child(self.frames.clone()).into_any_element()
-            }
+            (SettingsPart::Performance, _) => style::column()
+                .child(facts_card(cx).child(self.frames.clone()))
+                .child(self.reports.clone())
+                .into_any_element(),
             (SettingsPart::Updates, _) => self.updates.clone().into_any_element(),
             (_, WindowContent::Check(_)) => div().into_any_element(),
         };

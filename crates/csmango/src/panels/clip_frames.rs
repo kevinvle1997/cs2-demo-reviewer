@@ -2,10 +2,12 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::time::{Duration, Instant};
 
 use csmango_driver_os::open_video_driver;
 use csmango_engine::{
-    FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, ReadFor, VideoAsk,
+    FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, ReadFor, TimeTaken,
+    Timed, VideoAsk,
 };
 use gpui_kit::RenderImage;
 use image::{Frame, RgbaImage};
@@ -30,6 +32,10 @@ pub(crate) struct Reading {
     size: FrameSize,
     frames: Vec<Jpeg>,
     incoming: Option<Receiver<Jpeg>>,
+    /// When a view on screen was asked for, until its first frame came.
+    /// A view read ahead waits for N, so its wait says nothing.
+    waiting_since: Option<Instant>,
+    waited: Option<Duration>,
 }
 
 /// What one FFmpeg is started to read.
@@ -65,6 +71,10 @@ impl Reading {
     fn begin(ask: ReadAsk) -> Self {
         let (sent, incoming) = channel();
         let (file, size) = (ask.file.clone(), ask.size);
+        let waiting_since = match ask.read_for {
+            ReadFor::Now => Some(Instant::now()),
+            ReadFor::Later => None,
+        };
         let thread = std::thread::Builder::new()
             .name("clip reader".to_owned())
             .spawn(move || read_frames(&ask, &sent));
@@ -76,7 +86,18 @@ impl Reading {
             size,
             frames: Vec::new(),
             incoming: Some(incoming),
+            waiting_since,
+            waited: None,
         }
+    }
+
+    /// How long the first frame took to come, once.
+    pub(crate) fn take_first_frame_wait(&mut self) -> Option<TimeTaken> {
+        self.waited.take().map(|took| TimeTaken {
+            what: Timed::ClipFirstFrame,
+            of: size_name(self.size),
+            took,
+        })
     }
 
     pub(crate) fn is_of(&self, file: &Path, size: FrameSize) -> bool {
@@ -108,7 +129,12 @@ impl Reading {
         let had_frames = !self.frames.is_empty();
         loop {
             match incoming.try_recv() {
-                Ok(frame) => self.frames.push(frame),
+                Ok(frame) => {
+                    if let Some(since) = self.waiting_since.take() {
+                        self.waited = Some(since.elapsed());
+                    }
+                    self.frames.push(frame);
+                }
                 Err(TryRecvError::Empty) => return !had_frames && !self.frames.is_empty(),
                 Err(TryRecvError::Disconnected) => {
                     self.incoming = None;
@@ -144,10 +170,24 @@ fn read_frames(read: &ReadAsk, sent: &Sender<Jpeg>) {
     }
 }
 
+/// A size's name on a log line, by its height.
+fn size_name(size: FrameSize) -> &'static str {
+    const SMALL: u32 = 480;
+    const MEDIUM: u32 = 720;
+    if size.height <= SMALL {
+        return "480p or less";
+    }
+    if size.height <= MEDIUM {
+        return "720p";
+    }
+    "above 720p"
+}
+
 pub(crate) struct Decoded {
     pub(crate) jpeg: Jpeg,
     /// `None` when the frame would not decode: it is not asked for again.
     pub(crate) image: Option<Arc<RenderImage>>,
+    pub(crate) took: TimeTaken,
 }
 
 impl Decoded {
@@ -211,8 +251,20 @@ fn decode_asked(asked: &Receiver<Vec<Jpeg>>, sent: &Sender<Decoded>) {
             frames = newest;
         }
         for jpeg in frames {
+            let started = Instant::now();
             let image = picture_of(&jpeg);
-            if sent.send(Decoded { jpeg, image }).is_err() {
+            let took = TimeTaken {
+                what: Timed::ClipDecode,
+                of: image.as_ref().map_or("", |image| {
+                    let size = image.size(0);
+                    size_name(FrameSize {
+                        width: u32::try_from(size.width.0).unwrap_or(0),
+                        height: u32::try_from(size.height.0).unwrap_or(0),
+                    })
+                }),
+                took: started.elapsed(),
+            };
+            if sent.send(Decoded { jpeg, image, took }).is_err() {
                 return;
             }
         }
@@ -233,6 +285,8 @@ mod tests {
             },
             frames: Vec::new(),
             incoming: Some(incoming),
+            waiting_since: None,
+            waited: None,
         };
         (reading, sent)
     }
