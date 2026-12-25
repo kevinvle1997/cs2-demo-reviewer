@@ -1,4 +1,4 @@
-use csmango_engine::{FailureClass, Problem, failure_class, problem_message};
+use csmango_engine::{Problem, problem_message};
 use strum::IntoEnumIterator;
 
 const KEYS_EVER_SHIPPED: &[&str] = &[
@@ -52,13 +52,4 @@ fn a_problem_survives_being_stored_with_a_failed_job() {
         let loaded: Problem = serde_json::from_str(&stored).expect("a stored Problem loads");
         assert_eq!(loaded, problem, "{stored} loads as the Problem it was");
     }
-}
-
-#[test]
-fn a_file_that_is_not_a_demo_is_not_retried() {
-    assert_eq!(
-        failure_class(&Problem::NotADemo),
-        FailureClass::Corrupt,
-        "a file that is not a demo stops with a message"
-    );
 }

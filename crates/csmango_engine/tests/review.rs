@@ -1,12 +1,12 @@
 mod common;
 
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryStore, import, match_id, open_imported};
 use common::{eventful_demo, facts_of, kill};
 use csmango_engine::{
     DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagTopic, ImportOutcome,
-    LibraryDriver, MarkerKind, MatchAsk, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, RuleSpec,
-    Side, SteamId, Tick, UNTUNED, finding_key, flag_markers, flag_start, flag_topic,
-    manifest_from_json, manifest_json, match_model, open_match, queue_order, run_rules, shows,
+    LibraryDriver, MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput, RuleSpec, Side,
+    SteamId, Tick, UNTUNED, finding_key, flag_markers, flag_start, flag_topic, manifest_from_json,
+    manifest_json, match_model, queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -27,7 +27,7 @@ fn two_deaths() -> MatchFacts {
 }
 
 #[test]
-fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
+fn an_import_stores_what_the_rules_found_and_measured_and_opening_the_match_reads_it_back() {
     let store = MemoryStore::default();
     let outcome = import(&store, "1").expect("the demo is sound");
     let ImportOutcome::Stored(report) = outcome else {
@@ -46,40 +46,15 @@ fn an_import_stores_what_the_rules_found_and_opening_the_match_reads_it_back() {
         "the CT who dies beside a teammate while the killer lives is the one finding"
     );
     assert_eq!(report.findings, 1, "the report counts the findings");
-    let open = open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    );
-    assert_eq!(
-        open.map(|open| open.findings),
-        Ok(found.findings),
-        "the findings read back as they were found, evidence and all"
-    );
-}
-
-#[test]
-fn what_the_rules_measured_is_stored_and_read_back_with_the_match() {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    let found = run_rules(RULES, &facts(eventful_demo()), &UNTUNED);
     assert!(
         !found.metrics.is_empty(),
         "the demo's one AK bullet is something to measure"
     );
-    let open = open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    );
+    let open = open_imported(&store, &UNTUNED);
     assert_eq!(
-        open.map(|open| open.metrics),
-        Ok(found.metrics),
-        "the metrics read back as they were measured"
+        (open.findings, open.metrics),
+        (found.findings, found.metrics),
+        "the findings and metrics read back as they were found, evidence and all"
     );
 }
 
@@ -103,16 +78,10 @@ fn a_match_stored_by_other_rules_gets_todays_findings_when_it_is_opened() {
         "the stored findings are gone, so nothing can be read from them"
     );
     let found = run_rules(RULES, &facts(eventful_demo()), &UNTUNED);
-    let open = open_match(
-        MatchAsk {
-            match_id: id,
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    );
+    let open = open_imported(&store, &UNTUNED);
     assert_eq!(
-        open.map(|open| (open.findings, open.metrics)),
-        Ok((found.findings, found.metrics)),
+        (open.findings, open.metrics),
+        (found.findings, found.metrics),
         "the rules ran again on the stored facts"
     );
 }
@@ -245,6 +214,11 @@ fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() 
         [(PlayerSlot(0), 4.5), (PlayerSlot(2), 3.0)],
         "the T's death in the round the Ts lost comes first"
     );
+}
+
+#[test]
+fn a_player_or_flag_filter_shows_those_flags_alone() {
+    let found = run_rules(RULES, &two_deaths(), &UNTUNED).findings;
     let only_the_ct = FindingFilter {
         player: Some(PlayerSlot(2)),
         ..FindingFilter::default()
@@ -253,6 +227,15 @@ fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() 
         queue_order(&found, &only_the_ct).len(),
         1,
         "a player filter shows that player's flags alone"
+    );
+    let only_untraded = FindingFilter {
+        flag: Some(Flag::UntradedDeathTeammateClose),
+        ..FindingFilter::default()
+    };
+    assert_eq!(
+        queue_order(&found, &only_untraded).len(),
+        2,
+        "a flag filter shows both deaths with that flag"
     );
     let only_team_flashes = FindingFilter {
         flag: Some(Flag::TeamFlash),

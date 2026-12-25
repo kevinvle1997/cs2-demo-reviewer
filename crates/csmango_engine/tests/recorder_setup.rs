@@ -31,19 +31,20 @@ fn names(files: &[ArchiveFile]) -> Vec<&str> {
 }
 
 #[test]
-fn the_portable_zip_is_picked_over_the_installer_and_the_sources() {
-    let url = hlae_archive_url(RELEASE.as_bytes());
-
-    assert_eq!(url.as_deref(), Some(HLAE_ZIP));
-}
-
-#[test]
 fn a_release_without_a_zip_or_not_json_gives_no_address() {
     let installer_only = r#"{"assets": [{"name": "HLAE_Setup.exe",
         "browser_download_url": "https://example.org/setup.exe"}]}"#;
 
-    assert_eq!(hlae_archive_url(installer_only.as_bytes()), None);
-    assert_eq!(hlae_archive_url(b"<html>rate limited</html>"), None);
+    assert_eq!(
+        hlae_archive_url(installer_only.as_bytes()),
+        None,
+        "an installer alone is not the portable zip"
+    );
+    assert_eq!(
+        hlae_archive_url(b"<html>rate limited</html>"),
+        None,
+        "a page that is not a release names no zip"
+    );
 }
 
 #[test]
@@ -57,19 +58,30 @@ fn hlae_files_are_named_from_the_folder_of_its_program() {
 
     let kept = hlae_files(archive).expect("HLAE is in the archive");
 
-    assert_eq!(names(&kept), ["HLAE.exe", "x64/AfxHookSource2.dll"]);
+    assert_eq!(
+        names(&kept),
+        ["HLAE.exe", "x64/AfxHookSource2.dll"],
+        "named from HLAE's folder, without the folder entry or the readme"
+    );
 }
 
 #[test]
 fn an_archive_of_the_folder_contents_is_kept_as_it_is() {
     let kept = hlae_files(files(&["HLAE.exe", "x64/AfxHookSource2.dll"])).expect("HLAE");
 
-    assert_eq!(names(&kept), ["HLAE.exe", "x64/AfxHookSource2.dll"]);
+    assert_eq!(
+        names(&kept),
+        ["HLAE.exe", "x64/AfxHookSource2.dll"],
+        "the names are kept as they are"
+    );
 }
 
 #[test]
 fn an_archive_without_hlae_is_refused() {
-    assert!(hlae_files(files(&["something/else.exe"])).is_none());
+    assert!(
+        hlae_files(files(&["something/else.exe"])).is_none(),
+        "no HLAE.exe, nothing to install"
+    );
 }
 
 #[test]
@@ -82,16 +94,16 @@ fn ffmpeg_is_taken_alone_and_put_where_hlae_looks() {
 
     let program = ffmpeg_file(archive).expect("FFmpeg is in the archive");
 
-    assert_eq!(program.name, FFMPEG_IN_HLAE);
+    assert_eq!(program.name, FFMPEG_IN_HLAE, "put where HLAE looks for it");
     assert_eq!(
-        program.contents,
-        b"ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe"
+        program.contents, b"ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe",
+        "ffmpeg.exe alone, not ffprobe or the docs"
     );
 }
 
 struct Downloads {
     failing: Option<&'static str>,
-    asked: RefCell<Vec<(String, Duration)>>,
+    asked: RefCell<Vec<String>>,
 }
 
 impl Downloads {
@@ -103,9 +115,7 @@ impl Downloads {
     }
 
     fn note(&self, request: ArchiveRequest<'_>) -> Result<(), DriverError> {
-        self.asked
-            .borrow_mut()
-            .push((request.url.to_owned(), request.time_limit));
+        self.asked.borrow_mut().push(request.url.to_owned());
         if self.failing == Some(request.url) {
             return Err(DriverError {
                 reason: Reason::DownloadFailed("timed out".to_owned()),
@@ -170,17 +180,16 @@ fn setting_up_downloads_both_and_installs_them_together() {
 
     set_up_recorder(drivers).expect("set up");
 
-    let asked: Vec<String> = download
-        .asked
-        .take()
-        .into_iter()
-        .map(|(url, _)| url)
-        .collect();
-    assert_eq!(asked, [HLAE_RELEASE_URL, HLAE_ZIP, FFMPEG_ARCHIVE_URL]);
+    assert_eq!(
+        download.asked.take(),
+        [HLAE_RELEASE_URL, HLAE_ZIP, FFMPEG_ARCHIVE_URL],
+        "the release, its portable zip over the installer and the sources, then FFmpeg"
+    );
     let installed = recorder.installed.lock().expect("not poisoned").clone();
     assert_eq!(
         installed,
-        ["HLAE.exe", "AfxHookSource2.dll", FFMPEG_IN_HLAE]
+        ["HLAE.exe", "AfxHookSource2.dll", FFMPEG_IN_HLAE],
+        "both are installed together"
     );
 }
 
@@ -198,7 +207,17 @@ fn a_failed_download_installs_nothing_and_says_why() {
 
     let failed = set_up_recorder(drivers).expect_err("the download timed out");
 
-    assert_eq!(failed.problem, Problem::RecorderSetupFailed);
-    assert!(recorder.installed.lock().expect("not poisoned").is_empty());
-    assert!(failed.said.is_some_and(|said| said.contains("timed out")));
+    assert_eq!(
+        failed.problem,
+        Problem::RecorderSetupFailed,
+        "the user is told the setup failed"
+    );
+    assert!(
+        recorder.installed.lock().expect("not poisoned").is_empty(),
+        "nothing is installed"
+    );
+    assert!(
+        failed.said.is_some_and(|said| said.contains("timed out")),
+        "the download's own reason rides along"
+    );
 }

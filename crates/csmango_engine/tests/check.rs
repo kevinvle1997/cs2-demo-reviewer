@@ -144,7 +144,7 @@ fn a_frame_cost_over_half_a_refresh_is_over_budget() {
 }
 
 #[test]
-fn a_gap_of_two_refreshes_is_late_at_every_refresh_and_on_time_at_every_second() {
+fn one_late_frame_in_100_passes_and_two_refreshes_is_late_only_at_every_refresh() {
     let mut check = FrameCheck::default();
     for _ in 0..99 {
         check.note_frame(Redraw::EveryRefresh, frame(6944, 900));
@@ -160,6 +160,11 @@ fn a_gap_of_two_refreshes_is_late_at_every_refresh_and_on_time_at_every_second()
         .every_second_refresh
         .expect("one frame was measured at every second refresh");
     assert_eq!(second.late_frames, 0, "two refreshes is the gap asked for");
+    assert_eq!(
+        result.verdict,
+        CheckVerdict::WithinBudget,
+        "1 in 100 is the allowance"
+    );
 }
 
 #[test]
@@ -248,25 +253,6 @@ But 425 of 1860 frames came late at every refresh and 151 of 151 at every second
 so frames did not keep pace with the display.\n"
         ),
         "the verdict names the late frames and no outside cause: {text}"
-    );
-}
-
-#[test]
-fn one_late_frame_in_a_hundred_still_passes() {
-    let mut check = FrameCheck::default();
-    for _ in 0..99 {
-        check.note_frame(Redraw::EveryRefresh, frame(6944, 900));
-    }
-    check.note_frame(Redraw::EveryRefresh, frame(13_888, 900));
-    let result = check.result(None).expect("frames were measured");
-    assert_eq!(
-        result.every_refresh.late_frames, 1,
-        "one refresh was missed"
-    );
-    assert_eq!(
-        result.verdict,
-        CheckVerdict::WithinBudget,
-        "1 in 100 is the allowance"
     );
 }
 

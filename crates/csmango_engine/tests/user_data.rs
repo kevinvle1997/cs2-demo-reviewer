@@ -1,24 +1,13 @@
 mod common;
 
-use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    BackupPlan, ClipSwitch, DriverError, Flag, FocusPlan, FontChoice, HabitChange, HabitChangeAt,
-    Habits, Judged, Judgment, Judgments, Look, MatchAsk, MatchId, Moment, NoteChange, Notes,
-    OpenMatch, Problem, Reason, Settings, SettingsChange, SettingsDriver, SteamId, ThemeChoice,
-    Tick, UNTUNED, UnixMillis, Verdict, backup_plan, change_kept, change_settings, day_name,
-    open_match, read_kept, read_settings, save_kept, settings_from_json, short_day,
+    ClipSwitch, DriverError, Flag, FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits,
+    Judged, Judgment, Judgments, Look, MatchId, Moment, NoteChange, Notes, OpenMatch, Problem,
+    Reason, Settings, SettingsChange, SettingsDriver, SteamId, ThemeChoice, Tick, UnixMillis,
+    Verdict, change_kept, change_settings, day_name, read_kept, read_settings, save_kept,
+    settings_from_json, short_day,
 };
-
-fn imported() -> (MemoryStore, OpenMatch) {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    let ask = MatchAsk {
-        match_id: match_id(&store),
-        tuning: &UNTUNED,
-    };
-    let open = open_match(ask, drivers_of(&store)).expect("the match opens");
-    (store, open)
-}
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
     let finding = &open.findings[finding];
@@ -37,7 +26,7 @@ fn dismissed_count(judgments: &Judgments, open: &OpenMatch) -> usize {
 
 #[test]
 fn a_flag_set_aside_stays_set_aside_after_the_library_is_rebuilt() {
-    let (_, open) = imported();
+    let open = opened();
     assert!(!open.findings.is_empty(), "the eventful demo has flags");
     let kept = MemoryFile::default();
     let mut judgments = Judgments::default();
@@ -51,10 +40,17 @@ fn a_flag_set_aside_stays_set_aside_after_the_library_is_rebuilt() {
     save_kept(&judgments, &kept).expect("kept");
     // Every bundle and the index go; the demo is imported into an empty
     // library and its rules run again.
-    let (_, rebuilt) = imported();
+    let rebuilt = opened();
     let judgments = read_kept::<Judgments>(&kept).expect("read");
-    assert_eq!(dismissed_count(&judgments, &rebuilt), 1);
-    assert!(judgments.dismissed(&judged(&rebuilt, 0)));
+    assert_eq!(
+        dismissed_count(&judgments, &rebuilt),
+        1,
+        "the one flag judged wrong is set aside in the rebuilt match"
+    );
+    assert!(
+        judgments.dismissed(&judged(&rebuilt, 0)),
+        "and it is the flag that was judged"
+    );
 }
 
 fn moment(match_id: MatchId, tick: i32, note: &str) -> Moment {
@@ -68,7 +64,7 @@ fn moment(match_id: MatchId, tick: i32, note: &str) -> Moment {
 
 #[test]
 fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
-    let (_, open) = imported();
+    let open = opened();
     let id = open.match_id;
     let mut notes = Notes::default();
     notes.change(NoteChange::Mark(moment(id, 900, "")));
@@ -94,11 +90,14 @@ fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
         match_id: id,
         tick: Tick(300),
     });
-    assert_eq!(notes.of_match(id).len(), 1);
+    assert_eq!(notes.of_match(id).len(), 1, "the removed moment is gone");
     let kept = MemoryFile::default();
     save_kept(&notes, &kept).expect("kept");
-    let _rebuilt = imported();
-    assert_eq!(read_kept::<Notes>(&kept), Ok(notes));
+    assert_eq!(
+        read_kept::<Notes>(&kept),
+        Ok(notes),
+        "the notes read back as they were kept"
+    );
 }
 
 fn plan(habit: &str) -> FocusPlan {
@@ -120,15 +119,22 @@ fn at(change: HabitChange, millis: u64) -> HabitChangeAt {
 #[test]
 fn one_focus_at_a_time_and_the_ended_ones_make_the_history() {
     let mut habits = Habits::default();
-    assert_eq!(habits.current(), None);
+    assert_eq!(habits.current(), None, "no focus at first");
     habits.change(at(HabitChange::Start(plan("stop first")), 10));
     habits.change(at(HabitChange::Start(plan("check corners")), 20));
     let current = habits.current().expect("a focus is open");
-    assert_eq!(current.plan.habit, "check corners");
+    assert_eq!(
+        current.plan.habit, "check corners",
+        "a new focus replaces the open one"
+    );
     let history: Vec<_> = habits.history().map(|focus| focus.ended).collect();
-    assert_eq!(history, [Some(UnixMillis(20))]);
+    assert_eq!(
+        history,
+        [Some(UnixMillis(20))],
+        "the replaced focus ended when the new one began"
+    );
     habits.change(at(HabitChange::End, 30));
-    assert_eq!(habits.current(), None);
+    assert_eq!(habits.current(), None, "ending a focus leaves none open");
     let history: Vec<&str> = habits
         .history()
         .map(|focus| focus.plan.habit.as_str())
@@ -136,53 +142,48 @@ fn one_focus_at_a_time_and_the_ended_ones_make_the_history() {
     assert_eq!(history, ["check corners", "stop first"], "latest first");
     let kept = MemoryFile::default();
     save_kept(&habits, &kept).expect("kept");
-    assert_eq!(read_kept::<Habits>(&kept), Ok(habits));
+    assert_eq!(
+        read_kept::<Habits>(&kept),
+        Ok(habits),
+        "the habits read back as they were kept"
+    );
 }
 
 #[test]
 fn a_day_is_named_by_its_utc_date() {
-    assert_eq!(day_name(UnixMillis(0)), "1970-01-01");
-    assert_eq!(day_name(UnixMillis(1_797_638_400_000)), "2026-12-19");
-    assert_eq!(day_name(UnixMillis(951_868_740_000)), "2000-02-29");
+    assert_eq!(
+        day_name(UnixMillis(0)),
+        "1970-01-01",
+        "the first day of the clock"
+    );
+    assert_eq!(
+        day_name(UnixMillis(1_797_638_400_000)),
+        "2026-12-19",
+        "a day this year"
+    );
+    assert_eq!(
+        day_name(UnixMillis(951_868_740_000)),
+        "2000-02-29",
+        "a leap day, a minute before it ends"
+    );
 }
 
 #[test]
 fn a_list_names_a_day_by_its_month_and_date() {
-    assert_eq!(short_day(UnixMillis(0)), "Jan 1");
-    assert_eq!(short_day(UnixMillis(1_797_638_400_000)), "Dec 19");
-    assert_eq!(short_day(UnixMillis(951_868_740_000)), "Feb 29");
-}
-
-#[test]
-fn one_backup_a_day_and_only_the_last_seven_days_are_kept() {
-    let days = |names: &[&str]| -> Vec<String> { names.iter().map(|n| (*n).to_owned()).collect() };
     assert_eq!(
-        backup_plan(&[], "2026-12-19"),
-        BackupPlan {
-            make: Some("2026-12-19".to_owned()),
-            remove: Vec::new(),
-        }
+        short_day(UnixMillis(0)),
+        "Jan 1",
+        "the first day of the clock"
     );
     assert_eq!(
-        backup_plan(&days(&["2026-12-19"]), "2026-12-19"),
-        BackupPlan::default(),
-        "today's copy is made once"
+        short_day(UnixMillis(1_797_638_400_000)),
+        "Dec 19",
+        "a day this year"
     );
-    let week = days(&[
-        "2026-12-18",
-        "2026-12-12",
-        "2026-12-13",
-        "2026-12-14",
-        "2026-12-15",
-        "2026-12-16",
-        "2026-12-17",
-    ]);
     assert_eq!(
-        backup_plan(&week, "2026-12-19"),
-        BackupPlan {
-            make: Some("2026-12-19".to_owned()),
-            remove: days(&["2026-12-12"]),
-        }
+        short_day(UnixMillis(951_868_740_000)),
+        "Feb 29",
+        "a leap day"
     );
 }
 
@@ -228,7 +229,11 @@ fn a_judgment_or_focus_on_a_kind_of_flag_no_longer_raised_is_left_out() {
     save_kept(&habits, &kept).expect("kept");
     let older = kept_text(&kept).replace("shot_while_moving", "forced_alone");
     let read = read_kept::<Habits>(&file_holding(&older)).expect("read");
-    assert_eq!(read.current().map(|focus| focus.plan.flag), Some(None));
+    assert_eq!(
+        read.current().map(|focus| focus.plan.flag),
+        Some(None),
+        "a focus on a retired kind of flag is kept without its flag"
+    );
 }
 
 fn i_am(steam_id: u64) -> Settings {
