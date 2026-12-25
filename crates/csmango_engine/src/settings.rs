@@ -30,14 +30,15 @@ pub struct Settings {
     pub look: Look,
 }
 
-pub fn settings_from_json(json: &str) -> Settings {
-    serde_json::from_str(json).unwrap_or_default()
+/// Settings that do not read are an error, never the defaults: the next
+/// change would save the defaults over the user's Steam ID, thresholds and
+/// watched folders.
+pub fn settings_from_json(json: &str) -> Result<Settings, Problem> {
+    serde_json::from_str(json).map_err(|_| Problem::SettingsNotKept)
 }
 
-/// The settings as kept. Unlike the user's other files, settings that do
-/// not read are the defaults: they hold nothing the user wrote by hand.
 pub fn read_settings(file: &dyn SettingsDriver) -> Result<Settings, Problem> {
-    read_with(file, |json| Ok(settings_from_json(json)))
+    read_with(file, settings_from_json)
 }
 
 pub fn change_settings(

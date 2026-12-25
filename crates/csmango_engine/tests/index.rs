@@ -90,6 +90,7 @@ fn a_listed_match_carries_today_s_stamp_until_the_thresholds_move() {
     let tuning = csmango_engine::settings_from_json(
         r#"{"thresholds": {"untraded_death.trade_window": 2.0}}"#,
     )
+    .expect("the settings read")
     .thresholds;
     let moved = todays_analysis(&tuning, &store);
     assert_eq!(

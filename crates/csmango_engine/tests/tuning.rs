@@ -96,12 +96,12 @@ fn thresholds_are_kept_in_the_settings_file_and_a_hand_edited_one_is_held_to_its
         r#"{{"thresholds": {{"{}.{}": 1e9}}}}"#,
         threshold.rule, threshold.spec.key
     );
-    let settings = settings_from_json(&json);
+    let settings = settings_from_json(&json).expect("the settings read");
     assert_eq!(
         settings.thresholds.value(threshold.rule, threshold.spec),
         threshold.spec.max
     );
-    let untouched = settings_from_json("{}");
+    let untouched = settings_from_json("{}").expect("an empty settings file reads");
     assert!(
         untouched.thresholds.is_untuned(),
         "an older settings file has none"

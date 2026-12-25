@@ -306,7 +306,7 @@ fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
 #[test]
 fn settings_kept_before_the_look_was_saved_still_read_whole() {
     let older = r#"{"my_steam_id": 76561199054916855, "clips": {"fill_wide": false}}"#;
-    let settings = settings_from_json(older);
+    let settings = settings_from_json(older).expect("an older settings file reads");
     assert_eq!(
         settings.my_steam_id,
         Some(SteamId(76561199054916855)),
@@ -350,5 +350,26 @@ fn a_change_that_cannot_be_written_is_a_problem_the_user_is_told() {
         )),
         Err(Problem::SettingsNotKept),
         "or anything else the user keeps"
+    );
+}
+
+#[test]
+fn settings_that_do_not_read_are_a_problem_and_a_change_leaves_the_file_alone() {
+    let broken = r#"{"my_steam_id": 76561199054916855, "watch": "#;
+    let kept = MemoryFile(std::cell::RefCell::new(Some(broken.to_owned())));
+    assert_eq!(
+        read_settings(&kept),
+        Err(Problem::SettingsNotKept),
+        "a file that does not read is not the defaults"
+    );
+    assert_eq!(
+        change_settings(&kept, SettingsChange::Me(None)),
+        Err(Problem::SettingsNotKept),
+        "so a change is refused"
+    );
+    assert_eq!(
+        kept.0.borrow().as_deref(),
+        Some(broken),
+        "and what the user had is still there"
     );
 }
