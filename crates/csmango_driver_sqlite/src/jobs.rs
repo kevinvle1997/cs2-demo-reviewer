@@ -12,7 +12,7 @@ const PUT: &str = "
 ";
 
 pub(crate) fn put(connection: &Connection, job: &JobRow) -> rusqlite::Result<()> {
-    let id = i64::try_from(job.id.0).unwrap_or(i64::MAX);
+    let id = job.id.0.cast_signed();
     // A path Windows or Linux allows but Unicode does not is stored with its
     // odd characters replaced. Such a job fails later as a file that cannot
     // be opened, which is what the user is then told.
@@ -23,7 +23,7 @@ pub(crate) fn put(connection: &Connection, job: &JobRow) -> rusqlite::Result<()>
 }
 
 pub(crate) fn remove(connection: &Connection, id: JobId) -> rusqlite::Result<()> {
-    let id = i64::try_from(id.0).unwrap_or(i64::MAX);
+    let id = id.0.cast_signed();
     connection.execute("DELETE FROM jobs WHERE id = ?1", [id])?;
     Ok(())
 }
@@ -68,8 +68,8 @@ const TAKE: &str = "
 
 pub(crate) fn put_taken(connection: &Connection, file: &FileSeen) -> rusqlite::Result<()> {
     let path = file.path.to_string_lossy();
-    let size = i64::try_from(file.size).unwrap_or(i64::MAX);
-    let changed = i64::try_from(file.changed_ms).unwrap_or(i64::MAX);
+    let size = file.size.cast_signed();
+    let changed = file.changed_ms.cast_signed();
     connection.execute(TAKE, params![path, size, changed])?;
     Ok(())
 }

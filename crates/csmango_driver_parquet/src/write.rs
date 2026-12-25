@@ -6,7 +6,7 @@ use parquet::data_type::{BoolType, ByteArray, ByteArrayType, FloatType, Int32Typ
 use parquet::errors::ParquetError;
 use parquet::file::writer::{SerializedFileWriter, SerializedRowGroupWriter};
 
-use crate::failure::{damage, not_as_declared, not_created, write_failure};
+use crate::failure::{not_as_declared, not_created, write_failure};
 use crate::schema::{schema_of, writer_properties};
 
 pub(crate) fn write_table(write: &TableWrite<'_>) -> Result<(), DriverError> {
@@ -56,7 +56,7 @@ fn write_match_id<W: Write + Send>(
     let hex = ByteArray::from(match_id.hex().into_bytes());
     let mut writer = rows
         .next_column()?
-        .ok_or_else(|| damage("the schema has no match ID column"))?;
+        .expect("the schema puts the match ID column first");
     writer
         .typed::<ByteArrayType>()
         .write_batch(&vec![hex; row_count], None, None)?;
@@ -69,7 +69,7 @@ fn write_column<W: Write + Send>(
 ) -> Result<(), ParquetError> {
     let mut writer = rows
         .next_column()?
-        .ok_or_else(|| damage("the group has more columns than the schema"))?;
+        .expect("a group was checked to hold the schema's columns before writing");
     match column {
         Column::Floats(values) => writer
             .typed::<FloatType>()
