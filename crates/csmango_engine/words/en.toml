@@ -31,6 +31,8 @@ steam_not_running = "Open Steam and sign in, then try again."
 recording_timed_out = "Recording took too long. Finished clips are kept."
 packed_demo_broken = "This compressed demo won't unpack. Download it again."
 updater_not_started = "Couldn't start the updater. Run Update CsMango.cmd instead."
+recorder_not_installed = "Couldn't put HLAE and FFmpeg in CsMango's folder. Check disk space."
+recorder_download_unexpected = "HLAE or FFmpeg didn't download as CsMango expects. Try again after an update."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

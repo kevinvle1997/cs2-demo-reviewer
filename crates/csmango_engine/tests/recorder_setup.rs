@@ -133,6 +133,7 @@ impl DownloadDriver for Downloads {
 #[derive(Default)]
 struct Recorder {
     installed: Mutex<Vec<String>>,
+    disk_full: bool,
 }
 
 impl RecorderDriver for Recorder {
@@ -153,6 +154,11 @@ impl RecorderDriver for Recorder {
     }
 
     fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError> {
+        if self.disk_full {
+            return Err(DriverError {
+                reason: Reason::RecorderFailed("disk full".to_owned()),
+            });
+        }
         let mut installed = self.installed.lock().expect("not poisoned");
         installed.extend(files.iter().map(|file| file.name.clone()));
         Ok(())
@@ -201,4 +207,29 @@ fn a_failed_download_installs_nothing_and_says_why() {
     assert_eq!(failed.problem, Problem::RecorderSetupFailed);
     assert!(recorder.installed.lock().expect("not poisoned").is_empty());
     assert!(failed.said.is_some_and(|said| said.contains("timed out")));
+}
+
+#[test]
+fn a_failed_install_says_the_tools_could_not_be_put_in_place_not_to_check_the_internet() {
+    let download = Downloads::serving();
+    let recorder = Recorder {
+        disk_full: true,
+        ..Recorder::default()
+    };
+    let drivers = SetupDrivers {
+        download: &download,
+        recorder: &recorder,
+    };
+
+    let failed = set_up_recorder(drivers).expect_err("the disk is full");
+
+    assert_eq!(
+        failed.problem,
+        Problem::RecorderNotInstalled,
+        "the downloads worked and the install did not"
+    );
+    assert!(
+        failed.said.is_some_and(|said| said.contains("disk full")),
+        "the system's own text stays beside the problem"
+    );
 }
