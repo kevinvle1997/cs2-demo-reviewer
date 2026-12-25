@@ -23,7 +23,7 @@ pub(crate) fn put(
     let writing = connection.unchecked_transaction()?;
     writing.execute("DELETE FROM flag_marks WHERE match_id = ?1", [id.hex()])?;
     {
-        let mut insert = writing.prepare(PUT)?;
+        let mut insert = writing.prepare_cached(PUT)?;
         for mark in marks {
             insert.execute(params![
                 id.hex(),
@@ -45,7 +45,7 @@ pub(crate) fn of_player(
     connection: &Connection,
     player: SteamId,
 ) -> rusqlite::Result<Vec<FlagMark>> {
-    let mut query = connection.prepare(OF_PLAYER)?;
+    let mut query = connection.prepare_cached(OF_PLAYER)?;
     let rows = query.query_map([player.0.cast_signed()], mark)?;
     let mut marks = Vec::new();
     for row in rows {

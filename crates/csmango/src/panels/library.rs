@@ -8,9 +8,7 @@ use csmango_engine::{
     MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, judged_in,
     map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::InputState;
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
     AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, InteractiveElement as _,
     IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, ScrollStrategy, Stateful,
@@ -18,7 +16,7 @@ use gpui_kit::{
     UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
-use crate::radar_image::decode_pngs_then;
+use crate::radar_image::decode_small_then;
 use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
@@ -171,7 +169,7 @@ impl LibraryPanel {
             style::row()
                 .gap_2()
                 .items_center()
-                .child(Spinner::new().small())
+                .child(style::spinner())
                 .child(style::note(text, cx)),
         )
     }
@@ -180,7 +178,7 @@ impl LibraryPanel {
         if art.is_empty() {
             return;
         }
-        decode_pngs_then(art, cx, |list, decoded, cx| {
+        decode_small_then(art, cx, |list, decoded, cx| {
             list.map_art.extend(decoded);
             cx.notify();
         });
@@ -540,7 +538,7 @@ impl LibraryPanel {
         let lead = if failed > 0 {
             style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element()
         } else {
-            Spinner::new().small().into_any_element()
+            style::spinner().into_any_element()
         };
         let open_activity = style::small(style::ghost_button("open-activity", "Open Activity"))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowActivity)));

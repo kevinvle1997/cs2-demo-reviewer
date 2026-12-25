@@ -1,9 +1,14 @@
 use std::sync::Arc;
 
-use gpui_kit::{App, AppContext as _, Context, Image, ImageFormat, RenderImage};
+use gpui_kit::{App, AppContext as _, Context, Image, ImageFormat, RenderImage, Task};
+use image::{Frame, RgbaImage, imageops};
 
 /// Radar images are 1024 pixels square, and so is this stand-in.
 const SIDE: u32 = 1024;
+/// A map tile is 34 to 72 points wide and shows its radar at one and a
+/// half times that, so 256 pixels cover the largest on a display scaled
+/// to 200%.
+const SMALL_SIDE: u32 = 256;
 const CELL: u32 = 128;
 const FILE_HEADER_BYTES: u32 = 14;
 const INFO_HEADER_BYTES: u32 = 40;
@@ -49,11 +54,53 @@ pub(crate) fn decode_pngs_then<T: 'static, K: Send + 'static>(
             })
             .collect::<Vec<_>>()
     });
+    show_once_decoded(decoded, cx, show);
+}
+
+/// `decode_pngs_then` for radars that are only ever drawn as small tiles:
+/// each comes back as a small copy. A whole radar is 4 MB in memory and
+/// 4 MB more on the graphics card in a texture of its own, for every map
+/// in the list; a small copy is a sixteenth of that and shares a texture
+/// with the others.
+pub(crate) fn decode_small_then<T: 'static, K: Send + 'static>(
+    pngs: Vec<(K, Vec<u8>)>,
+    cx: &mut Context<T>,
+    show: impl FnOnce(&mut T, Vec<(K, Arc<RenderImage>)>, &mut Context<T>) + 'static,
+) {
+    let svg_renderer = cx.svg_renderer();
+    let decoded = cx.background_spawn(async move {
+        pngs.into_iter()
+            .filter_map(|(of, png)| {
+                let image = Image::from_bytes(ImageFormat::Png, png);
+                let whole = image.to_image_data(svg_renderer.clone()).ok()?;
+                Some((of, small_copy(&whole)?))
+            })
+            .collect::<Vec<_>>()
+    });
+    show_once_decoded(decoded, cx, show);
+}
+
+fn show_once_decoded<T: 'static, K: 'static>(
+    decoded: Task<Vec<(K, Arc<RenderImage>)>>,
+    cx: &mut Context<T>,
+    show: impl FnOnce(&mut T, Vec<(K, Arc<RenderImage>)>, &mut Context<T>) + 'static,
+) {
     cx.spawn(async move |panel, cx| {
         let images = decoded.await;
         let _gone = panel.update(cx, |panel, cx| show(panel, images, cx));
     })
     .detach();
+}
+
+/// The image at `SMALL_SIDE` pixels wide, in the same pixel order.
+fn small_copy(whole: &RenderImage) -> Option<Arc<RenderImage>> {
+    let size = whole.size(0);
+    let width = u32::try_from(size.width.0).ok()?;
+    let height = u32::try_from(size.height.0).ok()?;
+    let pixels = RgbaImage::from_raw(width, height, whole.as_bytes(0)?.to_vec())?;
+    let small_height = (SMALL_SIDE * height).checked_div(width)?.max(1);
+    let small = imageops::thumbnail(&pixels, SMALL_SIDE, small_height);
+    Some(Arc::new(RenderImage::new(vec![Frame::new(small)])))
 }
 
 fn placeholder_bmp() -> Vec<u8> {

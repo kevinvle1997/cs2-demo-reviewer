@@ -35,6 +35,15 @@ pub enum FrameFormat {
     Jpeg { quality: u8 },
 }
 
+/// Whether the frames go on screen now or are read ahead of a clip that
+/// may never be shown. A read ahead gives way to everything else on a busy
+/// PC, the clip on screen among it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadFor {
+    Now,
+    Later,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct VideoAsk<'a> {
     pub file: &'a Path,
@@ -42,6 +51,7 @@ pub struct VideoAsk<'a> {
     pub height: u32,
     pub frames_per_second: u16,
     pub format: FrameFormat,
+    pub read_for: ReadFor,
 }
 
 pub trait FrameStream: Send {

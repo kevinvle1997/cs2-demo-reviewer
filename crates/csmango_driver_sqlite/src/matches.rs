@@ -61,7 +61,7 @@ pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<(
 fn put_lines(connection: &Connection, row: &MatchRow) -> rusqlite::Result<()> {
     let id = row.match_id.hex();
     connection.execute("DELETE FROM match_players WHERE match_id = ?1", [&id])?;
-    let mut insert = connection.prepare(PUT_LINE)?;
+    let mut insert = connection.prepare_cached(PUT_LINE)?;
     for (slot, line) in (0_u32..).zip(&row.lines) {
         insert.execute(params![
             id,
@@ -88,7 +88,7 @@ pub(crate) fn remove(connection: &Connection, id: MatchId) -> rusqlite::Result<(
 
 pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<MatchRow>> {
     let mut lines = all_lines(connection)?;
-    let mut query = connection.prepare(ALL)?;
+    let mut query = connection.prepare_cached(ALL)?;
     let rows: rusqlite::Result<Vec<MatchRow>> = query.query_map([], match_row)?.collect();
     let mut rows = rows?;
     for row in &mut rows {
@@ -98,7 +98,7 @@ pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<MatchRow>> {
 }
 
 fn all_lines(connection: &Connection) -> rusqlite::Result<HashMap<String, Vec<PlayerLine>>> {
-    let mut query = connection.prepare(ALL_LINES)?;
+    let mut query = connection.prepare_cached(ALL_LINES)?;
     let mut lines: HashMap<String, Vec<PlayerLine>> = HashMap::new();
     let mut current: Option<(String, Vec<PlayerLine>)> = None;
     let mut read = query.query([])?;

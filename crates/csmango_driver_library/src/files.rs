@@ -7,8 +7,12 @@ use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
 
 use crate::failure::{damaged, read_failed, write_failed};
 
-/// Level 9 is the spec's pick for stored demos: written once, read rarely.
-const DEMO_COMPRESSION_LEVEL: i32 = 9;
+/// Packing the demo is the largest share of an import's work, half of it
+/// at level 9, the spec's first pick. Level 6 does a third less of that
+/// work with half the working memory, for a file 2% larger: 1.1 MB on an
+/// 84 MB demo that packs to 51 MB. Demos packed at either level read the
+/// same.
+const DEMO_COMPRESSION_LEVEL: i32 = 6;
 
 /// Compression splits a demo into pieces and packs them on this many threads
 /// at most, with the same level and nearly the same size as on one thread.

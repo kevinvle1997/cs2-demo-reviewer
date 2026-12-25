@@ -131,7 +131,8 @@ pub use finding::{
 };
 pub use flag_marks::FlagMark;
 pub use frames::{
-    Frame, FramePlan, FrameReading, FrameTimes, Redraw, plan_frames, refresh_interval,
+    DRAW_BEHIND_THE_GAME_EVERY, DrawPace, Frame, FramePlan, FrameReading, FrameTimes, Redraw,
+    draw_pace, plan_frames, refresh_interval,
 };
 pub use gate::{GateCheck, check_facts};
 pub use gear::{Buy, Gear, is_pistol_round, team_buy};
@@ -173,7 +174,9 @@ pub use model::{Blinded, Death, GrenadeEffect, LostDuel, MatchModel, match_model
 pub use my_record::{MatchEnd, MyRecord, UpNext, judged_in, my_record, up_next};
 pub use notes::{Moment, NoteChange, Notes};
 pub use packed::{DemoPacking, packing_of};
-pub use peeks::{Peek, PeekFight, PeekKind, PeekLimits, PeekOutcome, match_peeks};
+pub use peeks::{
+    Peek, PeekFight, PeekKind, PeekLimits, PeekOutcome, PlayerPeeks, match_peeks, player_peeks,
+};
 pub use playback::{
     Playback, PlaybackCommand, Speed, advance, apply, playback_at_round, round_share, round_time,
     speed_factor,
@@ -222,7 +225,7 @@ pub use types::{Bytes, GameBuild, MatchId, PlayerSlot, Side, SteamId, Team, Tick
 pub use video::{
     ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FrameFormat, FramePixels, FrameStream,
     FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_JPEG_QUALITY, PLAYER_WIDTH,
-    PlayerSpeed, VideoAsk, VideoDriver, VideoFrame,
+    PlayerSpeed, ReadFor, VideoAsk, VideoDriver, VideoFrame,
 };
 pub use watch::{
     FileSeen, WatchChange, WatchSettings, files_to_take, is_demo_name, watch_changed,

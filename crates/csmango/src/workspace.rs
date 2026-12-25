@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 
 use crate::Launch;
+use crate::draw_pace;
 use crate::frame_loop::FrameLoop;
 use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
@@ -340,7 +341,10 @@ fn listen_to_the_store(
 ) {
     cx.spawn_in(window, async move |workspace, cx| {
         while let Ok(told) = told.recv().await {
-            let shown = workspace.update(cx, |workspace, cx| workspace.told(told, cx));
+            let shown = workspace.update(cx, |workspace, cx| {
+                draw_pace::note_the_game(&told, cx);
+                workspace.told(told, cx);
+            });
             if shown.is_err() {
                 return;
             }

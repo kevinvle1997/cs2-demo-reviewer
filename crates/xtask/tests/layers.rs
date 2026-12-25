@@ -85,6 +85,14 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: APP,
     },
     OwnedLibrary {
+        library: Library::Package("image"),
+        owner: APP,
+    },
+    OwnedLibrary {
+        library: Library::Package("zune-jpeg"),
+        owner: APP,
+    },
+    OwnedLibrary {
         library: Library::GpuiFamily,
         owner: APP,
     },

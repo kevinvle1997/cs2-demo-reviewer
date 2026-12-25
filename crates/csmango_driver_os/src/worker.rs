@@ -57,10 +57,11 @@ pub(crate) fn without_a_console_window(command: &mut Command) {
 #[cfg(not(windows))]
 pub(crate) fn without_a_console_window(_command: &mut Command) {}
 
-/// How much a worker may be niced on Linux and macOS: behind the window,
-/// well short of the lowest priority, which would starve it on a busy PC.
+/// How much a helper program may be niced on Linux and macOS: behind the
+/// window, well short of the lowest priority, which would starve it on a
+/// busy PC.
 #[cfg(unix)]
-const WORKER_NICENESS: i32 = 10;
+const HELPER_NICENESS: i32 = 10;
 
 /// A worker parses on several cores at once, while the user may be using
 /// the window or playing CS2. At normal priority it took cores from both:
@@ -68,9 +69,10 @@ const WORKER_NICENESS: i32 = 10;
 /// up to 47 ms. Behind them it gets every core they leave, and imports take
 /// as long as before. Below normal and not idle, background mode or
 /// efficiency mode, which also lower disk and memory priority or move the
-/// work to slow cores.
+/// work to slow cores. The FFmpeg that reads the next clip ahead starts the
+/// same way, behind the one that reads the clip on screen.
 #[cfg(windows)]
-fn in_the_background(command: &mut Command) {
+pub(crate) fn in_the_background(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x0000_4000;
@@ -80,24 +82,24 @@ fn in_the_background(command: &mut Command) {
 #[cfg(unix)]
 #[allow(
     unsafe_code,
-    reason = "nice has no safe wrapper in std; it runs in the child before the worker starts"
+    reason = "nice has no safe wrapper in std; it runs in the child before the helper starts"
 )]
-fn in_the_background(command: &mut Command) {
+pub(crate) fn in_the_background(command: &mut Command) {
     use std::os::unix::process::CommandExt;
     // SAFETY: the closure runs in the forked child before exec, where only
     // async-signal-safe calls are allowed; nice(2) is one, and the closure
-    // touches no memory of the parent. A worker that cannot be niced runs
+    // touches no memory of the parent. A helper that cannot be niced runs
     // at normal priority, as before.
     unsafe {
         command.pre_exec(|| {
-            let _niced = libc::nice(WORKER_NICENESS);
+            let _niced = libc::nice(HELPER_NICENESS);
             Ok(())
         });
     }
 }
 
 #[cfg(not(any(windows, unix)))]
-fn in_the_background(_command: &mut Command) {}
+pub(crate) fn in_the_background(_command: &mut Command) {}
 
 fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
     for line in BufReader::new(said).lines() {

@@ -3,17 +3,18 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    ClipClock, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FramesHeld, PLAYER_FRAMES_PER_SECOND,
-    PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed,
+    ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
+    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::{
     App, Bounds, Context, Corners, Div, EventEmitter, FontWeight, IntoElement, ParentElement as _,
-    Pixels, Render, RenderImage, SharedString, Styled as _, SvgRenderer, Window, canvas, div, fill,
-    point, px, size,
+    Pixels, Render, RenderImage, SharedString, Styled as _, Window, canvas, div, fill, point, px,
+    size,
 };
 
+use crate::draw_pace::pace_now;
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading};
 use crate::style::{self, Ic};
 
@@ -124,13 +125,13 @@ struct View {
 }
 
 impl View {
-    fn new(clip: ClipToPlay, reading: Reading, svg_renderer: SvgRenderer) -> Self {
+    fn new(clip: ClipToPlay, reading: Reading) -> Self {
         Self {
             label: clip.label,
             file: clip.file,
             reading,
             coming: None,
-            decoder: Decoder::start(svg_renderer),
+            decoder: Decoder::start(),
             on_show: None,
             decoded: Vec::new(),
             asked: Vec::new(),
@@ -314,7 +315,7 @@ pub(crate) struct ClipPlayer {
 impl EventEmitter<ClipPlayerEvent> for ClipPlayer {}
 
 impl ClipPlayer {
-    pub(crate) fn new(play: ClipsToPlay, handed: HandedOn, cx: &mut Context<Self>) -> Self {
+    pub(crate) fn new(play: ClipsToPlay, handed: HandedOn) -> Self {
         let mut clock = ClipClock::new(PLAYER_FRAMES_PER_SECOND);
         clock.playing = true;
         let full = handed.full.is_some();
@@ -326,7 +327,7 @@ impl ClipPlayer {
             .map(|clip| {
                 let reading = take_reading(&mut readings, &clip.file, size)
                     .unwrap_or_else(|| Reading::start(clip.file.clone(), &play.tools, size));
-                View::new(clip, reading, cx.svg_renderer())
+                View::new(clip, reading)
             })
             .collect();
         let spare = if full { readings } else { Vec::new() };
@@ -469,6 +470,18 @@ impl ClipPlayer {
             return;
         }
         self.tick_requested = true;
+        if pace_now(window, cx) == DrawPace::BehindTheGame {
+            // A tick at each of the display's refreshes wakes the window
+            // up to 240 times a second for a clip nobody may be watching.
+            cx.spawn_in(window, async move |player, cx| {
+                cx.background_executor()
+                    .timer(DRAW_BEHIND_THE_GAME_EVERY)
+                    .await;
+                let _gone = player.update_in(cx, |player, window, cx| player.tick(window, cx));
+            })
+            .detach();
+            return;
+        }
         let player = cx.weak_entity();
         window.on_next_frame(move |window, cx: &mut App| {
             player.update(cx, |player, cx| player.tick(window, cx)).ok();
@@ -555,7 +568,7 @@ impl ClipPlayer {
         next.extend(
             missing
                 .into_iter()
-                .map(|file| Reading::start(file, &self.tools, FULL_SCREEN)),
+                .map(|file| Reading::start_ahead(file, &self.tools, FULL_SCREEN)),
         );
         others.append(&mut next);
         self.spare = others;

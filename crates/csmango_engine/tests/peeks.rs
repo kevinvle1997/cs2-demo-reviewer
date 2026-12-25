@@ -3,9 +3,10 @@
 
 use csmango_engine::{
     Aim, DecodedDemo, DecodedEvents, DecodedPlayer, DemoHeader, Engagement, FightEnd, Fighter,
-    GameBuild, MatchFacts, MetricKind, PeekKind, PeekLimits, PeekMeasure, PeekOutcome, PlayerSlot,
-    Presence, ProjectileSamples, RULES, RoundEventKind, Shot, Side, SteamId, Tick, TickSample,
-    TickSamples, UNTUNED, WeaponClass, match_model, match_peeks, run_rules,
+    GameBuild, MatchFacts, MetricKind, PeekKind, PeekLimits, PeekMeasure, PeekOutcome, PlayerPeeks,
+    PlayerSlot, Presence, ProjectileSamples, RULES, RoundEventKind, Shot, Side, SteamId, Tick,
+    TickSample, TickSamples, UNTUNED, WeaponClass, match_model, match_peeks, player_peeks,
+    run_rules,
 };
 
 mod common;
@@ -135,6 +136,25 @@ fn kinds(moves: &Moves) -> Vec<PeekKind> {
 /// Out at 200 for 12 ticks: 37.5 units.
 fn out_a_little() -> Vec<f32> {
     moving(12, 200.0)
+}
+
+#[test]
+fn one_players_peeks_are_the_ones_the_match_has_for_them() {
+    let jiggle = moves(&[still(40), out_a_little(), moving(12, -200.0)]);
+    let facts = facts(&jiggle);
+    let model = match_model(&facts);
+    let everyone = match_peeks(&facts, &model, LIMITS);
+    assert_eq!(everyone.len(), 1, "one peek: {everyone:?}");
+    let of = |player| PlayerPeeks {
+        player: PlayerSlot(player),
+        limits: LIMITS,
+    };
+    assert_eq!(player_peeks(&facts, &model, of(0)), everyone);
+    assert_eq!(
+        player_peeks(&facts, &model, of(1)),
+        [],
+        "the one who stood still has none"
+    );
 }
 
 #[test]

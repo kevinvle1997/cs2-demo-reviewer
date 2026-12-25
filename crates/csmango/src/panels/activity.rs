@@ -1,6 +1,4 @@
 use csmango_engine::{JobRow, JobState, JobWait, job_wait};
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::spinner::Spinner;
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, px,
@@ -145,7 +143,7 @@ impl ActivityPanel {
         cx: &Context<Self>,
     ) -> Stateful<Div> {
         let lead = match wait {
-            JobWait::Running => Spinner::new().small().into_any_element(),
+            JobWait::Running => style::spinner().into_any_element(),
             JobWait::InLine
             | JobWait::ForTheGame
             | JobWait::ForTime { .. }
