@@ -1,4 +1,4 @@
-use csmango_driver_os::back_up_user_data;
+use csmango_driver_os::{back_up_user_data, utc_offset_at};
 use csmango_engine::{
     HabitChange, HabitChangeAt, Habits, NoteChange, Notes, Problem, change_kept, day_name,
     read_kept,
@@ -49,7 +49,9 @@ impl Store {
     }
 
     pub(super) fn back_up(&self) {
-        if let Err(error) = back_up_user_data(&self.data_folder, &day_name(now())) {
+        let now = now();
+        let today = day_name(now, utc_offset_at(now));
+        if let Err(error) = back_up_user_data(&self.data_folder, &today) {
             self.say(&Problem::from(error));
         }
     }

@@ -92,7 +92,7 @@ mod steam_account;
 pub use aim::{Aim, Body, Spot, angle_off, angle_off_body, eye};
 pub use aim_view::{AimAnswer, AimAsk, AimMoment, AimShot, AimView, FightEnd, aim_ask, aim_view};
 pub use auto_record::{AutoRecord, AutoRecordFacts, ClipQueue, auto_record, auto_record_line};
-pub use backup::{BackupPlan, KEPT_BACKUPS, backup_plan, day_name, short_day};
+pub use backup::{BackupPlan, UtcOffset, backup_plan, day_name, short_day};
 pub use bundle::{
     CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, TableEntry, Today, decode_stamp,
     is_current, manifest_from_json, manifest_json, new_manifest, plan_catch_up, plan_import,

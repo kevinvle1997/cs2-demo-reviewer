@@ -3,6 +3,7 @@ mod folders;
 mod hlae_script;
 mod idle;
 mod instance;
+mod local_time;
 mod machine;
 mod pixels;
 mod recorder;
@@ -19,6 +20,7 @@ pub use hlae_script::{
 };
 pub use idle::idle_time;
 pub use instance::{InstanceLock, hold_instance_lock};
+pub use local_time::utc_offset_at;
 pub use machine::open_machine_driver;
 pub use pixels::{PixelMode, draw_at_screen_pixels};
 pub use recorder::{

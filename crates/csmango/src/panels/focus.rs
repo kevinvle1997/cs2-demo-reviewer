@@ -1,5 +1,6 @@
 use std::iter::successors;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange,
     Language, Words, focus_plan_for, focus_progress, recurring_habits, spot_title, suggest_focus,
@@ -208,9 +209,12 @@ impl FocusPanel {
         .on_click(
             cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::Habit(HabitChange::End))),
         );
-        card.child(lines_of(focus_lines(focus, &self.words), cx))
-            .children(progress.map(|progress| progress_block(progress, cx)))
-            .child(style::row().pt_2().child(end))
+        card.child(lines_of(
+            focus_lines(focus, &self.words, &utc_offset_at),
+            cx,
+        ))
+        .children(progress.map(|progress| progress_block(progress, cx)))
+        .child(style::row().pt_2().child(end))
     }
 
     fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
@@ -310,7 +314,7 @@ impl FocusPanel {
         past.peek()?;
         let card = card(cx).child(style::fact_name("Before", cx));
         Some(past.fold(card, |card, focus: &Focus| {
-            card.child(lines_of(focus_lines(focus, &self.words), cx).pt_2())
+            card.child(lines_of(focus_lines(focus, &self.words, &utc_offset_at), cx).pt_2())
         }))
     }
 }

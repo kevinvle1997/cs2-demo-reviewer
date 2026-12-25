@@ -4,7 +4,7 @@ mod common;
 use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
     FocusPlan, HabitChange, HabitChangeAt, Habits, Language, MatchAsk, OpenMatch, UNTUNED,
-    UnixMillis, change_kept, open_match, read_kept, words_in,
+    UnixMillis, UtcOffset, change_kept, open_match, read_kept, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
 
@@ -36,7 +36,7 @@ fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
     assert_eq!(read_kept::<Habits>(&kept), Ok(habits.clone()));
     let focus = habits.current().expect("a focus is open");
     let words = words_in(Language::English);
-    let lines = focus_lines(focus, &words);
+    let lines = focus_lines(focus, &words, &|_| UtcOffset(0));
     assert_eq!(lines.dates, "Since 2026-12-19");
     assert_eq!(lines.cue, "Before I peek");
     assert!(lines.watches.is_some());

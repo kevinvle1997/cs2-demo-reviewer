@@ -2,6 +2,7 @@ use std::cell::RefCell;
 use std::iter::successors;
 use std::rc::Rc;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FindingFilter, Flag, FlagTopic, Language, NOT_ON_ME, NotOnMe, OpenMatch, PlayerFact,
     SettingsChange, SteamId, Verdict, Words, flag_topic, shows, words_in,
@@ -863,7 +864,7 @@ impl ReviewPanel {
 impl ReviewPanel {
     fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
         let focus = self.user.read(cx).habits().current()?;
-        let lines = focus_lines(focus, &self.words);
+        let lines = focus_lines(focus, &self.words, &utc_offset_at);
         let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
         let slips = slips.map(|(count, flag)| format!("{flag}: {count}"));
         let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));

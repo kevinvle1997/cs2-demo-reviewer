@@ -3,7 +3,7 @@ use std::sync::Arc;
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, Language, MatchId, MatchRow, MistakeCount, SteamId,
     UpNext, Words, flag_rates, focus_plan_for, focus_progress, judged_in, map_title,
-    mistakes_by_kind, my_record, recurring_habits, short_day, up_next, usual_rate, words_in,
+    mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
 };
 use csmango_feature_review::flag_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use super::{Library, Screen, Workspace};
 use crate::panels::focus::{habit_line, progress_words};
-use crate::panels::library::{result, reviewed};
+use crate::panels::library::{added_on, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -379,7 +379,7 @@ fn how_it_went(
         .items_center()
         .child(result)
         .child(
-            style::note(short_day(row.added), cx)
+            style::note(added_on(row), cx)
                 .text_size(style::CAPTION)
                 .flex_1(),
         )
@@ -435,7 +435,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
                 div()
                     .text_size(style::CAPTION)
                     .text_color(style::stage_quiet_color())
-                    .child(short_day(row.added)),
+                    .child(added_on(row)),
             ),
         )
         .child(
@@ -445,7 +445,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
 }
 
 fn up_next_words(next: UpNext, row: &MatchRow) -> String {
-    let day = short_day(row.added);
+    let day = added_on(row);
     match next.flags_left {
         Some(1) => format!("{day} · 1 flag"),
         Some(left) => format!("{day} · {left} flags"),

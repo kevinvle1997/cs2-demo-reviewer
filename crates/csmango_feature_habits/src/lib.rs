@@ -1,8 +1,8 @@
 use std::collections::BTreeMap;
 
 use csmango_engine::{
-    Flag, FlagMark, Focus, IndexDriver, Message, OpenMatch, PlayerSlot, Problem, SteamId, Words,
-    day_name, finding_place, flag_key, spot_title,
+    Flag, FlagMark, Focus, IndexDriver, Message, OpenMatch, PlayerSlot, Problem, SteamId,
+    UnixMillis, UtcOffset, Words, day_name, finding_place, flag_key, spot_title,
 };
 
 /// Where each of the user's flags happened, as the index keeps it.
@@ -19,11 +19,18 @@ pub struct FocusLines {
     pub spot: Option<String>,
 }
 
-pub fn focus_lines(focus: &Focus, words: &Words) -> FocusLines {
-    let started = day_name(focus.started);
+/// `offset_at` is the user's UTC offset at a moment, from the OS driver,
+/// so the dates are the user's own days.
+pub fn focus_lines(
+    focus: &Focus,
+    words: &Words,
+    offset_at: &dyn Fn(UnixMillis) -> UtcOffset,
+) -> FocusLines {
+    let day = |at: UnixMillis| day_name(at, offset_at(at));
+    let started = day(focus.started);
     let dates = match focus.ended {
         None => format!("Since {started}"),
-        Some(ended) => format!("{started} to {}", day_name(ended)),
+        Some(ended) => format!("{started} to {}", day(ended)),
     };
     FocusLines {
         habit: focus.plan.habit.clone(),

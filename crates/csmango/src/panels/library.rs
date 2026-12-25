@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 mod filters;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery,
     MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, judged_in,
@@ -288,10 +289,7 @@ impl LibraryPanel {
                     .child(style::subtitle(map_title(&row.map), cx))
                     .child(result),
             )
-            .child(style::note(
-                format!("{} · {left}", short_day(row.added)),
-                cx,
-            ));
+            .child(style::note(format!("{} · {left}", added_on(row)), cx));
         let card = style::surface(cx).w_full().p_4().flex().flex_row();
         Some(
             card.items_center()
@@ -370,7 +368,7 @@ impl LibraryPanel {
             .min_w_0()
             .child(style::fact_name(map_title(&row.map), cx))
             .child(
-                style::note(format!("{} · {}", short_day(row.added), row.map), cx)
+                style::note(format!("{} · {}", added_on(row), row.map), cx)
                     .text_size(style::CAPTION),
             );
         line.cursor_pointer()
@@ -665,6 +663,11 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
         .child(div().flex_1())
         .child(chips);
     tile(head, "Won – lost".to_owned(), cx)
+}
+
+/// The day the match was added, on the user's own calendar.
+pub(crate) fn added_on(row: &MatchRow) -> String {
+    short_day(row.added, utc_offset_at(row.added))
 }
 
 fn cell(width: f32) -> Div {
