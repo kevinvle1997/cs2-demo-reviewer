@@ -52,7 +52,7 @@ impl Store {
         let now = now();
         let today = day_name(now, utc_offset_at(now));
         if let Err(error) = back_up_user_data(&self.data_folder, &today, &is_kept_text) {
-            self.say(&Problem::from(error));
+            self.say_failed(error);
         }
     }
 }

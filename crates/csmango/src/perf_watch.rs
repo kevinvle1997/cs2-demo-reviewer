@@ -13,6 +13,7 @@ use gpui_kit::hang::{
 use gpui_kit::journal::ForegroundEvent;
 use gpui_kit::{App, AppContext as _, FrameEvent, FrameTimingCollector, Global, Window};
 
+use crate::build_identity::APP_VERSION;
 use crate::log_file::append_log;
 use crate::perf_reports::write_report;
 
@@ -117,7 +118,7 @@ fn report_the_last_run(data_folder: PathBuf, cx: &App) {
 
 fn app_started() -> LogEvent {
     LogEvent::AppStarted {
-        version: env!("CARGO_PKG_VERSION"),
+        version: APP_VERSION,
         build: if cfg!(debug_assertions) {
             "debug"
         } else {

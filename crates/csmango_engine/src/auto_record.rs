@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::recording::ClipOutcome;
 use crate::types::MatchId;
 use crate::words::matches_text;
 
@@ -33,6 +34,9 @@ pub struct AutoRecordFacts {
     pub me_known: bool,
     pub waiting: usize,
     pub recording: bool,
+    /// The last run made no clip, and the next would go the same way until
+    /// the user records by hand or sets recording up again.
+    pub paused: bool,
     pub game_running: bool,
     /// How long since the last key press or mouse move. `None` where the
     /// system does not say, which never counts as idle.
@@ -50,6 +54,7 @@ pub enum AutoRecord {
     Recording,
     GameOpen,
     NotIdle,
+    Paused,
 }
 
 pub fn auto_record(facts: &AutoRecordFacts) -> AutoRecord {
@@ -60,6 +65,7 @@ pub fn auto_record(facts: &AutoRecordFacts) -> AutoRecord {
         (facts.set_up, AutoRecord::NotSetUp),
         (facts.me_known, AutoRecord::NeedsMe),
         (!facts.recording, AutoRecord::Recording),
+        (!facts.paused, AutoRecord::Paused),
         (!facts.game_running, AutoRecord::GameOpen),
         (idle, AutoRecord::NotIdle),
     ];
@@ -83,6 +89,19 @@ pub fn auto_record_line(
         AutoRecord::Recording => "Recording in CS2.".to_owned(),
         AutoRecord::GameOpen => format!("{matches} to record once CS2 closes."),
         AutoRecord::NotIdle => format!("{matches} to record after {minutes} idle minutes."),
+        // The run before made no clip and said so. A run the user starts
+        // shows whether the recorder works again.
+        AutoRecord::Paused => format!("{matches} to record once you press Record clips."),
     };
     Some(line)
+}
+
+/// Whether a run made none of the clips it tried to. The recorder or the
+/// game is broken then, and the next match would go the same way. A clip
+/// left out for its player's name was not tried.
+pub fn recorded_nothing(takes: &[ClipOutcome]) -> bool {
+    let tried = takes.iter().filter(|take| **take != ClipOutcome::Skipped);
+    let missing = takes.iter().filter(|take| **take == ClipOutcome::Missing);
+    let (tried, missing) = (tried.count(), missing.count());
+    tried > 0 && missing == tried
 }

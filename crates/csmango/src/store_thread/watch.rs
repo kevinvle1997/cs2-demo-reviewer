@@ -8,8 +8,8 @@ use csmango_engine::{
 use csmango_feature_import::{TryAgainController, WatchController};
 
 use super::{Store, StoreEvent, now, recorder_places};
+use crate::build_identity::APP_VERSION;
 
-pub(crate) const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const RECENT_KEPT: usize = 50;
 
 #[derive(Clone, Debug, PartialEq)]

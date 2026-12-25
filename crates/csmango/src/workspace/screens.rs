@@ -4,12 +4,14 @@ use gpui_kit::{
     px, relative,
 };
 
+use csmango_driver_os::show_file;
+
 use super::library::MatchName;
 use super::sidebar::SidebarView;
 use super::{Library, Overlay, Screen, Workspace};
 use crate::key_sheet::key_sheet;
 use crate::panels::ScenePanel;
-use crate::style;
+use crate::style::{self, Ic};
 
 /// Wide enough for a flag's evidence to wrap as sentences; the rest of the
 /// window goes to the map.
@@ -20,6 +22,8 @@ const CHECK_SIDE_WIDTH: Pixels = px(440.);
 const TABLE_WIDTH: Pixels = px(1040.);
 const PALETTE_WIDTH: Pixels = px(560.);
 const OVERLAY_TOP: Pixels = px(96.);
+const SAID_WIDTH: Pixels = px(520.);
+const STOPPED_WIDTH: Pixels = px(480.);
 
 #[derive(Clone, Copy)]
 pub(super) enum SideList {
@@ -149,6 +153,85 @@ impl Workspace {
         let list = self.library()?.list.clone();
         let note = list.read(cx).arrival_note(list.clone(), cx)?;
         Some(div().absolute().bottom_6().right_6().occlude().child(note))
+    }
+
+    /// The Matches page lists the store's sentences itself.
+    pub(super) fn said_layer(&self, cx: &Context<Self>) -> Option<Div> {
+        let (said, _) = self.said.as_ref()?;
+        if self.screen == Screen::Matches {
+            return None;
+        }
+        let close = style::small_icon_button("said-close", Ic::X, "Dismiss")
+            .on_click(cx.listener(|workspace, _, _, cx| workspace.dismiss_said(cx)));
+        let note = style::surface(cx)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .pl_4()
+            .pr_2()
+            .py_2()
+            .max_w(SAID_WIDTH)
+            .shadow_lg()
+            .occlude()
+            .child(div().text_sm().child(said.clone()))
+            .child(close);
+        Some(
+            style::row()
+                .absolute()
+                .bottom_6()
+                .left_0()
+                .w_full()
+                .justify_center()
+                .child(note),
+        )
+    }
+
+    /// The store has ended, so no screen under this would answer. Its last
+    /// sentence covers the window.
+    pub(super) fn stopped_layer(&self, cx: &Context<Self>) -> Option<Div> {
+        let stopped = self.stopped.as_ref()?;
+        let close =
+            style::main_button("stopped-close", "Close CsMango").on_click(|_, _, cx| cx.quit());
+        let written = stopped.written_in.clone().map(|file| {
+            let words = format!("What went wrong is written in {}.", file.display());
+            let open =
+                style::quiet_button("stopped-open", "Open that file").on_click(move |_, _, _| {
+                    // With the store gone there is nobody left to say that
+                    // the file did not open; its place is on screen.
+                    let _unopened = show_file(&file);
+                });
+            (style::note(words, cx), open)
+        });
+        let (where_written, open) = written.unzip();
+        let title = if stopped.at_start {
+            "CsMango didn't start"
+        } else {
+            "CsMango has stopped"
+        };
+        let card = style::surface(cx)
+            .flex()
+            .flex_col()
+            .gap_3()
+            .p_6()
+            .w(STOPPED_WIDTH)
+            .shadow_lg()
+            .child(style::title(title, cx))
+            .child(div().child(stopped.said.clone()))
+            .children(where_written)
+            .child(style::row().gap_2().child(close).children(open));
+        Some(
+            style::column()
+                .absolute()
+                .top_0()
+                .left_0()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .bg(style::overlay_color(cx))
+                .occlude()
+                .child(card),
+        )
     }
 
     pub(super) fn full_clips_layer(&self, cx: &Context<Self>) -> Option<Div> {

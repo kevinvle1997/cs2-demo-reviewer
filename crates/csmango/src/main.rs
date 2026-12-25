@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod build_identity;
 mod draw_pace;
 mod frame_loop;
 mod icons;
@@ -9,6 +10,7 @@ mod log_file;
 mod machine_reading;
 mod palette;
 mod panels;
+mod panics;
 mod perf_reports;
 mod perf_watch;
 mod radar_image;
@@ -52,6 +54,7 @@ fn launch(pixels: PixelMode) -> Launch {
 }
 
 fn main() {
+    panics::write_panics_down();
     let launched = Instant::now();
     // Before anything opens a window: Windows decides here whether it draws
     // the window itself at full sharpness or stretches a 100% drawing.

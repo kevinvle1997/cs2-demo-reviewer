@@ -1,16 +1,15 @@
 use std::path::PathBuf;
 use std::sync::mpsc::Sender;
-use std::thread;
 use std::time::Instant;
 
-use csmango_driver_os::{open_worker_driver, settings_file};
+use csmango_driver_os::{KeptOutput, open_worker_driver, settings_file};
 use csmango_engine::{JobRow, JobState, LogEvent, Problem, WorkerPlaces};
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, record_job, run_import_job,
     start_next_job,
 };
 
-use crate::log_file::{append_log, log_file_of};
+use crate::log_file::{append_log, failures_file_of, log_file_of};
 
 use super::{Store, StoreEvent, StoreMessage, WORKER_PROGRAM};
 
@@ -39,7 +38,7 @@ impl Store {
     pub(super) fn tell_imports(&self) {
         match self.index.jobs() {
             Ok(jobs) => self.tell(StoreEvent::Imports(jobs)),
-            Err(error) => self.say(&Problem::from(error)),
+            Err(error) => self.say_failed(error),
         }
     }
 
@@ -88,15 +87,21 @@ impl Store {
         self.job.running = true;
         self.job.started = Instant::now();
         self.tell_imports();
-        let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
-        thread::spawn(move || run_job_and_report(job, &places, started, &work));
+        let (places, started) = (self.worker_places(), self.started);
+        let failed = StoreMessage::JobFinished(failed_unexpectedly(job.clone()));
+        self.on_a_thread("import", failed, move |work| {
+            run_job_and_report(job, &places, started, work);
+        });
     }
 
     pub(super) fn worker_places(&self) -> PlacesForWorker {
         PlacesForWorker {
             library: self.library_folder.clone(),
             settings: settings_file(&self.data_folder),
-            log: log_file_of(&self.data_folder),
+            kept: KeptOutput {
+                log: log_file_of(&self.data_folder),
+                failures: failures_file_of(&self.data_folder),
+            },
         }
     }
 }
@@ -104,7 +109,7 @@ impl Store {
 pub(super) struct PlacesForWorker {
     library: PathBuf,
     settings: PathBuf,
-    pub(super) log: PathBuf,
+    pub(super) kept: KeptOutput,
 }
 
 impl PlacesForWorker {
@@ -122,7 +127,7 @@ fn run_job_and_report(
     started: Instant,
     work: &Sender<StoreMessage>,
 ) {
-    let worker = open_worker_driver(&worker_program(), Some(&places.log));
+    let worker = open_worker_driver(&worker_program(), Some(&places.kept));
     let run = JobRun {
         worker: worker.as_ref(),
         places: places.places(),
@@ -132,6 +137,14 @@ fn run_job_and_report(
         let _ = work.send(StoreMessage::JobProgressed(job.clone()));
     });
     let _ = work.send(StoreMessage::JobFinished(finished));
+}
+
+/// The job as it ends when the thread that ran it panicked.
+pub(super) fn failed_unexpectedly(job: JobRow) -> JobRow {
+    let state = JobState::Failed {
+        problem: Problem::Unexpected,
+    };
+    JobRow { state, ..job }
 }
 
 pub(super) fn failure_of(job: &JobRow) -> Option<Problem> {

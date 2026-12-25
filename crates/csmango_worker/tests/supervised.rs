@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use common::{NOT_A_DEMO, VALVE_FIXTURE, scratch_folder};
 use csmango_driver_library::open_library;
-use csmango_driver_os::open_worker_driver;
+use csmango_driver_os::{KeptOutput, open_worker_driver};
 use csmango_engine::{
     ImportStage, JobId, JobOrigin, JobRow, JobState, Problem, Reason, Supervision, WorkerPlaces,
     import_arguments, supervise, supervised,
@@ -29,9 +29,16 @@ fn places_of(library: &Path) -> WorkerPlaces<'_> {
     }
 }
 
-fn run_job(job: JobRow, library: &Path, kill_at: Option<ImportStage>) -> JobState {
+#[derive(Default)]
+struct Run<'a> {
+    kill_at: Option<ImportStage>,
+    kept: Option<&'a KeptOutput>,
+}
+
+fn run_job(job: JobRow, library: &Path, run: &Run<'_>) -> JobState {
     let started = Instant::now();
-    let mut worker = open_worker_driver(WORKER.as_ref(), None)
+    let kill_at = run.kill_at;
+    let mut worker = open_worker_driver(WORKER.as_ref(), run.kept)
         .start(&import_arguments(&job, places_of(library)))
         .expect("the worker starts");
     let mut watch = supervised(job, started.elapsed());
@@ -56,9 +63,58 @@ fn a_file_that_is_not_a_demo_fails_its_job_with_the_workers_own_problem() {
         problem: Problem::NotADemo,
     };
     assert_eq!(
-        run_job(job_for(NOT_A_DEMO), &library, None),
+        run_job(job_for(NOT_A_DEMO), &library, &Run::default()),
         failed,
         "the job fails as the worker said"
+    );
+}
+
+/// The worker's error output is read on a thread of its own, which may end
+/// a moment after the job does.
+fn read_once_written(file: &Path) -> String {
+    let asked = Instant::now();
+    loop {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        if !text.is_empty() || asked.elapsed() > Duration::from_secs(10) {
+            return text;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn what_the_worker_says_of_a_failed_job_is_kept_its_log_line_in_the_log_and_its_words_beside_it() {
+    let folder = scratch_folder("supervised_kept_output");
+    let kept = KeptOutput {
+        log: folder.join("csmango.log"),
+        failures: folder.join("failures.txt"),
+    };
+    let run = Run {
+        kept: Some(&kept),
+        ..Run::default()
+    };
+    run_job(job_for(NOT_A_DEMO), &folder.join("library"), &run);
+    let words = read_once_written(&kept.failures);
+    let demo = Path::new(NOT_A_DEMO)
+        .file_name()
+        .expect("the fixture has a name")
+        .to_string_lossy();
+    assert!(
+        words.contains("csmango_worker") && words.contains(" import "),
+        "the words are under a line that names the run, got: {words}"
+    );
+    assert!(
+        words.contains(&format!("{demo}: That's not a CS2 demo.")),
+        "the file and what was wrong with it are kept as the worker said them, got: {words}"
+    );
+    let log = read_once_written(&kept.log);
+    assert!(
+        log.contains("\"event\":\"demo_rejected\""),
+        "the worker's own log line is in the log, got: {log}"
+    );
+    assert!(
+        !log.contains(demo.as_ref()),
+        "the file's name stays out of the log, got: {log}"
     );
 }
 
@@ -78,7 +134,11 @@ fn a_program_that_is_not_there_is_reported_as_a_worker_that_did_not_start() {
 #[ignore = "needs the fixture demos: cargo xtask fixtures"]
 fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() {
     let library = scratch_folder("supervised_killed");
-    let killed = run_job(job_for(VALVE_FIXTURE), &library, Some(ImportStage::Write));
+    let at_the_write = Run {
+        kill_at: Some(ImportStage::Write),
+        ..Run::default()
+    };
+    let killed = run_job(job_for(VALVE_FIXTURE), &library, &at_the_write);
     let stopped = JobState::Failed {
         problem: Problem::WorkerStopped,
     };
@@ -90,7 +150,7 @@ fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() 
             .expect("the library is listed")
     };
     assert_eq!(stored(), [], "half an import is not a match");
-    let again = run_job(job_for(VALVE_FIXTURE), &library, None);
+    let again = run_job(job_for(VALVE_FIXTURE), &library, &Run::default());
     let [match_id] = stored()[..] else {
         panic!("the second run stores one match, got {:?}", stored());
     };

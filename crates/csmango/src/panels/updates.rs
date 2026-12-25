@@ -3,10 +3,10 @@ use csmango_engine::Problem;
 use gpui_kit::component::button::Button;
 use gpui_kit::{Context, IntoElement, ParentElement as _, Render, Window, div};
 
+use crate::build_identity::BUILD_COMMIT;
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
 
-const BUILD_COMMIT: Option<&str> = option_env!("CSMANGO_BUILD_COMMIT");
 const SHORT_COMMIT: usize = 7;
 
 pub(crate) struct UpdatesPanel {

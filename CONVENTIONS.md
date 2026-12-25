@@ -215,6 +215,16 @@ More:
 - What one operation did on the way (waits, counts) is tallied onto its one
   summary line, not written as lines of its own. Why: a slow operation
   explains itself, and reading the log is a group-by with no joins.
+- A failure's own words go to `logs/failures.txt`, through
+  `write_failure_down`, and never to the log: a panic's text, what a library
+  said about an error, what the worker prints about a demo. They may name a
+  file or a player. The log gets one typed line that says when to look
+  there. Why: with no console in a release build, those words went nowhere,
+  and the log has to stay safe to paste anywhere.
+- A thread the app starts is named, and a panic on it ends with a message
+  to whoever waits for it: `start_job` for the store's jobs, `Stopped` for
+  the store itself. Why: a thread that dies silently leaves a window that
+  paints and answers nothing.
 
 ## Controllers and jobs
 

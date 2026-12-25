@@ -1,11 +1,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::thread;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use csmango_driver_library::open_library;
 use csmango_driver_os::{RecorderPlaces, open_recorder_driver};
-use csmango_engine::{ClipSettings, Problem, Settings, clip_file, read_settings, recorder_ready};
+use csmango_engine::{
+    ClipOutcome, ClipSettings, LogEvent, Problem, Settings, clip_file, read_settings,
+    recorded_nothing, recorder_ready,
+};
 use csmango_feature_clips::{
     ClipsDeleted, KeptClip, MatchClips, PlanClipsController, PlanRequest, RecordClipsController,
     RecordRequest, WatchClipController, WatchInGame, clip_space, deleted_sentence, unpacked_demo,
@@ -16,6 +19,7 @@ use super::{
     CLIPS_FOLDER, ClipsShown, RECORDING_FOLDER, Recorded, Store, StoreEvent, StoreMessage,
     TOOLS_FOLDER, WATCH_STARTED, WatchMoment, recorder_places, sentence,
 };
+use crate::log_file::append_log;
 
 impl Store {
     pub(super) fn plan_clips(&self, request: &PlanRequest) {
@@ -43,6 +47,13 @@ impl Store {
         })));
     }
 
+    /// The user asked for this run, which lets a paused queue go on if
+    /// the run makes a clip.
+    pub(super) fn record_clips_as_asked(&mut self, clips: MatchClips) {
+        self.recorder.paused = false;
+        self.record_clips(clips);
+    }
+
     pub(super) fn record_clips(&mut self, clips: MatchClips) {
         if self.recorder.recording {
             return self.say_of_clips(&Problem::AlreadyRecording);
@@ -60,9 +71,15 @@ impl Store {
             places: recorder_places(&settings, &self.data_folder),
         };
         self.recorder.recording = true;
+        let failed = StoreMessage::ClipsRecorded(Box::new(Recorded {
+            clips: clips.clone(),
+            takes: Err(Problem::Unexpected),
+            ran: Duration::ZERO,
+        }));
         self.tell_clips(clips);
-        let work = self.work.clone();
-        thread::spawn(move || record_and_report(to_record, &work));
+        self.on_a_thread("record", failed, |work| {
+            record_and_report(to_record, work);
+        });
     }
 
     fn ready_to_record(&self) -> Result<Settings, Problem> {
@@ -72,28 +89,64 @@ impl Store {
         Ok(settings)
     }
 
-    /// The demo could not be unpacked, so nothing was recorded; the match
-    /// stays in the queue, as when the recorder is not ready.
+    /// The demo could not be unpacked, so nothing was recorded. The match
+    /// stays in the queue, which waits for the user: the next look, 30
+    /// seconds on, would only fail the same way.
     pub(super) fn recording_not_started(&mut self, (clips, problem): (MatchClips, Problem)) {
         self.recorder.recording = false;
+        self.recorder.paused = true;
         self.tell_clips(clips);
         self.say_of_clips(&problem);
+        self.tell_recorder();
     }
 
     pub(super) fn clips_recorded(&mut self, recorded: Recorded) {
         self.recorder.recording = false;
-        self.clips_done_for(recorded.clips.match_id);
+        self.log_recorded(&recorded);
+        let made_nothing = match &recorded.takes {
+            Ok(reply) => recorded_nothing(&reply.value),
+            Err(_) => true,
+        };
+        if made_nothing {
+            // A run that made no clip keeps its match in the queue. A
+            // recorder that a CS2 update broke would otherwise play every
+            // queued demo for nothing and leave the queue empty.
+            self.recorder.paused = true;
+            self.tell_recorder();
+        } else {
+            self.clips_done_for(recorded.clips.match_id);
+        }
         self.tell_clips(recorded.clips);
         self.measure_clips();
-        match recorded.said {
-            Ok(sentences) => sentences
+        match recorded.takes {
+            Ok(reply) => reply
+                .sentences
                 .into_iter()
                 .for_each(|said| self.tell(StoreEvent::ClipsSaid(said))),
             Err(problem) => self.say_of_clips(&problem),
         }
     }
 
+    fn log_recorded(&self, recorded: &Recorded) {
+        let takes = recorded
+            .takes
+            .as_ref()
+            .map_or(&[][..], |reply| &reply.value);
+        let count = |outcome: ClipOutcome| takes.iter().filter(|take| **take == outcome).count();
+        let (missing, skipped) = (count(ClipOutcome::Missing), count(ClipOutcome::Skipped));
+        let small = |count: usize| u16::try_from(count).unwrap_or(u16::MAX);
+        let clips_recorded = LogEvent::ClipsRecorded {
+            planned: small(recorded.clips.plan.clips.len()),
+            recorded: small(takes.len() - missing - skipped),
+            missing: small(missing),
+            ran_ms: u32::try_from(recorded.ran.as_millis()).unwrap_or(u32::MAX),
+            problem: recorded.takes.as_ref().err().cloned(),
+        };
+        append_log(&self.data_folder, &clips_recorded);
+    }
+
     pub(super) fn say_of_clips(&self, problem: &Problem) {
+        self.log_said(problem);
         self.tell(StoreEvent::ClipsSaid(sentence(problem)));
     }
 
@@ -276,11 +329,13 @@ fn record_and_report(to_record: ToRecord, work: &Sender<StoreMessage>) {
     let controller = RecordClipsController {
         recorder: recorder.as_ref(),
     };
-    let said = controller.record(&request).map(|reply| reply.sentences);
+    let started = Instant::now();
+    let takes = controller.record(&request);
     let _ = std::fs::remove_file(&request.demo);
     let recorded = Recorded {
         clips: request.clips,
-        said,
+        takes,
+        ran: started.elapsed(),
     };
     let _ = work.send(StoreMessage::ClipsRecorded(Box::new(recorded)));
 }

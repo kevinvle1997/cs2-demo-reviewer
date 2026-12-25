@@ -44,6 +44,9 @@ pub enum LogEvent {
         decode_ms: u32,
         analyze_ms: u32,
         findings: u32,
+        /// Rules that panicked, whose flags the match is missing. What each
+        /// said is in the failures file.
+        rules_failed: u8,
         write_ms: u32,
         check_ms: u32,
     },
@@ -52,6 +55,7 @@ pub enum LogEvent {
     },
     MatchAnalyzedAgain {
         findings: u32,
+        rules_failed: u8,
         read_ms: u32,
         analyze_ms: u32,
         write_ms: u32,
@@ -126,6 +130,26 @@ pub enum LogEvent {
     ReportWritten {
         lines_read: u32,
         lines_unread: u32,
+    },
+    /// The panic's own text may hold a path, so it is written to the
+    /// failures file and this line only says where and when to look.
+    Panicked {
+        thread: &'static str,
+        line: u32,
+    },
+    ProblemSaid {
+        problem: Problem,
+    },
+    /// The store thread ended, and with it everything the window can ask.
+    StoreStopped {
+        problem: Problem,
+    },
+    ClipsRecorded {
+        planned: u16,
+        recorded: u16,
+        missing: u16,
+        ran_ms: u32,
+        problem: Option<Problem>,
     },
 }
 
@@ -212,6 +236,13 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::WindowHung { .. } => Outcome::Noted,
         LogEvent::ProgramMeasured { .. } => Outcome::Noted,
         LogEvent::ReportWritten { .. } => Outcome::Noted,
+        LogEvent::Panicked { .. } => Outcome::Failed,
+        LogEvent::ProblemSaid { .. } => Outcome::Failed,
+        LogEvent::StoreStopped { .. } => Outcome::Failed,
+        LogEvent::ClipsRecorded { problem, .. } => match problem {
+            Some(_) => Outcome::Failed,
+            None => Outcome::Noted,
+        },
     }
 }
 
@@ -244,6 +275,13 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::WindowHung { .. } => Level::Warn,
         LogEvent::ProgramMeasured { .. } => Level::Info,
         LogEvent::ReportWritten { .. } => Level::Info,
+        LogEvent::Panicked { .. } => Level::Error,
+        LogEvent::ProblemSaid { .. } => Level::Warn,
+        LogEvent::StoreStopped { .. } => Level::Error,
+        LogEvent::ClipsRecorded { problem, .. } => match problem {
+            Some(_) => Level::Warn,
+            None => Level::Info,
+        },
     }
 }
 

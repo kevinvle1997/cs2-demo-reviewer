@@ -11,6 +11,7 @@ pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
 use std::collections::{BTreeSet, VecDeque};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
@@ -20,16 +21,17 @@ use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, hold_instance_lock, open_clip_queue_driver, open_habits_driver,
     open_judgments_driver, open_machine_driver, open_notes_driver, open_settings_driver, show_file,
+    write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::open_index;
 use csmango_engine::{
-    ClipQueue, DriverError, FileSeen, Finding, FlagMark, HabitChange, Habits, ImportStage,
-    IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent,
-    MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
-    RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId, StoreDrivers,
-    TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, change_kept, problem_message,
-    read_kept, stored_round, times_measured, words_in,
+    ClipOutcome, ClipQueue, DriverError, Failed, FileSeen, Finding, FlagMark, HabitChange, Habits,
+    ImportStage, IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver,
+    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem,
+    RadarImage, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId,
+    StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, change_kept,
+    problem_message, read_kept, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_import::jobs_at_start;
@@ -38,7 +40,9 @@ use csmango_feature_replay::{OpenMatchController, Opened};
 use csmango_feature_review::{JudgeRequest, judge};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use crate::log_file::{append_log, now};
+use crate::build_identity::APP_VERSION;
+use crate::log_file::{append_log, failures_file_of, now};
+use crate::panics::{JOB_THREADS, STORE_THREAD};
 use crate::perf_watch::TIMES_SUMMED_EVERY;
 use tuning::CatchUp;
 
@@ -124,6 +128,9 @@ pub(crate) enum StoreEvent {
     /// What a delete did, as one sentence.
     ClipsDeleted(String),
     Said(String),
+    /// The store has ended, and nothing asked of it from here on is
+    /// answered.
+    Stopped(Stopped),
     RetunedFindings(Box<RetunedFindings>),
     CatchUp(CatchUpShown),
     UserData(UserData),
@@ -134,6 +141,15 @@ pub(crate) enum StoreEvent {
 pub(crate) enum UserData {
     Notes(Notes),
     Habits(Habits),
+}
+
+pub(crate) struct Stopped {
+    /// It never opened, as when another copy holds the library.
+    pub(crate) at_start: bool,
+    pub(crate) said: String,
+    /// The file that holds what went wrong in the system's own words, when
+    /// there were any to keep.
+    pub(crate) written_in: Option<PathBuf>,
 }
 
 pub(crate) struct RetunedFindings {
@@ -169,7 +185,8 @@ enum StoreMessage {
 
 struct Recorded {
     clips: MatchClips,
-    said: Result<Vec<String>, Problem>,
+    takes: Result<Reply<Vec<ClipOutcome>>, Problem>,
+    ran: Duration,
 }
 
 struct RadarFetch {
@@ -192,14 +209,82 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
     let (work, work_in) = channel();
     let (told, told_in) = unbounded();
     let for_jobs = work.clone();
-    thread::spawn(move || match Store::open(for_jobs, told.clone()) {
-        Ok(mut store) => store.run(&work_in),
-        Err(error) => {
-            let problem = Problem::from(error);
-            let _ = told.unbounded_send(StoreEvent::Said(sentence(&problem)));
-        }
-    });
+    let open_and_run = move || {
+        let said = told.clone();
+        let ran = catch_unwind(AssertUnwindSafe(|| {
+            Store::open(for_jobs, told).map(|mut store| store.run(&work_in))
+        }));
+        // After a panic the store is not carried on with: what it was in
+        // the middle of changing is left half changed.
+        let (failed, panicked) = match ran {
+            Ok(Ok(())) => return,
+            Ok(Err(not_opened)) => (Failed::from(not_opened), false),
+            Err(_panic) => (Failed::from(Problem::Unexpected), true),
+        };
+        let written_in = write_stopped_down(&failed);
+        let _ = said.unbounded_send(StoreEvent::Stopped(Stopped {
+            at_start: !panicked,
+            said: sentence(&failed.problem),
+            // The panic hook wrote a panic down before this ran.
+            written_in: written_in.filter(|_| panicked || failed.said.is_some()),
+        }));
+    };
+    thread::Builder::new()
+        .name(STORE_THREAD.to_owned())
+        .spawn(open_and_run)
+        .expect("the PC can start one more thread");
     (StoreHandle { work }, told_in)
+}
+
+/// Long work the store hands to a thread of its own.
+struct Job {
+    /// Names the thread, for the failures file.
+    name: &'static str,
+    /// What the work would have ended with had it failed.
+    if_it_panics: StoreMessage,
+}
+
+/// A panic in a job takes that job and not the app: the store is sent the
+/// job's own failed ending, so that whatever waits for it is let go and the
+/// user is told.
+fn start_job(
+    job: Job,
+    to_the_store: Sender<StoreMessage>,
+    work: impl FnOnce(&Sender<StoreMessage>) + Send + 'static,
+) {
+    let Job { name, if_it_panics } = job;
+    let contained = move || {
+        let ended = catch_unwind(AssertUnwindSafe(|| work(&to_the_store)));
+        if ended.is_err() {
+            let _ = to_the_store.send(if_it_panics);
+        }
+    };
+    thread::Builder::new()
+        .name(format!("{JOB_THREADS}{name}"))
+        .spawn(contained)
+        .expect("the PC can start one more thread");
+}
+
+/// Returns the failures file, where there is a data folder to hold one.
+fn write_stopped_down(failed: &Failed) -> Option<PathBuf> {
+    let machine = open_machine_driver().ok()?;
+    let data_folder = machine.data_folder().ok()?;
+    keep_its_words(failed, &data_folder);
+    let problem = failed.problem.clone();
+    append_log(&data_folder, &LogEvent::StoreStopped { problem });
+    Some(failures_file_of(&data_folder))
+}
+
+/// The system's own words about a failure may name a file, so they go to
+/// the failures file, and the log gets the problem alone.
+fn keep_its_words(failed: &Failed, data_folder: &Path) {
+    if let Some(words) = &failed.said {
+        let from = format!(
+            "the store, build {APP_VERSION}: {}",
+            sentence(&failed.problem)
+        );
+        write_failure_down(&failures_file_of(data_folder), &from, words);
+    }
 }
 
 struct Store {
@@ -272,6 +357,8 @@ struct Activity {
 struct Recorder {
     recording: bool,
     setting_up: bool,
+    /// The last run made no clip, so the queue waits for the user.
+    paused: bool,
     queue: ClipQueue,
     looked: Option<Box<recording::Looked>>,
 }
@@ -471,7 +558,7 @@ impl Store {
             StoreRequest::ChangeSettings(change) => self.change_settings(change),
             StoreRequest::Judge(request) => self.judge(&request),
             StoreRequest::PlanClips(request) => self.plan_clips(&request),
-            StoreRequest::RecordClips(clips) => self.record_clips(*clips),
+            StoreRequest::RecordClips(clips) => self.record_clips_as_asked(*clips),
             StoreRequest::DeleteClips(files) => self.delete_clips(&files),
             StoreRequest::MeasureClips => self.measure_clips(),
             StoreRequest::WatchInGame(moment) => self.watch_in_game(&moment),
@@ -483,7 +570,7 @@ impl Store {
             StoreRequest::SumTimes => self.sum_times(),
             StoreRequest::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
-                    self.say(&Problem::from(error));
+                    self.say_failed(error);
                 }
             }
             StoreRequest::LoadRound(request) => match stored_round(request, self.store()) {
@@ -493,7 +580,7 @@ impl Store {
                 }),
                 Err(failed) => {
                     self.tell(StoreEvent::RoundNotRead(request));
-                    self.say(&Problem::from(failed));
+                    self.say_failed(failed);
                 }
             },
         }
@@ -525,7 +612,30 @@ impl Store {
     }
 
     fn say(&self, problem: &Problem) {
+        self.log_said(problem);
         self.tell(StoreEvent::Said(sentence(problem)));
+    }
+
+    /// Says a failure, and keeps what the system said about it.
+    fn say_failed(&self, failed: impl Into<Failed>) {
+        let failed = failed.into();
+        keep_its_words(&failed, &self.data_folder);
+        self.say(&failed.problem);
+    }
+
+    fn log_said(&self, problem: &Problem) {
+        let problem = problem.clone();
+        append_log(&self.data_folder, &LogEvent::ProblemSaid { problem });
+    }
+
+    fn on_a_thread(
+        &self,
+        name: &'static str,
+        if_it_panics: StoreMessage,
+        work: impl FnOnce(&Sender<StoreMessage>) + Send + 'static,
+    ) {
+        let job = Job { name, if_it_panics };
+        start_job(job, self.work.clone(), work);
     }
 
     fn list_matches(&mut self) {
@@ -610,4 +720,58 @@ fn recorder_places(settings: &Settings, data_folder: &Path) -> RecorderPlaces {
 
 pub(crate) fn sentence(problem: &Problem) -> String {
     words_in(Language::English).sentence(&problem_message(problem))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    use csmango_engine::Problem;
+
+    use super::{Job, StoreMessage, start_job};
+
+    const SOON: Duration = Duration::from_secs(10);
+
+    fn job() -> Job {
+        Job {
+            name: "test",
+            if_it_panics: StoreMessage::RecorderSetUp(Err(Problem::Unexpected)),
+        }
+    }
+
+    #[test]
+    fn a_job_that_panics_ends_with_its_failed_message_and_takes_nothing_else_with_it() {
+        let (to_the_store, store) = channel();
+        start_job(job(), to_the_store, |_| {
+            panic!("a job panicked, as this test means it to")
+        });
+        let ended = store.recv_timeout(SOON);
+        assert!(
+            matches!(
+                ended,
+                Ok(StoreMessage::RecorderSetUp(Err(Problem::Unexpected)))
+            ),
+            "the store hears that the job failed, so it stops waiting for it"
+        );
+    }
+
+    #[test]
+    fn a_job_that_ends_by_itself_sends_only_its_own_message() {
+        let (to_the_store, store) = channel();
+        start_job(job(), to_the_store, |work| {
+            let _ = work.send(StoreMessage::RecorderSetUp(Ok(())));
+        });
+        assert!(
+            matches!(
+                store.recv_timeout(SOON),
+                Ok(StoreMessage::RecorderSetUp(Ok(())))
+            ),
+            "the job's own ending arrives"
+        );
+        assert!(
+            store.recv_timeout(SOON).is_err(),
+            "and nothing after it: the thread is gone and sent no failure"
+        );
+    }
 }
