@@ -15,9 +15,5 @@ ureq = { version = "3.6", default-features = false, features = ["native-tls-no-d
 # Deflate alone, in Rust: the one method the archives the app fetches use.
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
-[dev-dependencies]
-# The tests build their own archives.
-zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-
 [lints]
 workspace = true

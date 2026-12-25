@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
 use csmango_driver_os::{fill_clip, frame_size_in, install_tools, next_jpeg, open_video_driver};
 use csmango_engine::{ArchiveFile, FrameFormat, FramePixels, ReadFor, VideoAsk};
@@ -57,15 +57,6 @@ fn names_that_climb_out_of_the_folder_are_left_out() {
     assert!(!tools.join("rooted.txt").exists());
 }
 
-fn ffmpeg_runs() -> bool {
-    Command::new("ffmpeg")
-        .arg("-version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
 fn test_clip(folder: &Path) -> PathBuf {
     let clip = folder.join("clip.mp4");
     let made = Command::new("ffmpeg")
@@ -80,11 +71,8 @@ fn test_clip(folder: &Path) -> PathBuf {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_clip_is_read_back_small_and_at_the_rate_asked() {
-    if !ffmpeg_runs() {
-        // FFmpeg is not on the path: reading a clip is not tried.
-        return;
-    }
     let folder = scratch("read");
     let clip = test_clip(&folder);
     let ask = VideoAsk {
@@ -112,10 +100,8 @@ fn a_clip_is_read_back_small_and_at_the_rate_asked() {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_file_that_is_not_a_clip_gives_no_frames() {
-    if !ffmpeg_runs() {
-        return;
-    }
     let folder = scratch("broken");
     let broken = folder.join("broken.mp4");
     fs::write(&broken, "not a video").expect("a broken clip");
@@ -159,11 +145,8 @@ fn frame_size(clip: &Path) -> (u32, u32) {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
-    if !ffmpeg_runs() {
-        // FFmpeg is not on the path: filling a clip is not tried.
-        return;
-    }
     let folder = scratch("fill");
     let barred = barred_clip(&folder);
     let bytes = fill_clip(Path::new("ffmpeg"), &barred).expect("the clip is filled");
@@ -201,11 +184,8 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_clip_is_read_back_as_one_jpeg_a_frame() {
-    if !ffmpeg_runs() {
-        // FFmpeg is not on the path: reading a clip is not tried.
-        return;
-    }
     let folder = scratch("jpeg");
     let clip = test_clip(&folder);
     let ask = VideoAsk {
