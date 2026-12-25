@@ -8,7 +8,7 @@ use csmango_engine::{
 };
 
 use crate::import::Opened;
-use crate::import_report::{imported, millis};
+use crate::import_report::{counted, imported, millis};
 use crate::lines::{write_failed, write_line};
 use crate::report::{now, write_said};
 use crate::{Console, sentence_for};
@@ -126,6 +126,7 @@ fn outcome_sentence(outcome: &CatchUpOutcome) -> String {
 fn analyzed_again(analysis: &Analysis) -> LogEvent {
     LogEvent::MatchAnalyzedAgain {
         findings: analysis.findings,
+        rules_failed: counted(&analysis.rules_failed),
         read_ms: millis(analysis.read),
         analyze_ms: millis(analysis.analyze),
         write_ms: millis(analysis.write),

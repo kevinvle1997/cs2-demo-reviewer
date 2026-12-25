@@ -1,19 +1,18 @@
 use std::sync::mpsc::Sender;
-use std::thread;
 use std::time::Instant;
 
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
     IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, RULES, Settings, SettingsChange,
-    change_settings, demos_without_a_match, give_up_on_demo, may_fare_better, read_settings,
-    run_rules, stale_in_index, stored_match, todays_analysis,
+    catch_up_job, change_settings, demos_without_a_match, give_up_on_demo, may_fare_better,
+    read_settings, run_rules, stale_in_index, stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
 
-use super::imports::{PlacesForWorker, failure_of, worker_program};
-use super::watch::APP_VERSION;
+use super::imports::{PlacesForWorker, failed_unexpectedly, failure_of, worker_program};
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
+use crate::build_identity::APP_VERSION;
 use crate::log_file::append_log;
 
 #[derive(Debug, Default, PartialEq)]
@@ -117,7 +116,7 @@ impl Store {
         if self.open.facts.is_none() {
             match stored_match(match_id, self.store()) {
                 Ok(facts) => self.open.facts = Some(facts),
-                Err(failed) => return self.say(&failed.problem),
+                Err(failed) => return self.say_failed(failed),
             }
         }
         let facts = self.open.facts.as_ref().expect("the facts were just read");
@@ -143,7 +142,7 @@ impl Store {
         // reads no manifest: it runs after every import and every tick.
         let rows = match self.index.matches() {
             Ok(rows) => rows,
-            Err(error) => return self.say(&Problem::from(error)),
+            Err(error) => return self.say_failed(error),
         };
         let today = todays_analysis(&self.tuning, self.library.as_ref());
         let stale = stale_in_index(&rows, &today);
@@ -163,8 +162,11 @@ impl Store {
         self.tell(StoreEvent::CatchUp(self.catch_up.shown));
         self.job.running = true;
         self.job.started = Instant::now();
-        let (work, places, started) = (self.work.clone(), self.worker_places(), self.started);
-        thread::spawn(move || catch_up_and_report(match_id, &places, started, &work));
+        let (places, started) = (self.worker_places(), self.started);
+        let failed = StoreMessage::CatchUpFinished(failed_unexpectedly(catch_up_job(match_id)));
+        self.on_a_thread("catch-up", failed, move |work| {
+            catch_up_and_report(match_id, &places, started, work);
+        });
     }
 
     /// A demo whose bundle was lost, or never committed, is decoded again
@@ -173,10 +175,11 @@ impl Store {
     fn unmatched_demos(&mut self) -> Vec<MatchId> {
         if self.catch_up.unmatched.is_none() {
             let found = demos_without_a_match(APP_VERSION, self.index_drivers());
-            if let Err(failed) = &found {
-                self.say(&failed.problem);
-            }
-            self.catch_up.unmatched = Some(found.unwrap_or_default());
+            let found = found.unwrap_or_else(|failed| {
+                self.say_failed(failed);
+                Vec::new()
+            });
+            self.catch_up.unmatched = Some(found);
         }
         self.catch_up.unmatched.clone().unwrap_or_default()
     }
@@ -235,7 +238,7 @@ fn catch_up_and_report(
     started: Instant,
     work: &Sender<StoreMessage>,
 ) {
-    let worker = open_worker_driver(&worker_program(), Some(&places.log));
+    let worker = open_worker_driver(&worker_program(), Some(&places.kept));
     let run = JobRun {
         worker: worker.as_ref(),
         places: places.places(),

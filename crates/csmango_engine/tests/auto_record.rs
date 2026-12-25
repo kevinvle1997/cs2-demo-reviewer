@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    AutoRecord, AutoRecordFacts, ClipQueue, MatchId, auto_record, auto_record_line,
+    AutoRecord, AutoRecordFacts, ClipOutcome, ClipQueue, MatchId, auto_record, auto_record_line,
+    recorded_nothing,
 };
 
 const FIVE_MINUTES: Duration = Duration::from_secs(5 * 60);
@@ -13,6 +14,7 @@ fn ready() -> AutoRecordFacts {
         me_known: true,
         waiting: 1,
         recording: false,
+        paused: false,
         game_running: false,
         idle: Some(FIVE_MINUTES),
         idle_needed: FIVE_MINUTES,
@@ -32,12 +34,13 @@ type Change = fn(&mut AutoRecordFacts);
 
 #[test]
 fn each_missing_fact_holds_the_run_back() {
-    let cases: [(Change, AutoRecord); 8] = [
+    let cases: [(Change, AutoRecord); 9] = [
         (|facts| facts.waiting = 0, AutoRecord::Nothing),
         (|facts| facts.on = false, AutoRecord::Off),
         (|facts| facts.set_up = false, AutoRecord::NotSetUp),
         (|facts| facts.me_known = false, AutoRecord::NeedsMe),
         (|facts| facts.recording = true, AutoRecord::Recording),
+        (|facts| facts.paused = true, AutoRecord::Paused),
         (|facts| facts.game_running = true, AutoRecord::GameOpen),
         (
             |facts| facts.idle = Some(Duration::from_secs(60)),
@@ -85,6 +88,11 @@ fn the_line_says_what_the_queue_waits_for() {
         "the queue waits for the PC to be left alone"
     );
     assert_eq!(
+        line(AutoRecord::Paused, 2).as_deref(),
+        Some("2 matches to record once you press Record clips."),
+        "the queue waits for the user after a run that made no clips"
+    );
+    assert_eq!(
         line(AutoRecord::Start, 1),
         None,
         "nothing to say once it starts"
@@ -117,4 +125,33 @@ fn a_match_is_queued_once_and_leaves_when_done() {
         Some(second),
         "a finished match leaves the queue"
     );
+}
+
+#[test]
+fn a_run_recorded_nothing_when_every_clip_it_tried_is_missing() {
+    let recorded = ClipOutcome::Recorded { bytes: 1 };
+    let (missing, skipped) = (ClipOutcome::Missing, ClipOutcome::Skipped);
+    assert!(
+        recorded_nothing(&[missing, missing]),
+        "the game played the demo and no clip came out of it"
+    );
+    assert!(
+        recorded_nothing(&[missing, skipped]),
+        "a clip that was never tried does not make the run a success"
+    );
+    for takes in [
+        vec![missing, recorded],
+        vec![ClipOutcome::NotFilled { bytes: 1 }, missing],
+        vec![ClipOutcome::NotReplaced, missing],
+    ] {
+        assert!(
+            !recorded_nothing(&takes),
+            "{takes:?}: one clip came out, so the recorder works"
+        );
+    }
+    assert!(
+        !recorded_nothing(&[skipped, skipped]),
+        "nothing was tried, so nothing says the recorder is broken"
+    );
+    assert!(!recorded_nothing(&[]), "an empty plan tried nothing");
 }

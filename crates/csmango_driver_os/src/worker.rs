@@ -9,23 +9,38 @@ use std::time::Duration;
 
 use csmango_engine::{DriverError, Reason, RunningWorker, WorkerDriver, WorkerEvent};
 
+use crate::failures::write_failure_down;
+
 /// How a log line the worker writes begins: `write_log_line` puts the time
 /// first. Anything else it prints, such as a panic's text, may hold a path
 /// and never reaches the log.
 const LOG_LINE_START: &str = "{\"at_ms\":";
 
-/// `log_to` is the app's log file: the worker's own log lines are added to
-/// it as they come, so an import's timings sit beside the app's.
-pub fn open_worker_driver(program: &Path, log_to: Option<&Path>) -> Box<dyn WorkerDriver> {
+/// How much of what one run prints besides log lines is kept. A report of
+/// a demo it could not read is a few lines; a parser that prints without
+/// end must not fill the memory or the disk.
+const OTHER_WORDS_KEPT: usize = 64 * 1024;
+
+/// Where what the worker prints to its error output is kept.
+#[derive(Clone, Debug)]
+pub struct KeptOutput {
+    /// The app's log file: the worker's own log lines are added to it as
+    /// they come, so an import's timings sit beside the app's.
+    pub log: PathBuf,
+    /// The failures file, for everything else it prints.
+    pub failures: PathBuf,
+}
+
+pub fn open_worker_driver(program: &Path, kept: Option<&KeptOutput>) -> Box<dyn WorkerDriver> {
     Box::new(WorkerProgram {
         program: program.to_owned(),
-        log_to: log_to.map(Path::to_owned),
+        kept: kept.cloned(),
     })
 }
 
 struct WorkerProgram {
     program: PathBuf,
-    log_to: Option<PathBuf>,
+    kept: Option<KeptOutput>,
 }
 
 impl WorkerDriver for WorkerProgram {
@@ -33,7 +48,7 @@ impl WorkerDriver for WorkerProgram {
         let mut command = Command::new(&self.program);
         // Its input is a pipe nothing is written to: the worker watches it
         // close.
-        let logged = if self.log_to.is_some() {
+        let logged = if self.kept.is_some() {
             Stdio::piped()
         } else {
             Stdio::null()
@@ -48,8 +63,9 @@ impl WorkerDriver for WorkerProgram {
         let said = child.stdout.take().expect("the worker's output is piped");
         let (send, lines) = channel();
         thread::spawn(move || pass_lines_on(said, &send));
-        if let (Some(log_to), Some(logged)) = (self.log_to.clone(), child.stderr.take()) {
-            thread::spawn(move || keep_log_lines(logged, &log_to));
+        if let (Some(kept), Some(logged)) = (self.kept.clone(), child.stderr.take()) {
+            let run = run_named(&self.program, arguments);
+            thread::spawn(move || keep_what_it_logs(logged, &kept, &run));
         }
         Ok(Box::new(WorkerProcess {
             held_open: child.stdin.take(),
@@ -128,22 +144,42 @@ fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
     }
 }
 
-fn keep_log_lines(logged: impl Read, log_to: &Path) {
+/// The program and what it was asked, as the failures file names a run.
+fn run_named(program: &Path, arguments: &[OsString]) -> String {
+    let name = program.file_name().unwrap_or(program.as_os_str());
+    let words = std::iter::once(name).chain(arguments.iter().map(OsString::as_os_str));
+    let words: Vec<_> = words.map(|word| word.to_string_lossy()).collect();
+    words.join(" ")
+}
+
+fn keep_what_it_logs(logged: impl Read, kept: &KeptOutput, run: &str) {
+    let mut other_words = String::new();
     for line in BufReader::new(logged).lines() {
+        // Text that is not UTF-8 ends the reading, and what came before it
+        // is still kept.
         let Ok(line) = line else {
-            return;
+            break;
         };
-        if !line.starts_with(LOG_LINE_START) {
-            continue;
+        if line.starts_with(LOG_LINE_START) {
+            keep_log_line(&line, &kept.log);
+        } else if other_words.len() < OTHER_WORDS_KEPT {
+            other_words.push_str(&line);
+            other_words.push('\n');
         }
-        // A line that cannot be kept has nowhere to be reported, and the
-        // import works the same without it.
-        let _unkept = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(log_to)
-            .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()));
     }
+    if !other_words.trim().is_empty() {
+        write_failure_down(&kept.failures, run, &other_words);
+    }
+}
+
+fn keep_log_line(line: &str, log: &Path) {
+    // A line that cannot be kept has nowhere to be reported, and the
+    // import works the same without it.
+    let _unkept = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log)
+        .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()));
 }
 
 struct WorkerProcess {

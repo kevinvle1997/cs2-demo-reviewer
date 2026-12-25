@@ -12,6 +12,7 @@ use gpui_kit::{
     PowerMode, Window, WindowId,
 };
 
+use crate::build_identity::APP_VERSION;
 use crate::draw_pace::{pace_now, window_place};
 use crate::log_file::append_log;
 use crate::machine_reading::MachineReading;
@@ -338,7 +339,7 @@ impl FrameLoop {
         };
         let facts = self.machine(cx).map(|machine| &machine.facts);
         let report = CheckReport {
-            app_version: env!("CARGO_PKG_VERSION"),
+            app_version: APP_VERSION,
             build: if cfg!(debug_assertions) {
                 "debug"
             } else {

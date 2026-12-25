@@ -1,3 +1,4 @@
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 use std::thread;
@@ -15,6 +16,7 @@ use csmango_engine::{
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
 use super::{Store, StoreEvent, StoreMessage, TOOLS_FOLDER, recorder_places, sentence};
+use crate::panics::JOB_THREADS;
 
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
@@ -41,19 +43,28 @@ pub(super) struct Looked {
 }
 
 pub(super) fn start_the_clock(work: Sender<StoreMessage>, data_folder: PathBuf) {
-    thread::spawn(move || {
+    let tick = move || {
         let settings = open_settings_driver(&data_folder);
         loop {
-            // Settings that cannot be read now leave the look to the store.
-            let looked = read_settings(settings.as_ref())
-                .ok()
-                .map(|settings| Box::new(look_at_the_pc(&settings, &data_folder)));
+            // Settings that cannot be read now leave the look to the store,
+            // and so does a look that panicked: the clock itself goes on,
+            // or nothing would be imported or recorded for the rest of
+            // the run with nothing to show it.
+            let look = || {
+                let settings = read_settings(settings.as_ref()).ok()?;
+                Some(Box::new(look_at_the_pc(&settings, &data_folder)))
+            };
+            let looked = catch_unwind(AssertUnwindSafe(look)).ok().flatten();
             if work.send(StoreMessage::RecordingTick(looked)).is_err() {
                 return;
             }
             thread::sleep(LOOK_EVERY);
         }
-    });
+    };
+    thread::Builder::new()
+        .name(format!("{JOB_THREADS}clock"))
+        .spawn(tick)
+        .expect("the PC can start one more thread");
 }
 
 fn look_at_the_pc(settings: &Settings, data_folder: &Path) -> Looked {
@@ -132,11 +143,9 @@ impl Store {
         };
         self.recorder.setting_up = true;
         self.tell_recorder();
-        let (work, places) = (
-            self.work.clone(),
-            recorder_places(&settings, &self.data_folder),
-        );
-        thread::spawn(move || {
+        let places = recorder_places(&settings, &self.data_folder);
+        let failed = StoreMessage::RecorderSetUp(Err(Problem::Unexpected));
+        self.on_a_thread("recorder setup", failed, |work| {
             let download = open_download_driver();
             let recorder = open_recorder_driver(places);
             let drivers = SetupDrivers {
@@ -153,7 +162,11 @@ impl Store {
         // The tools are new: the next facts look again.
         self.recorder.looked = None;
         match done {
-            Ok(()) => self.tell(StoreEvent::ClipsSaid(SET_UP_DONE.to_owned())),
+            Ok(()) => {
+                // The tools were what a run with no clips was missing.
+                self.recorder.paused = false;
+                self.tell(StoreEvent::ClipsSaid(SET_UP_DONE.to_owned()));
+            }
             Err(problem) => self.say_of_clips(&problem),
         }
         self.tell_recorder();
@@ -185,6 +198,7 @@ impl Store {
             me_known: settings.my_steam_id.is_some(),
             waiting: self.recorder.queue.matches.len(),
             recording: self.recorder.recording,
+            paused: self.recorder.paused,
             game_running: facts.game_running,
             idle: idle_time(),
             idle_needed,

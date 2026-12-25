@@ -1,3 +1,4 @@
+mod failures;
 mod fill;
 mod folders;
 mod hlae_script;
@@ -12,6 +13,7 @@ mod updater;
 mod video;
 mod worker;
 
+pub use failures::write_failure_down;
 pub use fill::{Crop, crop_in, fill_clip, fill_filter, frame_size_in};
 pub use folders::open_folder_driver;
 pub use hlae_script::{
@@ -33,4 +35,4 @@ pub use settings::{
 };
 pub use updater::start_updater;
 pub use video::{next_jpeg, open_video_driver};
-pub use worker::open_worker_driver;
+pub use worker::{KeptOutput, open_worker_driver};

@@ -127,9 +127,14 @@ pub(crate) fn imported(demo_bytes: u64, read_ms: u32, report: &ImportReport) -> 
         decode_ms: millis(report.times.decode),
         analyze_ms: millis(report.times.analyze),
         findings: report.findings,
+        rules_failed: counted(&report.rules_failed),
         write_ms: millis(report.times.write),
         check_ms: millis(report.times.check),
     }
+}
+
+pub(crate) fn counted(rules_failed: &[String]) -> u8 {
+    u8::try_from(rules_failed.len()).unwrap_or(u8::MAX)
 }
 
 pub(crate) fn millis(time: Duration) -> u32 {

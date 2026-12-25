@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use csmango_driver_download::open_download_driver;
 use csmango_engine::{
@@ -40,8 +39,11 @@ impl Store {
             return;
         }
         self.radar.asked = true;
-        let work = self.work.clone();
-        thread::spawn(move || {
+        let failed = StoreMessage::RadarImagesFetched(RadarFetch {
+            fetched: Err(Problem::Unexpected),
+            took: Duration::ZERO,
+        });
+        self.on_a_thread("map images", failed, |work| {
             let started = Instant::now();
             let download = open_download_driver();
             let fetch = RadarFetch {

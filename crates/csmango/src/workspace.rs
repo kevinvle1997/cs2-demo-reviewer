@@ -5,6 +5,8 @@ mod screens;
 mod settings;
 mod sidebar;
 
+use std::time::Duration;
+
 use csmango_engine::{FlagTopic, Look, SettingsChange};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
@@ -19,7 +21,7 @@ use crate::machine_reading::start_machine_reading;
 use crate::palette::Palette;
 use crate::panels::{FramesPanel, MachinePanel, ReportsPanel, ScenePanel, UpdatesPanel};
 use crate::perf_watch;
-use crate::store_thread::{StoreEvent, StoreRequest};
+use crate::store_thread::{Stopped, StoreEvent, StoreRequest};
 use crate::style::{self, FontChoice, Ic, ThemeChoice};
 use library::{Library, open_library};
 use sidebar::{SidebarView, TOPICS};
@@ -156,6 +158,10 @@ const SETTINGS_PARTS: [PartName; 8] = [
     },
 ];
 
+/// Long enough to read a sentence about something that just failed, on
+/// whichever screen it failed.
+const SAID_SHOWN_FOR: Duration = Duration::from_secs(12);
+
 enum Overlay {
     Palette(Palette),
     Sheet,
@@ -175,6 +181,10 @@ pub(crate) struct Workspace {
     overlay: Option<Overlay>,
     /// Made at the first draw, when the workspace can hand out itself.
     sidebar_view: Option<Entity<SidebarView>>,
+    /// The store's newest sentence, and which one it is of those shown.
+    said: Option<(String, u32)>,
+    sentences_said: u32,
+    stopped: Option<Stopped>,
 }
 
 enum WindowContent {
@@ -215,6 +225,9 @@ impl Workspace {
             focus: keep_the_focus(window, cx),
             overlay: None,
             sidebar_view: None,
+            said: None,
+            sentences_said: 0,
+            stopped: None,
         }
     }
 
@@ -226,9 +239,8 @@ impl Workspace {
             StoreEvent::Matches { matches, art } => library.show_matches(matches, art, cx),
             StoreEvent::Imports(imports) => library.show_imports(imports, cx),
             StoreEvent::Activity(shown) => library.show_activity(*shown, cx),
-            StoreEvent::Said(said) => library
-                .list
-                .update(cx, |list, cx| list.show_sentence(said, cx)),
+            StoreEvent::Said(said) => self.show_said(said, cx),
+            StoreEvent::Stopped(stopped) => self.show_stopped(stopped, cx),
             StoreEvent::Opened(opened) => {
                 library.show_match(*opened, cx);
                 self.show_screen(Screen::Review, cx);
@@ -261,6 +273,46 @@ impl Workspace {
         // The workspace does not hear the replay's every frame; it draws
         // again after each word from the store instead, which is when the
         // open match, its findings or its rounds change.
+        cx.notify();
+    }
+
+    /// The Matches page keeps the store's last sentences, and the user is
+    /// seldom on it when something fails. The newest is also drawn over
+    /// whichever screen is up, for a while. A sentence said again while it
+    /// shows stays up longer and is not stacked.
+    fn show_said(&mut self, said: String, cx: &mut Context<Self>) {
+        if let WindowContent::Library(library) = &self.shows {
+            let said = said.clone();
+            library
+                .list
+                .update(cx, |list, cx| list.show_sentence(said, cx));
+        }
+        self.sentences_said += 1;
+        let this_one = self.sentences_said;
+        self.said = Some((said, this_one));
+        cx.spawn(async move |workspace, cx| {
+            cx.background_executor().timer(SAID_SHOWN_FOR).await;
+            let _gone = workspace.update(cx, |workspace, cx| {
+                let still_shown = workspace
+                    .said
+                    .as_ref()
+                    .is_some_and(|(_, shown)| *shown == this_one);
+                if still_shown {
+                    workspace.dismiss_said(cx);
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn dismiss_said(&mut self, cx: &mut Context<Self>) {
+        self.said = None;
+        cx.notify();
+    }
+
+    fn show_stopped(&mut self, stopped: Stopped, cx: &mut Context<Self>) {
+        self.stopped = Some(stopped);
         cx.notify();
     }
 
@@ -395,6 +447,8 @@ impl Render for Workspace {
         window
             .children(self.arrival_layer(cx))
             .children(self.full_clips_layer(cx))
+            .children(self.said_layer(cx))
             .children(self.overlay_layer(cx))
+            .children(self.stopped_layer(cx))
     }
 }
