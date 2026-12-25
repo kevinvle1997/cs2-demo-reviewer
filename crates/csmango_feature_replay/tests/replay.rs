@@ -10,9 +10,9 @@ use common::store::{MemoryStore, drivers_of, import, import_of, match_id};
 use csmango_engine::{
     AimAsk, BombShown, Buy, Clutch, DrawList, FightEnd, FindingFilter, Flag, Language, MarkerKind,
     MatchAsk, MatchId, Opening, Plant, PlaybackCommand, PlayerSlot, Problem, RoundStory, ScreenPos,
-    Side, Site, Tick, UNTUNED, ViewTransform, story_lines, words_in,
+    Side, Site, Tick, UNTUNED, ViewTransform, stored_round, story_lines, words_in,
 };
-use csmango_feature_replay::{OpenMatchController, Replay, ReplayMoment, ReplayPaint, load_round};
+use csmango_feature_replay::{OpenMatchController, Replay, ReplayMoment};
 
 const UNMOVED: ViewTransform = ViewTransform {
     scale: 1.0,
@@ -21,7 +21,7 @@ const UNMOVED: ViewTransform = ViewTransform {
 
 fn dots_drawn(replay: &Replay) -> usize {
     let mut list = DrawList::default();
-    replay.fill(&ReplayPaint { view: &UNMOVED }, &mut list);
+    replay.fill(&UNMOVED, &mut list);
     list.dots.len()
 }
 
@@ -94,7 +94,7 @@ fn a_replay_that_reaches_the_next_round_waits_for_its_ticks_and_then_goes_on() {
         150.0,
         "the replay waits at the start of round 2"
     );
-    let ticks = load_round(wanted, drivers_of(&store)).expect("round 2 is stored");
+    let ticks = stored_round(wanted, drivers_of(&store)).expect("round 2 is stored");
     replay.round_loaded(wanted, ticks);
     assert_eq!(replay.missing_round(), None, "the round is held now");
     replay.advance(Duration::from_millis(250));
@@ -109,7 +109,7 @@ fn ticks_of_a_round_the_replay_has_left_are_dropped() {
     replay.command(PlaybackCommand::NextRound);
     let wanted = replay.missing_round().expect("round 2 is not held yet");
     replay.command(PlaybackCommand::PreviousRound);
-    let late = load_round(wanted, drivers_of(&store)).expect("round 2 is stored");
+    let late = stored_round(wanted, drivers_of(&store)).expect("round 2 is stored");
     replay.round_loaded(wanted, late);
     assert_eq!(replay.missing_round(), None, "round 1 was held all along");
     assert_eq!(dots_drawn(&replay), 4, "and it is still the one drawn");
@@ -166,14 +166,14 @@ fn a_moment_of_the_replay_has_its_roster_its_kill_feed_its_grenades_and_its_bomb
     let mut list = DrawList::default();
     let mut roster = Vec::new();
     at_tick(&mut replay, 113.5);
-    replay.fill(&ReplayPaint { view: &UNMOVED }, &mut list);
+    replay.fill(&UNMOVED, &mut list);
     replay.fill_roster(&mut roster);
     assert_eq!(roster.len(), 4, "four players are in the round");
     assert_eq!(replay.kill_feed().len(), 0, "nobody has died yet");
     assert!(list.grenades[0].flying, "the flash is in the air");
     assert_eq!(list.bomb, None, "no bomb lies anywhere");
     at_tick(&mut replay, 131.5);
-    replay.fill(&ReplayPaint { view: &UNMOVED }, &mut list);
+    replay.fill(&UNMOVED, &mut list);
     replay.fill_roster(&mut roster);
     assert_eq!(replay.kill_feed().len(), 1, "the kill at tick 120 is shown");
     assert_eq!(roster.len(), 4, "the roster follows the moment");
@@ -190,7 +190,7 @@ fn a_round_whose_ticks_are_missing_shows_no_roster_and_no_marks() {
     replay.command(PlaybackCommand::NextRound);
     let mut list = DrawList::default();
     let mut roster = Vec::new();
-    replay.fill(&ReplayPaint { view: &UNMOVED }, &mut list);
+    replay.fill(&UNMOVED, &mut list);
     replay.fill_roster(&mut roster);
     assert!(roster.is_empty(), "nobody is listed from the wrong round");
     assert!(
@@ -205,7 +205,7 @@ fn ticks_read_for_another_match_are_dropped() {
     let mut replay = opened(&store);
     replay.command(PlaybackCommand::NextRound);
     let wanted = replay.missing_round().expect("round 2 is not held yet");
-    let ticks = load_round(wanted, drivers_of(&store)).expect("round 2 is stored");
+    let ticks = stored_round(wanted, drivers_of(&store)).expect("round 2 is stored");
     let other_match = csmango_engine::RoundRequest {
         match_id: MatchId([9; 32]),
         round: 2,

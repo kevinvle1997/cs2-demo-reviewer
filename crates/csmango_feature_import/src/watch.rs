@@ -1,10 +1,12 @@
 //! Watched folders: every look lists each folder, and the demos that have
 //! settled since the last look become jobs the app found by itself.
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    FileSeen, FolderDriver, IndexDriver, JobRow, Problem, Reply, files_to_take, found_jobs,
+    FileSeen, FolderDriver, IndexDriver, JobRow, Language, Message, Problem, Reply, files_to_take,
+    found_jobs, words_in,
 };
 
 pub struct WatchController<'a> {
@@ -16,6 +18,9 @@ pub struct WatchController<'a> {
 pub struct WatchScan {
     pub listed: Vec<FileSeen>,
     pub queued: Vec<JobRow>,
+    /// Folders that could not be listed this look, such as one on a drive
+    /// that is not connected. The other folders are still looked in.
+    pub unlisted: Vec<PathBuf>,
 }
 
 impl WatchController<'_> {
@@ -24,11 +29,14 @@ impl WatchController<'_> {
         watched: &[PathBuf],
         before: &[FileSeen],
     ) -> Result<Reply<WatchScan>, Problem> {
-        let listed: Vec<FileSeen> = watched
-            .iter()
-            .filter_map(|folder| self.folders.files_in(folder).ok())
-            .flatten()
-            .collect();
+        let mut listed = Vec::new();
+        let mut unlisted = Vec::new();
+        for folder in watched {
+            match self.folders.files_in(folder) {
+                Ok(files) => listed.extend(files),
+                Err(_) => unlisted.push(folder.clone()),
+            }
+        }
         let taken = self.index.taken_files()?;
         let settled = files_to_take(&listed, before, &taken);
         let known = self.index.jobs()?;
@@ -38,6 +46,24 @@ impl WatchController<'_> {
             self.index.put_job(job)?;
             self.index.put_taken_file(file)?;
         }
-        Ok(Reply::of(WatchScan { listed, queued }))
+        Ok(Reply {
+            sentences: unlisted
+                .iter()
+                .map(PathBuf::as_path)
+                .map(unlisted_sentence)
+                .collect(),
+            value: WatchScan {
+                listed,
+                queued,
+                unlisted,
+            },
+        })
     }
+}
+
+fn unlisted_sentence(folder: &Path) -> String {
+    words_in(Language::English).sentence(&Message {
+        key: "watched_folder_unlisted".to_owned(),
+        facts: BTreeMap::from([("folder".to_owned(), folder.display().to_string())]),
+    })
 }

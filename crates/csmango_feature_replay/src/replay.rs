@@ -338,7 +338,7 @@ impl Replay {
         self.missing_round().is_none().then_some(&self.story)
     }
 
-    pub fn fill(&self, paint: &ReplayPaint<'_>, out: &mut DrawList) {
+    pub fn fill(&self, view: &ViewTransform, out: &mut DrawList) {
         let ready = self.missing_round().is_none();
         let (Some(projection), true) = (&self.projection, ready) else {
             out.dots.clear();
@@ -351,27 +351,19 @@ impl Replay {
             ticks: &self.ticks,
             tick: self.playback.tick,
             projection,
-            view: paint.view,
+            view,
         };
         fill_replay_draw_list(&scene, out);
         let events = EventScene {
             events: self.round_events(),
             tick: self.playback.tick,
             projection,
-            view: paint.view,
+            view,
         };
         fill_event_marks(&events, out);
         out.spot = self.spot_on_show().map(|spot| {
-            let on = SpotView {
-                view: paint.view,
-                projection,
-            };
+            let on = SpotView { view, projection };
             spot_marks(spot, &out.dots, on)
         });
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ReplayPaint<'a> {
-    pub view: &'a ViewTransform,
 }

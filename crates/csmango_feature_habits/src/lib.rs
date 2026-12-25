@@ -1,14 +1,6 @@
-use std::collections::BTreeMap;
-
 use csmango_engine::{
-    Flag, FlagMark, Focus, IndexDriver, Message, OpenMatch, PlayerSlot, Problem, SteamId, Words,
-    day_name, finding_place, flag_key, spot_title,
+    Focus, OpenMatch, PlayerSlot, Words, day_name, finding_place, flag_title, spot_title,
 };
-
-/// Where each of the user's flags happened, as the index keeps it.
-pub fn kept_marks(index: &dyn IndexDriver, me: SteamId) -> Result<Vec<FlagMark>, Problem> {
-    index.marks_of(me).map_err(Problem::from)
-}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FocusLines {
@@ -29,16 +21,9 @@ pub fn focus_lines(focus: &Focus, words: &Words) -> FocusLines {
         habit: focus.plan.habit.clone(),
         cue: focus.plan.cue.clone(),
         dates,
-        watches: focus.plan.flag.map(|flag| flag_name(flag, words)),
+        watches: focus.plan.flag.map(|flag| flag_title(flag, words)),
         spot: focus.plan.spot.as_ref().map(spot_title),
     }
-}
-
-pub fn flag_name(flag: Flag, words: &Words) -> String {
-    words.sentence(&Message {
-        key: format!("flag_{}", flag_key(flag)),
-        facts: BTreeMap::new(),
-    })
 }
 
 /// How many flags of the watched kind the match holds. A focus on a spot

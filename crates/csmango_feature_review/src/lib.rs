@@ -8,7 +8,6 @@ mod judge;
 mod measures;
 mod queue;
 mod thresholds;
-mod tune;
 
 pub use detail::{EvidenceTile, FlagDetail, flag_detail};
 pub use judge::{
@@ -16,8 +15,6 @@ pub use judge::{
 };
 pub use measures::{MetricLine, PEEK_HEADINGS, PeekLine, metric_lines, peek_counts, peek_lines};
 pub use queue::{
-    Pattern, QueueLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_title,
-    flagged_rounds, player_after, queue_line,
+    Pattern, QueueLine, ReviewQueue, flag_after, flagged_rounds, player_after, queue_line,
 };
 pub use thresholds::{RuleThresholds, ThresholdLine, rule_thresholds, threshold_step, value_text};
-pub use tune::retuned;

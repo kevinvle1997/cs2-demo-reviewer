@@ -194,6 +194,36 @@ fn a_demo_in_a_watched_folder_is_queued_once_it_has_settled_and_never_twice() {
 }
 
 #[test]
+fn a_watched_folder_that_cannot_be_listed_is_named_and_the_others_are_still_looked_in() {
+    let index = MemoryIndex::default();
+    let folders = Folders(vec![(
+        PathBuf::from("replays"),
+        vec![found("replays/a.dem", 10)],
+    )]);
+    let controller = WatchController {
+        folders: &folders,
+        index: &index,
+    };
+    let watched = [PathBuf::from("replays"), PathBuf::from("unplugged")];
+    let look = controller.look(&watched, &[]).expect("the index is read");
+    assert_eq!(
+        look.value.listed.len(),
+        1,
+        "the folder that lists is still looked in"
+    );
+    assert_eq!(
+        look.value.unlisted,
+        [PathBuf::from("unplugged")],
+        "the folder that does not list is named"
+    );
+    assert_eq!(
+        look.sentences,
+        ["Can't look in unplugged for demos. Is its drive connected?"],
+        "and the user is told in a sentence, not left to wonder"
+    );
+}
+
+#[test]
 fn a_found_job_waits_while_cs2_runs_and_one_the_user_dropped_does_not() {
     let index = MemoryIndex::default();
     let found_one = JobRow {

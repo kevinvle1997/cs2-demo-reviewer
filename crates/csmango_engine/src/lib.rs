@@ -142,8 +142,8 @@ pub use frames::{
 pub use gate::{GateCheck, check_facts};
 pub use gear::{Buy, Gear, is_pistol_round, team_buy};
 pub use habit_patterns::{
-    FocusProgress, FocusRate, FocusSuggestion, HABIT_MATCHES, Habit, MyFlags, focus_plan_for,
-    focus_progress, recurring_habits, side_name, spot_title, suggest_focus,
+    FocusProgress, FocusRate, FocusSuggestion, HABIT_MATCHES, Habit, MyFlags, flag_title,
+    focus_plan_for, focus_progress, recurring_habits, side_name, spot_title, suggest_focus,
 };
 pub use habits::{Focus, FocusPlan, FocusSpot, HabitChange, HabitChangeAt, Habits};
 pub use import::{

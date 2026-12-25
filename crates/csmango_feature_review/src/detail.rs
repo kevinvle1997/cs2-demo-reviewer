@@ -1,5 +1,6 @@
 use csmango_engine::{
     Evidence, EvidenceKind, Finding, Measure, OpenMatch, Words, evidence_key, evidence_message,
+    flag_key,
 };
 
 use crate::queue::plain;
@@ -19,7 +20,7 @@ pub struct FlagDetail {
 }
 
 pub fn flag_detail(finding: &Finding, open: &OpenMatch, words: &Words) -> FlagDetail {
-    let why = words.sentence(&plain(format!("flag_{}_why", flag_key(finding))));
+    let why = words.sentence(&plain(format!("flag_{}_why", flag_key(finding.flag))));
     let (numbers, others): (Vec<&Evidence>, Vec<&Evidence>) = finding
         .evidence
         .iter()
@@ -35,10 +36,6 @@ pub fn flag_detail(finding: &Finding, open: &OpenMatch, words: &Words) -> FlagDe
             .map(|evidence| words.sentence(&evidence_message(evidence, &open.players)))
             .collect(),
     }
-}
-
-fn flag_key(finding: &Finding) -> &'static str {
-    csmango_engine::flag_key(finding.flag)
 }
 
 fn is_number(evidence: &Evidence) -> bool {

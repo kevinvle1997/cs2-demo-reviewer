@@ -233,7 +233,7 @@ fn plain(key: String, words: &Words) -> String {
     })
 }
 
-fn flag_title(flag: Flag, words: &Words) -> String {
+pub fn flag_title(flag: Flag, words: &Words) -> String {
     plain(format!("flag_{}", flag_key(flag)), words)
 }
 
