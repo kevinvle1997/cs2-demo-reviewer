@@ -3,11 +3,11 @@ mod common;
 use common::store::{MemoryStore, import, match_id, open_imported};
 use common::{eventful_demo, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
-    Death, DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagSpec, FlagTopic,
-    ImportOutcome, LibraryDriver, MarkerKind, MatchFacts, PlayerSlot, RULES, Rule, RuleInput,
-    RuleSpec, Side, SteamId, Tick, UNTUNED, finding_key, finding_place, flag_markers, flag_spec,
-    flag_start, flag_topic, manifest_from_json, manifest_json, match_model, mistake_flags,
-    queue_order, run_rules, shows,
+    Column, Death, DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagSpec, FlagTopic,
+    ImportOutcome, LibraryDriver, MarkerKind, MatchFacts, Metric, MetricKind, PlayerSlot, RULES,
+    Rule, RuleInput, RuleSpec, Side, SteamId, Tick, UNTUNED, finding_key, finding_place,
+    flag_markers, flag_spec, flag_start, flag_topic, manifest_from_json, manifest_json,
+    match_joins, mistake_flags, queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -91,7 +91,7 @@ fn a_match_stored_by_other_rules_gets_todays_findings_when_it_is_opened() {
 fn the_model_places_each_death_among_its_teammates_and_its_trade() {
     let mut demo = eventful_demo();
     demo.kills.insert(2, killed_by(125, 2, 4));
-    let model = match_model(&facts(demo));
+    let model = match_joins(&facts(demo));
     let death = model.deaths.first().expect("round 1 has a kill");
     assert_eq!(
         (death.victim, death.killer, death.side, death.order),
@@ -126,7 +126,7 @@ fn the_model_places_each_death_among_its_teammates_and_its_trade() {
 
 #[test]
 fn the_model_joins_a_flash_to_the_blinds_it_caused() {
-    let model = match_model(&facts(eventful_demo()));
+    let model = match_joins(&facts(eventful_demo()));
     let flash = model.grenades.first().expect("the demo has a flash");
     let blinded: Vec<_> = flash
         .blinded
@@ -137,6 +137,32 @@ fn the_model_joins_a_flash_to_the_blinds_it_caused() {
         (flash.thrower, flash.tick, blinded),
         (PlayerSlot(0), Tick(115), vec![(PlayerSlot(3), 2.5, false)]),
         "the blind a tick after the flash went off is that flash's"
+    );
+}
+
+#[test]
+fn a_measure_another_build_kept_is_left_out_and_the_match_opens_as_before() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let before = open_imported(&store, &UNTUNED);
+    {
+        let mut files = store.files.borrow_mut();
+        let kept = files
+            .iter_mut()
+            .find(|(file, _)| file.ends_with("metrics.parquet"));
+        let (_, groups) = kept.expect("the match keeps what its rules measured");
+        for column in groups.first_mut().expect("in one group") {
+            match column {
+                Column::Texts(kinds) => kinds.push("a_measure_of_another_build".to_owned()),
+                Column::Ints(numbers) => numbers.push(1),
+                Column::Floats(_) | Column::Longs(_) | Column::Flags(_) => {}
+            }
+        }
+    }
+    assert_eq!(
+        open_imported(&store, &UNTUNED),
+        before,
+        "a kind this build has no name for is not damage"
     );
 }
 
@@ -195,6 +221,76 @@ fn a_rule_that_breaks_costs_its_own_findings_and_nobody_elses() {
     );
 }
 
+static HALVES: RuleSpec = RuleSpec {
+    key: "halves",
+    version: 1,
+    reads: &[],
+    flags: &[FlagSpec::mistake(
+        Flag::DiedFlashed,
+        FlagTopic::Utility,
+        1.0,
+    )],
+    thresholds: &[],
+    metrics: &[MetricKind::AccurateSpeedShots],
+};
+
+/// A rule that flags every death and measures one thing, with one of the
+/// two halves broken.
+struct OneHalfBreaks {
+    measuring: bool,
+}
+
+impl Rule for OneHalfBreaks {
+    fn spec(&self) -> &'static RuleSpec {
+        &HALVES
+    }
+
+    fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
+        assert!(self.measuring, "this rule breaks while it flags");
+        EveryDeath(Flag::DiedFlashed, &HALVES).run(input, limits)
+    }
+
+    fn measure(&self, _input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Metric> {
+        assert!(!self.measuring, "this rule breaks while it measures");
+        vec![Metric {
+            player: PlayerSlot(0),
+            kind: MetricKind::AccurateSpeedShots,
+            part: 1,
+            whole: 2,
+        }]
+    }
+}
+
+#[test]
+fn a_rule_that_breaks_in_one_half_keeps_what_the_other_half_found() {
+    let facts = two_deaths();
+    let deaths = match_joins(&facts).deaths.len();
+    let run = run_rules(&[&OneHalfBreaks { measuring: true }], &facts, &UNTUNED);
+    assert_eq!(run.failed, ["halves"], "a rule broken while it measures");
+    assert_eq!(run.findings.len(), deaths, "keeps the flags it found");
+    assert_eq!(run.metrics, [], "and has measured nothing");
+    let run = run_rules(&[&OneHalfBreaks { measuring: false }], &facts, &UNTUNED);
+    assert_eq!(run.failed, ["halves"], "a rule broken while it flags");
+    assert_eq!(run.findings, [], "has flagged nothing");
+    assert_eq!(run.metrics.len(), 1, "and keeps what it measured");
+}
+
+#[test]
+fn facts_the_joins_cannot_read_fail_every_rule_and_the_run_still_returns() {
+    let mut facts = two_deaths();
+    for round in &mut facts.ticks {
+        round.x.clear();
+    }
+    let run = run_rules(RULES, &facts, &UNTUNED);
+    let every_rule: Vec<&str> = RULES.iter().map(|rule| rule.spec().key).collect();
+    assert_eq!(run.failed, every_rule, "no rule ran, and each is named");
+    assert_eq!(
+        (run.findings.len(), run.metrics.len()),
+        (0, 0),
+        "and nothing is found in a match nothing could read"
+    );
+}
+
 /// Flags every death, with the flag and under the spec it is given.
 struct EveryDeath(Flag, &'static RuleSpec);
 
@@ -238,7 +334,7 @@ fn a_good_play_is_kept_apart_from_the_mistakes_and_a_lost_round_adds_nothing_to_
         run.findings, mistakes,
         "the list that is queued, judged and counted holds the mistakes alone"
     );
-    let deaths = match_model(&facts).deaths.len();
+    let deaths = match_joins(&facts).deaths.len();
     let weights: Vec<f32> = run.highlights.iter().map(|play| play.severity).collect();
     assert_eq!(
         weights,

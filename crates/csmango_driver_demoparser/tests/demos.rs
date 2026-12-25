@@ -23,6 +23,21 @@ fn valve_fixture() -> Vec<u8> {
 }
 
 #[test]
+fn the_parser_copy_is_of_the_commit_the_driver_stamps_a_decode_with() {
+    let readme = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../third_party/demoparser/README.md"
+    );
+    let readme = fs::read_to_string(readme).expect("the parser copy says where it is from");
+    let commit = open_demo_driver().build().parser_commit;
+    assert!(
+        readme.contains(&format!("Upstream commit: `{commit}`")),
+        "the copy in third_party is of another commit than {commit}, which the driver writes \
+         into every manifest. Change both together, and ask whether DECODE_VERSION has to rise"
+    );
+}
+
+#[test]
 fn a_file_that_is_not_a_demo_is_reported_as_not_a_demo() {
     let driver = open_demo_driver();
     for not_a_demo in [&b""[..], b"hello", b"HL2DEMO\0 and then some more bytes"] {

@@ -4,7 +4,7 @@ use crate::event_facts::{DAMAGES, SHOTS};
 use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::Finding;
 use crate::metric::{Metric, MetricKind, PEEK_KINDS, PeekMeasure, metric_per_player};
-use crate::peeks::{PeekKind, PeekLimits, PeekOutcome, match_peeks};
+use crate::peeks::{PeekKind, PeekLimits, PeekOutcome};
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::tuning::{Tuning, rule_limits};
@@ -86,11 +86,13 @@ impl Rule for Peeks {
         Vec::new()
     }
 
-    fn measure(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Metric> {
-        let peeks = match_peeks(input.facts, input.model, peek_limits_of(limits));
+    /// The peeks are the model's, read with these same two limits when
+    /// the model was built, so that every rule counts the same peeks.
+    fn measure(&self, input: &RuleInput<'_>, _limits: &[f32]) -> Vec<Metric> {
+        let peeks = &input.model.peeks;
         PEEK_KINDS
             .into_iter()
-            .flat_map(|kind| kind_metrics(&peeks, kind))
+            .flat_map(|kind| kind_metrics(peeks, kind))
             .collect()
     }
 }

@@ -83,6 +83,8 @@ pub(crate) fn remove(connection: &Connection, id: MatchId) -> rusqlite::Result<(
     removing.execute("DELETE FROM matches WHERE match_id = ?1", [id.hex()])?;
     removing.execute("DELETE FROM match_players WHERE match_id = ?1", [id.hex()])?;
     removing.execute("DELETE FROM flag_marks WHERE match_id = ?1", [id.hex()])?;
+    removing.execute("DELETE FROM match_stats WHERE match_id = ?1", [id.hex()])?;
+    removing.execute("DELETE FROM match_rules WHERE match_id = ?1", [id.hex()])?;
     removing.commit()
 }
 

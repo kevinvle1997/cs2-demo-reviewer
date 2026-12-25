@@ -8,6 +8,7 @@ use crate::decoded::GrenadeKind;
 use crate::engagements::{Engagement, Fighter, round_engagements};
 use crate::event_facts::GrenadeFact;
 use crate::facts::{KillFact, MatchFacts, RoundFact, RoundTicks};
+use crate::peeks::{PeekLimits, PeekOutcome, match_peeks};
 use crate::round_view::of_round;
 use crate::scoreboard::{PlayerRound, ScoreFacts, player_rounds, team_of, trade_gap};
 use crate::shots::{AimRound, Shot, round_shots, spot_at};
@@ -51,7 +52,7 @@ pub struct GrenadeEffect {
     pub after_the_end: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct MatchModel {
     pub teams: Vec<Team>,
     pub player_rounds: Vec<PlayerRound>,
@@ -59,6 +60,9 @@ pub struct MatchModel {
     pub grenades: Vec<GrenadeEffect>,
     pub shots: Vec<Shot>,
     pub engagements: Vec<Engagement>,
+    /// Every player's peeks, read with the limits the model was built
+    /// with. Empty in a model made by `match_joins`.
+    pub peeks: Vec<PeekOutcome>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -101,7 +105,18 @@ impl MatchModel {
     }
 }
 
-pub fn match_model(facts: &MatchFacts) -> MatchModel {
+/// What the rules are handed: the joins, and every player's peeks. The
+/// peek limits are the user's, so they are part of the `model` stamp.
+pub fn match_model(facts: &MatchFacts, peeks: PeekLimits) -> MatchModel {
+    let mut model = match_joins(facts);
+    model.peeks = match_peeks(facts, &model, peeks);
+    model
+}
+
+/// The model without its peeks. Finding them walks every tick of every
+/// player: a caller that shows one player's asks `player_peeks` for a
+/// tenth of that.
+pub fn match_joins(facts: &MatchFacts) -> MatchModel {
     let teams: Vec<Team> = facts.players.iter().map(|player| player.team).collect();
     let score_facts = ScoreFacts {
         players: &facts.players,
@@ -118,6 +133,7 @@ pub fn match_model(facts: &MatchFacts) -> MatchModel {
         shots,
         engagements,
         teams,
+        peeks: Vec::new(),
     }
 }
 

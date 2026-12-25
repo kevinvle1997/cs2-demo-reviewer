@@ -1,11 +1,11 @@
 use rusqlite::Connection;
 
-/// Raised with every change to the tables below. An index file of the
-/// version before is brought up in place, since the jobs, the files taken
-/// from watched folders and the day each match was added are kept nowhere
-/// else. An older one is emptied and filled again from the library. One a
-/// newer build wrote is not opened at all.
-const INDEX_VERSION: i64 = 5;
+/// Raised with every change to the tables below. An index file of one of
+/// the two versions before is brought up in place, since the jobs, the
+/// files taken from watched folders and the day each match was added are
+/// kept nowhere else. An older one is emptied and filled again from the
+/// library. One a newer build wrote is not opened at all.
+const INDEX_VERSION: i64 = 6;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -62,12 +62,38 @@ const FLAG_MARKS: &str = "
     CREATE INDEX flag_marks_by_player ON flag_marks (steam_id);
 ";
 
+/// What each rule measured of each player, and what each rule's part of
+/// the match was made with. A sum over matches joins the two, so that it
+/// can say which of the matches today's rule made.
+const MATCH_STATS: &str = "
+    CREATE TABLE match_stats (
+        match_id TEXT NOT NULL,
+        steam_id INTEGER NOT NULL,
+        rule TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        part INTEGER NOT NULL,
+        whole INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX match_stats_by_match ON match_stats (match_id);
+    CREATE INDEX match_stats_by_player ON match_stats (steam_id);
+    CREATE TABLE match_rules (
+        match_id TEXT NOT NULL,
+        rule TEXT NOT NULL,
+        stamp TEXT NOT NULL,
+        PRIMARY KEY (match_id, rule)
+    ) STRICT;
+";
+
 /// Version 5 added `tick` to a mark. No row of version 4 holds one, so
-/// the marks start empty and every match is listed as never indexed: the
-/// engine then reads each from the library again, and the row keeps the
-/// day it was added.
+/// the marks start empty.
 const FROM_VERSION_4: &str = "
     DROP TABLE flag_marks;
+";
+
+/// Lists every match as never indexed: the engine then reads each from
+/// the library again and fills the tables an older version did not have,
+/// and the row keeps the day it was added.
+const INDEX_EVERY_MATCH_AGAIN: &str = "
     UPDATE matches SET manifest_digest = '';
 ";
 
@@ -75,6 +101,8 @@ const DROP_TABLES: &str = "
     DROP TABLE IF EXISTS matches;
     DROP TABLE IF EXISTS match_players;
     DROP TABLE IF EXISTS flag_marks;
+    DROP TABLE IF EXISTS match_stats;
+    DROP TABLE IF EXISTS match_rules;
     DROP TABLE IF EXISTS jobs;
     DROP TABLE IF EXISTS taken_files;
 ";
@@ -114,13 +142,20 @@ fn bring_tables_up_to_date(connection: &Connection) -> rusqlite::Result<()> {
     // One transaction: an upgrade cut short leaves the version it began
     // with, tables and all, and begins again at the next start.
     let changing = connection.unchecked_transaction()?;
-    if version == 4 {
-        changing.execute_batch(FROM_VERSION_4)?;
-    } else {
-        changing.execute_batch(DROP_TABLES)?;
-        changing.execute_batch(TABLES)?;
+    // Version 6 added the measures and each rule's stamp.
+    let steps: &[&str] = match version {
+        4 => &[
+            FROM_VERSION_4,
+            FLAG_MARKS,
+            MATCH_STATS,
+            INDEX_EVERY_MATCH_AGAIN,
+        ],
+        5 => &[MATCH_STATS, INDEX_EVERY_MATCH_AGAIN],
+        _ => &[DROP_TABLES, TABLES, FLAG_MARKS, MATCH_STATS],
+    };
+    for step in steps {
+        changing.execute_batch(step)?;
     }
-    changing.execute_batch(FLAG_MARKS)?;
     changing.pragma_update(None, "user_version", INDEX_VERSION)?;
     changing.commit()
 }

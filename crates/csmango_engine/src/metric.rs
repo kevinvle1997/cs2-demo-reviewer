@@ -79,7 +79,7 @@ fn peek_key(kind: PeekKind, measure: PeekMeasure) -> &'static str {
     }
 }
 
-fn metric_named(key: &str) -> Option<MetricKind> {
+pub fn metric_named(key: &str) -> Option<MetricKind> {
     MetricKind::all().find(|kind| metric_key(*kind) == key)
 }
 
@@ -152,16 +152,20 @@ pub(crate) fn metrics_table(metrics: &[Metric]) -> StoredTable {
     }
 }
 
+/// A measure of a kind this build has no name for is another build's: it
+/// is left out, as a flag no longer raised is, and never taken as damage.
+/// No screen of this build could show it, and the stored table keeps it.
 pub(crate) fn metrics_from(group: RowGroup) -> Result<Vec<Metric>, Damage> {
     let mut reading = Reading::of(group);
     let (kinds, players) = (reading.texts()?, reading.ints()?);
     let (parts, wholes) = (reading.ints()?, reading.ints()?);
     let count = |number: i32| u32::try_from(number).map_err(|_| Damage("a metric's count"));
+    let known = |row: usize| Some((row, metric_named(&kinds[row])?));
     (0..kinds.len())
-        .map(|row| {
+        .filter_map(known)
+        .map(|(row, kind)| {
             Ok(Metric {
-                kind: metric_named(&kinds[row])
-                    .ok_or(Damage("a metric this version does not know"))?,
+                kind,
                 player: PlayerSlot(
                     u8::try_from(players[row]).map_err(|_| Damage("a metric's player"))?,
                 ),

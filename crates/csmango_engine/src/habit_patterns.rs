@@ -264,6 +264,7 @@ pub fn focus_plan_for(flag: Flag, spot: Option<FocusSpot>, words: &Words) -> Foc
         cue: plain(format!("focus_cue_{}", flag_key(flag)), words),
         flag: Some(flag),
         spot,
+        flag_of_another_build: None,
     }
 }
 

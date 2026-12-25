@@ -1,6 +1,6 @@
 use csmango_engine::{
     Aim, Death, Engagement, Fighter, Flag, Hit, MatchModel, Metric, MetricKind, PlayerSlot,
-    RuleInput, Shot, Tick, UNTUNED, WeaponClass, match_model, rule_limits,
+    RuleInput, Shot, Tick, UNTUNED, WeaponClass, match_joins, rule_limits,
 };
 
 use super::common::{facts_of, two_round_demo};
@@ -205,7 +205,7 @@ fn measured(rule: &str, shots: Vec<Shot>) -> Vec<Metric> {
     let facts = facts.expect("the two-round demo passes the gate");
     let model = MatchModel {
         shots,
-        ..match_model(&facts)
+        ..match_joins(&facts)
     };
     let input = RuleInput {
         facts: &facts,

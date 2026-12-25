@@ -20,6 +20,9 @@ const DEMO_ENDING: &str = ".dem.zst";
 /// The ending of a bundle folder's name while a newer bundle takes its
 /// place. A match ID has no dot, so the folder is not listed as a match.
 const SET_ASIDE: &str = "old";
+/// The ending of a manifest's name until it takes the place of the one
+/// in use.
+const ARRIVING: &str = "new";
 
 /// Staging left by a process that ended mid-import is removed once it is
 /// this old. No import takes an hour, so nothing this old is still wanted.
@@ -241,5 +244,25 @@ impl LibraryDriver for FolderLibrary {
         }
         let _ = remove_folder(&older);
         Ok(kept)
+    }
+
+    fn replace_manifest(&self, id: MatchId, manifest: &str) -> Result<(), DriverError> {
+        let kept = self.bundle_folder(id).join(MANIFEST);
+        // Written whole beside the one in use, then renamed over it: a
+        // rename puts one file in the place of another in one step.
+        let arriving = kept.with_extension(ARRIVING);
+        write_file(&arriving, manifest.as_bytes())?;
+        move_into_place(&arriving, &kept)
+    }
+
+    fn remove_unnamed(&self, id: MatchId, named: &[String]) {
+        let folder = self.bundle_folder(id);
+        let Ok(names) = names_in(&folder) else {
+            return;
+        };
+        let is_kept = |name: &String| name == MANIFEST || named.contains(name);
+        for name in names.iter().filter(|name| !is_kept(name)) {
+            let _ = std::fs::remove_file(folder.join(name));
+        }
     }
 }

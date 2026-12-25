@@ -12,29 +12,62 @@ use crate::playback::share_of_round;
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{FlagKind, FlagSpec, Rule, RuleInput, RuleSpec};
 use crate::rules::RULES;
+use crate::rules::peek_limits;
 use crate::scoreboard::PlayerRound;
 use crate::tuning::{Tuning, rule_limits};
 use crate::types::{PlayerSlot, Tick};
+use crate::weapons::weapons_version;
 
 pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
     let stamp = |rule: &&dyn Rule| RuleStamp {
         key: rule.spec().key.to_owned(),
-        version: rule.spec().version,
+        version: u32::from(rule.spec().version),
         limits: rule_limits(*rule, tuning),
     };
     let mut stamps: Vec<RuleStamp> = rules.iter().map(stamp).collect();
-    // Not a rule: the runner adds where each flag happened. A change to
-    // that makes stored flags stale as a rule's new version would.
-    stamps.push(RuleStamp {
-        key: PLACES_STAMP.to_owned(),
-        version: PLACES_VERSION,
-        limits: Vec::new(),
-    });
+    stamps.extend(shared_stamps(tuning));
     stamps
 }
 
-const PLACES_STAMP: &str = "places";
-const PLACES_VERSION: u16 = 1;
+/// The stamps that are no rule's: what every rule is handed, and what the
+/// runner does to every flag. A change to one makes stored flags stale as
+/// a rule's new version would.
+fn shared_stamps(tuning: &Tuning) -> [RuleStamp; 3] {
+    let peeks = peek_limits(tuning);
+    let stamp = |key: &str, version: u32| RuleStamp {
+        key: key.to_owned(),
+        version,
+        limits: Vec::new(),
+    };
+    [
+        stamp(PLACES_STAMP, PLACES_VERSION),
+        RuleStamp {
+            limits: vec![peeks.wide_units, peeks.back_seconds],
+            ..stamp(MODEL_STAMP, MODEL_VERSION)
+        },
+        stamp(WEAPONS_STAMP, weapons_version()),
+    ]
+}
+
+/// Whether a stamp is one every rule answers to, and no rule's own.
+pub fn is_shared_stamp(key: &str) -> bool {
+    [PLACES_STAMP, MODEL_STAMP, WEAPONS_STAMP].contains(&key)
+}
+
+/// Where each flag happened, which the runner adds.
+pub const PLACES_STAMP: &str = "places";
+const PLACES_VERSION: u32 = 1;
+
+/// The joins every rule is handed, and the two limits the peeks among
+/// them are read with. Raised when a join gives something else for the
+/// same facts. The pinned lines of the sample demo fail when this was
+/// forgotten.
+pub const MODEL_STAMP: &str = "model";
+const MODEL_VERSION: u32 = 1;
+
+/// The weapon table. Its version is taken from the table itself, so there
+/// is nothing to raise.
+pub const WEAPONS_STAMP: &str = "weapons";
 
 pub fn rule_of(flag: Flag, rules: &[&dyn Rule]) -> Option<&'static str> {
     let raises = |rule: &&&dyn Rule| rule.spec().flag(flag).is_some();
@@ -115,7 +148,15 @@ impl RuleRun {
 }
 
 pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> RuleRun {
-    let model = match_model(facts);
+    let peeks = peek_limits(tuning);
+    // The joins index into the facts as freely as a rule does, so they
+    // are caught as a rule is. Without them no rule has anything to read.
+    let Some(model) = caught(|| match_model(facts, peeks)) else {
+        return RuleRun {
+            failed: rules.iter().map(|rule| rule.spec().key).collect(),
+            ..RuleRun::default()
+        };
+    };
     let input = RuleInput {
         facts,
         model: &model,
@@ -124,17 +165,16 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
     let mut flagged = Vec::new();
     for rule in rules {
         let limits = rule_limits(*rule, tuning);
-        let both = || (rule.run(&input, &limits), rule.measure(&input, &limits));
-        let ran = catch_unwind(AssertUnwindSafe(both)).ok();
-        let declared =
-            ran.and_then(|(found, measured)| Some((declared(rule.spec(), found)?, measured)));
-        match declared {
-            Some((found, measured)) => {
-                flagged.extend(found);
-                run.metrics.extend(measured);
-            }
-            None => run.failed.push(rule.spec().key),
+        // Caught apart: a rule that breaks while it measures keeps the
+        // flags it found, and the other way round.
+        let found = caught(|| rule.run(&input, &limits));
+        let found = found.and_then(|found| declared(rule.spec(), found));
+        let measured = caught(|| rule.measure(&input, &limits));
+        if found.is_none() || measured.is_none() {
+            run.failed.push(rule.spec().key);
         }
+        flagged.extend(found.unwrap_or_default());
+        run.metrics.extend(measured.unwrap_or_default());
     }
     run.metrics.sort_unstable();
     for (spec, mut finding) in flagged {
@@ -148,6 +188,10 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
     sort_by_key(&mut run.findings, rules);
     sort_by_key(&mut run.highlights, rules);
     run
+}
+
+fn caught<T>(work: impl FnOnce() -> T) -> Option<T> {
+    catch_unwind(AssertUnwindSafe(work)).ok()
 }
 
 /// Each flag a rule raised with what the rule declares of it. A rule that

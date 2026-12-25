@@ -320,6 +320,7 @@ fn plan(habit: &str) -> FocusPlan {
         cue: "when I hear steps".to_owned(),
         flag: Some(Flag::ShotWhileMoving),
         spot: None,
+        flag_of_another_build: None,
     }
 }
 
@@ -505,6 +506,30 @@ fn a_focus_on_a_kind_of_flag_no_longer_raised_is_kept_without_its_flag() {
         read.current().map(|focus| focus.plan.flag),
         Some(None),
         "a focus on a retired kind of flag is kept without its flag"
+    );
+}
+
+#[test]
+fn a_focus_on_a_flag_only_another_build_raises_is_kept_and_written_back_as_it_was() {
+    let mut habits = Habits::default();
+    habits.change(at(HabitChange::Start(plan("buy with the team")), 10));
+    let kept = MemoryFile::default();
+    save_kept(&habits, &kept).expect("kept");
+    let of_another_build = kept_text(&kept).replace("shot_while_moving", "dry_peek");
+    let file = file_holding(&of_another_build);
+    let mut read = read_kept::<Habits>(&file).expect("the file still reads");
+    let focus = read.current().expect("the focus is still the open one");
+    assert_eq!(
+        (focus.plan.flag, focus.plan.habit.as_str()),
+        (None, "buy with the team"),
+        "it is shown with its words and watches no flag of this build"
+    );
+    read.change(at(HabitChange::End, 20));
+    save_kept(&read, &file).expect("kept");
+    let written = kept_text(&file);
+    assert!(
+        written.contains("\"flag\": \"dry_peek\""),
+        "ending it here writes it back naming the flag it was read with, got {written}"
     );
 }
 

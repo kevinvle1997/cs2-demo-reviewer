@@ -66,6 +66,10 @@ pub enum LogEvent {
         ran_ms: u32,
         problem: Option<Problem>,
     },
+    /// A catch-up ended well and its match is as far behind as before:
+    /// the worker and the app do not agree on what today's is. The match
+    /// is left until the app starts again.
+    CatchUpChangedNothing,
     ImportJobEnded {
         ran_ms: u32,
         problem: Option<Problem>,
@@ -221,6 +225,7 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::DemoAlreadyImported { .. } => Outcome::Skipped,
         LogEvent::MatchAnalyzedAgain { .. } => Outcome::Noted,
         LogEvent::MatchAlreadyCurrent => Outcome::Skipped,
+        LogEvent::CatchUpChangedNothing => Outcome::Failed,
         LogEvent::CatchUpEnded { problem, .. } => match problem {
             Some(_) => Outcome::Failed,
             None => Outcome::Noted,
@@ -261,6 +266,7 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::DemoAlreadyImported { .. } => Level::Info,
         LogEvent::MatchAnalyzedAgain { .. } => Level::Info,
         LogEvent::MatchAlreadyCurrent => Level::Info,
+        LogEvent::CatchUpChangedNothing => Level::Warn,
         LogEvent::CatchUpEnded { problem, .. } => match problem {
             Some(_) => Level::Warn,
             None => Level::Info,

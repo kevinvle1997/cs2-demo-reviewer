@@ -144,6 +144,7 @@ impl FocusPanel {
             cue,
             flag: self.flag,
             spot: self.spot.take().filter(|_| self.flag.is_some()),
+            flag_of_another_build: None,
         };
         self.store
             .ask(StoreRequest::Habit(HabitChange::Start(plan)));

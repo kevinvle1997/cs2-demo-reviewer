@@ -1,6 +1,6 @@
 use csmango_engine::{
-    DriverBuild, GameBuild, MatchId, Problem, RuleStamp, TableEntry, Today, decode_stamp,
-    is_current, manifest_from_json, manifest_json, new_manifest,
+    DECODE_VERSION, DriverBuild, GameBuild, MatchId, Problem, RuleStamp, Standing, TableEntry,
+    decode_stamp, manifest_from_json, manifest_json, new_manifest, standing,
 };
 
 const BUILD: DriverBuild = DriverBuild {
@@ -45,45 +45,70 @@ fn a_manifest_reads_back_as_it_was_written() {
     );
 }
 
+fn stamp_of(key: &str, version: u32) -> RuleStamp {
+    RuleStamp {
+        key: key.to_owned(),
+        version,
+        limits: Vec::new(),
+    }
+}
+
 #[test]
-fn a_stored_match_is_stale_once_the_parser_or_the_game_build_differs() {
+fn a_stored_match_stands_by_its_schema_then_its_decode_then_its_rules() {
     let stamp = decode_stamp(&BUILD, GameBuild(14169));
-    let today = |decode| Today {
-        decode,
-        rules: Vec::new(),
-    };
-    let manifest = new_manifest(MatchId([7; 32]), "de_mirage", stamp.clone());
-    assert!(
-        is_current(&manifest, &today(stamp.clone())),
-        "the same parser on the same build"
+    let rules = [stamp_of("untraded_death", 1)];
+    let mut manifest = new_manifest(MatchId([7; 32]), "de_mirage", stamp);
+    manifest.rules = rules.to_vec();
+    assert_eq!(standing(&manifest, &rules), Standing::Current);
+    let newer_rule = [stamp_of("untraded_death", 2)];
+    assert_eq!(
+        standing(&manifest, &newer_rule),
+        Standing::Reanalyze,
+        "a rule the stored flags were not made by is run again, over the facts as they are"
     );
-    let newer_parser = DriverBuild {
-        parser_commit: "ffffff0",
-        ..BUILD
-    };
-    assert!(
-        !is_current(
-            &manifest,
-            &today(decode_stamp(&newer_parser, GameBuild(14169)))
-        ),
-        "a new parser commit decodes again"
+    let mut decoded_otherwise = manifest.clone();
+    decoded_otherwise.decode.version = DECODE_VERSION + 1;
+    assert_eq!(
+        standing(&decoded_otherwise, &newer_rule),
+        Standing::Redecode,
+        "facts another decode version made are decoded again, whatever the rules"
     );
-    let mut older_schema = manifest.clone();
+    let mut older_schema = decoded_otherwise;
     older_schema.schema_version = 0;
-    assert!(
-        !is_current(&older_schema, &today(stamp.clone())),
-        "an older schema is written again"
+    assert_eq!(
+        standing(&older_schema, &rules),
+        Standing::Unreadable,
+        "tables of another shape are not read at all"
     );
-    let newer_rule = Today {
-        decode: stamp,
-        rules: vec![RuleStamp {
-            key: "untraded_death".to_owned(),
-            version: 2,
-            limits: Vec::new(),
-        }],
-    };
-    assert!(
-        !is_current(&manifest, &newer_rule),
-        "a rule the stored findings were not made by is run again"
+}
+
+#[test]
+fn another_parser_commit_or_driver_version_alone_leaves_a_match_current() {
+    let stamp = decode_stamp(&BUILD, GameBuild(14169));
+    let mut manifest = new_manifest(MatchId([7; 32]), "de_mirage", stamp);
+    manifest.decode.parser_commit = "ffffff0".to_owned();
+    manifest.decode.driver_version = "0.0.9".to_owned();
+    assert_eq!(
+        standing(&manifest, &[]),
+        Standing::Current,
+        "a parser that only learned a newer game decodes this demo as before"
+    );
+}
+
+#[test]
+fn a_manifest_from_before_the_decode_version_was_decoded_by_the_first() {
+    let stamp = decode_stamp(&BUILD, GameBuild(14169));
+    let manifest = new_manifest(MatchId([7; 32]), "de_mirage", stamp);
+    let json = manifest_json(&manifest);
+    let mut kept: serde_json::Value = serde_json::from_str(&json).expect("a manifest is JSON");
+    let decode = kept["decode"].as_object_mut().expect("the decode stamp");
+    assert!(decode.remove("version").is_some(), "the version is kept");
+    let whole = kept.as_object_mut().expect("the manifest");
+    assert!(whole.remove("flag_pass").is_some(), "the pass is kept");
+    let read = manifest_from_json(&kept.to_string()).expect("an older manifest still reads");
+    assert_eq!(read.decode.version, 1);
+    assert_eq!(
+        read.flag_pass, 0,
+        "its flag tables are the pair the decode wrote"
     );
 }

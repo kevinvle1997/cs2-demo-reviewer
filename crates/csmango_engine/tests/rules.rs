@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use csmango_engine::{
     Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind,
     Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
-    UNTUNED, evidence_key, flag_key, match_model, metric_key, mistake_flags, rule_limits, words_in,
+    UNTUNED, evidence_key, flag_key, match_joins, metric_key, mistake_flags, rule_limits, words_in,
 };
 use strum::IntoEnumIterator;
 
@@ -340,7 +340,7 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
         let demo = scenario.demo.unwrap_or_else(two_round_demo);
         let facts = facts_of(demo);
         let facts = facts.expect("a scenario's demo passes the gate");
-        let from_the_demo = match_model(&facts);
+        let from_the_demo = match_joins(&facts);
         let model = MatchModel {
             deaths: scenario.deaths,
             grenades: scenario.grenades,

@@ -1,9 +1,10 @@
 mod common;
 
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryStore, change_manifest, drivers_of, import, match_id, stored_manifest};
 use common::{eventful_demo, facts_of};
 use csmango_engine::{
-    ImportOutcome, LibraryDriver, MatchId, Problem, RoundRequest, stored_match, stored_round,
+    ImportOutcome, LibraryDriver, MatchId, Problem, RoundRequest, SCHEMA_VERSION, TableSpec,
+    stored_match, stored_round, stored_tables, text_number,
 };
 
 #[test]
@@ -76,16 +77,28 @@ fn a_stored_match_with_a_damaged_table_is_decoded_again_and_reads_whole() {
 }
 
 #[test]
-fn a_match_decoded_by_another_driver_build_is_decoded_again() {
+fn a_match_another_decode_version_made_is_decoded_again() {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let again = import(&store, "2").expect("the demo is sound");
+    change_manifest(&store, |manifest| manifest.decode.version += 1);
+    let again = import(&store, "1").expect("the demo is sound");
     let ImportOutcome::Stored(report) = again else {
-        panic!("a new driver build decodes the match again, got {again:?}");
+        panic!("facts of another decode version are decoded again, got {again:?}");
     };
     assert!(
         report.demo.already_stored,
         "the demo itself is not stored twice"
+    );
+}
+
+#[test]
+fn a_match_another_driver_build_decoded_the_same_way_is_kept() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    assert_eq!(
+        import(&store, "2"),
+        Ok(ImportOutcome::AlreadyCurrent),
+        "the driver's own version is a record: it does not say the facts would differ"
     );
 }
 
@@ -135,5 +148,34 @@ fn a_round_past_the_end_of_the_match_is_reported_as_damaged() {
         stored_round(third_round, drivers_of(&store)).map_err(|failed| failed.problem),
         Err(Problem::StoredMatchDamaged),
         "the match has two rounds"
+    );
+}
+
+/// The stored tables as they are declared: each file, and each column's
+/// name, kind and packing.
+fn declared_tables() -> String {
+    let declared = |spec: &&TableSpec| format!("{} {:?}", spec.file, spec.columns);
+    let tables: Vec<String> = stored_tables().iter().map(declared).collect();
+    tables.join("\n")
+}
+
+#[test]
+fn the_schema_version_is_raised_with_every_change_to_a_stored_table() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let named = stored_manifest(&store).tables;
+    let named: Vec<String> = named.into_iter().map(|table| table.file).collect();
+    let listed: Vec<&str> = stored_tables().iter().map(|spec| spec.file).collect();
+    assert_eq!(
+        named, listed,
+        "every table of a stored match is in the list this test reads"
+    );
+    let now = (SCHEMA_VERSION, text_number(&declared_tables()));
+    assert_eq!(
+        now,
+        (4, 254_478_070),
+        "a stored table is declared otherwise than under this schema version. Raise \
+         SCHEMA_VERSION in constants.rs, so that every stored match is decoded again, and put \
+         the new pair here: {now:?}"
     );
 }

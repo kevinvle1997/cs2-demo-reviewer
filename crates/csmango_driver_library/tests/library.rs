@@ -116,6 +116,43 @@ fn committing_again_replaces_the_whole_bundle() {
     );
 }
 
+#[test]
+fn a_manifest_takes_the_place_of_the_one_in_use_and_unnamed_files_are_removed() {
+    let (library, _) = library("replace_manifest");
+    let folder = commit(library.as_ref(), b"a match", "1");
+    fs::write(folder.join("findings.1.parquet"), b"new").expect("a flag table is written");
+    library
+        .replace_manifest(library.match_id(b"a match"), "2")
+        .expect("the manifest is replaced");
+    let id = library.match_id(b"a match");
+    assert_eq!(library.manifest(id), Ok(Some("2".to_owned())));
+    let names = |folder: &PathBuf| -> Vec<String> {
+        let entries = fs::read_dir(folder).expect("the folder lists");
+        let mut names: Vec<String> = entries
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(
+        names(&folder),
+        ["findings.1.parquet", "kills.parquet", "manifest.json"],
+        "nothing is left of the manifest's arrival, and no file was touched"
+    );
+    library.remove_unnamed(id, &["findings.1.parquet".to_owned()]);
+    assert_eq!(
+        names(&folder),
+        ["findings.1.parquet", "manifest.json"],
+        "what the manifest does not name is removed, and the manifest stays"
+    );
+}
+
 /// A bundle of one file, committed with this text as its manifest.
 fn commit(library: &dyn LibraryDriver, demo: &[u8], manifest: &str) -> PathBuf {
     let id = library.match_id(demo);

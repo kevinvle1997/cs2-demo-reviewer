@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::bundle::{
-    CatchUpPlan, ImportPlan, Manifest, TableEntry, Today, decode_stamp, manifest_from_json,
-    manifest_json, new_manifest, plan_catch_up, plan_import,
+    CatchUpPlan, DecodeStamp, ImportPlan, Manifest, RuleStamp, Standing, TableEntry, decode_stamp,
+    flag_file, manifest_from_json, manifest_json, new_manifest, plan_catch_up, plan_import,
+    standing,
 };
-use crate::constants::SCHEMA_VERSION;
 use crate::demo::DemoHeader;
 use crate::driver::{
     DemoDriver, DriverError, Failed, FileFacts, Groups, LibraryDriver, Reason, StoredDemo,
@@ -83,7 +83,8 @@ pub struct StageTimes {
 
 struct ImportRun<'a> {
     match_id: MatchId,
-    today: Today,
+    decode: DecodeStamp,
+    rules: Vec<RuleStamp>,
     drivers: &'a ImportDrivers<'a>,
 }
 
@@ -92,16 +93,14 @@ pub fn import_demo(demo: &[u8], drivers: &ImportDrivers<'_>) -> Result<Imported,
     let header = demo_header(demo, drivers.demo)?;
     let run = ImportRun {
         match_id: drivers.store.library.match_id(demo),
-        today: Today {
-            decode: decode_stamp(&drivers.demo.build(), header.game_build),
-            rules: rule_stamps(RULES, drivers.tuning),
-        },
+        decode: decode_stamp(&drivers.demo.build(), header.game_build),
+        rules: rule_stamps(RULES, drivers.tuning),
         drivers,
     };
     let library = drivers.store.library;
     let stored =
         manifest_of(run.match_id, library)?.filter(|manifest| bundle_is_whole(manifest, library));
-    let outcome = match plan_import(stored.as_ref(), &run.today) {
+    let outcome = match plan_import(stored.as_ref(), &run.rules) {
         ImportPlan::Keep => ImportOutcome::AlreadyCurrent,
         ImportPlan::Decode => ImportOutcome::Stored(decode_and_store(&run, demo)?),
     };
@@ -231,8 +230,8 @@ fn write_bundle<'a>(
 ) -> Result<Staged<'a>, DriverError> {
     let StoreDrivers { library, tables } = run.drivers.store;
     let folder = library.staging_folder(run.match_id)?;
-    let mut manifest = new_manifest(run.match_id, &facts.header.map, run.today.decode.clone());
-    manifest.rules.clone_from(&run.today.rules);
+    let mut manifest = new_manifest(run.match_id, &facts.header.map, run.decode.clone());
+    manifest.rules.clone_from(&run.rules);
     let mut stored = fact_tables(facts);
     stored.push(findings_table(&found.flagged()));
     stored.push(metrics_table(&found.metrics));
@@ -243,9 +242,10 @@ fn write_bundle<'a>(
             match_id: run.match_id,
             table: &table,
         })?;
+        let written = library.file_facts(&file)?;
         manifest
             .tables
-            .push(table_entry(&table, library.file_facts(&file)?));
+            .push(table_entry(&table, table.spec.file, written));
     }
     Ok(Staged {
         facts,
@@ -255,9 +255,9 @@ fn write_bundle<'a>(
     })
 }
 
-fn table_entry(table: &StoredTable, written: FileFacts) -> TableEntry {
+fn table_entry(table: &StoredTable, file: &str, written: FileFacts) -> TableEntry {
     TableEntry {
-        file: table.spec.file.to_owned(),
+        file: file.to_owned(),
         columns: table
             .spec
             .columns
@@ -273,16 +273,50 @@ fn table_entry(table: &StoredTable, written: FileFacts) -> TableEntry {
 fn check_and_commit(run: &ImportRun<'_>, staged: &Staged<'_>) -> Result<(), Failed> {
     let StoreDrivers { library, tables } = run.drivers.store;
     let read_back = read_facts(&staged.folder, staged.facts.header.clone(), tables)?;
-    let findings = read_findings(&staged.folder, tables)?;
-    let metrics = read_metrics(&staged.folder, tables)?;
-    let found = staged.found;
-    let reads_as_written =
-        read_back == *staged.facts && findings == found.flagged() && metrics == found.metrics;
+    let flags = FlagFiles::of(&staged.folder, &staged.manifest, tables);
+    let flags_read_back = flags.read_as(staged.found)?;
+    let reads_as_written = read_back == *staged.facts && flags_read_back;
     if !reads_as_written {
         return Err(Problem::StoredMatchDiffers.into());
     }
     library.commit_bundle(run.match_id, &manifest_json(&staged.manifest))?;
     Ok(())
+}
+
+/// A match's two flag tables, in the files the pass of its manifest names.
+#[derive(Clone, Copy)]
+struct FlagFiles<'a> {
+    folder: &'a Path,
+    pass: u32,
+    tables: &'a dyn TableDriver,
+}
+
+impl<'a> FlagFiles<'a> {
+    fn of(folder: &'a Path, manifest: &Manifest, tables: &'a dyn TableDriver) -> Self {
+        Self {
+            folder,
+            pass: manifest.flag_pass,
+            tables,
+        }
+    }
+
+    fn group(&self, spec: &'static TableSpec) -> Result<RowGroup, DriverError> {
+        let file = self.folder.join(flag_file(spec, self.pass));
+        only_group(read_file(&file, spec, self.tables)?).map_err(|damage| damaged(&file, damage))
+    }
+
+    fn findings(&self) -> Result<Vec<Finding>, DriverError> {
+        findings_from(self.group(&FINDINGS)?).map_err(|damage| damaged(self.folder, damage))
+    }
+
+    fn metrics(&self) -> Result<Vec<Metric>, DriverError> {
+        metrics_from(self.group(&METRICS)?).map_err(|damage| damaged(self.folder, damage))
+    }
+
+    /// Whether they read back as the run that they were written from.
+    fn read_as(&self, found: &RuleRun) -> Result<bool, DriverError> {
+        Ok(self.findings()? == found.flagged() && self.metrics()? == found.metrics)
+    }
 }
 
 pub fn stored_match(match_id: MatchId, drivers: StoreDrivers<'_>) -> Result<MatchFacts, Failed> {
@@ -320,9 +354,12 @@ pub fn open_match(ask: MatchAsk<'_>, drivers: StoreDrivers<'_>) -> Result<OpenMa
     let MatchAsk { match_id, tuning } = ask;
     let read = || {
         let manifest = readable_manifest(match_id, drivers.library)?;
-        if manifest.rules == rule_stamps(RULES, tuning) {
+        let is_as_kept = standing(&manifest, &rule_stamps(RULES, tuning)) == Standing::Current;
+        if is_as_kept {
             return open_as_kept(match_id, &manifest, drivers);
         }
+        // A match that is behind opens with today's flags over the facts it
+        // has, until the catch-up comes to it.
         let facts = kept_facts(match_id, &manifest, drivers)?;
         let found = run_rules(RULES, &facts, tuning);
         Ok(opened(match_id, facts, found))
@@ -352,7 +389,9 @@ fn open_as_kept(
 ) -> Result<OpenMatch, DriverError> {
     let folder = drivers.library.bundle_folder(match_id);
     let events = read_events(&folder, drivers.tables)?;
-    let (findings, highlights) = apart_by_kind(read_findings(&folder, drivers.tables)?);
+    let flags = FlagFiles::of(&folder, manifest, drivers.tables);
+    let flagged = flags.findings()?;
+    let (findings, highlights) = apart_by_kind(flagged);
     Ok(OpenMatch {
         match_id,
         header: stored_header(manifest),
@@ -363,7 +402,7 @@ fn open_as_kept(
         names: events.names,
         findings,
         highlights,
-        metrics: read_metrics(&folder, drivers.tables)?,
+        metrics: flags.metrics()?,
     })
 }
 
@@ -381,6 +420,27 @@ fn stored_header(manifest: &Manifest) -> DemoHeader {
         map: manifest.map.clone(),
         game_build: manifest.decode.game_build,
     }
+}
+
+/// Every table a stored match is made of. `SCHEMA_VERSION` is raised with
+/// any change to one of them.
+pub fn stored_tables() -> [&'static TableSpec; 14] {
+    [
+        &PLAYERS,
+        &ROUNDS,
+        &KILLS,
+        &TICKS,
+        &NAMES,
+        &DAMAGES,
+        &SHOTS,
+        &BLINDS,
+        &GRENADES,
+        &GRENADE_PATHS,
+        &BOMB,
+        &PURCHASES,
+        &FINDINGS,
+        &METRICS,
+    ]
 }
 
 pub(crate) fn open_stored_match(
@@ -423,34 +483,92 @@ pub fn catch_up_match(
     let stored =
         manifest_of(match_id, library)?.filter(|manifest| bundle_is_whole(manifest, library));
     let rules = rule_stamps(RULES, drivers.tuning);
-    match plan_catch_up(stored.as_ref(), &drivers.demo.build(), &rules) {
-        CatchUpPlan::Keep => Ok(CatchUpOutcome::AlreadyCurrent),
-        CatchUpPlan::Analyze(decode) => {
-            let run = ImportRun {
-                match_id,
-                today: Today { decode, rules },
+    match (plan_catch_up(stored.as_ref(), &rules), stored) {
+        (CatchUpPlan::Keep, _) => Ok(CatchUpOutcome::AlreadyCurrent),
+        (CatchUpPlan::Analyze, Some(stored)) => {
+            let pass = FlagPass {
+                stored,
+                rules,
                 drivers,
             };
-            analyze_stored(&run).map(CatchUpOutcome::Analyzed)
+            flags_made_again(&pass).map(CatchUpOutcome::Analyzed)
         }
-        CatchUpPlan::Decode => decode_stored(match_id, drivers),
+        (CatchUpPlan::Decode, _) | (CatchUpPlan::Analyze, None) => decode_stored(match_id, drivers),
     }
 }
 
-fn analyze_stored(run: &ImportRun<'_>) -> Result<Analysis, Failed> {
-    let mut laps = Laps::starting(run.drivers.now);
-    let facts = stored_match(run.match_id, run.drivers.store)?;
+/// One pass over a stored match whose facts are today's and whose flags
+/// are not.
+struct FlagPass<'a> {
+    stored: Manifest,
+    rules: Vec<RuleStamp>,
+    drivers: &'a ImportDrivers<'a>,
+}
+
+/// Makes the flags again and leaves the facts as they are. The two flag
+/// tables are written beside the pair in use and read back. Then the
+/// manifest that names them takes the place of the old one in one step,
+/// so whenever the process ends the match has one manifest and every file
+/// it names. The fact tables, most of a match's bytes, are not written.
+fn flags_made_again(pass: &FlagPass<'_>) -> Result<Analysis, Failed> {
+    let drivers = pass.drivers;
+    let StoreDrivers { library, tables } = drivers.store;
+    let mut laps = Laps::starting(drivers.now);
+    let match_id = pass.stored.match_id;
+    let facts = kept_facts(match_id, &pass.stored, drivers.store)?;
     let read = laps.lap();
-    let committed = analyze_and_commit(run, &facts)?;
+    (drivers.stage)(ImportStage::Analyze);
+    let found = run_rules(RULES, &facts, drivers.tuning);
+    let analyze = laps.lap();
+    (drivers.stage)(ImportStage::Write);
+    let next = write_flags(pass, &found)?;
+    let write = laps.lap();
+    (drivers.stage)(ImportStage::Check);
+    let folder = library.bundle_folder(match_id);
+    if !FlagFiles::of(&folder, &next, tables).read_as(&found)? {
+        return Err(Problem::StoredMatchDiffers.into());
+    }
+    library.replace_manifest(match_id, &manifest_json(&next))?;
+    let named: Vec<String> = next.tables.iter().map(|table| table.file.clone()).collect();
+    library.remove_unnamed(match_id, &named);
     Ok(Analysis {
-        findings: committed.findings,
-        rules_failed: committed.rules_failed,
-        bundle: committed.bundle,
+        findings: u32::try_from(found.findings.len()).unwrap_or(u32::MAX),
+        rules_failed: found.failed.iter().map(|key| (*key).to_owned()).collect(),
+        bundle: Bytes(next.tables.iter().map(|table| table.bytes).sum()),
         read,
-        analyze: committed.analyze,
-        write: committed.write,
-        check: committed.check,
+        analyze,
+        write,
+        check: laps.lap(),
     })
+}
+
+/// Writes the next pair of flag tables into the match's folder and returns
+/// the manifest that names them. Until that manifest is put in place, the
+/// pair is only two files the stored match does not name.
+fn write_flags(pass: &FlagPass<'_>, found: &RuleRun) -> Result<Manifest, DriverError> {
+    let StoreDrivers { library, tables } = pass.drivers.store;
+    let stored = &pass.stored;
+    let folder = library.bundle_folder(stored.match_id);
+    let in_use = [&FINDINGS, &METRICS].map(|spec| flag_file(spec, stored.flag_pass));
+    let mut next = stored.clone();
+    next.rules.clone_from(&pass.rules);
+    next.flag_pass = stored.flag_pass + 1;
+    next.tables.retain(|table| !in_use.contains(&table.file));
+    for table in [
+        findings_table(&found.flagged()),
+        metrics_table(&found.metrics),
+    ] {
+        let name = flag_file(table.spec, next.flag_pass);
+        let file = folder.join(&name);
+        tables.write_table(&TableWrite {
+            file: &file,
+            match_id: stored.match_id,
+            table: &table,
+        })?;
+        let written = library.file_facts(&file)?;
+        next.tables.push(table_entry(&table, &name, written));
+    }
+    Ok(next)
 }
 
 fn decode_stored(match_id: MatchId, drivers: &ImportDrivers<'_>) -> Result<CatchUpOutcome, Failed> {
@@ -516,8 +634,7 @@ fn readable_manifest(
     let folder = library.bundle_folder(match_id);
     let manifest = manifest_of(match_id, library)?
         .ok_or_else(|| damaged(&folder, Damage("the match has no readable manifest")))?;
-    let is_this_schema = manifest.schema_version == SCHEMA_VERSION;
-    if !is_this_schema {
+    if !manifest.reads_here() {
         return Err(damaged(
             &folder,
             Damage("the match was stored by another schema version"),
@@ -539,9 +656,16 @@ fn read_all(
     spec: &'static TableSpec,
     tables: &dyn TableDriver,
 ) -> Result<Vec<RowGroup>, DriverError> {
-    let file = folder.join(spec.file);
+    read_file(&folder.join(spec.file), spec, tables)
+}
+
+fn read_file(
+    file: &Path,
+    spec: &'static TableSpec,
+    tables: &dyn TableDriver,
+) -> Result<Vec<RowGroup>, DriverError> {
     let whole_table = TableRead {
-        file: &file,
+        file,
         spec,
         groups: Groups::All,
     };
@@ -566,18 +690,6 @@ fn read_events(folder: &Path, tables: &dyn TableDriver) -> Result<Events, Driver
         },
         names: names_from(one(&NAMES)?).map_err(broken)?,
     })
-}
-
-fn read_findings(folder: &Path, tables: &dyn TableDriver) -> Result<Vec<Finding>, DriverError> {
-    only_group(read_all(folder, &FINDINGS, tables)?)
-        .and_then(findings_from)
-        .map_err(|damage| damaged(folder, damage))
-}
-
-fn read_metrics(folder: &Path, tables: &dyn TableDriver) -> Result<Vec<Metric>, DriverError> {
-    only_group(read_all(folder, &METRICS, tables)?)
-        .and_then(metrics_from)
-        .map_err(|damage| damaged(folder, damage))
 }
 
 fn read_facts(
