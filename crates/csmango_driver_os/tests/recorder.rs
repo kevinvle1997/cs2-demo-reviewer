@@ -544,12 +544,19 @@ fn on_windows_a_run_is_written_down_without_its_folders_and_the_newest_five_are_
         .and_then(|file| std::fs::read_to_string(file).ok());
     let text = text.unwrap_or_default().to_lowercase();
     let folder = data.to_string_lossy().to_lowercase();
+    // The job reaches the recorder with forward slashes (`RunJob::given`),
+    // and Windows joins `HLAE.exe` on with a backslash.
     assert!(
-        text.contains(r"<hlae>\\hlae.exe") && text.contains(r"<data>\\clips"),
+        text.contains(r"<hlae>\\hlae.exe") && text.contains("<data>/clips"),
         "the folder asked for HLAE and the data folder are written by name: {text}"
     );
+    let spelled = [
+        folder.replace('\\', r"\\"),
+        folder.replace('\\', "/"),
+        folder,
+    ];
     assert!(
-        !text.contains(&folder) && !text.contains(&folder.replace('\\', r"\\")),
+        !spelled.iter().any(|path| text.contains(path)),
         "the temp folder's path holds the user's name, and no spelling of it is written: {text}"
     );
     let _ = std::fs::remove_dir_all(&data);
