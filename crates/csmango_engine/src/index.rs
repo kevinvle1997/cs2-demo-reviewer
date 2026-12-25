@@ -1,4 +1,5 @@
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 
 use crate::bundle::{RuleStamp, manifest_from_json};
 use crate::constants::SCHEMA_VERSION;
@@ -12,6 +13,7 @@ use crate::problem::Problem;
 use crate::review::{RULES, rule_stamps};
 use crate::tuning::Tuning;
 use crate::types::{GameBuild, MatchId};
+use crate::watch::FileSeen;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchRow {
@@ -113,6 +115,46 @@ pub fn stale_in_index(rows: &[MatchRow], today: &str) -> Vec<MatchId> {
         .filter(|row| row.analysis != today)
         .map(|row| row.match_id)
         .collect()
+}
+
+/// The demos the library keeps with no match beside them: an import that
+/// ended before its bundle was committed, or a bundle lost since. Each
+/// waits to be decoded again, but for those this build has given up on.
+pub fn demos_without_a_match(
+    app_version: &str,
+    drivers: IndexDrivers<'_>,
+) -> Result<Vec<MatchId>, Failed> {
+    let library = drivers.store.library;
+    let matches: HashSet<MatchId> = library.stored_matches()?.into_iter().collect();
+    let taken: HashSet<FileSeen> = drivers.index.taken_files()?.into_iter().collect();
+    let demos = library.stored_demos()?;
+    Ok(demos
+        .into_iter()
+        .filter(|id| !matches.contains(id))
+        .filter(|id| !taken.contains(&given_up(*id, app_version)))
+        .collect())
+}
+
+/// Notes that this build decoded a stored demo again and made no match of
+/// it, so that it does not decode it at every start.
+pub fn give_up_on_demo(
+    match_id: MatchId,
+    app_version: &str,
+    index: &dyn IndexDriver,
+) -> Result<(), Problem> {
+    let noted = index.put_taken_file(&given_up(match_id, app_version));
+    noted.map_err(Problem::from)
+}
+
+/// The note is kept with the files taken from watched folders, under a name
+/// no file has. The app version is part of the name: a newer build may read
+/// what this one could not, and tries once.
+fn given_up(match_id: MatchId, app_version: &str) -> FileSeen {
+    FileSeen {
+        path: PathBuf::from(format!("{}@{app_version}", match_id.hex())),
+        size: 0,
+        changed_ms: 0,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

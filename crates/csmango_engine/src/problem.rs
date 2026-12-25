@@ -45,6 +45,7 @@ pub enum Problem {
     SettingsNotRead,
     AlreadyRecording,
     InstanceNotLocked,
+    IndexIsNewer,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,5 +95,6 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::SettingsNotRead => FailureClass::NeedsUser,
         Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::InstanceNotLocked => FailureClass::Unsupported,
+        Problem::IndexIsNewer => FailureClass::NeedsUser,
     }
 }

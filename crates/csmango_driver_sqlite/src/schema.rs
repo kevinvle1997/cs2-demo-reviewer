@@ -1,7 +1,8 @@
 use rusqlite::Connection;
 
-/// Raised with every change to the tables below. An index file of another
-/// version is emptied and filled again from the library.
+/// Raised with every change to the tables below. An index file of an older
+/// version is emptied and filled again from the library. One a newer build
+/// wrote is not opened at all.
 const INDEX_VERSION: i64 = 4;
 
 const TABLES: &str = "
@@ -72,6 +73,14 @@ const CACHE_KIB: i64 = -16_000;
 /// opens: look at every table, and gather the figures its query planner
 /// lacks.
 const OPTIMIZE_AT_OPEN: i64 = 0x10002;
+
+/// Asked before anything is written to the file. A newer build's tables
+/// are not this one's to read, and emptying them would lose the jobs and
+/// the files taken from watched folders, which are kept nowhere else.
+pub(crate) fn is_from_a_newer_build(connection: &Connection) -> rusqlite::Result<bool> {
+    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    Ok(version > INDEX_VERSION)
+}
 
 pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "journal_mode", "WAL")?;

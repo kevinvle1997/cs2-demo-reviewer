@@ -39,6 +39,10 @@ impl LibraryDriver for MemoryStore {
         Ok(self.manifests.borrow().keys().copied().collect())
     }
 
+    fn stored_demos(&self) -> Result<Vec<MatchId>, DriverError> {
+        Ok(self.demos.borrow().clone())
+    }
+
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError> {
         let already_stored = self.demos.borrow().contains(&id);
         if !already_stored {

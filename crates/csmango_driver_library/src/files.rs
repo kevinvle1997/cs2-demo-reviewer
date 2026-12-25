@@ -2,6 +2,7 @@ use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
+use std::time::Duration;
 
 use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
 
@@ -19,6 +20,13 @@ const DEMO_COMPRESSION_LEVEL: i32 = 6;
 /// Past eight, a demo has too few pieces to keep more busy, and each thread
 /// holds a piece in memory.
 const MOST_COMPRESSION_THREADS: usize = 8;
+
+/// On Windows a virus scanner or the search indexer opens a file moments
+/// after it is written, and nothing it has open can be renamed or removed.
+/// It lets go well inside a second, so a refused rename or removal is tried
+/// again for that long.
+const TRIES: u32 = 10;
+const BETWEEN_TRIES: Duration = Duration::from_millis(100);
 
 pub(crate) fn size_if_present(file: &Path) -> Result<Option<Bytes>, DriverError> {
     match fs::metadata(file) {
@@ -48,12 +56,22 @@ pub(crate) fn folders_in(folder: &Path) -> Result<Vec<PathBuf>, DriverError> {
     Ok(folders)
 }
 
+pub(crate) fn names_in(folder: &Path) -> Result<Vec<String>, DriverError> {
+    let entries = fs::read_dir(folder).map_err(|error| read_failed(folder, &error))?;
+    let mut names = Vec::new();
+    for entry in entries {
+        let name = entry.map_err(|error| read_failed(folder, &error))?;
+        names.push(name.file_name().to_string_lossy().into_owned());
+    }
+    Ok(names)
+}
+
 pub(crate) fn make_folder(folder: &Path) -> Result<(), DriverError> {
     fs::create_dir_all(folder).map_err(|error| write_failed(folder, &error))
 }
 
 pub(crate) fn remove_folder(folder: &Path) -> Result<(), DriverError> {
-    match fs::remove_dir_all(folder) {
+    match patiently(|| fs::remove_dir_all(folder)) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(write_failed(folder, &error)),
@@ -64,7 +82,32 @@ pub(crate) fn move_into_place(from: &Path, to: &Path) -> Result<(), DriverError>
     if let Some(parent) = to.parent() {
         make_folder(parent)?;
     }
-    fs::rename(from, to).map_err(|error| write_failed(to, &error))
+    patiently(|| fs::rename(from, to)).map_err(|error| write_failed(to, &error))
+}
+
+fn patiently(mut change: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    let mut tries = 1;
+    loop {
+        match change() {
+            Err(error) if tries < TRIES && is_held_for_a_moment(&error) => {
+                thread::sleep(BETWEEN_TRIES);
+                tries += 1;
+            }
+            changed => return changed,
+        }
+    }
+}
+
+fn is_held_for_a_moment(error: &io::Error) -> bool {
+    // Windows' sharing violation and lock violation, which have no kind of
+    // their own.
+    let held_open = matches!(error.raw_os_error(), Some(32 | 33));
+    // A folder is "not empty" while a file removed from it is still open.
+    let refused = matches!(
+        error.kind(),
+        io::ErrorKind::PermissionDenied | io::ErrorKind::DirectoryNotEmpty
+    );
+    cfg!(windows) && (held_open || refused)
 }
 
 pub(crate) fn write_file(file: &Path, contents: &[u8]) -> Result<(), DriverError> {

@@ -8,13 +8,18 @@ use csmango_engine::{
 use crate::failure::damaged;
 use crate::files::{
     check_stored_demo, compress_demo, file_facts, folders_in, make_folder, move_into_place,
-    read_stored_demo, remove_folder, size_if_present, text_if_present, unpack_demo, write_file,
+    names_in, read_stored_demo, remove_folder, size_if_present, text_if_present, unpack_demo,
+    write_file,
 };
 
 const DEMOS: &str = "demos";
 const BUNDLES: &str = "bundles";
 const STAGING: &str = "staging";
 const MANIFEST: &str = "manifest.json";
+const DEMO_ENDING: &str = ".dem.zst";
+/// The ending of a bundle folder's name while a newer bundle takes its
+/// place. A match ID has no dot, so the folder is not listed as a match.
+const SET_ASIDE: &str = "old";
 
 /// Staging left by a process that ended mid-import is removed once it is
 /// this old. No import takes an hour, so nothing this old is still wanted.
@@ -76,7 +81,44 @@ impl FolderLibrary {
 }
 
 fn demo_name(id: MatchId) -> String {
-    format!("{}.dem.zst", id.hex())
+    format!("{}{DEMO_ENDING}", id.hex())
+}
+
+/// The bundle folders of one shard. A replace that ended midway is ended
+/// here, where every bundle folder is looked at anyway, and not in a walk
+/// of its own each time a process opens the library.
+fn bundles_in(shard: &Path) -> Result<Vec<PathBuf>, DriverError> {
+    let folders = folders_in(shard)?;
+    let set_aside: Vec<&PathBuf> = folders
+        .iter()
+        .filter(|folder| is_set_aside(folder))
+        .collect();
+    if set_aside.is_empty() {
+        return Ok(folders);
+    }
+    for older in set_aside {
+        end_replace(older);
+    }
+    folders_in(shard)
+}
+
+fn is_set_aside(folder: &Path) -> bool {
+    let stem = folder.file_stem().and_then(|stem| stem.to_str());
+    let is_of_a_match = stem.and_then(MatchId::from_hex).is_some();
+    is_of_a_match && folder.extension().is_some_and(|ending| ending == SET_ASIDE)
+}
+
+/// With the newer bundle in its place, the older one is only left over.
+/// Without, the older one goes back: a rename never replaces a folder that
+/// holds anything, so a bundle another process has just committed stands.
+fn end_replace(older: &Path) {
+    let kept = older.with_extension("");
+    let newer_is_in_place = kept.join(MANIFEST).is_file();
+    if newer_is_in_place {
+        let _ = remove_folder(older);
+        return;
+    }
+    let _ = std::fs::rename(older, kept);
 }
 
 impl LibraryDriver for FolderLibrary {
@@ -91,7 +133,7 @@ impl LibraryDriver for FolderLibrary {
     fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError> {
         let mut matches = Vec::new();
         for shard in folders_in(&self.root.join(BUNDLES))? {
-            for bundle in folders_in(&shard)? {
+            for bundle in bundles_in(&shard)? {
                 let name = bundle.file_name().and_then(|name| name.to_str());
                 let id = name.and_then(MatchId::from_hex);
                 let committed = bundle.join(MANIFEST).is_file();
@@ -101,6 +143,18 @@ impl LibraryDriver for FolderLibrary {
         }
         matches.sort_unstable();
         Ok(matches)
+    }
+
+    fn stored_demos(&self) -> Result<Vec<MatchId>, DriverError> {
+        let mut demos = Vec::new();
+        for shard in folders_in(&self.root.join(DEMOS))? {
+            for name in names_in(&shard)? {
+                let id = name.strip_suffix(DEMO_ENDING).and_then(MatchId::from_hex);
+                demos.extend(id);
+            }
+        }
+        demos.sort_unstable();
+        Ok(demos)
     }
 
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError> {
@@ -162,19 +216,30 @@ impl LibraryDriver for FolderLibrary {
     fn commit_bundle(&self, id: MatchId, manifest: &str) -> Result<PathBuf, DriverError> {
         let staged = self.staged(&id.hex());
         let kept = self.bundle_folder(id);
+        let older = kept.with_extension(SET_ASIDE);
         write_file(&staged.join(MANIFEST), manifest.as_bytes())?;
-        // An older bundle is replaced whole. Between the two steps the match
-        // has no bundle, which reads as not decoded yet, never as half of one.
-        remove_folder(&kept)?;
+        // An older bundle is replaced whole. It is moved aside, and removed
+        // only once the new one is in its place: whenever the process ends,
+        // one whole bundle of the match is left, and `end_replace` puts it
+        // where it belongs.
+        let replaces = kept.is_dir();
+        if replaces {
+            remove_folder(&older)?;
+            move_into_place(&kept, &older)?;
+        }
         let moved = move_into_place(&staged, &kept);
         // Another process importing the same demo may have committed between
         // the two steps. Its bundle is of the same match, so it stands.
         let someone_else_committed = moved.is_err() && kept.join(MANIFEST).is_file();
         if someone_else_committed {
             remove_folder(&staged)?;
-            return Ok(kept);
+        } else if let Err(not_moved) = moved {
+            if replaces {
+                let _ = move_into_place(&older, &kept);
+            }
+            return Err(not_moved);
         }
-        moved?;
+        let _ = remove_folder(&older);
         Ok(kept)
     }
 }
