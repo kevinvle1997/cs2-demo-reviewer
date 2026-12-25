@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use csmango_driver_os::{fill_clip, frame_size_in, install_tools, next_jpeg, open_video_driver};
-use csmango_engine::{ArchiveFile, FrameFormat, FramePixels, VideoAsk};
+use csmango_engine::{ArchiveFile, FrameFormat, FramePixels, ReadFor, VideoAsk};
 
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("csmango-tools-{name}-{}", std::process::id()));
@@ -93,6 +93,7 @@ fn a_clip_is_read_back_small_and_at_the_rate_asked() {
         height: 120,
         frames_per_second: 30,
         format: FrameFormat::Bgra,
+        read_for: ReadFor::Now,
     };
 
     let mut stream = open_video_driver(&folder)
@@ -124,6 +125,7 @@ fn a_file_that_is_not_a_clip_gives_no_frames() {
         height: 120,
         frames_per_second: 30,
         format: FrameFormat::Bgra,
+        read_for: ReadFor::Now,
     };
 
     let frames = open_video_driver(&folder)
@@ -177,6 +179,7 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
         height: 36,
         frames_per_second: 30,
         format: FrameFormat::Bgra,
+        read_for: ReadFor::Now,
     };
     let mut stream = open_video_driver(&folder)
         .open(&ask)
@@ -211,6 +214,7 @@ fn a_clip_is_read_back_as_one_jpeg_a_frame() {
         height: 720,
         frames_per_second: 30,
         format: FrameFormat::Jpeg { quality: 3 },
+        read_for: ReadFor::Later,
     };
     let mut stream = open_video_driver(&folder)
         .open(&ask)

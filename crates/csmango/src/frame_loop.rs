@@ -3,15 +3,16 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    CheckFrame, CheckReport, CheckResult, CheckStep, Frame, FrameCheck, FramePlan, FrameReading,
-    FrameTimes, LogEvent, MachineFacts, PowerUse, Redraw, WindowPixels, WindowPlace, check_step,
-    plan_frames, refresh_interval, write_check_report,
+    CheckFrame, CheckReport, CheckResult, CheckStep, DrawPace, Frame, FrameCheck, FramePlan,
+    FrameReading, FrameTimes, LogEvent, MachineFacts, PowerUse, Redraw, WindowPixels, WindowPlace,
+    check_step, plan_frames, refresh_interval, write_check_report,
 };
 use gpui_kit::{
     App, AppContext as _, Context, Entity, FrameEvent, FrameTiming, FrameTimingCollector,
     PowerMode, Window, WindowId,
 };
 
+use crate::draw_pace::{pace_now, window_place};
 use crate::log_file::append_log;
 use crate::machine_reading::MachineReading;
 
@@ -53,11 +54,7 @@ struct Surroundings {
 impl Surroundings {
     fn read(window: &Window, cx: &App) -> Self {
         Self {
-            window: if window.is_window_active() {
-                WindowPlace::InFront
-            } else {
-                WindowPlace::Behind
-            },
+            window: window_place(window),
             power: power_use(cx.power_mode()),
             scale: window.scale_factor(),
         }
@@ -183,9 +180,28 @@ impl FrameLoop {
             self.played += now.duration_since(last_tick);
         }
         self.last_tick = Some(now);
-        self.note_new_frames();
+        if self.draws_behind_the_game(window, cx) {
+            self.forget_frames_drawn();
+        } else {
+            self.note_new_frames();
+        }
         self.finish_check_when_done(now, cx);
         self.show_reading(now, cx);
+    }
+
+    /// The frame check always runs at the display's rate: it is there to
+    /// measure it.
+    pub(crate) fn draws_behind_the_game(&self, window: &Window, cx: &App) -> bool {
+        !self.is_checking() && pace_now(window, cx) == DrawPace::BehindTheGame
+    }
+
+    /// Frames held back on purpose say nothing of what a frame costs or of
+    /// the display's rate, and the first full-rate frame after them has no
+    /// frame before it to measure from.
+    fn forget_frames_drawn(&mut self) {
+        drop(self.trace.collect_unseen());
+        self.last_draw = None;
+        self.drawn = None;
     }
 
     fn play(&mut self) {

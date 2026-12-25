@@ -1,12 +1,17 @@
+use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 
 use csmango_driver_os::open_video_driver;
 use csmango_engine::{
-    FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, VideoAsk,
+    FrameFormat, FramePixels, PLAYER_FRAMES_PER_SECOND, PLAYER_JPEG_QUALITY, ReadFor, VideoAsk,
 };
-use gpui_kit::{Image, ImageFormat, RenderImage, SvgRenderer};
+use gpui_kit::RenderImage;
+use image::{Frame, RgbaImage};
+use zune_jpeg::JpegDecoder;
+use zune_jpeg::zune_core::colorspace::ColorSpace;
+use zune_jpeg::zune_core::options::DecoderOptions;
 
 /// One frame as FFmpeg sent it. The same frame is the same allocation, so
 /// `Arc::ptr_eq` tells frames apart without numbering them.
@@ -27,13 +32,42 @@ pub(crate) struct Reading {
     incoming: Option<Receiver<Jpeg>>,
 }
 
+/// What one FFmpeg is started to read.
+struct ReadAsk {
+    file: PathBuf,
+    tools: PathBuf,
+    size: FrameSize,
+    read_for: ReadFor,
+}
+
 impl Reading {
+    /// Reads a view that is on screen, or about to be.
     pub(crate) fn start(file: PathBuf, tools: &Path, size: FrameSize) -> Self {
+        Self::begin(ReadAsk {
+            file,
+            tools: tools.to_owned(),
+            size,
+            read_for: ReadFor::Now,
+        })
+    }
+
+    /// Reads a view of the next clip while this one plays. Its FFmpeg
+    /// gives way to the one that reads the clip on screen.
+    pub(crate) fn start_ahead(file: PathBuf, tools: &Path, size: FrameSize) -> Self {
+        Self::begin(ReadAsk {
+            file,
+            tools: tools.to_owned(),
+            size,
+            read_for: ReadFor::Later,
+        })
+    }
+
+    fn begin(ask: ReadAsk) -> Self {
         let (sent, incoming) = channel();
-        let (read_file, tools) = (file.clone(), tools.to_owned());
+        let (file, size) = (ask.file.clone(), ask.size);
         let thread = std::thread::Builder::new()
             .name("clip reader".to_owned())
-            .spawn(move || read_frames(&read_file, &tools, size, &sent));
+            .spawn(move || read_frames(&ask, &sent));
         // A thread that cannot start drops its sender: the clip reads as
         // empty and the player says it could not be read.
         drop(thread);
@@ -85,17 +119,18 @@ impl Reading {
     }
 }
 
-fn read_frames(file: &Path, tools: &Path, size: FrameSize, sent: &Sender<Jpeg>) {
+fn read_frames(read: &ReadAsk, sent: &Sender<Jpeg>) {
     let ask = VideoAsk {
-        file,
-        width: size.width,
-        height: size.height,
+        file: &read.file,
+        width: read.size.width,
+        height: read.size.height,
         frames_per_second: PLAYER_FRAMES_PER_SECOND,
         format: FrameFormat::Jpeg {
             quality: PLAYER_JPEG_QUALITY,
         },
+        read_for: read.read_for,
     };
-    let Ok(mut stream) = open_video_driver(tools).open(&ask) else {
+    let Ok(mut stream) = open_video_driver(&read.tools).open(&ask) else {
         return;
     };
     while let Some(frame) = stream.next_frame() {
@@ -121,6 +156,24 @@ impl Decoded {
     }
 }
 
+/// A JPEG frame as a picture GPUI draws. The decoder writes blue, green,
+/// red, alpha, the order GPUI keeps pixels in, so the frame is written
+/// once: by way of GPUI's own image reader it was copied, decoded to
+/// three bytes a pixel, widened to four and then swapped in place, which
+/// took a sixth longer at 1920 by 1080.
+fn picture_of(jpeg: &[u8]) -> Option<Arc<RenderImage>> {
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::BGRA);
+    let mut decoder = JpegDecoder::new_with_options(Cursor::new(jpeg), options);
+    let pixels = decoder.decode().ok()?;
+    let (width, height) = decoder.dimensions()?;
+    let image = RgbaImage::from_raw(
+        u32::try_from(width).ok()?,
+        u32::try_from(height).ok()?,
+        pixels,
+    )?;
+    Some(Arc::new(RenderImage::new(vec![Frame::new(image)])))
+}
+
 /// Turns JPEG frames into pictures on a thread of its own: a full-size
 /// frame takes 5 to 30 ms, which on the window's thread held up every
 /// frame drawn while a clip played.
@@ -130,12 +183,12 @@ pub(crate) struct Decoder {
 }
 
 impl Decoder {
-    pub(crate) fn start(svg_renderer: SvgRenderer) -> Self {
+    pub(crate) fn start() -> Self {
         let (asks, asked) = channel();
         let (sent, decoded) = channel();
         let thread = std::thread::Builder::new()
             .name("clip decoder".to_owned())
-            .spawn(move || decode_asked(&asked, &sent, &svg_renderer));
+            .spawn(move || decode_asked(&asked, &sent));
         // Without the thread, no frame comes back and the player says
         // "Loading clip…", as it did before any frame was read.
         drop(thread);
@@ -152,15 +205,13 @@ impl Decoder {
     }
 }
 
-fn decode_asked(asked: &Receiver<Vec<Jpeg>>, sent: &Sender<Decoded>, svg_renderer: &SvgRenderer) {
+fn decode_asked(asked: &Receiver<Vec<Jpeg>>, sent: &Sender<Decoded>) {
     while let Ok(mut frames) = asked.recv() {
         if let Some(newest) = asked.try_iter().last() {
             frames = newest;
         }
         for jpeg in frames {
-            let image = Image::from_bytes(ImageFormat::Jpeg, jpeg.to_vec())
-                .to_image_data(svg_renderer.clone())
-                .ok();
+            let image = picture_of(&jpeg);
             if sent.send(Decoded { jpeg, image }).is_err() {
                 return;
             }
@@ -220,5 +271,29 @@ mod tests {
         assert!(reading.is_of(Path::new("clip.mp4"), side_by_side));
         assert!(!reading.is_of(Path::new("clip.mp4"), full));
         assert!(!reading.is_of(Path::new("other.mp4"), side_by_side));
+    }
+
+    #[test]
+    fn a_jpeg_frame_becomes_a_picture_in_the_order_gpui_keeps_pixels() {
+        let red = image::RgbImage::from_pixel(16, 8, image::Rgb([255, 0, 0]));
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+            .encode_image(&red)
+            .expect("a red frame encodes");
+
+        let picture = picture_of(&jpeg).expect("the frame decodes");
+
+        let pixels = picture.as_bytes(0).expect("one frame");
+        assert_eq!(pixels.len(), 16 * 8 * 4);
+        let [blue, green, red, alpha] = pixels[..4] else {
+            panic!("four bytes a pixel");
+        };
+        assert!(blue < 10 && green < 10 && red > 245, "blue, green, red");
+        assert_eq!(alpha, 255);
+    }
+
+    #[test]
+    fn bytes_that_are_no_jpeg_give_no_picture() {
+        assert!(picture_of(b"not a frame").is_none());
     }
 }

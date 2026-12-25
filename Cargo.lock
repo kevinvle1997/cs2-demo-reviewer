@@ -1379,6 +1379,8 @@ dependencies = [
  "csmango_feature_review",
  "futures-channel",
  "gpui-kit",
+ "image",
+ "zune-jpeg",
 ]
 
 [[package]]

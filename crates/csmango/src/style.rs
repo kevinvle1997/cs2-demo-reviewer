@@ -2,6 +2,7 @@ pub(crate) use csmango_engine::{FontChoice, ThemeChoice};
 use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Duration;
 
 use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
@@ -13,14 +14,18 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    App, Div, ElementId, FontFeatures, FontWeight, Global, Hsla, InteractiveElement as _,
-    IntoElement, ParentElement as _, Pixels, SharedString, Stateful, Styled as _, Window, div, px,
-    rgb,
+    Animation, AnimationExt as _, App, Div, ElementId, FontFeatures, FontWeight, Global, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString, Stateful,
+    Styled as _, Transformation, Window, div, percentage, px, rgb,
 };
 
 use crate::icons::{
     BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_ICON_BOX, icon_path,
 };
+
+const SPINNER_TURN: Duration = Duration::from_millis(800);
+/// The spinner's drawing has eight spokes: a step moves each onto the next.
+const SPINNER_SPOKES: usize = 8;
 
 const MANGO_CREAM: &str = include_str!("../themes/csmango-warm-cream.json");
 const MANGO_NIGHT: &str = include_str!("../themes/csmango-warm-night.json");
@@ -709,6 +714,19 @@ fn boxed_icon(name: Ic, box_px: u16) -> Icon {
     Icon::new(name)
         .path(icon_path(name, box_px))
         .size(px(f32::from(box_px)))
+}
+
+/// A job is running. The Kit's own spinner turns smoothly, which asks for
+/// a new frame of the whole window at every refresh of the display: 240 a
+/// second on a fast one, behind a game too. This one moves one spoke at a
+/// time, ten times a second.
+pub(crate) fn spinner() -> impl IntoElement {
+    let turn = Animation::new(SPINNER_TURN)
+        .repeat()
+        .with_steps(SPINNER_SPOKES);
+    boxed_icon(Ic::Loader, SMALL_ICON_BOX).with_animation("spinner", turn, |icon, turned| {
+        icon.transform(Transformation::rotate(percentage(turned.clamp(0.0, 1.0))))
+    })
 }
 
 /// The Kit sizes a button's icon itself, so the drawing is made for the box

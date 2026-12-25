@@ -29,7 +29,8 @@ pub(crate) fn remove(connection: &Connection, id: JobId) -> rusqlite::Result<()>
 }
 
 pub(crate) fn all(connection: &Connection) -> rusqlite::Result<Vec<JobRow>> {
-    let mut query = connection.prepare("SELECT id, demo, state, origin FROM jobs ORDER BY id")?;
+    let mut query =
+        connection.prepare_cached("SELECT id, demo, state, origin FROM jobs ORDER BY id")?;
     query.query_map([], job_row)?.collect()
 }
 
@@ -74,7 +75,7 @@ pub(crate) fn put_taken(connection: &Connection, file: &FileSeen) -> rusqlite::R
 }
 
 pub(crate) fn taken(connection: &Connection) -> rusqlite::Result<Vec<FileSeen>> {
-    let mut query = connection.prepare("SELECT path, size, changed_ms FROM taken_files")?;
+    let mut query = connection.prepare_cached("SELECT path, size, changed_ms FROM taken_files")?;
     let file = |row: &Row<'_>| {
         let path: String = row.get(0)?;
         let size: i64 = row.get(1)?;

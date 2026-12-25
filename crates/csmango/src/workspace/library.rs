@@ -48,10 +48,10 @@ impl Library {
     }
 
     pub(super) fn show_match(&self, opened: OpenedMatch, cx: &mut Context<Workspace>) {
-        // Matches already decoded every map's radar for its thumbnails.
-        let decoded = self.list.read(cx).map_art(&opened.opened.open.header.map);
+        // Matches holds a small copy of every map's radar for its tiles.
+        let small = self.list.read(cx).map_art(&opened.opened.open.header.map);
         self.replay
-            .update(cx, |replay, cx| replay.show_match(opened, decoded, cx));
+            .update(cx, |replay, cx| replay.show_match(opened, small, cx));
         self.review.update(cx, ReviewPanel::show_match);
         self.clips.update(cx, ClipsPanel::show_match);
         self.peeks.update(cx, PeeksPanel::show_match);

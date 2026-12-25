@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::check::WindowPlace;
 use crate::constants::{FRAME_BUDGET_SHARE_OF_REFRESH, FRAMES_REMEMBERED};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
@@ -30,6 +31,32 @@ pub fn plan_frames(refresh: Duration, cost_p99: Duration) -> FramePlan {
         Redraw::EveryRefresh
     };
     FramePlan { budget, redraw }
+}
+
+/// A replay or clip left playing behind the game draws this often: about 30
+/// times a second, still smooth to watch on a second monitor, and an eighth
+/// of what a 240 Hz display asks for. It is the rate GPUI itself holds a
+/// window to that is not in front, which the app turns off for when no game
+/// runs.
+pub const DRAW_BEHIND_THE_GAME_EVERY: Duration = Duration::from_millis(33);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DrawPace {
+    WithTheDisplay,
+    BehindTheGame,
+}
+
+/// How often a playing replay or clip draws. The window cannot tell that
+/// another one covers it, so "not in front while CS2 runs" stands for
+/// "behind the game": there every frame drawn is work taken from the
+/// game's graphics card. With no game running a window that is not in
+/// front keeps the display's rate, for a replay watched on a second
+/// monitor.
+pub fn draw_pace(window: WindowPlace, game_running: bool) -> DrawPace {
+    match (window, game_running) {
+        (WindowPlace::Behind, true) => DrawPace::BehindTheGame,
+        (WindowPlace::InFront, _) | (WindowPlace::Behind, false) => DrawPace::WithTheDisplay,
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

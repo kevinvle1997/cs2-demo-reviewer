@@ -80,9 +80,26 @@ const DROP_TABLES: &str = "
     DROP TABLE IF EXISTS taken_files;
 ";
 
+/// Pages of the index kept in memory, in KiB as a negative number: 16 MB
+/// where SQLite's own default is 2 MB. The marks of a large library are
+/// read whole at every start and after every import.
+const CACHE_KIB: i64 = -16_000;
+
+/// What SQLite's documentation asks a long-lived connection to run when it
+/// opens: look at every table, and gather the figures its query planner
+/// lacks.
+const OPTIMIZE_AT_OPEN: i64 = 0x10002;
+
 pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
+    connection.pragma_update(None, "cache_size", CACHE_KIB)?;
+    connection.pragma_update(None, "temp_store", "MEMORY")?;
+    bring_tables_up_to_date(connection)?;
+    connection.pragma_update(None, "optimize", OPTIMIZE_AT_OPEN)
+}
+
+fn bring_tables_up_to_date(connection: &Connection) -> rusqlite::Result<()> {
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version == INDEX_VERSION {
         return Ok(());

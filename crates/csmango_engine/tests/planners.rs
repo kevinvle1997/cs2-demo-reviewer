@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, MachineFacts, Redraw, ResourcePlan, WorkerPlan, plan_frames, plan_resources,
+    Bytes, DrawPace, MachineFacts, Redraw, ResourcePlan, WindowPlace, WorkerPlan, draw_pace,
+    plan_frames, plan_resources,
 };
 
 fn gigabytes(count: u64) -> Bytes {
@@ -102,5 +103,26 @@ fn a_frame_cost_over_budget_falls_back_to_every_second_refresh() {
         plan.redraw,
         Redraw::EverySecondRefresh,
         "a 3 ms frame misses a 2.1 ms budget"
+    );
+}
+
+#[test]
+fn a_window_behind_the_running_game_draws_slowly_and_no_other() {
+    assert_eq!(
+        draw_pace(WindowPlace::Behind, true),
+        DrawPace::BehindTheGame
+    );
+    assert_eq!(
+        draw_pace(WindowPlace::Behind, false),
+        DrawPace::WithTheDisplay,
+        "a replay on a second monitor stays smooth while no game runs"
+    );
+    assert_eq!(
+        draw_pace(WindowPlace::InFront, true),
+        DrawPace::WithTheDisplay
+    );
+    assert_eq!(
+        draw_pace(WindowPlace::InFront, false),
+        DrawPace::WithTheDisplay
     );
 }

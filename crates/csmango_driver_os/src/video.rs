@@ -3,10 +3,11 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 use csmango_engine::{
-    DriverError, FrameFormat, FramePixels, FrameStream, Reason, VideoAsk, VideoDriver, VideoFrame,
+    DriverError, FrameFormat, FramePixels, FrameStream, ReadFor, Reason, VideoAsk, VideoDriver,
+    VideoFrame,
 };
 
-use crate::worker::without_a_console_window;
+use crate::worker::{in_the_background, without_a_console_window};
 
 const FFMPEG_IN_TOOLS: &str = "ffmpeg/bin/ffmpeg.exe";
 const FFMPEG_ON_PATH: &str = "ffmpeg";
@@ -36,11 +37,14 @@ fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
     }
 }
 
+/// The rate comes first: a clip recorded at 120 frames a second is read
+/// back at 30, and frames dropped before the resize are never resized.
+/// The other way round cost 16% more of FFmpeg's time for the same frames.
 fn filter(ask: &VideoAsk<'_>) -> String {
     let (width, height) = (ask.width, ask.height);
     format!(
-        "scale={width}:{height}:force_original_aspect_ratio=decrease,\
-         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps={}",
+        "fps={},scale={width}:{height}:force_original_aspect_ratio=decrease,\
+         pad={width}:{height}:(ow-iw)/2:(oh-ih)/2",
         ask.frames_per_second
     )
 }
@@ -56,7 +60,10 @@ impl VideoDriver for Ffmpeg {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        without_a_console_window(&mut command);
+        match ask.read_for {
+            ReadFor::Now => without_a_console_window(&mut command),
+            ReadFor::Later => in_the_background(&mut command),
+        }
         let mut child = command
             .spawn()
             .map_err(|error| failed("starting FFmpeg", &error))?;

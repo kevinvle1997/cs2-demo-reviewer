@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundRequest,
-    RoundTicks, Side, Speed, Tick, round_share, round_time,
+    DRAW_BEHIND_THE_GAME_EVERY, DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw,
+    RosterLine, RoundRequest, RoundTicks, Side, Speed, Tick, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -56,6 +56,8 @@ pub(crate) struct ReplayPanel {
     user: Entity<UserState>,
     replay: Rc<RefCell<Option<Replay>>>,
     radar: Option<Arc<RenderImage>>,
+    /// The map whose whole radar `radar` is. `None` while a stand-in shows.
+    radar_of: Option<String>,
     /// The grid drawn where a map has no radar image, made once.
     placeholder: Option<Arc<RenderImage>>,
     scrub: Entity<SliderState>,
@@ -93,6 +95,7 @@ impl ReplayPanel {
             user,
             replay: Rc::default(),
             radar: placeholder.clone(),
+            radar_of: None,
             placeholder,
             scrub,
             draw_list: Rc::default(),
@@ -109,24 +112,24 @@ impl ReplayPanel {
         }
     }
 
-    /// Shows an opened match. `decoded` is its map's radar where the
-    /// window already holds it decoded; otherwise the radar is decoded
-    /// in the background and the grid stands in until it is.
+    /// Shows an opened match. Its map's radar is decoded in the
+    /// background, unless the match before was on the same map. Until it
+    /// is, `small` stands in: the copy Matches draws its tiles from,
+    /// stretched, or the grid where there is none.
     pub(crate) fn show_match(
         &mut self,
         opened: OpenedMatch,
-        decoded: Option<Arc<RenderImage>>,
+        small: Option<Arc<RenderImage>>,
         cx: &mut Context<Self>,
     ) {
         let map = opened.opened.open.header.map.clone();
-        self.radar = match (decoded, opened.radar_png) {
-            (Some(decoded), _) => Some(decoded),
-            (None, Some(png)) => {
+        if self.radar_of.as_deref() != Some(map.as_str()) {
+            self.radar = small.or_else(|| self.placeholder.clone());
+            self.radar_of = None;
+            if let Some(png) = opened.radar_png {
                 self.show_radar(&map, png, cx);
-                self.placeholder.clone()
             }
-            (None, None) => self.placeholder.clone(),
-        };
+        }
         self.asked_round = None;
         self.scrub_is_stale = true;
         self.clip_player = None;
@@ -159,6 +162,7 @@ impl ReplayPanel {
                 .is_some_and(|replay| replay.open().header.map == map);
             if is_on_show {
                 panel.radar = Some(image);
+                panel.radar_of = Some(map);
                 cx.notify();
             }
         });
@@ -215,7 +219,7 @@ impl ReplayPanel {
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
-        let player = cx.new(|cx| ClipPlayer::new(play, handed, cx));
+        let player = cx.new(|_| ClipPlayer::new(play, handed));
         let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
             if matches!(event, ClipPlayerEvent::Closed) {
                 panel.clip_player = None;
@@ -460,7 +464,12 @@ impl ReplayPanel {
             return;
         }
         let redraw = frame_loop.redraw(Instant::now());
+        let behind_the_game = frame_loop.draws_behind_the_game(window, cx);
         self.tick_requested = true;
+        if behind_the_game {
+            self.tick_after_a_wait(window, cx);
+            return;
+        }
         let panel = cx.weak_entity();
         let tick = move |window: &mut Window, cx: &mut App| {
             // The panel can be gone by the next frame; then there is no replay to move.
@@ -472,6 +481,19 @@ impl ReplayPanel {
                 window.on_next_frame(move |window, _| window.on_next_frame(tick));
             }
         }
+    }
+
+    /// Behind the game the replay moves on a timer, not with the display:
+    /// asking for the next frame would draw the whole window at each of
+    /// the display's refreshes.
+    fn tick_after_a_wait(&self, window: &Window, cx: &mut Context<Self>) {
+        cx.spawn_in(window, async move |panel, cx| {
+            cx.background_executor()
+                .timer(DRAW_BEHIND_THE_GAME_EVERY)
+                .await;
+            let _gone = panel.update_in(cx, |panel, window, cx| panel.tick(window, cx));
+        })
+        .detach();
     }
 
     fn tick(&mut self, window: &mut Window, cx: &mut Context<Self>) {

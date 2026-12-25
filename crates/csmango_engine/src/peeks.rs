@@ -77,6 +77,39 @@ pub struct PeekOutcome {
 }
 
 pub fn match_peeks(facts: &MatchFacts, model: &MatchModel, limits: PeekLimits) -> Vec<PeekOutcome> {
+    let everyone = Sought {
+        limits,
+        player: None,
+    };
+    peeks_sought(facts, model, everyone)
+}
+
+/// Whose peeks to find, and by which limits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlayerPeeks {
+    pub player: PlayerSlot,
+    pub limits: PeekLimits,
+}
+
+/// One player's peeks, the same ones `match_peeks` finds for them. Where
+/// only they are shown this is a tenth of the work: a peek is read from
+/// the player's own movement and no one else's.
+pub fn player_peeks(facts: &MatchFacts, model: &MatchModel, of: PlayerPeeks) -> Vec<PeekOutcome> {
+    let one = Sought {
+        limits: of.limits,
+        player: Some(of.player),
+    };
+    peeks_sought(facts, model, one)
+}
+
+#[derive(Clone, Copy)]
+struct Sought {
+    limits: PeekLimits,
+    /// `None` for every player.
+    player: Option<PlayerSlot>,
+}
+
+fn peeks_sought(facts: &MatchFacts, model: &MatchModel, sought: Sought) -> Vec<PeekOutcome> {
     let guns = weapon_table(facts.header.game_build);
     let holds_gun: Vec<bool> = facts
         .names
@@ -88,14 +121,16 @@ pub fn match_peeks(facts: &MatchFacts, model: &MatchModel, limits: PeekLimits) -
         let Some(ticks) = round_ticks(&facts.ticks, round.number) else {
             continue;
         };
-        for slot in 0..ticks.players {
-            let player = PlayerSlot(slot);
+        let players = (0..ticks.players)
+            .map(PlayerSlot)
+            .filter(|&player| sought.player.is_none_or(|only| only == player));
+        for player in players {
             let ask = TrackAsk {
                 round,
                 player,
                 holds_gun: &holds_gun,
                 fired: fired_at(&model.shots, round.number, player),
-                limits,
+                limits: sought.limits,
             };
             peeks.extend(
                 Track::of(ticks, ask)

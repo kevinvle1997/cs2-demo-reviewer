@@ -30,6 +30,16 @@ futures-channel = "0.3"
 # the app names GPUI only as `gpui_kit`. `profiler` turns on GPUI's frame
 # trace, which is where the frame-time panel gets its numbers.
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["gpui-pre", "component", "assets", "profiler"] }
+# The `image` GPUI draws with, at the version GPUI pins: a picture made
+# from raw pixels (a clip frame, a small copy of a radar) is handed to
+# GPUI as one of its frames.
+image = { version = "0.25", default-features = false }
+# Clip frames arrive as JPEG and are decoded straight to the pixel order
+# the GPU wants. GPUI's own JPEG reader is this same library.
+zune-jpeg = "0.5"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["x11"] }
