@@ -1,7 +1,7 @@
 use crate::constants::TICKS_PER_SECOND;
 use crate::decoded::GrenadeKind;
-use crate::event_facts::{BLINDS, GRENADES};
-use crate::facts::KILLS;
+use crate::event_facts::{BLINDS, DAMAGES, GRENADES};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, count_measure, evidence, evidence_against, player_evidence,
     seconds_measure,
@@ -12,7 +12,9 @@ use crate::table::TableSpec;
 
 pub(crate) struct TeamFlash;
 
-static READS: [&TableSpec; 3] = [&GRENADES, &BLINDS, &KILLS];
+static READS: [&TableSpec; 7] = [
+    &GRENADES, &BLINDS, &KILLS, &DAMAGES, &TICKS, &PLAYERS, &ROUNDS,
+];
 
 static THRESHOLDS: [ThresholdSpec; 1] = [
     // Leetify's cutoff for a flash that counts: under 1.1 seconds a player

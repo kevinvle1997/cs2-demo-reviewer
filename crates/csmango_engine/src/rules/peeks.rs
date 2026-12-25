@@ -1,7 +1,7 @@
 use crate::aim_view::FightEnd;
 use crate::constants::{JIGGLE_BACK_SECONDS, WIDE_SWING_UNITS};
 use crate::event_facts::{DAMAGES, SHOTS};
-use crate::facts::{KILLS, TICKS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::Finding;
 use crate::metric::{Metric, MetricKind, PEEK_KINDS, PeekMeasure, metric_per_player};
 use crate::peeks::{PeekKind, PeekLimits, PeekOutcome, match_peeks};
@@ -13,7 +13,7 @@ use crate::tuning::{Tuning, rule_limits};
 /// right nor wrong on its own.
 pub(crate) struct Peeks;
 
-static READS: [&TableSpec; 4] = [&TICKS, &SHOTS, &DAMAGES, &KILLS];
+static READS: [&TableSpec; 6] = [&TICKS, &SHOTS, &DAMAGES, &KILLS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
     // A player is about 32 units wide. A swing that stops within two and a

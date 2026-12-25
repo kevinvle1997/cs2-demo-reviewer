@@ -1,6 +1,6 @@
 use crate::constants::ACCURATE_SPEED_SHARE;
-use crate::event_facts::SHOTS;
-use crate::facts::{KILLS, TICKS};
+use crate::event_facts::{DAMAGES, SHOTS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, count_evidence, evidence_against, player_evidence, units_measure,
 };
@@ -13,7 +13,7 @@ use crate::weapons::WeaponClass;
 
 pub(crate) struct CounterStrafe;
 
-static READS: [&TableSpec; 3] = [&SHOTS, &TICKS, &KILLS];
+static READS: [&TableSpec; 6] = [&SHOTS, &TICKS, &KILLS, &DAMAGES, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
     // The game adds no movement inaccuracy under 34% of the fastest a gun

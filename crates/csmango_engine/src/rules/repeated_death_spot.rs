@@ -1,4 +1,4 @@
-use crate::facts::{KILLS, TICKS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
 };
@@ -12,7 +12,7 @@ use crate::table::TableSpec;
 /// different angles is not one habit.
 pub(crate) struct RepeatedDeathSpot;
 
-static READS: [&TableSpec; 2] = [&KILLS, &TICKS];
+static READS: [&TableSpec; 4] = [&KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 3] = [
     // A doorway is about 100 units wide and a player 32: within 250 units

@@ -1,6 +1,6 @@
 use crate::decoded::GrenadeKind;
 use crate::event_facts::{GRENADES, GrenadeFact, PURCHASES, PurchaseFact};
-use crate::facts::KILLS;
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence, evidence_against};
 use crate::gear::real_purchases;
 use crate::model::Death;
@@ -10,7 +10,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct UnusedUtility;
 
-static READS: [&TableSpec; 3] = [&PURCHASES, &GRENADES, &KILLS];
+static READS: [&TableSpec; 6] = [&PURCHASES, &GRENADES, &KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 1] = [
     // One grenade kept is often a plan (a smoke for the retake); two is

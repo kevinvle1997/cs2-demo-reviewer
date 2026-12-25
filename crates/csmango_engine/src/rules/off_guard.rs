@@ -1,4 +1,4 @@
-use crate::facts::{KILLS, NAMES, TICKS};
+use crate::facts::{KILLS, NAMES, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence};
 use crate::model::{Death, round_ticks};
 use crate::rule::{Rule, RuleInput, RuleSpec, death_finding};
@@ -10,7 +10,7 @@ use crate::types::Tick;
 /// belong here too, but a demo does not say when a player reloads.
 pub(crate) struct OffGuard;
 
-static READS: [&TableSpec; 3] = [&KILLS, &TICKS, &NAMES];
+static READS: [&TableSpec; 5] = [&KILLS, &TICKS, &NAMES, &PLAYERS, &ROUNDS];
 
 static SPEC: RuleSpec = RuleSpec {
     key: "off_guard",

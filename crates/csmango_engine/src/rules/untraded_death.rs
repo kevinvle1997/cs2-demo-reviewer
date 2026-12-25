@@ -1,5 +1,5 @@
 use crate::constants::TICKS_PER_SECOND;
-use crate::facts::{KILLS, TICKS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
     units_measure,
@@ -11,7 +11,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct UntradedDeath;
 
-static READS: [&TableSpec; 2] = [&KILLS, &TICKS];
+static READS: [&TableSpec; 4] = [&KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
     ThresholdSpec {

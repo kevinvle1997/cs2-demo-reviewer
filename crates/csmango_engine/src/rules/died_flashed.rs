@@ -1,6 +1,6 @@
 use crate::constants::TICKS_PER_SECOND;
 use crate::event_facts::{BLINDS, BlindFact};
-use crate::facts::KILLS;
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, evidence_against, player_evidence, seconds_measure,
 };
@@ -11,7 +11,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct DiedFlashed;
 
-static READS: [&TableSpec; 2] = [&BLINDS, &KILLS];
+static READS: [&TableSpec; 5] = [&BLINDS, &KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 1] = [
     // Half a second of white is enough to lose a fight: a reaction alone

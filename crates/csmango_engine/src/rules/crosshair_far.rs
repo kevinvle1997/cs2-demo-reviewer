@@ -1,5 +1,5 @@
-use crate::event_facts::SHOTS;
-use crate::facts::{KILLS, TICKS};
+use crate::event_facts::{DAMAGES, SHOTS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, degrees_measure, evidence_against, player_evidence,
 };
@@ -9,7 +9,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct CrosshairFar;
 
-static READS: [&TableSpec; 3] = [&SHOTS, &TICKS, &KILLS];
+static READS: [&TableSpec; 6] = [&SHOTS, &TICKS, &KILLS, &DAMAGES, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 1] = [
     // In a professional match three quarters of the players who lost a

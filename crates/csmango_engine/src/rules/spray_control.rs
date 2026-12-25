@@ -1,5 +1,5 @@
 use crate::event_facts::{DAMAGES, SHOTS};
-use crate::facts::TICKS;
+use crate::facts::{PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, count_evidence, degrees_measure, evidence, evidence_against,
     player_evidence,
@@ -11,7 +11,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct SprayControl;
 
-static READS: [&TableSpec; 3] = [&SHOTS, &DAMAGES, &TICKS];
+static READS: [&TableSpec; 5] = [&SHOTS, &DAMAGES, &TICKS, &PLAYERS, &ROUNDS];
 
 const OPENING_BULLETS: usize = 3;
 
