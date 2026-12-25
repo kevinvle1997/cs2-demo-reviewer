@@ -1,6 +1,8 @@
-use std::fs;
-use std::io::ErrorKind;
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use csmango_engine::{BackupPlan, DriverError, Reason, SettingsDriver, backup_plan};
 
@@ -15,6 +17,13 @@ const BACKUPS_FOLDER: &str = "backups";
 /// old one, so that a crash mid-write leaves the old text and never half
 /// of the new one.
 const BEING_WRITTEN: &str = ".new";
+
+/// On Windows a virus scanner or the search indexer opens a file moments
+/// after it is written, and a file it has open cannot be renamed over. It
+/// lets go well inside a second, so a refused rename is tried again for
+/// that long.
+const RENAME_TRIES: u32 = 10;
+const BETWEEN_RENAME_TRIES: Duration = Duration::from_millis(100);
 
 pub fn open_settings_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     open_kept_file(&data_folder.join(SETTINGS_FILE))
@@ -46,14 +55,22 @@ pub fn open_kept_file(file: &Path) -> Box<dyn SettingsDriver> {
     })
 }
 
-pub fn back_up_user_data(data_folder: &Path, today: &str) -> Result<BackupPlan, DriverError> {
+/// `reads` says whether a file's text is still what some version wrote.
+pub fn back_up_user_data(
+    data_folder: &Path,
+    today: &str,
+    reads: &dyn Fn(&str) -> bool,
+) -> Result<BackupPlan, DriverError> {
     let backups = data_folder.join(BACKUPS_FOLDER);
-    let plan = backup_plan(
-        &backup_days(&backups).map_err(|error| failed(&error))?,
-        today,
-    );
+    let days = backup_days(&backups).map_err(|error| failed(&error))?;
+    let plan = backup_plan(&days, today);
     if let Some(day) = &plan.make {
-        copy_user_files(data_folder, &backups.join(day)).map_err(|error| failed(&error))?;
+        let copied = UserFilesCopied {
+            data_folder,
+            last_copy: days.iter().max().map(|last| backups.join(last)),
+            reads,
+        };
+        copy_user_files(&copied, &backups.join(day)).map_err(|error| failed(&error))?;
     }
     for day in &plan.remove {
         fs::remove_dir_all(backups.join(day)).map_err(|error| failed(&error))?;
@@ -61,7 +78,7 @@ pub fn back_up_user_data(data_folder: &Path, today: &str) -> Result<BackupPlan, 
     Ok(plan)
 }
 
-fn backup_days(backups: &Path) -> std::io::Result<Vec<String>> {
+fn backup_days(backups: &Path) -> io::Result<Vec<String>> {
     let entries = match fs::read_dir(backups) {
         Ok(entries) => entries,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
@@ -77,14 +94,37 @@ fn backup_days(backups: &Path) -> std::io::Result<Vec<String>> {
     Ok(days)
 }
 
-fn copy_user_files(data_folder: &Path, to: &Path) -> std::io::Result<()> {
+struct UserFilesCopied<'a> {
+    data_folder: &'a Path,
+    last_copy: Option<PathBuf>,
+    reads: &'a dyn Fn(&str) -> bool,
+}
+
+impl UserFilesCopied<'_> {
+    /// A file that no longer reads is not what the user kept. The copy made
+    /// before is carried on in its place, so that a week of copies never
+    /// ends up holding only the damage.
+    fn source_of(&self, name: &str) -> PathBuf {
+        let kept = self.data_folder.join(name);
+        let Ok(bytes) = fs::read(&kept) else {
+            return kept;
+        };
+        let reads = std::str::from_utf8(&bytes).is_ok_and(|text| (self.reads)(text));
+        match &self.last_copy {
+            Some(last_copy) if !reads => last_copy.join(name),
+            Some(_) | None => kept,
+        }
+    }
+}
+
+fn copy_user_files(copied: &UserFilesCopied<'_>, to: &Path) -> io::Result<()> {
     let being_written = to.with_extension(BEING_WRITTEN.trim_start_matches('.'));
     if being_written.exists() {
         fs::remove_dir_all(&being_written)?;
     }
     fs::create_dir_all(&being_written)?;
     for name in USER_FILES {
-        match fs::copy(data_folder.join(name), being_written.join(name)) {
+        match fs::copy(copied.source_of(name), being_written.join(name)) {
             Ok(_) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(error),
@@ -113,14 +153,46 @@ impl SettingsDriver for KeptFile {
             .expect("a kept file is named inside a folder");
         let mut being_written = self.file.clone().into_os_string();
         being_written.push(BEING_WRITTEN);
+        let being_written = PathBuf::from(being_written);
         fs::create_dir_all(folder)
-            .and_then(|()| fs::write(&being_written, settings))
-            .and_then(|()| fs::rename(&being_written, &self.file))
+            .and_then(|()| write_to_disk(&being_written, settings))
+            .and_then(|()| rename_patiently(&being_written, &self.file))
             .map_err(|error| failed(&error))
     }
 }
 
-fn failed(error: &std::io::Error) -> DriverError {
+/// The text is on the disk before the file takes the old one's name. A
+/// rename can outlast a power cut that the text itself did not, which
+/// leaves an empty file under the right name. The sync goes through the
+/// handle that wrote: Windows refuses to flush a file opened only for
+/// reading.
+fn write_to_disk(file: &Path, text: &str) -> io::Result<()> {
+    let mut out = File::create(file)?;
+    out.write_all(text.as_bytes())?;
+    out.sync_all()
+}
+
+fn rename_patiently(from: &Path, to: &Path) -> io::Result<()> {
+    let mut tries = 1;
+    loop {
+        match fs::rename(from, to) {
+            Err(error) if tries < RENAME_TRIES && is_held_for_a_moment(&error) => {
+                thread::sleep(BETWEEN_RENAME_TRIES);
+                tries += 1;
+            }
+            renamed => return renamed,
+        }
+    }
+}
+
+fn is_held_for_a_moment(error: &io::Error) -> bool {
+    // Windows' sharing violation and lock violation, which have no kind of
+    // their own.
+    let held_open = matches!(error.raw_os_error(), Some(32 | 33));
+    cfg!(windows) && (held_open || error.kind() == ErrorKind::PermissionDenied)
+}
+
+fn failed(error: &io::Error) -> DriverError {
     DriverError {
         reason: Reason::SettingsFailed(error.to_string()),
     }

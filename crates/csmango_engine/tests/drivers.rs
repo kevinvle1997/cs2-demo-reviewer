@@ -76,6 +76,7 @@ fn each_driver_failure_means_one_problem() {
             Reason::IndexFailed("disk full".to_owned()),
             Problem::IndexFailed,
         ),
+        (Reason::IndexIsNewer, Problem::IndexIsNewer),
         (
             Reason::WorkerNotStarted("no such file".to_owned()),
             Problem::WorkerNotStarted,

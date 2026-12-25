@@ -148,18 +148,18 @@ pub use import::{
     stored_round,
 };
 pub use index::{
-    IndexDrivers, IndexPlan, IndexRequest, MatchRow, index_match, plan_index, refresh_index,
-    stale_in_index, todays_analysis,
+    IndexDrivers, IndexPlan, IndexRequest, MatchRow, demos_without_a_match, give_up_on_demo,
+    index_match, plan_index, refresh_index, stale_in_index, todays_analysis,
 };
 pub use jobs::{
     Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, RetryWhen, RunConditions,
     Supervised, Supervision, WorkerLine, WorkerPlaces, after_failure, catch_up_arguments,
     catch_up_job, found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait,
-    may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again, tries_of,
-    worker_line_from, worker_line_text,
+    may_fare_better, may_run, new_jobs, next_job, resumed_jobs, supervise, supervised, tried_again,
+    tries_of, worker_line_from, worker_line_text,
 };
 pub use judgment::{Judged, Judgment, Judgments, NOT_ON_ME, NotOnMe, Verdict};
-pub use kept::{change_kept, read_kept, save_kept};
+pub use kept::{change_kept, is_kept_text, read_kept, save_kept};
 pub use list_place::{ListStep, place_after};
 pub use log::{
     Hang, HangCause, HangCauseKind, Level, LogEvent, UnixMillis, level, micros, outcome,

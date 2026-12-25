@@ -7,7 +7,7 @@ mod schema;
 use std::path::Path;
 
 use csmango_engine::{
-    DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, SteamId,
+    DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, Reason, SteamId,
 };
 use rusqlite::Connection;
 
@@ -15,6 +15,13 @@ use crate::failure::failed;
 
 pub fn open_index(file: &Path) -> Result<Box<dyn IndexDriver>, DriverError> {
     let connection = Connection::open(file).map_err(|error| failed("opening the index", &error))?;
+    let is_newer = schema::is_from_a_newer_build(&connection)
+        .map_err(|error| failed("reading the index's version", &error))?;
+    if is_newer {
+        return Err(DriverError {
+            reason: Reason::IndexIsNewer,
+        });
+    }
     schema::prepare(&connection).map_err(|error| failed("preparing the index", &error))?;
     Ok(Box::new(SqliteIndex { connection }))
 }

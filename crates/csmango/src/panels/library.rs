@@ -310,10 +310,12 @@ impl LibraryPanel {
             (MeFound::SteamSignIn, None) => "Reviewing as your Steam account.".to_owned(),
             (MeFound::InEveryMatch, _) => "Reviewing as the player in all your demos.".to_owned(),
         };
-        let store = self.store.clone();
+        let (store, user) = (self.store.clone(), self.user.clone());
         let not_me =
-            style::small(style::ghost_button("not-me", "Not you?")).on_click(move |_, _, _| {
-                store.ask(StoreRequest::ChangeSettings(SettingsChange::NotMe))
+            style::small(style::ghost_button("not-me", "Not you?")).on_click(move |_, _, cx| {
+                user.update(cx, |user, cx| {
+                    user.change_settings(SettingsChange::NotMe, &store, cx);
+                });
             });
         Some(
             style::row()

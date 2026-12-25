@@ -5,12 +5,14 @@ use std::time::Instant;
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
     IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, RULES, Settings, SettingsChange,
-    change_settings, read_settings, run_rules, stale_in_index, stored_match, todays_analysis,
+    change_settings, demos_without_a_match, give_up_on_demo, may_fare_better, read_settings,
+    run_rules, stale_in_index, stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
 
 use super::imports::{PlacesForWorker, failure_of, worker_program};
+use super::watch::APP_VERSION;
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
 use crate::log_file::append_log;
 
@@ -20,6 +22,8 @@ pub(super) struct CatchUp {
     failed: Vec<MatchId>,
     held: bool,
     shown: CatchUpShown,
+    /// The stored demos left without a match, once they were looked for.
+    unmatched: Option<Vec<MatchId>>,
 }
 
 impl CatchUp {
@@ -42,13 +46,17 @@ impl CatchUp {
         }
     }
 
-    fn finished(&mut self, job: &JobRow) {
+    /// Returns the match, if it was a stored demo left without one.
+    fn finished(&mut self, job: &JobRow) -> Option<MatchId> {
         let ended = self.running.take();
         self.failed.extend(failure_of(job).and(ended));
         self.shown = CatchUpShown {
             left: self.shown.left.saturating_sub(1),
             stage: None,
         };
+        let unmatched = self.unmatched.as_mut()?;
+        let place = unmatched.iter().position(|id| Some(*id) == ended)?;
+        Some(unmatched.remove(place))
     }
 
     fn nothing_left(&mut self) {
@@ -83,11 +91,22 @@ impl Store {
         let retunes = change.retunes();
         match change_settings(self.files.settings.as_ref(), change) {
             Ok(settings) => self.settings_changed(settings),
-            Err(problem) => return self.say(&problem),
+            Err(problem) => {
+                self.say(&problem);
+                return self.tell_kept_settings();
+            }
         }
         if retunes {
             self.catch_up.hold();
             self.retune_open_match();
+        }
+    }
+
+    /// The window showed the change before it asked for it. Told what is
+    /// kept instead, it shows that again.
+    fn tell_kept_settings(&self) {
+        if let Ok(kept) = read_settings(self.files.settings.as_ref()) {
+            self.tell(StoreEvent::Settings(kept));
         }
     }
 
@@ -129,10 +148,13 @@ impl Store {
         let today = todays_analysis(&self.tuning, self.library.as_ref());
         let stale = stale_in_index(&rows, &today);
         let failed = &self.catch_up.failed;
-        let waiting: Vec<MatchId> = stale
+        let mut waiting: Vec<MatchId> = stale
             .into_iter()
             .filter(|id| !failed.contains(id))
             .collect();
+        if waiting.is_empty() {
+            waiting = self.unmatched_demos();
+        }
         let Some(&match_id) = waiting.first() else {
             self.catch_up.nothing_left();
             return self.tell(StoreEvent::CatchUp(self.catch_up.shown));
@@ -145,6 +167,31 @@ impl Store {
         thread::spawn(move || catch_up_and_report(match_id, &places, started, &work));
     }
 
+    /// A demo whose bundle was lost, or never committed, is decoded again
+    /// like a match that fell behind. They are looked for once, the first
+    /// time nothing else waits: the look lists every folder of the library.
+    fn unmatched_demos(&mut self) -> Vec<MatchId> {
+        if self.catch_up.unmatched.is_none() {
+            let found = demos_without_a_match(APP_VERSION, self.index_drivers());
+            if let Err(failed) = &found {
+                self.say(&failed.problem);
+            }
+            self.catch_up.unmatched = Some(found.unwrap_or_default());
+        }
+        self.catch_up.unmatched.clone().unwrap_or_default()
+    }
+
+    /// Nothing is said: the user asked for nothing, and the log has the
+    /// problem.
+    fn demo_stays_unmatched(&self, match_id: MatchId, problem: &Problem) {
+        if may_fare_better(problem) {
+            return;
+        }
+        if let Err(problem) = give_up_on_demo(match_id, APP_VERSION, self.index.as_ref()) {
+            self.say(&problem);
+        }
+    }
+
     pub(super) fn catch_up_progressed(&mut self, job: &JobRow) {
         self.catch_up.progressed(job);
         self.tell(StoreEvent::CatchUp(self.catch_up.shown));
@@ -152,17 +199,20 @@ impl Store {
 
     pub(super) fn catch_up_finished(&mut self, job: &JobRow) {
         self.job.running = false;
-        self.catch_up.finished(job);
+        let unmatched = self.catch_up.finished(job);
         let ran_ms = u32::try_from(self.job.started.elapsed().as_millis()).unwrap_or(u32::MAX);
         let problem = failure_of(job);
         append_log(
             &self.data_folder,
             &LogEvent::CatchUpEnded { ran_ms, problem },
         );
-        match &job.state {
-            JobState::Failed { problem } => self.say(problem),
-            JobState::Done { match_id } => self.tell_listed(*match_id),
-            JobState::Queued | JobState::Running { .. } | JobState::Waiting { .. } => {}
+        match (&job.state, unmatched) {
+            (JobState::Failed { problem }, Some(match_id)) => {
+                self.demo_stays_unmatched(match_id, problem);
+            }
+            (JobState::Failed { problem }, None) => self.say(problem),
+            (JobState::Done { match_id }, _) => self.tell_listed(*match_id),
+            (JobState::Queued | JobState::Running { .. } | JobState::Waiting { .. }, _) => {}
         }
         self.start_a_job_if_none_runs();
     }

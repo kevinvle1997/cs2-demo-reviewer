@@ -224,9 +224,16 @@ function Close-RunningCopies {
     return ($windows.Count -gt 0)
 }
 
+# build.txt names the build this folder holds. It is left out of the copy
+# and written once every other file is checked: a copy that stops midway
+# still reads as the older build, and the next run copies again instead of
+# saying CsMango is up to date.
+function Get-BuildFiles([string] $From) {
+    Get-ChildItem -Path $From -File | Where-Object { $_.Name -ne 'build.txt' }
+}
+
 function Copy-Build([string] $From) {
-    $files = Get-ChildItem -Path $From -File
-    foreach ($file in $files) {
+    foreach ($file in (Get-BuildFiles $From)) {
         $target = Join-Path $AppFolder $file.Name
         # A program that just exited can hold its file for a moment longer.
         for ($attempt = 1; ; $attempt++) {
@@ -244,7 +251,7 @@ function Copy-Build([string] $From) {
 # Checks the copied files against the downloaded ones, so a half-done copy
 # is reported rather than started.
 function Test-CopiedBuild([string] $From) {
-    foreach ($file in (Get-ChildItem -Path $From -File)) {
+    foreach ($file in (Get-BuildFiles $From)) {
         $target = Join-Path $AppFolder $file.Name
         if (-not (Test-Path $target)) { return $false }
         $want = (Get-FileHash $file.FullName -Algorithm SHA256).Hash

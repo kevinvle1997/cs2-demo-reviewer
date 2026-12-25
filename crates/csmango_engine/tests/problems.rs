@@ -37,6 +37,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "settings_not_read",
     "already_recording",
     "instance_not_locked",
+    "index_is_newer",
 ];
 
 #[test]

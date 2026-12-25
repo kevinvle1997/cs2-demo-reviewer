@@ -110,6 +110,102 @@ fn committing_again_replaces_the_whole_bundle() {
         kept.join("new.parquet").exists() && !kept.join("old.parquet").exists(),
         "no file of the older bundle is left beside the new one"
     );
+    assert!(
+        !kept.with_extension("old").exists(),
+        "and the older bundle is not kept anywhere else"
+    );
+}
+
+/// A bundle of one file, committed with this text as its manifest.
+fn commit(library: &dyn LibraryDriver, demo: &[u8], manifest: &str) -> PathBuf {
+    let id = library.match_id(demo);
+    let staging = library.staging_folder(id).expect("staging is made");
+    fs::write(staging.join("kills.parquet"), manifest).expect("a staged file is written");
+    library
+        .commit_bundle(id, manifest)
+        .expect("the bundle is committed")
+}
+
+#[test]
+fn a_replace_that_ended_before_the_newer_bundle_arrived_leaves_the_older_one() {
+    let (library, _) = library("replace_cut_early");
+    let id = library.match_id(b"a match");
+    let kept = commit(library.as_ref(), b"a match", "older");
+    let set_aside = kept.with_extension("old");
+    fs::rename(&kept, &set_aside).expect("the bundle is where a replace leaves it midway");
+    assert_eq!(
+        library.stored_matches(),
+        Ok(vec![id]),
+        "the match is still listed"
+    );
+    assert_eq!(
+        library.manifest(id),
+        Ok(Some("older".to_owned())),
+        "with the bundle it had"
+    );
+    assert!(!set_aside.exists(), "which is back under its own name");
+}
+
+#[test]
+fn a_replace_that_ended_after_the_newer_bundle_arrived_leaves_the_newer_one() {
+    let (library, _) = library("replace_cut_late");
+    let id = library.match_id(b"a match");
+    let kept = commit(library.as_ref(), b"a match", "older");
+    let set_aside = kept.with_extension("old");
+    fs::rename(&kept, &set_aside).expect("the older bundle is set aside");
+    fs::create_dir(&kept).expect("the newer bundle's folder");
+    fs::write(kept.join("manifest.json"), "newer").expect("the newer bundle's manifest");
+    assert_eq!(library.stored_matches(), Ok(vec![id]), "listed once");
+    assert_eq!(library.manifest(id), Ok(Some("newer".to_owned())));
+    assert!(!set_aside.exists(), "the older bundle is removed");
+}
+
+#[test]
+fn a_commit_after_a_replace_that_ended_midway_leaves_only_the_new_bundle() {
+    let (library, _) = library("replace_then_commit");
+    let id = library.match_id(b"a match");
+    let kept = commit(library.as_ref(), b"a match", "older");
+    let set_aside = kept.with_extension("old");
+    fs::rename(&kept, &set_aside).expect("the bundle is where a replace leaves it midway");
+    commit(library.as_ref(), b"a match", "newer");
+    assert_eq!(library.manifest(id), Ok(Some("newer".to_owned())));
+    assert!(!set_aside.exists(), "the older bundle is removed");
+}
+
+#[test]
+fn a_folder_that_only_looks_set_aside_is_left_alone() {
+    let (library, root) = library("not_set_aside");
+    let stray = root.join("bundles/ab/notes.old");
+    fs::create_dir_all(&stray).expect("a folder someone else made");
+    fs::create_dir_all(root.join("bundles/ab/notes")).expect("and one beside it");
+    fs::write(root.join("bundles/ab/notes/manifest.json"), "{}").expect("a file in it");
+    assert_eq!(
+        library.stored_matches(),
+        Ok(Vec::new()),
+        "no match is listed"
+    );
+    assert!(stray.exists(), "and nothing was removed");
+}
+
+#[test]
+fn a_stored_demo_is_listed_whether_or_not_a_match_was_made_of_it() {
+    let (library, root) = library("stored_demos");
+    assert_eq!(library.stored_demos(), Ok(Vec::new()), "an empty library");
+    let demo = demo_bytes();
+    let id = library.match_id(&demo);
+    library.store_demo(id, &demo).expect("the demo is stored");
+    let shard = root.join("demos").join(&id.hex()[..2]);
+    fs::write(shard.join("readme.txt"), "not a demo").expect("a stray file beside it");
+    assert_eq!(
+        library.stored_demos(),
+        Ok(vec![id]),
+        "the demo, by its match"
+    );
+    assert_eq!(
+        library.stored_matches(),
+        Ok(Vec::new()),
+        "though no bundle was committed for it"
+    );
 }
 
 #[test]

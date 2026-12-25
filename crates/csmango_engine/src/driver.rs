@@ -49,6 +49,8 @@ pub trait LibraryDriver {
     fn match_id(&self, demo: &[u8]) -> MatchId;
     fn digest(&self, bytes: &[u8]) -> String;
     fn stored_matches(&self) -> Result<Vec<MatchId>, DriverError>;
+    /// Every demo the library keeps, whether or not a match was made of it.
+    fn stored_demos(&self) -> Result<Vec<MatchId>, DriverError>;
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError>;
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
@@ -161,6 +163,7 @@ pub enum Reason {
     LibraryReadFailed(String),
     StoredMatchDamaged(String),
     IndexFailed(String),
+    IndexIsNewer,
     WorkerNotStarted(String),
     DownloadFailed(String),
     SettingsFailed(String),
@@ -229,6 +232,7 @@ impl From<DriverError> for Failed {
             Reason::LibraryReadFailed(text) => Self::said(Problem::LibraryReadFailed, text),
             Reason::StoredMatchDamaged(text) => Self::said(Problem::StoredMatchDamaged, text),
             Reason::IndexFailed(text) => Self::said(Problem::IndexFailed, text),
+            Reason::IndexIsNewer => Problem::IndexIsNewer.into(),
             Reason::WorkerNotStarted(text) => Self::said(Problem::WorkerNotStarted, text),
             Reason::DownloadFailed(text) => Self::said(Problem::DownloadFailed, text),
             Reason::SettingsFailed(text) => Self::said(Problem::SettingsNotKept, text),

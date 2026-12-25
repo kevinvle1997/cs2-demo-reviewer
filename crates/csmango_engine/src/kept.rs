@@ -35,3 +35,9 @@ pub fn save_kept<T: Serialize>(value: &T, file: &dyn SettingsDriver) -> Result<(
     let json = serde_json::to_string_pretty(value).expect("user data holds only text and numbers");
     file.write(&json).map_err(Problem::from)
 }
+
+/// Whether a file of the user's still holds what some version wrote. Any
+/// JSON does; a file a crash cut short or filled with zeros does not.
+pub fn is_kept_text(text: &str) -> bool {
+    serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()
+}

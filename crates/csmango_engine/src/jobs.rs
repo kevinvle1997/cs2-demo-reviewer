@@ -181,6 +181,16 @@ pub fn after_failure(failure: Failure<'_>) -> JobState {
     }
 }
 
+/// Whether the same build may fare better another day with a stored demo
+/// it could not decode again: with a disk that was full or unplugged it
+/// may, with a demo it cannot make sense of it will not.
+pub fn may_fare_better(problem: &Problem) -> bool {
+    match failure_class(problem) {
+        FailureClass::Transient | FailureClass::NotReady | FailureClass::NeedsUser => true,
+        FailureClass::Unsupported | FailureClass::Corrupt | FailureClass::Bug => false,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobWait {
     Running,

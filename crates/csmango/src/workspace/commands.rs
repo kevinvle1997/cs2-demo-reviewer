@@ -297,7 +297,7 @@ impl Workspace {
             ReviewCommand::Filter(filter) => {
                 review.update(cx, |review, cx| review.set_filter(filter, cx));
             }
-            ReviewCommand::ThisIsMe => review.read(cx).say_this_is_me(cx),
+            ReviewCommand::ThisIsMe => review.update(cx, ReviewPanel::say_this_is_me),
             ReviewCommand::Undo => review.update(cx, ReviewPanel::undo_last),
         }
     }

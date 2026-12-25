@@ -257,3 +257,46 @@ fn flag_marks_read_back_by_player_and_go_with_their_match() {
     index.remove_match(MatchId([2; 32])).expect("removed");
     assert_eq!(index.marks_of(SteamId(me)), Ok(vec![again[0].clone()]));
 }
+
+/// What the file holds, read without the driver.
+fn version_and_count(file: &Path, counted: &str) -> (i64, i64) {
+    let raw = rusqlite::Connection::open(file).expect("the file opens");
+    let version = raw.pragma_query_value(None, "user_version", |row| row.get(0));
+    let count = raw.query_row(counted, [], |row| row.get(0));
+    (
+        version.expect("the version reads"),
+        count.expect("the count reads"),
+    )
+}
+
+#[test]
+fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
+    let file = index_file("newer");
+    let index = open(&file);
+    let waiting = JobRow {
+        id: JobId(1),
+        demo: PathBuf::from("replays/match.dem"),
+        state: JobState::Queued,
+        origin: JobOrigin::Found,
+    };
+    index.put_job(&waiting).expect("written");
+    drop(index);
+    let newer = rusqlite::Connection::open(&file).expect("the file opens");
+    newer
+        .execute_batch("PRAGMA user_version = 5;")
+        .expect("made an index of the next version");
+    drop(newer);
+    let Err(error) = open_index(&file) else {
+        panic!("an index of a version this build has never heard of is not opened");
+    };
+    assert_eq!(
+        error.reason,
+        Reason::IndexIsNewer,
+        "the failure has a reason of its own"
+    );
+    assert_eq!(
+        version_and_count(&file, "SELECT count(*) FROM jobs"),
+        (5, 1),
+        "the file keeps its version and its job"
+    );
+}

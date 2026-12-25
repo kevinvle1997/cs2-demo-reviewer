@@ -6,8 +6,9 @@ use common::{FREE, job};
 use csmango_engine::{
     Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem, RetryWhen,
     RunConditions, Supervised, Supervision, WorkerEvent, WorkerLine, WorkerPlaces, after_failure,
-    import_arguments, job_state_from_json, job_state_json, job_wait, may_run, next_job,
-    resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from, worker_line_text,
+    import_arguments, job_state_from_json, job_state_json, job_wait, may_fare_better, may_run,
+    next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
+    worker_line_text,
 };
 
 fn running() -> Supervised {
@@ -223,6 +224,27 @@ fn waiting_until(problem: Problem, tries: u32, at_ms: u64) -> JobState {
         problem,
         tries,
         until: RetryWhen::Time { at_ms },
+    }
+}
+
+#[test]
+fn a_stored_demo_is_given_up_on_for_what_it_holds_and_not_for_a_full_disk() {
+    for passes in [Problem::LibraryWriteFailed, Problem::LibraryReadFailed] {
+        assert!(
+            may_fare_better(&passes),
+            "{passes:?} is the disk's doing: the demo is decoded again another day"
+        );
+    }
+    for stays in [
+        Problem::DemoTruncated { bytes_read: 512 },
+        Problem::DemoFailedChecks,
+        Problem::WorkerStopped,
+        Problem::WorkerTimedOut,
+    ] {
+        assert!(
+            !may_fare_better(&stays),
+            "{stays:?} is the demo's doing: this build would only fail again"
+        );
     }
 }
 

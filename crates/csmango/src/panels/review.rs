@@ -353,12 +353,12 @@ impl ReviewPanel {
         self.shown_stranger(cx).is_some()
     }
 
-    pub(crate) fn say_this_is_me(&self, cx: &App) {
+    pub(crate) fn say_this_is_me(&mut self, cx: &mut Context<Self>) {
         if let Some(steam_id) = self.shown_stranger(cx) {
-            self.store
-                .ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
-                    steam_id,
-                ))));
+            let store = &self.store;
+            self.user.update(cx, |user, cx| {
+                user.change_settings(SettingsChange::Me(Some(steam_id)), store, cx);
+            });
         }
     }
 

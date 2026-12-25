@@ -18,3 +18,9 @@ flate2 = "1"
 
 [lints]
 workspace = true
+
+# A program of its own, not a set of tests: it starts itself a second time
+# and ends that process midway.
+[[test]]
+name = "killed_replace"
+harness = false

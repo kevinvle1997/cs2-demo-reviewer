@@ -4,8 +4,9 @@ use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id, open
 use csmango_engine::{
     Flag, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, Judgment, Judgments, MatchEnd,
     MatchId, MatchRow, OpenMatch, PlayerLine, Score, ScoreFacts, ScoreLine, SteamId, Team, UNTUNED,
-    UnixMillis, Verdict, flag_rates, index_match, mistakes_by_kind, my_record, plan_index,
-    refresh_index, scoreboard, stale_in_index, todays_analysis, usual_rate,
+    UnixMillis, Verdict, demos_without_a_match, flag_rates, give_up_on_demo, index_match,
+    mistakes_by_kind, my_record, plan_index, refresh_index, scoreboard, stale_in_index,
+    todays_analysis, usual_rate,
 };
 
 fn drivers<'a>(store: &'a MemoryStore, index: &'a MemoryIndex) -> IndexDrivers<'a> {
@@ -115,6 +116,28 @@ fn an_index_that_was_thrown_away_is_built_again_from_the_library() {
         "the stored match is listed and the row without a match is gone"
     );
     assert_eq!(refresh.left_out, [], "every stored match could be read");
+}
+
+#[test]
+fn a_stored_demo_whose_bundle_is_gone_waits_to_be_decoded_until_a_build_gives_up_on_it() {
+    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
+    import(&store, "1").expect("the demo is sound");
+    let id = match_id(&store);
+    let waiting = |version: &str| demos_without_a_match(version, drivers(&store, &index));
+    assert_eq!(waiting("build 1"), Ok(Vec::new()), "the demo has its match");
+    store.manifests.borrow_mut().clear();
+    assert_eq!(
+        waiting("build 1"),
+        Ok(vec![id]),
+        "the demo is left without one"
+    );
+    give_up_on_demo(id, "build 1", &index).expect("the index takes the note");
+    assert_eq!(
+        waiting("build 1"),
+        Ok(Vec::new()),
+        "the build that could not decode it does not try at every start"
+    );
+    assert_eq!(waiting("build 2"), Ok(vec![id]), "a newer build tries once");
 }
 
 fn opened_with_board(store: &MemoryStore) -> (OpenMatch, Vec<ScoreLine>) {
