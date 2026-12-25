@@ -132,6 +132,20 @@ fn a_column_sorts_biggest_first_then_turns_and_a_match_not_played_stays_last() {
 }
 
 #[test]
+fn the_map_column_asked_again_sorts_z_to_a() {
+    let rows = library();
+    let by_map = MatchQuery::default().sorted_by(MatchColumn::Map);
+    let turned = by_map.sorted_by(MatchColumn::Map);
+    assert_eq!(turned.order, SortOrder::Descending, "the arrow turns");
+    let shown = ids(&matches_shown(&rows, &turned, Some(ME)), &rows);
+    assert_eq!(
+        (shown.first(), shown.last()),
+        (Some(&4), Some(&2)),
+        "Nuke first and Inferno last"
+    );
+}
+
+#[test]
 fn maps_sort_a_to_z_and_each_map_is_offered_once() {
     let rows = library();
     let by_map = MatchQuery::default().sorted_by(MatchColumn::Map);

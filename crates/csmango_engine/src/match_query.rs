@@ -45,15 +45,23 @@ impl MatchQuery {
 
     pub fn sorted_by(self, column: MatchColumn) -> Self {
         let again = self.column == column && column != MatchColumn::Added;
-        let order = match (again, self.order) {
-            (true, SortOrder::Descending) => SortOrder::Ascending,
-            (true, SortOrder::Ascending) | (false, _) => first_order(column),
+        let order = if again {
+            reversed(self.order)
+        } else {
+            first_order(column)
         };
         Self {
             column,
             order,
             ..self
         }
+    }
+}
+
+fn reversed(order: SortOrder) -> SortOrder {
+    match order {
+        SortOrder::Ascending => SortOrder::Descending,
+        SortOrder::Descending => SortOrder::Ascending,
     }
 }
 
