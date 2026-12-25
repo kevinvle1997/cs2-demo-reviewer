@@ -1,3 +1,4 @@
+use crate::constants::TICKS_PER_SECOND;
 use crate::decoded::{Presence, SampleAt};
 use crate::demo::DemoHeader;
 use crate::event_facts::{EventFacts, event_tables};
@@ -57,6 +58,21 @@ impl RoundFact {
     pub fn played(&self, slot: PlayerSlot) -> bool {
         slot.0 < 16 && self.lineup & (1 << slot.0) != 0
     }
+
+    /// Like the game's own round timer, the clock starts when freeze time
+    /// ends, so a moment in freeze time reads 0:00.
+    pub fn seconds_live_at(&self, tick: Tick) -> u32 {
+        let ticks = f64::from((tick.0 - self.freeze_end.0).max(0));
+        (ticks / TICKS_PER_SECOND) as u32
+    }
+
+    pub fn clock_at(&self, tick: Tick) -> String {
+        clock_text(self.seconds_live_at(tick))
+    }
+}
+
+pub fn clock_text(seconds: u32) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

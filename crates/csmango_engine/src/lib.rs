@@ -105,6 +105,7 @@ pub use clips::{
     ClipAnchor, ClipInput, ClipRequest, ClipSettings, ClipSwitch, ClipTrigger, ClipView,
     RecordingPlan, TRIGGERS, TriggerSource, clip_stem, plan_clips,
 };
+pub use constants::TICKS_PER_SECOND;
 pub use decoded::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPlayer, DecodedPurchase, DecodedShot, GrenadeKind,
@@ -126,7 +127,9 @@ pub use event_facts::{
     BlindFact, BombFact, DamageFact, EventFacts, GrenadeFact, GrenadePaths, PurchaseFact, ShotFact,
     Site,
 };
-pub use facts::{KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, score};
+pub use facts::{
+    KillFact, MatchFacts, PlayerFact, RoundFact, RoundTicks, Score, clock_text, score,
+};
 pub use finding::{
     Evidence, EvidenceKind, Finding, Flag, FlagTopic, Measure, degrees_measure, evidence_key,
     evidence_message, flag_key, flag_named, flag_topic, seconds_measure, units_measure,

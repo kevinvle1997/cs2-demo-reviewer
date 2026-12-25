@@ -78,7 +78,7 @@ pub(crate) const NOT_READY_TRIES: u32 = 10;
 pub(crate) const BUG_RETRY_AFTER: Duration = Duration::from_secs(60);
 
 /// CS2 runs and records 64 ticks a second, on every server.
-pub(crate) const TICKS_PER_SECOND: f64 = 64.0;
+pub const TICKS_PER_SECOND: f64 = 64.0;
 
 pub(crate) const ROUND_LEAD_IN: Duration = Duration::from_secs(3);
 
