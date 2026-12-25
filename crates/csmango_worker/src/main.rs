@@ -2,11 +2,7 @@ use std::io;
 use std::process::ExitCode;
 use std::thread;
 
-use csmango_driver_demoparser::open_demo_driver;
-use csmango_driver_library::open_library;
-use csmango_driver_os::open_machine_driver;
-use csmango_driver_parquet::open_table_driver;
-use csmango_worker::{Console, Openers, run};
+use csmango_worker::{Console, run};
 
 const APP_IS_GONE: i32 = 3;
 
@@ -30,11 +26,5 @@ fn main() -> ExitCode {
         out: &mut out,
         err: &mut err,
     };
-    let openers = Openers {
-        demo: open_demo_driver,
-        library: open_library,
-        tables: open_table_driver,
-        machine: open_machine_driver,
-    };
-    run(&arguments, &openers, &mut console)
+    run(&arguments, &mut console)
 }

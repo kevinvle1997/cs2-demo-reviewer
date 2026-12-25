@@ -1,3 +1,4 @@
+use csmango_engine::GrenadeMoment::{Effect, Ended};
 use csmango_engine::{
     BombMoment, Bullet, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedEvents,
     DecodedGrenadeEvent, DecodedKill, DecodedPurchase, DecodedShot, GrenadeKind, GrenadeMoment,
@@ -11,6 +12,48 @@ use crate::request::{
     ROUND_END_EVENT, ROUND_OFFICIALLY_ENDED_EVENT, ROUND_START_EVENT, ROUNDS_PLAYED_FIELD,
     SHOT_EVENT,
 };
+
+// The decode asks for the names in these two tables and reads them by the same
+// rows, so an event it asks for is never dropped.
+pub(crate) struct GrenadeEventName {
+    pub(crate) name: &'static str,
+    kind: GrenadeKind,
+    moment: GrenadeMoment,
+}
+
+const fn grenade(name: &'static str, kind: GrenadeKind, moment: GrenadeMoment) -> GrenadeEventName {
+    GrenadeEventName { name, kind, moment }
+}
+
+pub(crate) const GRENADE_EVENTS: [GrenadeEventName; 8] = [
+    grenade("flashbang_detonate", GrenadeKind::Flash, Effect),
+    grenade("hegrenade_detonate", GrenadeKind::He, Effect),
+    grenade("smokegrenade_detonate", GrenadeKind::Smoke, Effect),
+    grenade("smokegrenade_expired", GrenadeKind::Smoke, Ended),
+    grenade("inferno_startburn", GrenadeKind::Fire, Effect),
+    grenade("inferno_expire", GrenadeKind::Fire, Ended),
+    grenade("decoy_started", GrenadeKind::Decoy, Effect),
+    grenade("decoy_detonate", GrenadeKind::Decoy, Ended),
+];
+
+pub(crate) struct BombEventName {
+    pub(crate) name: &'static str,
+    moment: BombMoment,
+}
+
+const fn bomb(name: &'static str, moment: BombMoment) -> BombEventName {
+    BombEventName { name, moment }
+}
+
+pub(crate) const BOMB_EVENTS: [BombEventName; 7] = [
+    bomb("bomb_pickup", BombMoment::PickedUp),
+    bomb("bomb_dropped", BombMoment::Dropped),
+    bomb("bomb_beginplant", BombMoment::PlantStarted),
+    bomb("bomb_planted", BombMoment::Planted),
+    bomb("bomb_begindefuse", BombMoment::DefuseStarted),
+    bomb("bomb_defused", BombMoment::Defused),
+    bomb("bomb_exploded", BombMoment::Exploded),
+];
 
 pub(crate) fn round_events(events: &[GameEvent]) -> Vec<RoundEvent> {
     events.iter().filter_map(round_event).collect()
@@ -117,7 +160,7 @@ fn bullet(event: &GameEvent) -> Option<FiredBullet> {
 fn give_bullets(shots: &mut [DecodedShot], bullets: &[FiredBullet]) {
     for shot in shots {
         let first = bullets.partition_point(|fired| fired.tick < shot.tick);
-        let same_tick = bullets.get(first..).unwrap_or_default().iter();
+        let same_tick = bullets[first..].iter();
         shot.bullet = same_tick
             .take_while(|fired| fired.tick == shot.tick)
             .find(|fired| fired.shooter == shot.shooter)
@@ -167,21 +210,11 @@ fn purchase(event: &GameEvent) -> Option<DecodedPurchase> {
 }
 
 fn grenade_event(event: &GameEvent, name: &str) -> Option<DecodedGrenadeEvent> {
-    let (kind, moment) = match name {
-        "flashbang_detonate" => (GrenadeKind::Flash, GrenadeMoment::Effect),
-        "hegrenade_detonate" => (GrenadeKind::He, GrenadeMoment::Effect),
-        "smokegrenade_detonate" => (GrenadeKind::Smoke, GrenadeMoment::Effect),
-        "smokegrenade_expired" => (GrenadeKind::Smoke, GrenadeMoment::Ended),
-        "inferno_startburn" => (GrenadeKind::Fire, GrenadeMoment::Effect),
-        "inferno_expire" => (GrenadeKind::Fire, GrenadeMoment::Ended),
-        "decoy_started" => (GrenadeKind::Decoy, GrenadeMoment::Effect),
-        "decoy_detonate" => (GrenadeKind::Decoy, GrenadeMoment::Ended),
-        _ => return None,
-    };
+    let row = GRENADE_EVENTS.iter().find(|row| row.name == name)?;
     Some(DecodedGrenadeEvent {
         tick: Tick(event.tick),
-        kind,
-        moment,
+        kind: row.kind,
+        moment: row.moment,
         entity: whole_number(event, "entityid")?,
         thrower: steam_id(event, "user_steamid"),
         x: float(event, "x").unwrap_or(0.0),
@@ -191,19 +224,10 @@ fn grenade_event(event: &GameEvent, name: &str) -> Option<DecodedGrenadeEvent> {
 }
 
 fn bomb_event(event: &GameEvent, name: &str) -> Option<DecodedBombEvent> {
-    let moment = match name {
-        "bomb_pickup" => BombMoment::PickedUp,
-        "bomb_dropped" => BombMoment::Dropped,
-        "bomb_beginplant" => BombMoment::PlantStarted,
-        "bomb_planted" => BombMoment::Planted,
-        "bomb_begindefuse" => BombMoment::DefuseStarted,
-        "bomb_defused" => BombMoment::Defused,
-        "bomb_exploded" => BombMoment::Exploded,
-        _ => return None,
-    };
+    let row = BOMB_EVENTS.iter().find(|row| row.name == name)?;
     Some(DecodedBombEvent {
         tick: Tick(event.tick),
-        moment,
+        moment: row.moment,
         player: steam_id(event, "user_steamid"),
     })
 }

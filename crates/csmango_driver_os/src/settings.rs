@@ -17,10 +17,7 @@ const BACKUPS_FOLDER: &str = "backups";
 const BEING_WRITTEN: &str = ".new";
 
 pub fn open_settings_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
-    Box::new(SettingsFile {
-        folder: data_folder.to_owned(),
-        name: SETTINGS_FILE,
-    })
+    open_kept_file(&data_folder.join(SETTINGS_FILE))
 }
 
 pub fn settings_file(data_folder: &Path) -> PathBuf {
@@ -28,30 +25,24 @@ pub fn settings_file(data_folder: &Path) -> PathBuf {
 }
 
 pub fn open_judgments_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
-    Box::new(SettingsFile {
-        folder: data_folder.to_owned(),
-        name: JUDGMENTS_FILE,
-    })
+    open_kept_file(&data_folder.join(JUDGMENTS_FILE))
 }
 
 pub fn open_notes_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
-    Box::new(SettingsFile {
-        folder: data_folder.to_owned(),
-        name: NOTES_FILE,
-    })
+    open_kept_file(&data_folder.join(NOTES_FILE))
 }
 
 pub fn open_clip_queue_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
-    Box::new(SettingsFile {
-        folder: data_folder.to_owned(),
-        name: CLIP_QUEUE_FILE,
-    })
+    open_kept_file(&data_folder.join(CLIP_QUEUE_FILE))
 }
 
 pub fn open_habits_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
-    Box::new(SettingsFile {
-        folder: data_folder.to_owned(),
-        name: HABITS_FILE,
+    open_kept_file(&data_folder.join(HABITS_FILE))
+}
+
+pub fn open_kept_file(file: &Path) -> Box<dyn SettingsDriver> {
+    Box::new(KeptFile {
+        file: file.to_owned(),
     })
 }
 
@@ -102,14 +93,13 @@ fn copy_user_files(data_folder: &Path, to: &Path) -> std::io::Result<()> {
     fs::rename(&being_written, to)
 }
 
-struct SettingsFile {
-    folder: PathBuf,
-    name: &'static str,
+struct KeptFile {
+    file: PathBuf,
 }
 
-impl SettingsDriver for SettingsFile {
+impl SettingsDriver for KeptFile {
     fn read(&self) -> Result<Option<String>, DriverError> {
-        match fs::read_to_string(self.folder.join(self.name)) {
+        match fs::read_to_string(&self.file) {
             Ok(settings) => Ok(Some(settings)),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(failed(&error)),
@@ -117,10 +107,15 @@ impl SettingsDriver for SettingsFile {
     }
 
     fn write(&self, settings: &str) -> Result<(), DriverError> {
-        let being_written = self.folder.join(format!("{}{BEING_WRITTEN}", self.name));
-        fs::create_dir_all(&self.folder)
+        let folder = self
+            .file
+            .parent()
+            .expect("a kept file is named inside a folder");
+        let mut being_written = self.file.clone().into_os_string();
+        being_written.push(BEING_WRITTEN);
+        fs::create_dir_all(folder)
             .and_then(|()| fs::write(&being_written, settings))
-            .and_then(|()| fs::rename(&being_written, self.folder.join(self.name)))
+            .and_then(|()| fs::rename(&being_written, &self.file))
             .map_err(|error| failed(&error))
     }
 }
