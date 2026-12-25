@@ -8,7 +8,7 @@ mod sidebar;
 use csmango_engine::{FlagTopic, Look, SettingsChange};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
-    AppContext as _, Context, Entity, ExternalPaths, FocusHandle, InteractiveElement as _,
+    App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle, InteractiveElement as _,
     IntoElement, ParentElement as _, Render, Styled as _, Window,
 };
 
@@ -171,8 +171,6 @@ pub(crate) struct Workspace {
     screen: Screen,
     settings: settings::SettingsPage,
     sidebar_collapsed: bool,
-    theme: ThemeChoice,
-    fonts: FontChoice,
     focus: FocusHandle,
     overlay: Option<Overlay>,
     /// Made at the first draw, when the workspace can hand out itself.
@@ -187,7 +185,7 @@ enum WindowContent {
 impl Workspace {
     pub(crate) fn new(launch: &Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_appearance(window, |workspace, window, cx| {
-            style::show_theme(workspace.theme, window, cx);
+            style::show_theme(workspace.look(cx).theme, window, cx);
         })
         .detach();
         let machine = start_machine_reading(cx);
@@ -214,8 +212,6 @@ impl Workspace {
             screen: Screen::Home,
             settings: settings::SettingsPage::new(),
             sidebar_collapsed: false,
-            theme: ThemeChoice::System,
-            fonts: FontChoice::default(),
             focus: keep_the_focus(window, cx),
             overlay: None,
             sidebar_view: None,
@@ -300,34 +296,21 @@ impl Workspace {
         self.show_screen(Screen::Settings, cx);
     }
 
-    fn choose_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_theme(theme, window, cx);
+    // The look is shown once the user's settings hold it: `look_kept` in
+    // the library hears the change.
+    fn choose_theme(&self, theme: ThemeChoice, cx: &mut Context<Self>) {
         self.keep(SettingsChange::Theme(theme), cx);
     }
 
-    fn choose_fonts(&mut self, fonts: FontChoice, cx: &mut Context<Self>) {
-        self.show_fonts(fonts, cx);
+    fn choose_fonts(&self, fonts: FontChoice, cx: &mut Context<Self>) {
         self.keep(SettingsChange::Fonts(fonts), cx);
     }
 
-    fn show_theme(&mut self, theme: ThemeChoice, window: &mut Window, cx: &mut Context<Self>) {
-        self.theme = theme;
-        style::show_theme(theme, window, cx);
-        cx.notify();
-    }
-
-    fn show_fonts(&mut self, fonts: FontChoice, cx: &mut Context<Self>) {
-        self.fonts = fonts;
-        style::show_fonts(fonts, cx);
-        cx.notify();
-    }
-
-    fn show_look(&mut self, look: Look, window: &mut Window, cx: &mut Context<Self>) {
-        if look.theme != self.theme {
-            self.show_theme(look.theme, window, cx);
-        }
-        if look.fonts != self.fonts {
-            self.show_fonts(look.fonts, cx);
+    /// The check window has no user settings, so it shows the default look.
+    fn look(&self, cx: &App) -> Look {
+        match &self.shows {
+            WindowContent::Library(library) => library.user.read(cx).settings().look,
+            WindowContent::Check(_) => Look::default(),
         }
     }
 

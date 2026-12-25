@@ -4,11 +4,11 @@ use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 
 use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
 use crate::keys::{
-    AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, SPEEDS, Scope, context, scope_context,
+    AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, Scope, context, scope_context,
     scope_name, scopes_on,
 };
 use crate::palette::{Palette, PaletteEntry, PaletteGroup};
-use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel};
+use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel, SPEEDS, speed_label};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
@@ -120,7 +120,7 @@ impl Workspace {
             AppCommand::KeySheet => self.toggle_key_sheet(window, cx),
             AppCommand::Close => self.close_what_is_open(window, cx),
             AppCommand::AddDemos => self.add_demos(window, cx),
-            AppCommand::Look(theme) => self.choose_theme(theme, window, cx),
+            AppCommand::Look(theme) => self.choose_theme(theme, cx),
             AppCommand::Fonts(fonts) => self.choose_fonts(fonts, cx),
             AppCommand::OpenMatch(match_id) => self.open_match(match_id),
             AppCommand::Row(step) => self.step_row(step, window, cx),
@@ -396,14 +396,13 @@ impl Workspace {
                 ),
             ],
             Scope::Match if self.screen.plays_the_match() => SPEEDS
-                .iter()
-                .map(|(speed, name)| {
+                .map(|speed| {
                     entry(
-                        *name,
-                        AppCommand::Playback(PlaybackCommand::SetSpeed(*speed)),
+                        format!("Speed {}", speed_label(speed)),
+                        AppCommand::Playback(PlaybackCommand::SetSpeed(speed)),
                     )
                 })
-                .collect(),
+                .into(),
             Scope::Match | Scope::Anywhere | Scope::Window | Scope::List | Scope::Sheet => {
                 Vec::new()
             }

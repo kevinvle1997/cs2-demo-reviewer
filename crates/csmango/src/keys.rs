@@ -1,6 +1,4 @@
-use csmango_engine::{
-    FindingFilter, FlagTopic, ListStep, MatchId, PlaybackCommand, Speed, Verdict,
-};
+use csmango_engine::{FindingFilter, FlagTopic, ListStep, MatchId, PlaybackCommand, Verdict};
 use gpui_kit::{Action, App, KeyBinding};
 
 use crate::style::{FontChoice, ThemeChoice};
@@ -373,14 +371,6 @@ pub(crate) const SHORTCUTS: [Shortcut; 44] = [
     ),
 ];
 
-pub(crate) const SPEEDS: [(Speed, &str); 5] = [
-    (Speed::Quarter, "Speed 0.25x"),
-    (Speed::Half, "Speed 0.5x"),
-    (Speed::Normal, "Speed 1x"),
-    (Speed::Double, "Speed 2x"),
-    (Speed::Quadruple, "Speed 4x"),
-];
-
 pub(crate) fn bind_keys(cx: &mut App) {
     let bindings = SHORTCUTS.iter().flat_map(|shortcut| {
         let context = scope_context(shortcut.scope);
@@ -423,18 +413,18 @@ mod tests {
 
     use gpui_kit::Keystroke;
 
-    use super::{SHEET_SCOPES, SHORTCUTS, Scope, scopes_on};
+    use super::{AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, scopes_on};
     use crate::workspace::Screen;
 
-    const SCREENS: [Screen; 7] = [
-        Screen::Home,
-        Screen::Matches,
-        Screen::Activity,
-        Screen::Review,
-        Screen::Deaths,
-        Screen::Scoreboard,
-        Screen::Settings,
-    ];
+    /// Every screen, as the keys that go to each one name it.
+    fn screens() -> impl Iterator<Item = Screen> {
+        SHORTCUTS.iter().filter_map(|shortcut| {
+            let AppCommand::Go(screen) = shortcut.run else {
+                return None;
+            };
+            Some(screen)
+        })
+    }
 
     fn keys_in(scopes: &[Scope]) -> Vec<&'static str> {
         let live = SHORTCUTS
@@ -447,10 +437,7 @@ mod tests {
     #[test]
     fn no_key_does_two_things_on_one_screen() {
         let sheet: &[Scope] = &[Scope::Anywhere, Scope::Sheet];
-        let places = SCREENS
-            .iter()
-            .map(|screen| scopes_on(*screen))
-            .chain([sheet]);
+        let places = screens().map(scopes_on).chain([sheet]);
         for scopes in places {
             let mut seen = HashSet::new();
             for key in keys_in(scopes) {
@@ -491,7 +478,7 @@ mod tests {
 
     #[test]
     fn every_screen_has_the_keys_that_lead_to_the_others() {
-        for screen in SCREENS {
+        for screen in screens() {
             let scopes = scopes_on(screen);
             assert!(
                 scopes.contains(&Scope::Anywhere) && scopes.contains(&Scope::Window),

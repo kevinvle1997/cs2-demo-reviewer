@@ -44,7 +44,7 @@ const REGULATION_ROUNDS: usize = 24;
 const OTHER_ROUND_TINT: f32 = 0.10;
 const SECONDS_A_MINUTE: u64 = 60;
 /// The speeds as the menu lists them, slowest first.
-const SPEEDS: [Speed; 5] = [
+pub(crate) const SPEEDS: [Speed; 5] = [
     Speed::Quarter,
     Speed::Half,
     Speed::Normal,
@@ -788,7 +788,7 @@ struct RoundSquare {
     is_flagged: bool,
 }
 
-fn speed_label(speed: Speed) -> &'static str {
+pub(crate) fn speed_label(speed: Speed) -> &'static str {
     match speed {
         Speed::Quarter => "0.25x",
         Speed::Half => "0.5x",

@@ -13,7 +13,6 @@ struct GameSeen {
 
 impl Global for GameSeen {}
 
-/// Keeps what the store just said of the game, if it said anything.
 pub(crate) fn note_the_game(told: &StoreEvent, cx: &mut App) {
     if let StoreEvent::Activity(shown) = told {
         cx.default_global::<GameSeen>().running = shown.game_running;
@@ -31,7 +30,6 @@ pub(crate) fn window_place(window: &Window) -> WindowPlace {
     }
 }
 
-/// How often a playing replay or clip draws in this window now.
 pub(crate) fn pace_now(window: &Window, cx: &App) -> DrawPace {
     let game_running = cx
         .try_global::<GameSeen>()

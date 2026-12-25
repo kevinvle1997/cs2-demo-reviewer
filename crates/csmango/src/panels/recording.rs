@@ -161,7 +161,7 @@ impl RecordingPanel {
             ClipSwitch::FillWide => self.clips(cx).fill_wide,
         };
         let panel = cx.entity();
-        style::switch(id, on).on_click(move |on, _, cx| {
+        Switch::new(id).checked(on).on_click(move |on, _, cx| {
             let on = *on;
             panel.update(cx, |panel, cx| panel.switch(switch, on, cx));
         })

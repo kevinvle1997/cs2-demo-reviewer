@@ -287,16 +287,17 @@ impl Workspace {
     }
 
     fn appearance(&self, cx: &Context<Self>) -> Div {
+        let look = self.look(cx);
         let theme_cards = [ThemeChoice::Cream, ThemeChoice::Night, ThemeChoice::System]
             .into_iter()
             .map(|theme| {
-                theme_card(theme, self.theme == theme, cx).on_click(cx.listener(
-                    move |workspace, _, window, cx| workspace.choose_theme(theme, window, cx),
-                ))
+                theme_card(theme, look.theme == theme, cx).on_click(
+                    cx.listener(move |workspace, _, _, cx| workspace.choose_theme(theme, cx)),
+                )
             });
         let font_cards = FONT_CHOICES.iter().map(|fonts| {
             let fonts = *fonts;
-            font_card(fonts, self.fonts == fonts, cx)
+            font_card(fonts, look.fonts == fonts, cx)
                 .on_click(cx.listener(move |workspace, _, _, cx| workspace.choose_fonts(fonts, cx)))
         });
         style::column()

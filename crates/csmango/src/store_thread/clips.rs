@@ -310,27 +310,52 @@ mod tests {
         write(&clip, 2_000);
         write(&note, 10);
         let kept = kept_clips(&clips);
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept[0].file, clip);
-        assert_eq!(kept[0].bytes, 2_000);
+        assert_eq!(
+            kept.len(),
+            1,
+            "only the clip is listed, not the note beside it"
+        );
+        assert_eq!(kept[0].file, clip, "the listed clip is the recorded file");
+        assert_eq!(kept[0].bytes, 2_000, "the listed clip has its size on disk");
 
-        assert!(matches!(remove_clip(&note, &clips), Removed::Stayed));
-        assert!(note.exists());
+        assert!(
+            matches!(remove_clip(&note, &clips), Removed::Stayed),
+            "a file that is not a clip is not removed"
+        );
+        assert!(note.exists(), "the note is still there");
         let elsewhere = folder("clips-elsewhere").join("a.mp4");
         write(&elsewhere, 10);
-        assert!(!is_a_clip(&elsewhere, &clips));
-        assert!(matches!(remove_clip(&elsewhere, &clips), Removed::Stayed));
-        assert!(elsewhere.exists());
+        assert!(
+            !is_a_clip(&elsewhere, &clips),
+            "an MP4 outside the clips folder is not a clip"
+        );
+        assert!(
+            matches!(remove_clip(&elsewhere, &clips), Removed::Stayed),
+            "an MP4 outside the clips folder is not removed"
+        );
+        assert!(elsewhere.exists(), "the MP4 elsewhere is still there");
 
-        assert!(matches!(remove_clip(&clip, &clips), Removed::Freed(2_000)));
-        assert!(!clip.exists());
-        assert!(matches!(remove_clip(&clip, &clips), Removed::GoneAlready));
-        assert!(kept_clips(&clips).is_empty());
+        assert!(
+            matches!(remove_clip(&clip, &clips), Removed::Freed(2_000)),
+            "removing a clip frees its size"
+        );
+        assert!(!clip.exists(), "the removed clip is gone from disk");
+        assert!(
+            matches!(remove_clip(&clip, &clips), Removed::GoneAlready),
+            "removing it again finds it gone"
+        );
+        assert!(
+            kept_clips(&clips).is_empty(),
+            "no clip is listed once it is removed"
+        );
     }
 
     #[test]
     fn a_missing_clips_folder_holds_no_clips() {
         let gone = std::env::temp_dir().join("csmango-no-such-clips-folder");
-        assert!(kept_clips(&gone).is_empty());
+        assert!(
+            kept_clips(&gone).is_empty(),
+            "a folder that is not there lists no clips"
+        );
     }
 }

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{SettingsChange, WatchChange};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     App, Context, Div, Entity, IntoElement, ParentElement as _, PathPromptOptions, Render,
     Styled as _, Window, px,
@@ -74,12 +75,14 @@ impl FoldersPanel {
         let state = (on && self.game_replays.is_some())
             .then(|| style::pill("Watching", style::good_color(cx)));
         let panel = cx.entity();
-        let switch = style::switch("game-replays", on).on_click(move |on, _, cx| {
-            let on = *on;
-            panel.update(cx, |panel, cx| {
-                panel.change(WatchChange::GameReplays(on), cx)
+        let switch = Switch::new("game-replays")
+            .checked(on)
+            .on_click(move |on, _, cx| {
+                let on = *on;
+                panel.update(cx, |panel, cx| {
+                    panel.change(WatchChange::GameReplays(on), cx)
+                });
             });
-        });
         let control = style::row()
             .gap_3()
             .items_center()
