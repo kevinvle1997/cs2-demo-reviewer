@@ -1,13 +1,12 @@
 use std::collections::BTreeMap;
 
-use crate::constants::TICKS_PER_SECOND;
 use crate::decoded::BombMoment;
 use crate::event_facts::{BombFact, Site};
-use crate::facts::{KillFact, RoundFact, RoundTicks};
+use crate::facts::{KillFact, RoundFact, RoundTicks, clock_text};
 use crate::gear::{Buy, RoundWhat, round_gear, team_buy};
 use crate::import::OpenMatch;
 use crate::round_view::of_round;
-use crate::types::{PlayerSlot, Side, Tick};
+use crate::types::{PlayerSlot, Side};
 use crate::weapons::WeaponTable;
 use crate::words::{Message, Words};
 
@@ -51,12 +50,13 @@ pub fn round_story(open: &OpenMatch, ticks: &RoundTicks, guns: &WeaponTable) -> 
         .rounds
         .iter()
         .find(|round| round.number == ticks.round)?;
-    let what = RoundWhat {
+    let gear = round_gear(&RoundWhat {
         round,
         ticks,
-        events: &open.events,
-    };
-    let gear = round_gear(&what, (&open.players, &open.names, guns));
+        players: &open.players,
+        names: &open.names,
+        guns,
+    });
     let kills = in_time(
         of_round(&open.kills, round.number, |kill| kill.round),
         round,
@@ -82,11 +82,6 @@ fn in_time<'a>(kills: &'a [KillFact], round: &RoundFact) -> Vec<&'a KillFact> {
     kills.iter().filter(|kill| kill.tick <= round.end).collect()
 }
 
-fn seconds_in(round: &RoundFact, tick: Tick) -> u32 {
-    let ticks = f64::from((tick.0 - round.freeze_end.0).max(0));
-    (ticks / TICKS_PER_SECOND) as u32
-}
-
 fn side_of(open: &OpenMatch, round: &RoundFact, slot: PlayerSlot) -> Option<Side> {
     let player = open.players.iter().find(|player| player.slot == slot)?;
     Some(round.side_of(player.team))
@@ -106,7 +101,7 @@ fn opening(
             victim: kill.victim,
             side,
             weapon: guns.shown_name(&kill.weapon).map(str::to_owned),
-            seconds: seconds_in(round, kill.tick),
+            seconds: round.seconds_live_at(kill.tick),
         })
     })
 }
@@ -118,7 +113,7 @@ fn plant(bomb: &[BombFact], round: &RoundFact) -> Option<Plant> {
     Some(Plant {
         player: planted.player,
         site: planted.site,
-        seconds: seconds_in(round, planted.tick),
+        seconds: round.seconds_live_at(planted.tick),
     })
 }
 
@@ -140,10 +135,13 @@ fn clutch(open: &OpenMatch, round: &RoundFact, kills: &[&KillFact]) -> Option<Cl
         alive.remove(&kill.victim);
         let enemies = count(&alive, loser);
         if count(&alive, round.winner) == 1 && enemies >= 1 {
-            let last = alive.iter().find(|(_, on)| **on == round.winner)?;
+            let last = alive
+                .iter()
+                .find(|(_, on)| **on == round.winner)
+                .expect("one of the winning side is alive, counted just above");
             return Some(Clutch {
                 player: *last.0,
-                against: u8::try_from(enemies).unwrap_or(u8::MAX),
+                against: u8::try_from(enemies).expect("slots are one byte, so fewer than 256"),
             });
         }
     }
@@ -186,7 +184,10 @@ impl Teller<'_> {
     fn name(&self, slot: PlayerSlot) -> String {
         let player = self.open.players.iter().find(|player| player.slot == slot);
         player.map_or_else(
-            || format!("player {}", slot.0 + 1),
+            || {
+                let number = (slot.0 + 1).to_string();
+                self.say("player_unknown", &[("number", &number)])
+            },
             |player| player.name.clone(),
         )
     }
@@ -232,7 +233,7 @@ fn opening_lines(story: &RoundStory, teller: &mut Teller<'_>) {
     };
     teller.tag("tag_opening", &[("side", side_short(opening.side))]);
     let (killer, victim) = (teller.name(opening.killer), teller.name(opening.victim));
-    let clock = clock(opening.seconds);
+    let clock = clock_text(opening.seconds);
     let mut facts = vec![
         ("killer", killer.as_str()),
         ("victim", victim.as_str()),
@@ -255,7 +256,7 @@ fn plant_lines(story: &RoundStory, teller: &mut Teller<'_>) {
         Site::A => "A",
         Site::B => "B",
     });
-    let clock = clock(plant.seconds);
+    let clock = clock_text(plant.seconds);
     match (site, plant.player) {
         (Some(site), Some(planter)) => {
             teller.tag("tag_planted", &[("site", site)]);
@@ -321,8 +322,4 @@ fn side_short(side: Side) -> &'static str {
         Side::T => "T",
         Side::Ct => "CT",
     }
-}
-
-fn clock(seconds: u32) -> String {
-    format!("{}:{:02}", seconds / 60, seconds % 60)
 }

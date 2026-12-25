@@ -88,15 +88,13 @@ impl Default for ClipSettings {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipView {
     Own,
     Killer,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipAnchor {
     Kill(u16),
     Event(u16),
@@ -310,7 +308,11 @@ fn joins(planned: &Cut, cut: &Cut) -> bool {
 fn join(planned: &mut ClipRequest, cut: &ClipRequest) {
     planned.first = planned.first.min(cut.first);
     planned.last = planned.last.max(cut.last);
-    if matches!(planned.anchor, ClipAnchor::Event(_)) {
+    let gives_way = match planned.anchor {
+        ClipAnchor::Event(_) => true,
+        ClipAnchor::Kill(_) | ClipAnchor::Peek(_) => false,
+    };
+    if gives_way {
         planned.anchor = cut.anchor;
         planned.moment = cut.moment;
     }
@@ -345,7 +347,7 @@ pub fn clip_stem(match_id: MatchId, clip: &ClipRequest) -> String {
         ClipAnchor::Peek(order) => format!("q{order}"),
     };
     let hex = match_id.hex();
-    let short = hex.get(..16).unwrap_or(&hex);
+    let short = &hex[..16];
     format!(
         "{short}_p{}_r{:02}_{anchor}_{}",
         clip.subject.0,

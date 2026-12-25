@@ -86,7 +86,7 @@ impl StoredTable {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Damage(pub &'static str);
+pub(crate) struct Damage(pub &'static str);
 
 pub(crate) struct Reading {
     columns: std::vec::IntoIter<Column>,

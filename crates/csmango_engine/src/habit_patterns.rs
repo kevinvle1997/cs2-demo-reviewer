@@ -14,7 +14,7 @@ use crate::types::{MatchId, Side, SteamId};
 use crate::words::{Message, Words};
 
 /// How many of the user's newest matches a habit is looked for in.
-pub const HABIT_MATCHES: usize = 20;
+const HABIT_MATCHES: usize = 20;
 /// A habit is this many flags of one kind at one spot...
 const HABIT_TIMES: u32 = 3;
 /// ...in at least this many matches, so that one bad match is not a habit.
@@ -237,7 +237,7 @@ fn flag_title(flag: Flag, words: &Words) -> String {
     plain(format!("flag_{}", flag_key(flag)), words)
 }
 
-pub fn side_name(side: Side) -> &'static str {
+fn side_name(side: Side) -> &'static str {
     match side {
         Side::T => "T side",
         Side::Ct => "CT side",

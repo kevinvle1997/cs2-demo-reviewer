@@ -518,7 +518,8 @@ fn manifest_of(
     library: &dyn LibraryDriver,
 ) -> Result<Option<Manifest>, DriverError> {
     let json = library.manifest(match_id)?;
-    Ok(json.as_deref().and_then(manifest_from_json))
+    // A manifest that doesn't read is decoded again, like a match never stored.
+    Ok(json.and_then(|json| manifest_from_json(&json).ok()))
 }
 
 fn readable_manifest(

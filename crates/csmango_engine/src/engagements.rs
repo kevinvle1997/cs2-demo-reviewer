@@ -38,10 +38,8 @@ impl Engagement {
     }
 
     pub fn lost_by(&self, player: PlayerSlot) -> bool {
-        let died = self
-            .died
-            .and_then(|died| self.fighters.get(usize::from(died)));
-        died.is_some_and(|died| died.player == player)
+        self.died
+            .is_some_and(|died| self.fighters[usize::from(died)].player == player)
     }
 
     pub fn begins(&self) -> Tick {
@@ -50,7 +48,7 @@ impl Engagement {
     }
 }
 
-pub fn round_engagements(input: &AimRound<'_>, shots: &[Shot]) -> Vec<Engagement> {
+pub(crate) fn round_engagements(input: &AimRound<'_>, shots: &[Shot]) -> Vec<Engagement> {
     let mut engagements: Vec<Engagement> = Vec::new();
     for shot in shots {
         let Some(target) = shot.target else {
@@ -61,9 +59,7 @@ pub fn round_engagements(input: &AimRound<'_>, shots: &[Shot]) -> Vec<Engagement
             engagements.push(new_engagement(shot, target, engagements.len()));
             engagements.len() - 1
         });
-        if let Some(engagement) = engagements.get_mut(at) {
-            count_shot(engagement, shot);
-        }
+        count_shot(&mut engagements[at], shot);
     }
     end_with_deaths(&mut engagements, input);
     for engagement in &mut engagements {
@@ -83,7 +79,7 @@ fn open_between(
             .sides(pair.0)
             .is_some_and(|(_, other)| other.player == pair.1)
     })?;
-    let engagement = engagements.get(latest)?;
+    let engagement = &engagements[latest];
     let carries_on =
         engagement.died.is_none() && tick.0 - engagement.last.0 <= ENGAGEMENT_GAP_TICKS;
     carries_on.then_some(latest)
@@ -114,10 +110,8 @@ fn count_shot(engagement: &mut Engagement, shot: &Shot) {
     let shooter = engagement
         .fighters
         .iter_mut()
-        .find(|fighter| fighter.player == shot.shooter);
-    let Some(shooter) = shooter else {
-        return;
-    };
+        .find(|fighter| fighter.player == shot.shooter)
+        .expect("the engagement was found or made by this shooter");
     shooter.first_shot.get_or_insert(shot.tick);
     shooter.shots += 1;
     if let Some(hit) = shot.hit {
@@ -140,8 +134,9 @@ fn end_with_deaths(engagements: &mut [Engagement], input: &AimRound<'_>) {
         let died = engagement
             .fighters
             .iter()
-            .position(|fighter| fighter.player == kill.victim);
-        engagement.died = died.and_then(|died| u8::try_from(died).ok());
+            .position(|fighter| fighter.player == kill.victim)
+            .expect("the engagement was found between the killer and this victim");
+        engagement.died = Some(u8::try_from(died).expect("an engagement has two fighters"));
         engagement.last = engagement.last.max(kill.tick);
     }
 }
@@ -160,7 +155,11 @@ fn set_crosshairs(engagement: &mut Engagement, ticks: &RoundTicks) {
     engagement.fighters[1].crosshair_off = crosshair_off(ticks, (other.player, one.player), before);
 }
 
-fn crosshair_off(ticks: &RoundTicks, pair: (PlayerSlot, PlayerSlot), tick: Tick) -> Option<f32> {
+pub(crate) fn crosshair_off(
+    ticks: &RoundTicks,
+    pair: (PlayerSlot, PlayerSlot),
+    tick: Tick,
+) -> Option<f32> {
     let (aimer, aimed_at) = (ticks.row(pair.0, tick)?, ticks.row(pair.1, tick)?);
     let both_alive = ticks.alive[aimer] && ticks.alive[aimed_at];
     let view = Aim {

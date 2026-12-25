@@ -90,7 +90,7 @@ fn a_match_stored_by_other_rules_gets_todays_findings_when_it_is_opened() {
     let id = match_id(&store);
     let json = store.manifests.borrow().get(&id).cloned();
     let mut manifest = json
-        .and_then(|json| manifest_from_json(&json))
+        .and_then(|json| manifest_from_json(&json).ok())
         .expect("the import wrote a manifest");
     manifest.rules.pop();
     store

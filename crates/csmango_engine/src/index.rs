@@ -96,7 +96,7 @@ pub fn refresh_index(now: UnixMillis, drivers: IndexDrivers<'_>) -> Result<Index
     })
 }
 
-pub fn analysis_stamp(
+fn analysis_stamp(
     schema_version: u32,
     rules: &[RuleStamp],
     library: &dyn LibraryDriver,
@@ -131,9 +131,8 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
     let manifest = library
         .manifest(match_id)?
         .ok_or(Problem::StoredMatchDamaged)?;
-    let analysis = manifest_from_json(&manifest)
-        .map(|read| analysis_stamp(read.schema_version, &read.rules, library))
-        .ok_or(Problem::StoredMatchDamaged)?;
+    let read = manifest_from_json(&manifest)?;
+    let analysis = analysis_stamp(read.schema_version, &read.rules, library);
     let open = open_stored_match(match_id, drivers.store)?;
     let stamps = RowStamps {
         manifest_digest: library.digest(manifest.as_bytes()),

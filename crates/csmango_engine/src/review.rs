@@ -148,7 +148,7 @@ pub fn finding_place(finding: &Finding) -> Option<&str> {
         })
 }
 
-pub fn flag_weight(flag: Flag) -> f32 {
+fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
         Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,

@@ -29,7 +29,7 @@ pub enum PeekMeasure {
 
 pub const PEEK_KINDS: [PeekKind; 3] = [PeekKind::Jiggle, PeekKind::TightSwing, PeekKind::WideSwing];
 
-pub const PEEK_MEASURES: [PeekMeasure; 4] = [
+const PEEK_MEASURES: [PeekMeasure; 4] = [
     PeekMeasure::ShotAt,
     PeekMeasure::FightsWon,
     PeekMeasure::FightsLost,

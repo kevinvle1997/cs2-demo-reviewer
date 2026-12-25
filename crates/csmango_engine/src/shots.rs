@@ -52,7 +52,7 @@ impl Shot {
     }
 }
 
-pub fn round_shots(input: &AimRound<'_>) -> Vec<Shot> {
+pub(crate) fn round_shots(input: &AimRound<'_>) -> Vec<Shot> {
     let mut shots: Vec<Shot> = Vec::new();
     for (order, fact) in input.shots.iter().enumerate() {
         let Some(gun) = input.guns.gun(&fact.weapon) else {

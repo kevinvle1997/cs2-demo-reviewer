@@ -88,7 +88,7 @@ fn is_steam_id(text: &str) -> bool {
     text.len() == 17 && text.starts_with("7656") && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-pub fn player_in_every_match(rows: &[MatchRow]) -> Option<SteamId> {
+fn player_in_every_match(rows: &[MatchRow]) -> Option<SteamId> {
     let (first, rest) = rows.split_first().filter(|(_, rest)| !rest.is_empty())?;
     let mut everywhere = first.lines.iter().map(|line| line.steam_id).filter(|id| {
         rest.iter()

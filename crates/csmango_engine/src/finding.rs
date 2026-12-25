@@ -175,15 +175,15 @@ pub enum Measure {
     Degrees(u32),
 }
 
-pub fn seconds_measure(seconds: f32) -> Measure {
+pub(crate) fn seconds_measure(seconds: f32) -> Measure {
     Measure::Millis((seconds.max(0.0) * 1000.0).round() as u32)
 }
 
-pub fn degrees_measure(degrees: f32) -> Measure {
+pub(crate) fn degrees_measure(degrees: f32) -> Measure {
     Measure::Degrees((degrees.max(0.0) * 10.0).round() as u32)
 }
 
-pub fn units_measure(units: f32) -> Measure {
+pub(crate) fn units_measure(units: f32) -> Measure {
     Measure::Units(units.max(0.0).round() as u32)
 }
 
