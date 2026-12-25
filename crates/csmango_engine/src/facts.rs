@@ -427,14 +427,7 @@ pub(crate) fn round_tick_rows(round: &RoundTicks) -> RowGroup {
         Column::Flags(round.scoped.clone()),
         index(&round.place),
         Column::Flags(round.alive.clone()),
-        Column::Ints(
-            round
-                .presence
-                .iter()
-                .copied()
-                .map(presence_number)
-                .collect(),
-        ),
+        presence_column(&round.presence),
         small(&round.duck),
         Column::Flags(round.airborne.clone()),
         Column::Flags(round.walking.clone()),
@@ -544,17 +537,7 @@ pub(crate) fn round_ticks_from(group: RowGroup) -> Result<RoundTicks, Damage> {
         scoped: columns.scoped,
         place: narrowed(columns.place, "a place name is out of range")?,
         alive: columns.alive,
-        presence: columns
-            .presence
-            .into_iter()
-            .map(|number| {
-                named(
-                    number,
-                    presence_number,
-                    "a presence is none of absent, T and CT",
-                )
-            })
-            .collect::<Result<_, _>>()?,
+        presence: presences(columns.presence)?,
         duck: narrowed(columns.duck, "a crouch is out of range")?,
         airborne: columns.airborne,
         walking: columns.walking,
@@ -643,6 +626,21 @@ fn side_name(side: Side) -> &'static str {
         Side::T => "t",
         Side::Ct => "ct",
     }
+}
+
+fn presence_column(presence: &[Presence]) -> Column {
+    Column::Ints(presence.iter().copied().map(presence_number).collect())
+}
+
+fn presences(numbers: Vec<i32>) -> Result<Vec<Presence>, Damage> {
+    let presence = |number| {
+        named(
+            number,
+            presence_number,
+            "a presence is none of absent, T and CT",
+        )
+    };
+    numbers.into_iter().map(presence).collect()
 }
 
 fn presence_number(presence: Presence) -> i32 {
