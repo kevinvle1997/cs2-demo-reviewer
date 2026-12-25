@@ -110,7 +110,8 @@ fn a_frame_cost_over_budget_falls_back_to_every_second_refresh() {
 fn a_window_behind_the_running_game_draws_slowly_and_no_other() {
     assert_eq!(
         draw_pace(WindowPlace::Behind, true),
-        DrawPace::BehindTheGame
+        DrawPace::BehindTheGame,
+        "behind the running game, the replay draws slowly"
     );
     assert_eq!(
         draw_pace(WindowPlace::Behind, false),
@@ -119,10 +120,12 @@ fn a_window_behind_the_running_game_draws_slowly_and_no_other() {
     );
     assert_eq!(
         draw_pace(WindowPlace::InFront, true),
-        DrawPace::WithTheDisplay
+        DrawPace::WithTheDisplay,
+        "in front, it keeps pace even while the game runs"
     );
     assert_eq!(
         draw_pace(WindowPlace::InFront, false),
-        DrawPace::WithTheDisplay
+        DrawPace::WithTheDisplay,
+        "in front with no game, it keeps pace"
     );
 }

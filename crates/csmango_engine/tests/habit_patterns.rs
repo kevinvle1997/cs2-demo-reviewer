@@ -31,7 +31,6 @@ fn played(id: u8, map: &str, rounds: u16) -> MatchRow {
     }
 }
 
-/// A mark of the user's, in a match, at a callout and round.
 fn mark(id: u8, flag: Flag, (place, round): (&str, u16)) -> FlagMark {
     FlagMark {
         match_id: MatchId([id; 32]),
@@ -104,7 +103,8 @@ fn a_habit_is_one_kind_at_one_spot_in_more_than_one_match() {
             spot: apartments("de_mirage"),
             times: 3,
             matches: 2,
-        }]
+        }],
+        "only the untraded deaths at Apartments on Mirage, in two matches, are a habit"
     );
     let set_aside = Judgments {
         judged: vec![judged(untraded, 7, Verdict::Wrong)],
@@ -128,12 +128,23 @@ fn the_suggested_focus_is_the_top_habit_with_its_goal_and_cue() {
     let flags = mine(&rows, &marks, &judgments);
     let words = words_in(Language::English);
     let suggested = suggest_focus(&flags, &words).expect("a habit to work on");
-    assert_eq!(suggested.plan.flag, Some(untraded));
-    assert_eq!(suggested.plan.spot, Some(apartments("de_mirage")));
-    assert_eq!(suggested.plan.habit, "Stay in trade range");
     assert_eq!(
-        suggested.why,
-        "Died alone, untraded at Apartments on Mirage T side: 3 times in 2 matches."
+        suggested.plan.flag,
+        Some(untraded),
+        "the habit's kind of flag"
+    );
+    assert_eq!(
+        suggested.plan.spot,
+        Some(apartments("de_mirage")),
+        "the habit's spot"
+    );
+    assert_eq!(
+        suggested.plan.habit, "Stay in trade range",
+        "the kind's goal from the words"
+    );
+    assert_eq!(
+        suggested.why, "Died alone, untraded at Apartments on Mirage T side: 3 times in 2 matches.",
+        "why: the kind, the spot and how often"
     );
 }
 
@@ -153,11 +164,15 @@ fn with_no_habit_the_most_frequent_kind_is_suggested_unless_mostly_rejected() {
     let words = words_in(Language::English);
     let flags = mine(&rows, &marks, &judgments);
     let suggested = suggest_focus(&flags, &words).expect("a kind to work on");
-    assert_eq!(suggested.plan.flag, Some(Flag::WhiffedDuel));
-    assert_eq!(suggested.plan.spot, None);
     assert_eq!(
-        suggested.why,
-        "Whiffed the duel: 4 times in your last 2 matches."
+        suggested.plan.flag,
+        Some(Flag::WhiffedDuel),
+        "the kind flagged most often"
+    );
+    assert_eq!(suggested.plan.spot, None, "no habit, so no spot");
+    assert_eq!(
+        suggested.why, "Whiffed the duel: 4 times in your last 2 matches.",
+        "why: the kind and how often"
     );
     // Judged in a match that is not in the library: still the user's word
     // on the kind.
@@ -204,10 +219,22 @@ fn a_focus_shows_its_rate_before_and_since_and_looks_done_when_well_under() {
     let flags = mine(&rows, &marks, &judgments);
     let progress = focus_progress(&flags, &focus_on(whiff, None, 1050)).expect("it watches one");
     let before = progress.before.expect("matches before");
-    assert_eq!((before.per_ten_rounds, before.matches), (1.0, 10));
+    assert_eq!(
+        (before.per_ten_rounds, before.matches),
+        (1.0, 10),
+        "two flags in each of 10 matches of 20 rounds before"
+    );
     let since = progress.since.expect("matches since");
-    assert_eq!((since.per_ten_rounds, since.matches), (0.2, 5));
-    assert_eq!(progress.each_since, [0.0, 0.5, 0.0, 0.5, 0.0]);
+    assert_eq!(
+        (since.per_ten_rounds, since.matches),
+        (0.2, 5),
+        "two flags in 5 matches of 20 rounds since"
+    );
+    assert_eq!(
+        progress.each_since,
+        [0.0, 0.5, 0.0, 0.5, 0.0],
+        "each match since, per ten rounds"
+    );
     assert!(
         progress.looks_done,
         "0.2 is under half of 1.0 over 5 matches"
@@ -241,9 +268,17 @@ fn a_focus_on_a_spot_counts_only_its_map_side_and_place() {
     let focus = focus_on(untraded, Some(apartments("de_mirage")), 250);
     let progress = focus_progress(&flags, &focus).expect("it watches one");
     let before = progress.before.expect("match 1");
-    assert_eq!((before.per_ten_rounds, before.matches), (0.5, 1));
+    assert_eq!(
+        (before.per_ten_rounds, before.matches),
+        (0.5, 1),
+        "match 1's one flag at Apartments, not the one at Connector"
+    );
     let since = progress.since.expect("match 3; match 2 is on another map");
-    assert_eq!((since.per_ten_rounds, since.matches), (0.5, 1));
+    assert_eq!(
+        (since.per_ten_rounds, since.matches),
+        (0.5, 1),
+        "match 3 alone, since match 2 is on Nuke"
+    );
 }
 
 #[test]
