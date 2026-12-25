@@ -107,7 +107,7 @@ pub fn bookmark_markers(round: &RoundFact, bookmarks: &[(u16, Tick)]) -> Vec<Rou
 pub fn kill_feed(kills: &[KillFact], tick: Tick) -> &[KillFact] {
     let seen = kills.partition_point(|kill| kill.tick <= tick);
     let first = seen.saturating_sub(KILL_FEED_ROWS);
-    kills.get(first..seen).unwrap_or_default()
+    &kills[first..seen]
 }
 
 fn bomb_event_at(bomb: &[BombFact], tick: Tick) -> Option<&BombFact> {

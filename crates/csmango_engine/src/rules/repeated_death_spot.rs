@@ -1,4 +1,4 @@
-use crate::facts::{KILLS, TICKS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
 };
@@ -12,7 +12,7 @@ use crate::table::TableSpec;
 /// different angles is not one habit.
 pub(crate) struct RepeatedDeathSpot;
 
-static READS: [&TableSpec; 2] = [&KILLS, &TICKS];
+static READS: [&TableSpec; 4] = [&KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 3] = [
     // A doorway is about 100 units wide and a player 32: within 250 units
@@ -44,7 +44,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
 
 static SPEC: RuleSpec = RuleSpec {
     key: "repeated_death_spot",
-    version: 1,
+    version: 2,
     reads: &READS,
     flags: &[Flag::RepeatedDeathSpot],
     thresholds: &THRESHOLDS,
@@ -58,7 +58,7 @@ impl Rule for RepeatedDeathSpot {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[near, killer_near, repeats] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let limits = SpotLimits {
             near,
@@ -72,7 +72,7 @@ impl Rule for RepeatedDeathSpot {
                 .into_iter()
                 .partition(|death| same_habit(seed, death, &limits));
             left = rest;
-            findings.extend(habit(&group, &input.facts.names, &limits));
+            findings.extend(habit(&group, &limits));
         }
         findings
     }
@@ -96,12 +96,8 @@ fn same_habit(seed: &Death, death: &Death, limits: &SpotLimits) -> bool {
             && seed_killer.distance(killer) <= limits.killer_near)
 }
 
-fn habit(group: &[&Death], names: &[String], limits: &SpotLimits) -> Option<Finding> {
+fn habit(group: &[&Death], limits: &SpotLimits) -> Option<Finding> {
     let latest = group.last().filter(|_| group.len() >= limits.repeats)?;
-    let place = names
-        .get(usize::from(latest.place))
-        .cloned()
-        .unwrap_or_default();
     let mut rounds: Vec<u16> = group.iter().map(|death| death.round).collect();
     rounds.dedup();
     Some(death_finding(
@@ -113,7 +109,6 @@ fn habit(group: &[&Death], names: &[String], limits: &SpotLimits) -> Option<Find
                 count_measure(group.len()),
                 count_measure(limits.repeats),
             ),
-            evidence(EvidenceKind::Place, Measure::Text(place)),
             evidence(EvidenceKind::Rounds, Measure::Rounds(rounds)),
         ],
     ))

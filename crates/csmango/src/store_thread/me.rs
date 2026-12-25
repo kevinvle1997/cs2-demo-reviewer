@@ -1,11 +1,11 @@
 use csmango_driver_os::steam_sign_ins;
-use csmango_engine::{MatchRow, SettingsChange, guess_me, read_settings, signed_in_account};
+use csmango_engine::{MatchRow, SettingsChange, guess_me, signed_in_account};
 
 use super::Store;
 
 impl Store {
     pub(super) fn guess_me(&mut self, rows: &[MatchRow]) {
-        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
+        let Some(settings) = self.settings_or_say() else {
             return;
         };
         if settings.my_steam_id.is_some() || settings.me_guess_off {

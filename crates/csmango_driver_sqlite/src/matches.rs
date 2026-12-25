@@ -37,7 +37,7 @@ const ALL_LINES: &str = "
 
 pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<()> {
     let writing = connection.unchecked_transaction()?;
-    let added_ms = i64::try_from(row.added.0).unwrap_or(i64::MAX);
+    let added_ms = row.added.0.cast_signed();
     writing.execute(
         PUT,
         params![

@@ -3,11 +3,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use strum::{EnumIter, IntoEnumIterator};
 
-use crate::facts::{PlayerFact, column};
+use crate::facts::{PlayerFact, column, floats, ints, one_group, texts};
 use crate::maps::place_title;
-use crate::table::{
-    Column, ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec,
-};
+use crate::table::{ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec};
 use crate::types::{PlayerSlot, Tick};
 use crate::words::Message;
 
@@ -175,20 +173,18 @@ pub enum Measure {
     Degrees(u32),
 }
 
-pub fn seconds_measure(seconds: f32) -> Measure {
+pub(crate) fn seconds_measure(seconds: f32) -> Measure {
     Measure::Millis((seconds.max(0.0) * 1000.0).round() as u32)
 }
 
-pub fn degrees_measure(degrees: f32) -> Measure {
+pub(crate) fn degrees_measure(degrees: f32) -> Measure {
     Measure::Degrees((degrees.max(0.0) * 10.0).round() as u32)
 }
 
-pub fn units_measure(units: f32) -> Measure {
+pub(crate) fn units_measure(units: f32) -> Measure {
     Measure::Units(units.max(0.0).round() as u32)
 }
 
-/// One measured value behind a finding, with the threshold it was held
-/// against when there was one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Evidence {
     pub what: EvidenceKind,
@@ -196,7 +192,6 @@ pub struct Evidence {
     pub limit: Option<Measure>,
 }
 
-/// A measured value as evidence, held against no limit.
 pub(crate) fn evidence(what: EvidenceKind, value: Measure) -> Evidence {
     Evidence {
         what,
@@ -205,7 +200,6 @@ pub(crate) fn evidence(what: EvidenceKind, value: Measure) -> Evidence {
     }
 }
 
-/// A measured value as evidence, with the threshold it was held against.
 pub(crate) fn evidence_against(what: EvidenceKind, value: Measure, limit: Measure) -> Evidence {
     Evidence {
         what,
@@ -288,28 +282,19 @@ pub(crate) static FINDINGS: TableSpec = TableSpec {
 };
 
 pub(crate) fn findings_table(findings: &[Finding]) -> StoredTable {
-    let ints = |value: fn(&Finding) -> i32| Column::Ints(findings.iter().map(value).collect());
     let evidence_json = |finding: &Finding| {
         serde_json::to_string(&finding.evidence).expect("evidence holds only text and numbers")
     };
     let group = vec![
-        Column::Texts(
-            findings
-                .iter()
-                .map(|finding| flag_key(finding.flag).to_owned())
-                .collect(),
-        ),
-        ints(|finding| i32::from(finding.player.0)),
-        ints(|finding| i32::from(finding.round)),
-        ints(|finding| i32::from(finding.event)),
-        ints(|finding| finding.tick.0),
-        Column::Floats(findings.iter().map(|finding| finding.severity).collect()),
-        Column::Texts(findings.iter().map(evidence_json).collect()),
+        texts(findings, |finding| flag_key(finding.flag).to_owned()),
+        ints(findings, |finding| i32::from(finding.player.0)),
+        ints(findings, |finding| i32::from(finding.round)),
+        ints(findings, |finding| i32::from(finding.event)),
+        ints(findings, |finding| finding.tick.0),
+        floats(findings, |finding| finding.severity),
+        texts(findings, evidence_json),
     ];
-    StoredTable {
-        spec: &FINDINGS,
-        groups: vec![group],
-    }
+    one_group(&FINDINGS, group)
 }
 
 pub(crate) fn findings_from(group: RowGroup) -> Result<Vec<Finding>, Damage> {

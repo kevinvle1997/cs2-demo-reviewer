@@ -1,10 +1,9 @@
 use csmango_engine::{
-    Bullet, DecodedDamage, DecodedDemo, DecodedEvents, DecodedKill, DecodedPlayer, DecodedShot,
-    DemoHeader, GameBuild, Keys, Presence, ProjectileSamples, RoundEventKind, Side, SteamId, Tick,
-    TickSample, TickSamples,
+    Bullet, DecodedDamage, DecodedDemo, DecodedEvents, DecodedKill, DecodedShot, Keys, Presence,
+    RoundEventKind, Side, SteamId, Tick, TickSample, TickSamples,
 };
 
-use super::{end, event};
+use super::{end, event, two_round_demo};
 
 pub(crate) const SEEN_FROM: i32 = 140;
 pub(crate) const FIRST_SHOT: i32 = 150;
@@ -106,16 +105,6 @@ fn events() -> DecodedEvents {
 
 pub(crate) fn duel_demo() -> DecodedDemo {
     DecodedDemo {
-        header: DemoHeader {
-            map: "de_mirage".to_owned(),
-            game_build: GameBuild(14169),
-        },
-        players: (1..=4)
-            .map(|steam_id| DecodedPlayer {
-                steam_id: SteamId(steam_id),
-                name: format!("player {steam_id}"),
-            })
-            .collect(),
         round_events: vec![
             event(10, 0, RoundEventKind::Start),
             event(20, 0, RoundEventKind::FreezeEnd),
@@ -133,6 +122,6 @@ pub(crate) fn duel_demo() -> DecodedDemo {
         }],
         samples: samples(),
         events: events(),
-        projectiles: ProjectileSamples::default(),
+        ..two_round_demo()
     }
 }

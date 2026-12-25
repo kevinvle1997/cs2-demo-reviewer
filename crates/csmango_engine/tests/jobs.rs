@@ -1,22 +1,14 @@
-use std::path::PathBuf;
+mod common;
+
 use std::time::Duration;
 
+use common::{FREE, job};
 use csmango_engine::{
     Failure, ImportStage, JobId, JobOrigin, JobRow, JobState, JobWait, MatchId, Problem, RetryWhen,
     RunConditions, Supervised, Supervision, WorkerEvent, WorkerLine, WorkerPlaces, after_failure,
-    found_jobs, import_arguments, job_state_from_json, job_state_json, job_wait, may_run, new_jobs,
-    next_job, resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from,
-    worker_line_text,
+    import_arguments, job_state_from_json, job_state_json, job_wait, may_run, next_job,
+    resumed_jobs, supervise, supervised, tried_again, tries_of, worker_line_from, worker_line_text,
 };
-
-fn job(id: u64, state: JobState) -> JobRow {
-    JobRow {
-        id: JobId(id),
-        demo: PathBuf::from(format!("demo-{id}.dem")),
-        state,
-        origin: JobOrigin::Handed,
-    }
-}
 
 fn running() -> Supervised {
     supervised(job(1, JobState::Queued), Duration::ZERO)
@@ -27,18 +19,6 @@ fn said(line: &WorkerLine) -> WorkerEvent {
 }
 
 const SECOND: Duration = Duration::from_secs(1);
-
-#[test]
-fn new_jobs_are_queued_and_numbered_on_from_the_last_one() {
-    let known = [job(4, JobState::Queued)];
-    let added = new_jobs(vec![PathBuf::from("a.dem"), PathBuf::from("b.dem")], &known);
-    let ids: Vec<u64> = added.iter().map(|job| job.id.0).collect();
-    assert_eq!(ids, [5, 6], "ids go on from 4");
-    assert!(
-        added.iter().all(|job| job.state == JobState::Queued),
-        "a new job waits its turn"
-    );
-}
 
 #[test]
 fn the_oldest_queued_job_runs_next() {
@@ -227,13 +207,6 @@ fn text_that_is_not_a_worker_line_is_ignored() {
     );
 }
 
-/// A PC with CS2 closed, at a fixed time, in this version of the app.
-const FREE: RunConditions<'static> = RunConditions {
-    game_running: false,
-    now_ms: 1_000_000,
-    app_version: "0.1.0",
-};
-
 const MINUTE_MS: u64 = 60_000;
 
 fn failed_with(problem: Problem, tries_before: u32) -> JobState {
@@ -306,7 +279,11 @@ fn a_bug_is_tried_once_more_and_a_broken_demo_never() {
         },
         "twice is not a fluke"
     );
-    for problem in [Problem::NotADemo, Problem::DemoUnreadable] {
+    for problem in [
+        Problem::NotADemo,
+        Problem::DemoUnreadable,
+        Problem::PackedDemoBroken,
+    ] {
         assert_eq!(
             failed_with(problem.clone(), 0),
             JobState::Failed {
@@ -353,27 +330,6 @@ fn a_waiting_job_runs_once_its_time_has_come() {
         ..FREE
     };
     assert!(may_run(&row, &later), "on time");
-}
-
-#[test]
-fn work_the_app_found_waits_while_cs2_runs_and_work_the_user_handed_over_does_not() {
-    let found = found_jobs(vec![PathBuf::from("a.dem")], &[job(1, JobState::Queued)]);
-    let jobs = [found[0].clone(), job(3, JobState::Queued)];
-    assert_eq!(jobs[0].id, JobId(2), "found jobs are numbered on as well");
-    let playing = RunConditions {
-        game_running: true,
-        ..FREE
-    };
-    assert_eq!(
-        next_job(&jobs, &playing).map(|job| job.id),
-        Some(JobId(3)),
-        "the user's own demo runs while CS2 does"
-    );
-    assert_eq!(
-        next_job(&jobs, &FREE).map(|job| job.id),
-        Some(JobId(2)),
-        "the found one, being older, runs once CS2 closes"
-    );
 }
 
 #[test]

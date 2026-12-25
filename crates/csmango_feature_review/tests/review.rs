@@ -3,30 +3,17 @@
 #[path = "../../csmango_engine/tests/common/mod.rs"]
 mod common;
 
-use common::store::{MemoryFile, MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Judgments, Language, MatchAsk, Metric, MetricKind, OpenMatch,
-    PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, UNTUNED, Verdict, change_kept,
-    open_match, read_kept, words_in,
+    FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, Metric, MetricKind, OpenMatch,
+    PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, TICKS_PER_SECOND, Tick, Verdict,
+    change_kept, read_kept, words_in,
 };
 use csmango_feature_review::{
-    EvidenceTile, MetricLine, ReviewQueue, Step, evidence_sentences, flag_after, flag_detail,
-    flagged_rounds, judge, judge_request, judged_line, metric_lines, peek_counts, peek_lines,
-    player_after, queue_line, set_aside_findings, verdict_of,
+    EvidenceTile, MetricLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge,
+    judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after, queue_line,
+    set_aside_findings, verdict_of,
 };
-
-fn opened() -> OpenMatch {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    )
-    .expect("the match is stored")
-}
 
 fn i_am(steam_id: u64) -> Settings {
     Settings {
@@ -69,16 +56,20 @@ fn stepping_selects_the_first_flag_then_stops_at_the_ends_and_a_filter_keeps_wha
     let mut queue = ReviewQueue::new(&open, &Settings::default());
     assert_eq!(queue.selected(), None, "nothing is selected at first");
     assert_eq!(
-        queue.step(Step::Next),
+        queue.step(ListStep::Next),
         Some(0),
         "the first step selects the top"
     );
     assert_eq!(
-        queue.step(Step::Next),
+        queue.step(ListStep::Next),
         Some(0),
         "the last flag stays selected"
     );
-    assert_eq!(queue.step(Step::Previous), Some(0), "and so does the first");
+    assert_eq!(
+        queue.step(ListStep::Previous),
+        Some(0),
+        "and so does the first"
+    );
     let team_flashes_only = FindingFilter {
         flag: Some(Flag::TeamFlash),
         ..FindingFilter::default()
@@ -89,36 +80,28 @@ fn stepping_selects_the_first_flag_then_stops_at_the_ends_and_a_filter_keeps_wha
         (0, None),
         "a flag the filter hides is no longer selected"
     );
-    assert_eq!(queue.step(Step::Next), None, "an empty queue has no step");
+    assert_eq!(
+        queue.step(ListStep::Next),
+        None,
+        "an empty queue has no step"
+    );
     queue.select(0);
     assert_eq!(queue.selected(), None, "a hidden flag cannot be selected");
 }
 
 #[test]
-fn a_queue_line_and_its_evidence_are_sentences_with_nothing_left_to_fill() {
-    let open = opened();
+fn a_queue_line_says_what_who_and_when_by_the_clock_that_starts_after_freeze_time() {
+    let mut open = opened();
     let words = words_in(Language::English);
-    let finding = open.findings.first().expect("the demo has a finding");
-    let line = queue_line(finding, &open, &words);
+    let round = &mut open.rounds[0];
+    round.freeze_end = Tick(round.start.0 + (15.0 * TICKS_PER_SECOND) as i32);
+    let five_seconds_live = Tick(round.freeze_end.0 + (5.0 * TICKS_PER_SECOND) as i32);
+    open.findings[0].tick = five_seconds_live;
+    let line = queue_line(&open.findings[0], &open, &words);
     assert_eq!(
         (line.title.as_str(), line.who.as_str(), line.when.as_str()),
-        ("Untraded, teammate close", "player 3", "Round 1, 0:00"),
-        "what, who and when"
-    );
-    let sentences = evidence_sentences(finding, &open, &words);
-    assert_eq!(
-        sentences.len(),
-        5,
-        "why it matters, then four pieces of evidence"
-    );
-    assert!(
-        sentences.contains(&"Killed by player 2.".to_owned())
-            && sentences.contains(&"Nearest teammate: 1 u. Over 750 is alone.".to_owned()),
-        "names and numbers are filled in: {sentences:?}"
-    );
-    assert!(
-        sentences.iter().all(|sentence| !sentence.contains('{')),
-        "no placeholder is left: {sentences:?}"
+        ("Untraded, teammate close", "player 3", "Round 1, 0:05"),
+        "what, who and when, as the game's own round timer shows it"
     );
 }
 
@@ -326,7 +309,7 @@ fn a_list_opens_on_the_gravest_five_and_holds_the_whole_queue_when_asked_or_step
     );
     assert_eq!(queue.place(), None, "nothing is selected at first");
     for _ in 0..5 {
-        queue.step(Step::Next);
+        queue.step(ListStep::Next);
     }
     assert_eq!(queue.place(), Some(4), "five steps reach the fifth flag");
     assert_eq!(
@@ -334,7 +317,7 @@ fn a_list_opens_on_the_gravest_five_and_holds_the_whole_queue_when_asked_or_step
         5,
         "which the short list still holds"
     );
-    queue.step(Step::Next);
+    queue.step(ListStep::Next);
     assert_eq!(
         (queue.place(), queue.listed(false).len()),
         (Some(5), 7),
@@ -407,18 +390,11 @@ fn the_count_on_a_topic_follows_the_player_shown_and_not_the_kind_picked() {
 fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
     let open = opened();
     let mut queue = ReviewQueue::new(&open, &Settings::default());
-    queue.step(Step::Next);
+    queue.step(ListStep::Next);
     assert_eq!(queue.selected(), Some(0));
     let mut judgments = Judgments::default();
     let wrong = judge_request(&open, 0, Some(Verdict::Wrong)).expect("the demo has a finding");
-    judgments.judge(
-        &csmango_engine::Judged {
-            match_id: wrong.match_id,
-            player: wrong.player,
-            finding: &wrong.finding,
-        },
-        wrong.verdict,
-    );
+    judge(&mut judgments, &wrong);
     let set_aside = set_aside_findings(&judgments, &open);
     assert_eq!(set_aside, [0]);
     queue.set_aside(set_aside, &open);

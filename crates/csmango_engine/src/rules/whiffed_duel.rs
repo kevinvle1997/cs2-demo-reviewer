@@ -1,6 +1,6 @@
 use crate::constants::TICKS_PER_SECOND;
 use crate::event_facts::{DAMAGES, SHOTS};
-use crate::facts::{KILLS, TICKS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
 };
@@ -10,7 +10,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct WhiffedDuel;
 
-static READS: [&TableSpec; 4] = [&SHOTS, &DAMAGES, &KILLS, &TICKS];
+static READS: [&TableSpec; 6] = [&SHOTS, &DAMAGES, &KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 1] = [ThresholdSpec {
     key: "whiff_shots",
@@ -36,7 +36,7 @@ impl Rule for WhiffedDuel {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[enough] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let lost = input.model.lost_duels();
         lost.filter_map(|duel| whiffed(&duel, enough)).collect()

@@ -1,6 +1,7 @@
 use crate::constants::{FULL_HEALTH, TRADE_WINDOW_TICKS};
 use crate::event_facts::DamageFact;
 use crate::facts::{KillFact, PlayerFact, RoundFact};
+use crate::round_view::of_round;
 use crate::types::{PlayerSlot, Side, Team};
 
 #[derive(Clone, Copy)]
@@ -38,7 +39,7 @@ impl ScoreLine {
     }
 }
 
-fn share(part: u32, whole: u32) -> f32 {
+pub(crate) fn share(part: u32, whole: u32) -> f32 {
     if whole == 0 {
         return 0.0;
     }
@@ -63,10 +64,9 @@ pub struct PlayerRound {
 pub fn player_rounds(facts: ScoreFacts<'_>) -> Vec<PlayerRound> {
     let teams: Vec<Team> = facts.players.iter().map(|player| player.team).collect();
     let mut rows = Vec::new();
-    let (mut first_kill, mut first_damage) = (0, 0);
     for round in facts.rounds {
-        let kills = round_kills(facts.kills, round.number, &mut first_kill);
-        let damages = round_damages(facts.damages, round.number, &mut first_damage);
+        let kills = of_round(facts.kills, round.number, |kill| kill.round);
+        let damages = of_round(facts.damages, round.number, |hit| hit.round);
         let mut marks = round_marks(kills, round, &teams);
         add_damage(&mut marks, damages, &teams);
         rows.extend(marks.into_iter().filter(|mark| round.played(mark.slot)));
@@ -84,35 +84,14 @@ pub fn scoreboard(facts: ScoreFacts<'_>) -> Vec<ScoreLine> {
     lines
 }
 
-pub(crate) fn round_kills<'a>(
-    kills: &'a [KillFact],
-    round: u16,
-    first: &mut usize,
-) -> &'a [KillFact] {
-    let rest = kills.get(*first..).unwrap_or_default();
-    let before = rest.iter().take_while(|kill| kill.round < round).count();
-    let rest = rest.get(before..).unwrap_or_default();
-    let count = rest.iter().take_while(|kill| kill.round == round).count();
-    *first += before + count;
-    rest.get(..count).unwrap_or_default()
-}
-
-fn round_damages<'a>(damages: &'a [DamageFact], round: u16, first: &mut usize) -> &'a [DamageFact] {
-    let rest = damages.get(*first..).unwrap_or_default();
-    let before = rest.iter().take_while(|hit| hit.round < round).count();
-    let rest = rest.get(before..).unwrap_or_default();
-    let count = rest.iter().take_while(|hit| hit.round == round).count();
-    *first += before + count;
-    rest.get(..count).unwrap_or_default()
-}
-
 fn round_marks(kills: &[KillFact], round: &RoundFact, teams: &[Team]) -> Vec<PlayerRound> {
     let mut marks: Vec<PlayerRound> = teams.iter().zip(0..).map(blank_row(round)).collect();
     for (index, kill) in kills.iter().enumerate() {
         let victim_team = team_of(teams, kill.victim);
         if let Some(mark) = marks.get_mut(usize::from(kill.victim.0)) {
             mark.died = true;
-            mark.traded |= was_traded(kills, index, teams);
+            // KAST keeps the fixed five seconds stats sites count, not the tuned window.
+            mark.traded |= traded_within(trade_gap(kills, index, teams), TRADE_WINDOW_TICKS);
         }
         let enemy = |slot: PlayerSlot| team_of(teams, slot) != victim_team;
         if let Some(attacker) = kill.attacker.filter(|attacker| enemy(*attacker))
@@ -151,27 +130,23 @@ pub(crate) fn team_of(teams: &[Team], slot: PlayerSlot) -> Option<Team> {
     teams.get(usize::from(slot.0)).copied()
 }
 
-pub(crate) fn was_traded(kills: &[KillFact], index: usize, teams: &[Team]) -> bool {
-    let Some(kill) = kills.get(index) else {
-        return false;
-    };
-    let Some(killer) = kill.attacker else {
-        return false;
-    };
+pub(crate) fn trade_gap(kills: &[KillFact], index: usize, teams: &[Team]) -> Option<i32> {
+    let kill = &kills[index];
     let victim_team = team_of(teams, kill.victim);
-    if team_of(teams, killer) == victim_team {
-        return false;
-    }
-    let later = kills.get(index + 1..).unwrap_or_default();
-    later
-        .iter()
-        .take_while(|next| next.tick.0 - kill.tick.0 <= TRADE_WINDOW_TICKS)
-        .any(|next| {
-            next.victim == killer
-                && next
-                    .attacker
-                    .is_some_and(|avenger| team_of(teams, avenger) == victim_team)
-        })
+    let killer = kill
+        .attacker
+        .filter(|attacker| team_of(teams, *attacker) != victim_team)?;
+    let avenged = kills[index + 1..].iter().find(|next| {
+        next.victim == killer
+            && next
+                .attacker
+                .is_some_and(|avenger| team_of(teams, avenger) == victim_team)
+    })?;
+    Some(avenged.tick.0 - kill.tick.0)
+}
+
+pub(crate) fn traded_within(gap: Option<i32>, window_ticks: i32) -> bool {
+    gap.is_some_and(|gap| gap <= window_ticks)
 }
 
 fn count_round(line: &mut ScoreLine, row: &PlayerRound) {

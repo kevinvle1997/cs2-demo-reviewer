@@ -52,7 +52,7 @@ impl Shot {
     }
 }
 
-pub fn round_shots(input: &AimRound<'_>) -> Vec<Shot> {
+pub(crate) fn round_shots(input: &AimRound<'_>) -> Vec<Shot> {
     let mut shots: Vec<Shot> = Vec::new();
     for (order, fact) in input.shots.iter().enumerate() {
         let Some(gun) = input.guns.gun(&fact.weapon) else {
@@ -134,7 +134,7 @@ fn eye_and_aim(ticks: &RoundTicks, row: usize, fact: &ShotFact) -> (Spot, Aim) {
 fn scoped(ticks: &RoundTicks, row: usize) -> bool {
     let before = row
         .checked_sub(1)
-        .filter(|_| !row.is_multiple_of(ticks.ticks.max(1) as usize));
+        .filter(|_| !row.is_multiple_of(ticks.ticks as usize));
     ticks.scoped[row] || before.is_some_and(|before| ticks.scoped[before])
 }
 
@@ -165,7 +165,7 @@ fn spray_index(earlier: &[Shot], fact: &ShotFact) -> u8 {
 fn hit(input: &AimRound<'_>, fact: &ShotFact) -> Option<Hit> {
     let team = team_of(input.teams, fact.shooter);
     let first = input.damages.partition_point(|hit| hit.tick < fact.tick);
-    let same_tick = input.damages.get(first..)?.iter();
+    let same_tick = input.damages[first..].iter();
     let mut landed = same_tick
         .take_while(|hit| hit.tick == fact.tick)
         .filter(|hit| hit.attacker == Some(fact.shooter) && input.guns.gun(&hit.weapon).is_some())

@@ -1,10 +1,11 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Instant;
 
 use csmango_driver_download::open_download_driver;
-use csmango_engine::{LogEvent, MatchRow, RadarImage, radar_file_name};
-use csmango_feature_replay::FetchRadarImagesController;
+use csmango_engine::{
+    LogEvent, MatchRow, Problem, RadarImage, fetch_radar_images, radar_file_name,
+};
 
 use crate::log_file::append_log;
 
@@ -31,7 +32,7 @@ impl Store {
     }
 
     pub(super) fn radar_png(&self, map: &str) -> Option<Vec<u8>> {
-        std::fs::read(self.radar_file(map)?).ok()
+        whole_png(&self.radar_file(map)?)
     }
 
     pub(super) fn fetch_radar_images_once(&mut self) {
@@ -43,11 +44,8 @@ impl Store {
         thread::spawn(move || {
             let started = Instant::now();
             let download = open_download_driver();
-            let controller = FetchRadarImagesController {
-                download: download.as_ref(),
-            };
             let fetch = RadarFetch {
-                fetched: controller.fetch().map(|reply| reply.value),
+                fetched: fetch_radar_images(download.as_ref()).map_err(Problem::from),
                 took: started.elapsed(),
             };
             let _ = work.send(StoreMessage::RadarImagesFetched(fetch));
@@ -80,19 +78,71 @@ impl Store {
             let Some(file) = self.radar_file(&image.map) else {
                 continue;
             };
-            if !file.exists() {
+            if self.radar_png(&image.map).is_none() {
                 // An image that cannot be kept is fetched again on the next run.
-                let _ = std::fs::write(file, &image.png);
+                let _ = write_whole(&file, &image.png);
             }
         }
         let Some(map) = &self.radar.open_map else {
             return;
         };
-        if let Some(png) = self.radar_png(map) {
+        let open_radar = images.iter().find(|image| &image.map == map);
+        if let Some(image) = open_radar {
             self.tell(StoreEvent::Radar {
                 map: map.clone(),
-                png,
+                png: image.png.clone(),
             });
         }
+    }
+}
+
+/// Every PNG ends with this chunk, so a file without it was cut short.
+const PNG_END: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82];
+const BEING_WRITTEN: &str = "new";
+
+/// The PNG kept in the file, if it was written whole: one cut short by an
+/// older version is fetched again.
+fn whole_png(file: &Path) -> Option<Vec<u8>> {
+    let png = std::fs::read(file).ok()?;
+    png.ends_with(&PNG_END).then_some(png)
+}
+
+/// Writes beside the file and renames it into place, so a write cut short
+/// never leaves half a radar under its name.
+fn write_whole(file: &Path, png: &[u8]) -> std::io::Result<()> {
+    let being_written = file.with_extension(BEING_WRITTEN);
+    std::fs::write(&being_written, png)?;
+    std::fs::rename(&being_written, file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PNG_END, whole_png, write_whole};
+
+    #[test]
+    fn a_radar_cut_short_is_fetched_again_and_one_written_whole_is_kept() {
+        let folder = std::env::temp_dir().join(format!("csmango-radar-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("the temp folder is writable");
+        let file = folder.join("de_dust2.png");
+        let png = [b"\x89PNG".as_slice(), &[7; 64], &PNG_END].concat();
+
+        std::fs::write(&file, &png[..png.len() / 2]).expect("the temp folder is writable");
+        assert_eq!(
+            whole_png(&file),
+            None,
+            "half a PNG is not kept as the map's radar"
+        );
+
+        write_whole(&file, &png).expect("the temp folder is writable");
+        assert_eq!(
+            whole_png(&file),
+            Some(png),
+            "a PNG written whole is the map's radar"
+        );
+        assert!(
+            !file.with_extension("new").exists(),
+            "nothing is left beside the radar once it is in place"
+        );
+        let _ = std::fs::remove_dir_all(&folder);
     }
 }

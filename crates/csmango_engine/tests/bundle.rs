@@ -1,6 +1,6 @@
 use csmango_engine::{
-    DriverBuild, GameBuild, MatchId, RuleStamp, TableEntry, Today, decode_stamp, is_current,
-    manifest_from_json, manifest_json, new_manifest,
+    DriverBuild, GameBuild, MatchId, Problem, RuleStamp, TableEntry, Today, decode_stamp,
+    is_current, manifest_from_json, manifest_json, new_manifest,
 };
 
 const BUILD: DriverBuild = DriverBuild {
@@ -36,11 +36,12 @@ fn a_manifest_reads_back_as_it_was_written() {
         digest: "00ff".to_owned(),
     });
     let read = manifest_from_json(&manifest_json(&manifest));
-    assert_eq!(read, Some(manifest), "nothing is lost in the file");
+    assert_eq!(read, Ok(manifest), "nothing is lost in the file");
+    let broken = manifest_from_json("{ not json").map_err(|failure| failure.problem);
     assert_eq!(
-        manifest_from_json("{ not json"),
-        None,
-        "a broken file is no manifest"
+        broken,
+        Err(Problem::StoredMatchDamaged),
+        "a broken file is a damaged stored match"
     );
 }
 

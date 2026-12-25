@@ -1,16 +1,17 @@
 use crate::constants::TICKS_PER_SECOND;
-use crate::facts::{KILLS, TICKS};
+use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{
     EvidenceKind, Finding, Flag, Measure, evidence, evidence_against, seconds_measure,
     units_measure,
 };
 use crate::model::Death;
 use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::scoreboard::traded_within;
 use crate::table::TableSpec;
 
 pub(crate) struct UntradedDeath;
 
-static READS: [&TableSpec; 2] = [&KILLS, &TICKS];
+static READS: [&TableSpec; 4] = [&KILLS, &TICKS, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
     ThresholdSpec {
@@ -50,7 +51,7 @@ impl Rule for UntradedDeath {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[window, far] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let deaths = input.model.deaths.iter();
         deaths
@@ -62,10 +63,8 @@ impl Rule for UntradedDeath {
 fn untraded(death: &Death, window: f32, far: f32) -> Option<Finding> {
     let killer = death.killer?;
     let nearest = death.nearest_teammate?;
-    let window_ticks = f64::from(window) * TICKS_PER_SECOND;
-    let traded = death
-        .traded_after
-        .is_some_and(|ticks| f64::from(ticks) <= window_ticks);
+    let window_ticks = (f64::from(window) * TICKS_PER_SECOND) as i32;
+    let traded = traded_within(death.traded_after, window_ticks);
     if traded || death.after_the_end {
         return None;
     }

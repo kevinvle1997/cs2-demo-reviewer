@@ -11,10 +11,10 @@ use crate::index::MatchRow;
 use crate::judgment::{Judgments, SetAside};
 use crate::maps::{map_title, place_title};
 use crate::types::{MatchId, Side, SteamId};
-use crate::words::{Message, Words};
+use crate::words::{Message, Words, matches_text};
 
 /// How many of the user's newest matches a habit is looked for in.
-pub const HABIT_MATCHES: usize = 20;
+const HABIT_MATCHES: usize = 20;
 /// A habit is this many flags of one kind at one spot...
 const HABIT_TIMES: u32 = 3;
 /// ...in at least this many matches, so that one bad match is not a habit.
@@ -151,7 +151,6 @@ fn watches(plan: &FocusPlan, mark: &FlagMark) -> bool {
             .is_none_or(|spot| spot.side == mark.side && spot.place == mark.place)
 }
 
-/// How many counted flags the focus watches in each match.
 fn watched_per_match(flags: &MyFlags<'_>, plan: &FocusPlan) -> HashMap<MatchId, usize> {
     let mut watched: HashMap<MatchId, usize> = HashMap::new();
     for mark in flags.counted().filter(|mark| watches(plan, mark)) {
@@ -222,7 +221,6 @@ pub fn focus_progress(flags: &MyFlags<'_>, focus: &Focus) -> Option<FocusProgres
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FocusSuggestion {
     pub plan: FocusPlan,
-    /// Why this one, in a sentence.
     pub why: String,
 }
 
@@ -233,11 +231,11 @@ fn plain(key: String, words: &Words) -> String {
     })
 }
 
-fn flag_title(flag: Flag, words: &Words) -> String {
+pub fn flag_title(flag: Flag, words: &Words) -> String {
     plain(format!("flag_{}", flag_key(flag)), words)
 }
 
-pub fn side_name(side: Side) -> &'static str {
+fn side_name(side: Side) -> &'static str {
     match side {
         Side::T => "T side",
         Side::Ct => "CT side",
@@ -270,12 +268,7 @@ pub fn focus_plan_for(flag: Flag, spot: Option<FocusSpot>, words: &Words) -> Foc
 }
 
 fn times_text(times: u32, matches: u16) -> String {
-    let in_matches = if matches == 1 {
-        "1 match".to_owned()
-    } else {
-        format!("{matches} matches")
-    };
-    format!("{times} times in {in_matches}")
+    format!("{times} times in {}", matches_text(usize::from(matches)))
 }
 
 /// The kind of flag the user has most in their newest matches, with how

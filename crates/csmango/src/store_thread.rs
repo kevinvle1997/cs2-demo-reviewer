@@ -7,14 +7,14 @@ mod tuning;
 mod user_data;
 mod watch;
 
-pub(crate) use recording::RecorderShown;
+pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
 use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
@@ -28,18 +28,17 @@ use csmango_engine::{
     IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver, LogEvent,
     MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, Problem, RadarImage,
     RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId, StoreDrivers,
-    TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, UnixMillis, change_kept,
-    problem_message, read_kept, read_settings, times_measured, words_in,
+    TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, change_kept, problem_message,
+    read_kept, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
-use csmango_feature_habits::kept_marks;
 use csmango_feature_import::jobs_at_start;
 use csmango_feature_library::ListMatchesController;
-use csmango_feature_replay::{OpenMatchController, Opened, load_round};
+use csmango_feature_replay::{OpenMatchController, Opened};
 use csmango_feature_review::{JudgeRequest, judge};
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
-use crate::log_file::append_log;
+use crate::log_file::{append_log, now};
 use crate::perf_watch::TIMES_SUMMED_EVERY;
 use tuning::CatchUp;
 
@@ -218,11 +217,14 @@ struct Store {
     started: Instant,
     tuning: Tuning,
     me: Option<SteamId>,
+    /// The settings did not read and the user was told: the clock's ticks
+    /// skip their work without saying it every 30 seconds.
+    settings_unread_said: bool,
     catch_up: CatchUp,
     times: StoreTimes,
     work: Sender<StoreMessage>,
     told: UnboundedSender<StoreEvent>,
-    _instance: InstanceLock,
+    instance: InstanceLock,
 }
 
 /// The user's own files, each read and written whole.
@@ -259,6 +261,9 @@ struct Activity {
     listed: Vec<FileSeen>,
     watched: Vec<PathBuf>,
     game_replays: Option<PathBuf>,
+    // The look repeats every 30 s, so a folder that can't be listed is said
+    // once, not every time.
+    unlisted_said: Vec<String>,
     /// The imports that ended since the app started, newest first.
     recent: VecDeque<Ended>,
 }
@@ -363,6 +368,7 @@ impl Store {
             started: Instant::now(),
             tuning: Tuning::default(),
             me: None,
+            settings_unread_said: false,
             catch_up: CatchUp::default(),
             times: StoreTimes {
                 tally: TimeTally::default(),
@@ -370,13 +376,16 @@ impl Store {
             },
             work,
             told,
-            _instance: instance,
+            instance,
         })
     }
 
     fn run(&mut self, work: &Receiver<StoreMessage>) {
         // A recording left by a run that ended midway is never finished.
         let _ = std::fs::remove_dir_all(self.data_folder.join(RECORDING_FOLDER));
+        if !self.instance.is_held() {
+            self.say(&Problem::InstanceNotLocked);
+        }
         // The list shows what the index holds at once; the window's ask
         // to list the matches then brings the index in line with the
         // library, which lists every bundle folder.
@@ -387,9 +396,8 @@ impl Store {
             Ok(_) => self.tell_imports(),
             Err(problem) => self.say(&problem),
         }
-        match read_settings(self.files.settings.as_ref()) {
-            Ok(settings) => self.settings_changed(settings),
-            Err(problem) => self.say(&problem),
+        if let Some(settings) = self.settings_or_say() {
+            self.settings_changed(settings);
         }
         match read_kept::<Judgments>(self.files.judgments.as_ref()) {
             Ok(judgments) => self.tell(StoreEvent::Judgments(judgments)),
@@ -478,27 +486,24 @@ impl Store {
                     self.say(&Problem::from(error));
                 }
             }
-            StoreRequest::LoadRound(request) => match load_round(request, self.store()) {
+            StoreRequest::LoadRound(request) => match stored_round(request, self.store()) {
                 Ok(ticks) => self.tell(StoreEvent::Round {
                     request,
                     ticks: Box::new(ticks),
                 }),
-                Err(problem) => {
+                Err(failed) => {
                     self.tell(StoreEvent::RoundNotRead(request));
-                    self.say(&problem);
+                    self.say(&Problem::from(failed));
                 }
             },
         }
     }
 
     fn judge(&self, request: &JudgeRequest) {
-        match change_kept(self.files.judgments.as_ref(), |judgments| {
+        let judgments = change_kept(self.files.judgments.as_ref(), |judgments| {
             judge(judgments, request);
-        }) {
-            Ok(judgments) => self.tell(StoreEvent::Judgments(judgments)),
-            Err(problem) => self.say(&problem),
-        }
-        self.back_up();
+        });
+        self.tell_changed(judgments, StoreEvent::Judgments);
     }
 
     fn store(&self) -> StoreDrivers<'_> {
@@ -578,7 +583,7 @@ impl Store {
         let Some(me) = self.me else {
             return self.tell(StoreEvent::Marks(Vec::new()));
         };
-        match kept_marks(self.index.as_ref(), me) {
+        match self.index.marks_of(me).map_err(Problem::from) {
             Ok(marks) => self.tell(StoreEvent::Marks(marks)),
             Err(problem) => self.say(&problem),
         }
@@ -605,11 +610,4 @@ fn recorder_places(settings: &Settings, data_folder: &Path) -> RecorderPlaces {
 
 pub(crate) fn sentence(problem: &Problem) -> String {
     words_in(Language::English).sentence(&problem_message(problem))
-}
-
-fn now() -> UnixMillis {
-    let since_1970 = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default();
-    UnixMillis(u64::try_from(since_1970.as_millis()).unwrap_or(u64::MAX))
 }

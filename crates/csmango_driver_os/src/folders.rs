@@ -1,6 +1,7 @@
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, UNIX_EPOCH};
 
 use csmango_engine::{DriverError, FileSeen, FolderDriver, Reason};
 
@@ -22,10 +23,12 @@ struct SystemFolders {
 
 impl FolderDriver for SystemFolders {
     fn files_in(&self, folder: &Path) -> Result<Vec<FileSeen>, DriverError> {
-        let entries = fs::read_dir(folder).map_err(|error| DriverError {
+        let listed: io::Result<Vec<Option<FileSeen>>> =
+            fs::read_dir(folder).and_then(|entries| entries.map(|entry| seen(&entry?)).collect());
+        let listed = listed.map_err(|error| DriverError {
             reason: Reason::LibraryReadFailed(format!("listing {}: {error}", folder.display())),
         })?;
-        Ok(entries.filter_map(Result::ok).filter_map(seen).collect())
+        Ok(listed.into_iter().flatten().collect())
     }
 
     fn game_replays(&self) -> Option<PathBuf> {
@@ -43,15 +46,19 @@ impl FolderDriver for SystemFolders {
     }
 }
 
-fn seen(entry: fs::DirEntry) -> Option<FileSeen> {
-    let facts = entry.metadata().ok()?;
+fn seen(entry: &fs::DirEntry) -> io::Result<Option<FileSeen>> {
+    let facts = entry.metadata()?;
     if !facts.is_file() {
-        return None;
+        return Ok(None);
     }
-    let changed = facts.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
-    Some(FileSeen {
+    // A file dated before 1970 counts as changed then.
+    let changed = facts
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or(Duration::ZERO);
+    Ok(Some(FileSeen {
         path: entry.path(),
         size: facts.len(),
         changed_ms: u64::try_from(changed.as_millis()).unwrap_or(u64::MAX),
-    })
+    }))
 }

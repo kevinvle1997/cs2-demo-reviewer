@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use csmango_engine::{
     Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind,
     Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
-    evidence_key, flag_key, match_model, metric_key, words_in,
+    UNTUNED, evidence_key, flag_key, match_model, metric_key, rule_limits, words_in,
 };
 use strum::IntoEnumIterator;
 
@@ -353,12 +353,7 @@ fn every_scenario_is_flagged_as_its_rule_should_flag_it() {
             model: &model,
         };
         let rule = rule_named(scenario.rule);
-        let limits: Vec<f32> = rule
-            .spec()
-            .thresholds
-            .iter()
-            .map(|spec| spec.default)
-            .collect();
+        let limits = rule_limits(rule, &UNTUNED);
         let found: Vec<Flag> = rule
             .run(&input, &limits)
             .iter()
@@ -462,6 +457,18 @@ fn every_flag_is_raised_by_exactly_one_rule() {
             .iter()
             .filter(|rule| rule.spec().flags.contains(&flag));
         assert_eq!(raisers.count(), 1, "{flag:?} belongs to one rule");
+    }
+}
+
+#[test]
+fn every_flag_and_kind_of_evidence_is_saved_under_the_key_the_findings_table_uses() {
+    for flag in Flag::iter() {
+        let saved = serde_json::to_value(flag).expect("a flag saves as text");
+        assert_eq!(saved, flag_key(flag), "{flag:?} saves under its key");
+    }
+    for kind in EvidenceKind::iter() {
+        let saved = serde_json::to_value(kind).expect("a kind of evidence saves as text");
+        assert_eq!(saved, evidence_key(kind), "{kind:?} saves under its key");
     }
 }
 

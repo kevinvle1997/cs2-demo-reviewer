@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, Column, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DemoPacking, DriverBuild,
-    DriverError, FileFacts, FileSeen, FlagMark, Groups, ImportDrivers, ImportOutcome, IndexDriver,
-    JobId, JobRow, LibraryDriver, MatchId, MatchRow, Problem, Reason, RowGroup, SettingsDriver,
-    SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite, UNTUNED, import_demo,
+    Bytes, Column, DecodedDemo, DemoPacking, DriverError, FileFacts, FileSeen, FlagMark, Groups,
+    ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver, MatchAsk, MatchId,
+    MatchRow, OpenMatch, Problem, Reason, RowGroup, SettingsDriver, SteamId, StoreDrivers,
+    StoredDemo, TableDriver, TableRead, TableWrite, Tuning, UNTUNED, import_demo, open_match,
     packing_of,
 };
 
@@ -159,32 +159,6 @@ fn inverted_if_flags(column: Column) -> Column {
     }
 }
 
-pub(crate) struct BuiltBy {
-    pub(crate) demo: Scripted,
-    pub(crate) driver_version: &'static str,
-}
-
-impl DemoDriver for BuiltBy {
-    fn build(&self) -> DriverBuild {
-        DriverBuild {
-            driver_version: self.driver_version,
-            parser_commit: "test",
-        }
-    }
-
-    fn header(&self, demo: &[u8]) -> Result<DemoHeader, DriverError> {
-        self.demo.header(demo)
-    }
-
-    fn outline(&self, demo: &[u8]) -> Result<DemoOutline, DriverError> {
-        self.demo.outline(demo)
-    }
-
-    fn decode(&self, demo: &[u8]) -> Result<DecodedDemo, DriverError> {
-        self.demo.decode(demo)
-    }
-}
-
 pub(crate) const DEMO: &[u8] = b"a demo";
 
 pub(crate) fn import(
@@ -199,10 +173,7 @@ pub(crate) fn import_of(
     demo: DecodedDemo,
     driver_version: &'static str,
 ) -> Result<ImportOutcome, Problem> {
-    let driver = BuiltBy {
-        demo: Scripted(demo),
-        driver_version,
-    };
+    let driver = Scripted(demo, driver_version);
     let drivers = ImportDrivers {
         demo: &driver,
         store: drivers_of(store),
@@ -224,6 +195,21 @@ pub(crate) fn drivers_of(store: &MemoryStore) -> StoreDrivers<'_> {
 
 pub(crate) fn match_id(store: &MemoryStore) -> MatchId {
     store.match_id(DEMO)
+}
+
+pub(crate) fn open_imported(store: &MemoryStore, tuning: &Tuning) -> OpenMatch {
+    let ask = MatchAsk {
+        match_id: match_id(store),
+        tuning,
+    };
+    open_match(ask, drivers_of(store)).expect("the match is stored")
+}
+
+/// Fixture 1, imported into a fresh store and opened untuned.
+pub(crate) fn opened() -> OpenMatch {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    open_imported(&store, &UNTUNED)
 }
 
 #[derive(Default)]

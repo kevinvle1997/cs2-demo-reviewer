@@ -4,14 +4,13 @@ use std::time::Instant;
 
 use csmango_driver_os::open_worker_driver;
 use csmango_engine::{
-    IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, Settings, SettingsChange,
-    change_settings, stale_in_index, stored_match, todays_analysis,
+    IndexRequest, JobRow, JobState, LogEvent, MatchId, Problem, RULES, Settings, SettingsChange,
+    change_settings, read_settings, run_rules, stale_in_index, stored_match, todays_analysis,
 };
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
-use csmango_feature_review::retuned;
 
-use super::imports::{PlacesForWorker, worker_program};
+use super::imports::{PlacesForWorker, failure_of, worker_program};
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
 use crate::log_file::append_log;
 
@@ -45,14 +44,7 @@ impl CatchUp {
 
     fn finished(&mut self, job: &JobRow) {
         let ended = self.running.take();
-        let failed = match job.state {
-            JobState::Failed { .. } => ended,
-            JobState::Queued
-            | JobState::Running { .. }
-            | JobState::Done { .. }
-            | JobState::Waiting { .. } => None,
-        };
-        self.failed.extend(failed);
+        self.failed.extend(failure_of(job).and(ended));
         self.shown = CatchUpShown {
             left: self.shown.left.saturating_sub(1),
             stage: None,
@@ -73,6 +65,18 @@ impl Store {
         if me_changed {
             self.tell_marks();
         }
+    }
+
+    /// The settings, or None when they do not read. The user is told once,
+    /// and again only after they have read in between.
+    pub(super) fn settings_or_say(&mut self) -> Option<Settings> {
+        let read = read_settings(self.files.settings.as_ref());
+        let newly_unread = read.is_err() && !self.settings_unread_said;
+        self.settings_unread_said = read.is_err();
+        if newly_unread {
+            self.say(&Problem::SettingsNotRead);
+        }
+        read.ok()
     }
 
     pub(super) fn change_settings(&mut self, change: SettingsChange) {
@@ -97,10 +101,8 @@ impl Store {
                 Err(failed) => return self.say(&failed.problem),
             }
         }
-        let Some(facts) = &self.open.facts else {
-            return;
-        };
-        let run = retuned(facts, &self.tuning);
+        let facts = self.open.facts.as_ref().expect("the facts were just read");
+        let run = run_rules(RULES, facts, &self.tuning);
         self.tell(StoreEvent::RetunedFindings(Box::new(RetunedFindings {
             match_id,
             findings: run.findings,
@@ -152,35 +154,20 @@ impl Store {
         self.job.running = false;
         self.catch_up.finished(job);
         let ran_ms = u32::try_from(self.job.started.elapsed().as_millis()).unwrap_or(u32::MAX);
-        let problem = match &job.state {
-            JobState::Failed { problem } => Some(problem.clone()),
-            JobState::Queued
-            | JobState::Running { .. }
-            | JobState::Done { .. }
-            | JobState::Waiting { .. } => None,
-        };
+        let problem = failure_of(job);
         append_log(
             &self.data_folder,
-            &LogEvent::CatchUpEnded {
-                ran_ms,
-                problem: problem.clone(),
-            },
+            &LogEvent::CatchUpEnded { ran_ms, problem },
         );
-        match (problem, job.state.clone()) {
-            (Some(problem), _) => self.say(&problem),
-            (None, JobState::Done { match_id }) => self.match_caught_up(match_id),
-            (
-                None,
-                JobState::Queued
-                | JobState::Running { .. }
-                | JobState::Failed { .. }
-                | JobState::Waiting { .. },
-            ) => {}
+        match &job.state {
+            JobState::Failed { problem } => self.say(problem),
+            JobState::Done { match_id } => self.tell_listed(*match_id),
+            JobState::Queued | JobState::Running { .. } | JobState::Waiting { .. } => {}
         }
         self.start_a_job_if_none_runs();
     }
 
-    fn match_caught_up(&mut self, match_id: MatchId) {
+    pub(super) fn tell_listed(&mut self, match_id: MatchId) {
         let request = IndexRequest {
             match_id,
             now: now(),

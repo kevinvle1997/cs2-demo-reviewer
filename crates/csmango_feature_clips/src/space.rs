@@ -19,7 +19,6 @@ pub struct KeptClip {
     pub age: Duration,
 }
 
-/// Files to delete, and what they hold together.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ClipsToDelete {
     pub files: Vec<PathBuf>,

@@ -7,29 +7,22 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use common::store::{MemoryStore, drivers_of, import, match_id};
+use common::store::{MemoryStore, drivers_of, import, match_id, open_imported, opened};
 use csmango_engine::{
-    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, FightEnd, MatchAsk, Peek,
-    PeekFight, PeekKind, PeekOutcome, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
-    RecordingJob, Settings, SteamId, Tick, UNTUNED, WatchRequest, open_match,
+    AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, FightEnd, Peek, PeekFight,
+    PeekKind, PeekOutcome, PlayerSlot, Problem, RecorderDriver, RecorderFacts, RecordingJob,
+    Settings, SteamId, TICKS_PER_SECOND, Tick, UNTUNED, WatchRequest,
 };
 use csmango_feature_clips::{
     ClipLineKind, MatchClips, PlanClipsController, RecordClipsController, RecordRequest,
-    WatchClipController, WatchInGame, clip_lines, clip_state, clips_summary, line_state, peek_rows,
-    plan_request, recorded_sentence, unpacked_demo,
+    WatchClipController, WatchInGame, clip_lines, peek_rows, plan_request, recorded_sentence,
+    unpacked_demo,
 };
 
 fn clips_of(steam_id: u64) -> MatchClips {
     let store = MemoryStore::default();
     import(&store, "1").expect("the demo is sound");
-    let open = open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    )
-    .expect("the match is stored");
+    let open = open_imported(&store, &UNTUNED);
     let settings = Settings {
         my_steam_id: Some(SteamId(steam_id)),
         ..Settings::default()
@@ -79,16 +72,7 @@ fn my_death_is_planned_as_two_clips_and_listed_as_one_line() {
 
 #[test]
 fn nothing_is_planned_until_i_say_who_i_am_or_when_i_did_not_play() {
-    let store = MemoryStore::default();
-    import(&store, "1").expect("the demo is sound");
-    let open = open_match(
-        MatchAsk {
-            match_id: match_id(&store),
-            tuning: &UNTUNED,
-        },
-        drivers_of(&store),
-    )
-    .expect("the match is stored");
+    let open = opened();
     assert_eq!(
         plan_request(&open, &Settings::default()),
         None,
@@ -99,35 +83,6 @@ fn nothing_is_planned_until_i_say_who_i_am_or_when_i_did_not_play() {
         (stranger.subject, stranger.plan.clips.len()),
         (None, 0),
         "a match I did not play in has no clips of mine"
-    );
-}
-
-#[test]
-fn the_list_says_what_is_recorded_and_how_much_there_is() {
-    let clips = clips_of(3);
-    let kept = [Some(3 * 1024 * 1024), None];
-    let summary = clips_summary(&clips, &kept);
-    assert!(
-        summary.starts_with("1 of 2 clips, "),
-        "one file of the two is there: {summary}"
-    );
-    assert_eq!(
-        clip_state(kept[0]),
-        "recorded, 3.0 MB",
-        "a file's size in megabytes"
-    );
-    assert_eq!(clip_state(kept[1]), "not recorded", "no file yet");
-    let line = &clip_lines(&clips)[0];
-    let length = &line.length;
-    assert_eq!(
-        line_state(line, &[None, None]),
-        format!("{length}, not recorded"),
-        "a moment with no file says so once"
-    );
-    assert_eq!(
-        line_state(line, &kept),
-        format!("{length}. Mine: recorded, 3.0 MB. Killer's: not recorded"),
-        "once one is there, each view says where it stands"
     );
 }
 
@@ -142,7 +97,7 @@ fn peek_clips() -> MatchClips {
 }
 
 #[test]
-fn a_peek_line_names_who_it_was_against_and_calls_the_second_view_theirs() {
+fn a_peek_line_names_who_it_was_against_and_nobody_as_the_killer() {
     let clips = peek_clips();
     let line = &clip_lines(&clips)[0];
     assert_eq!(
@@ -150,12 +105,6 @@ fn a_peek_line_names_who_it_was_against_and_calls_the_second_view_theirs() {
         "a peek is not a death, so nobody is called the killer"
     );
     assert_eq!(line.kind, ClipLineKind::Peek, "the line is about a peek");
-    let length = &line.length;
-    assert_eq!(
-        line_state(line, &[Some(3 * 1024 * 1024), None]),
-        format!("{length}. Mine: recorded, 3.0 MB. Theirs: not recorded"),
-        "the opponent's view is theirs, not the killer's"
-    );
 }
 
 /// A peek of mine in the round of my death's clip, at the tick given or
@@ -164,7 +113,7 @@ fn my_peek(clips: &MatchClips, kind: PeekKind, start: Option<Tick>) -> Peek {
     let round = clips.plan.clips[0].round;
     let live = clips.rounds.iter().find(|fact| fact.number == round);
     let freeze_end = live.expect("the round is known").freeze_end;
-    let start = start.unwrap_or(Tick(freeze_end.0 + 2 * 64));
+    let start = start.unwrap_or(Tick(freeze_end.0 + (2.0 * TICKS_PER_SECOND) as i32));
     Peek {
         round,
         player: clips.subject.expect("I am in the match"),
@@ -432,6 +381,23 @@ fn a_skipped_clip_is_said_with_its_reason() {
         recorded_sentence(&takes),
         "Recorded 1 of 2 clips. 1 skipped: player name not supported.",
         "a name the game cannot be given is not a silent gap"
+    );
+}
+
+#[test]
+fn a_clip_kept_unwidened_or_not_kept_at_all_is_said_and_not_called_missing() {
+    let takes = [
+        ClipOutcome::Recorded { bytes: 1 },
+        ClipOutcome::NotFilled { bytes: 1 },
+        ClipOutcome::NotReplaced,
+        ClipOutcome::Missing,
+    ];
+    assert_eq!(
+        recorded_sentence(&takes),
+        "Recorded 2 of 4 clips. 1 not widened: FFmpeg couldn't fill them. 1 missing. \
+         1 recorded but not kept: the old clip couldn't be replaced. Is it open in another \
+         program?",
+        "each take that was not plainly recorded says what happened to it"
     );
 }
 

@@ -1,3 +1,4 @@
+use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
 
 use crate::keys::{SHEET_SCOPES, SHORTCUTS, Scope, key_label, scope_name};
@@ -11,10 +12,7 @@ fn scope_keys(scope: Scope, cx: &App) -> Div {
         .iter()
         .filter(|shortcut| shortcut.scope == scope)
         .map(|shortcut| {
-            let keys = shortcut
-                .keys
-                .iter()
-                .map(|keys| style::key_cap(key_label(keys)));
+            let keys = shortcut.keys.iter().map(|keys| Kbd::label(key_label(keys)));
             style::row()
                 .w_full()
                 .gap_2()

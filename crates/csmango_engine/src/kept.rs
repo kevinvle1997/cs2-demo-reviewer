@@ -13,8 +13,6 @@ pub fn read_kept<T: DeserializeOwned + Default>(file: &dyn SettingsDriver) -> Re
     })
 }
 
-/// Reads the file, makes one change and writes it back, then hands over
-/// what the file now holds.
 pub fn change_kept<T: Serialize + DeserializeOwned + Default>(
     file: &dyn SettingsDriver,
     change: impl FnOnce(&mut T),

@@ -2,10 +2,9 @@ use std::sync::Arc;
 
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, Language, MatchId, MatchRow, MistakeCount, SteamId,
-    UpNext, Words, flag_rates, focus_plan_for, focus_progress, judged_in, map_title,
-    mistakes_by_kind, my_record, recurring_habits, short_day, up_next, usual_rate, words_in,
+    UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress, judged_in, map_title,
+    mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
 };
-use csmango_feature_review::flag_title;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
     AnyElement, App, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement,
@@ -15,7 +14,7 @@ use gpui_kit::{
 
 use super::{Library, Screen, Workspace};
 use crate::panels::focus::{habit_line, progress_words};
-use crate::panels::library::{Reviewed, result, reviewed};
+use crate::panels::library::{added_on, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -46,6 +45,8 @@ struct Board<'a> {
     mistakes: Vec<MistakeCount>,
     habits: Vec<Habit>,
     progress: Option<FocusProgress>,
+    /// Read once a draw: reading the words parses the whole file.
+    words: Words,
 }
 
 impl<'a> Board<'a> {
@@ -72,6 +73,7 @@ impl<'a> Board<'a> {
             mistakes,
             habits,
             progress,
+            words: words_in(Language::English),
         }
     }
 }
@@ -127,9 +129,7 @@ impl Workspace {
         let Some(next) = up_next(board.rows, board.me, judgments) else {
             return tile.child(caught_up(cx));
         };
-        let Some(row) = board.rows.get(next.row) else {
-            return tile;
-        };
+        let row = &board.rows[next.row];
         let art = library.list.read(cx).map_art(&row.map);
         let result = match row.line_of(board.me) {
             Some(line) => result(row, line, cx),
@@ -229,14 +229,14 @@ impl Workspace {
         if board.habits.is_empty() {
             return None;
         }
-        let words = words_in(Language::English);
+        let words = &board.words;
         let rows = board
             .habits
             .iter()
             .take(HABITS_SHOWN)
             .enumerate()
             .map(|(at, habit)| {
-                let plan = focus_plan_for(habit.flag, Some(habit.spot.clone()), &words);
+                let plan = focus_plan_for(habit.flag, Some(habit.spot.clone()), words);
                 let focus = library.focus.clone();
                 let id = gpui_kit::SharedString::from(format!("home-habit-{at}"));
                 let work_on = style::small(style::ghost_button(id, "Work on this")).on_click(
@@ -246,7 +246,7 @@ impl Workspace {
                         workspace.show_screen(Screen::Focus, cx);
                     }),
                 );
-                habit_line(habit, &words, cx).child(work_on)
+                habit_line(habit, words, cx).child(work_on)
             });
         Some(
             tile(cx)
@@ -313,7 +313,7 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
     style::note(
         format!(
             "{}: your mistake {count} {times} in your last {} matches.",
-            flag_title(flag, &words_in(Language::English)),
+            flag_title(flag, &board.words),
             board.rates.len()
         ),
         cx,
@@ -368,13 +368,7 @@ fn how_it_went(
     let (result, progress) = match row.line_of(me) {
         Some(line) => (
             result(row, line, cx),
-            reviewed(
-                Reviewed {
-                    judged: judged_in(judgments, row.match_id, line),
-                    flags: line.flags,
-                },
-                cx,
-            ),
+            reviewed(judged_in(judgments, row.match_id, line), line.flags, cx),
         ),
         None => (style::score(row.score.team_a, row.score.team_b, cx), div()),
     };
@@ -384,7 +378,7 @@ fn how_it_went(
         .items_center()
         .child(result)
         .child(
-            style::note(short_day(row.added), cx)
+            style::note(added_on(row), cx)
                 .text_size(style::CAPTION)
                 .flex_1(),
         )
@@ -440,7 +434,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
                 div()
                     .text_size(style::CAPTION)
                     .text_color(style::stage_quiet_color())
-                    .child(short_day(row.added)),
+                    .child(added_on(row)),
             ),
         )
         .child(
@@ -450,7 +444,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
 }
 
 fn up_next_words(next: UpNext, row: &MatchRow) -> String {
-    let day = short_day(row.added);
+    let day = added_on(row);
     match next.flags_left {
         Some(1) => format!("{day} · 1 flag"),
         Some(left) => format!("{day} · {left} flags"),
@@ -642,7 +636,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
             cx,
         ));
     };
-    let words = words_in(Language::English);
+    let words = &board.words;
     let lines = board
         .mistakes
         .iter()
@@ -658,7 +652,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
                 Some(flag) => counted.flag == flag,
                 None => place == 0,
             };
-            kind_line(counted, &words, share, marked, cx)
+            kind_line(counted, words, share, marked, cx)
         });
     tile.child(label).children(lines)
 }

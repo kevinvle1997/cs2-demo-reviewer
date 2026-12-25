@@ -1,11 +1,11 @@
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ClipOutcome, ClipSettings, LibraryDriver, MatchId, Problem, RecorderDriver, RecordingJob,
-    Reply, Tick, WatchRequest, record_clips, recorder_ready,
+    ClipOutcome, ClipSettings, Language, LibraryDriver, MatchId, Message, Problem, RecorderDriver,
+    RecordingJob, Reply, Tick, WatchRequest, Words, record_clips, recorder_ready, words_in,
 };
 
-use crate::lines::tally;
 use crate::plan::MatchClips;
 
 pub fn unpacked_demo(
@@ -15,7 +15,7 @@ pub fn unpacked_demo(
 ) -> Result<PathBuf, Problem> {
     // The game is given a short name: the match's first sixteen digits.
     let hex = match_id.hex();
-    let name = format!("{}.dem", hex.get(..16).unwrap_or(&hex));
+    let name = format!("{}.dem", &hex[..16]);
     let demo = work_folder.join(name);
     library.unpack_demo(match_id, &demo)?;
     Ok(demo)
@@ -51,16 +51,66 @@ impl RecordClipsController<'_> {
     }
 }
 
+#[derive(Default)]
+struct TakeCounts {
+    recorded: usize,
+    not_filled: usize,
+    missing: usize,
+    not_replaced: usize,
+    skipped: usize,
+}
+
+impl TakeCounts {
+    fn of(takes: &[ClipOutcome]) -> Self {
+        let mut counts = Self::default();
+        for take in takes {
+            counts.count(*take);
+        }
+        counts
+    }
+
+    fn count(&mut self, take: ClipOutcome) {
+        match take {
+            ClipOutcome::Recorded { .. } => self.recorded += 1,
+            ClipOutcome::NotFilled { .. } => {
+                self.recorded += 1;
+                self.not_filled += 1;
+            }
+            ClipOutcome::Missing => self.missing += 1,
+            ClipOutcome::NotReplaced => self.not_replaced += 1,
+            ClipOutcome::Skipped => self.skipped += 1,
+        }
+    }
+}
+
 pub fn recorded_sentence(takes: &[ClipOutcome]) -> String {
-    let (recorded, missing, skipped) = tally(takes);
-    let mut said = format!("Recorded {recorded} of {} clips.", takes.len());
-    if missing > 0 {
-        said += &format!(" {missing} missing.");
+    let words = words_in(Language::English);
+    let counts = TakeCounts::of(takes);
+    let recorded = Message {
+        key: "clips_recorded".to_owned(),
+        facts: BTreeMap::from([
+            ("recorded".to_owned(), counts.recorded.to_string()),
+            ("planned".to_owned(), takes.len().to_string()),
+        ]),
+    };
+    let said = [
+        Some(words.sentence(&recorded)),
+        counted(&words, "clips_not_filled", counts.not_filled),
+        counted(&words, "clips_missing", counts.missing),
+        counted(&words, "clips_not_replaced", counts.not_replaced),
+        counted(&words, "clips_skipped", counts.skipped),
+    ];
+    said.into_iter().flatten().collect::<Vec<_>>().join(" ")
+}
+
+fn counted(words: &Words, key: &str, count: usize) -> Option<String> {
+    if count == 0 {
+        return None;
     }
-    if skipped > 0 {
-        said += &format!(" {skipped} skipped: player name not supported.");
-    }
-    said
+    Some(words.sentence(&Message {
+        key: key.to_owned(),
+        facts: BTreeMap::from([("count".to_owned(), count.to_string())]),
+    }))
 }
 
 #[derive(Clone, Debug, PartialEq)]

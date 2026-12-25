@@ -99,3 +99,10 @@ impl<T> Reply<T> {
         }
     }
 }
+
+pub(crate) fn matches_text(count: usize) -> String {
+    if count == 1 {
+        return "1 match".to_owned();
+    }
+    format!("{count} matches")
+}

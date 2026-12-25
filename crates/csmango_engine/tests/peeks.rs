@@ -4,9 +4,9 @@
 use csmango_engine::{
     Aim, DecodedDemo, DecodedEvents, DecodedPlayer, DemoHeader, Engagement, FightEnd, Fighter,
     GameBuild, MatchFacts, MetricKind, PeekKind, PeekLimits, PeekMeasure, PeekOutcome, PlayerPeeks,
-    PlayerSlot, Presence, ProjectileSamples, RULES, RoundEventKind, Shot, Side, SteamId, Tick,
-    TickSample, TickSamples, UNTUNED, WeaponClass, match_model, match_peeks, player_peeks,
-    run_rules,
+    PlayerSlot, Presence, ProjectileSamples, RULES, RoundEventKind, RuleInput, Shot, Side, SteamId,
+    Tick, TickSample, TickSamples, UNTUNED, WeaponClass, match_model, match_peeks, player_peeks,
+    rule_limits, run_rules,
 };
 
 mod common;
@@ -149,7 +149,11 @@ fn one_players_peeks_are_the_ones_the_match_has_for_them() {
         player: PlayerSlot(player),
         limits: LIMITS,
     };
-    assert_eq!(player_peeks(&facts, &model, of(0)), everyone);
+    assert_eq!(
+        player_peeks(&facts, &model, of(0)),
+        everyone,
+        "the one who moved has the match's one peek"
+    );
     assert_eq!(
         player_peeks(&facts, &model, of(1)),
         [],
@@ -163,14 +167,20 @@ fn out_and_straight_back_without_a_shot_is_a_jiggle() {
     let peeks = peeks_with(&jiggle, LIMITS);
     assert_eq!(peeks.len(), 1, "one peek: {peeks:?}");
     let peek = peeks[0].peek;
-    assert_eq!(peek.kind, PeekKind::Jiggle);
+    assert_eq!(peek.kind, PeekKind::Jiggle, "out and straight back");
     assert!(
         (peek.units - 37.5).abs() < 4.0,
         "it went out about 37 units, got {}",
         peek.units
     );
     assert_eq!(peek.player, PlayerSlot(0), "the one who moved peeked");
-    assert!(peek.start < peek.out && peek.out < peek.end, "{peek:?}");
+    assert!(
+        peek.start < peek.out && peek.out < peek.end,
+        "it starts, goes out and ends in that order: {peek:?}"
+    );
+    assert!(!peeks[0].shot_at, "nobody fired at it");
+    assert_eq!(peeks[0].fight, None, "so it began no fight");
+    assert_eq!(peeks[0].stopped, None, "no bullet, so nothing to say");
 }
 
 #[test]
@@ -179,27 +189,35 @@ fn a_jiggle_shaken_again_at_once_is_one_jiggle_peek_with_two_shakes() {
     let twice = moves(&[vec![still(40)], shake.to_vec(), shake.to_vec()].concat());
     let peeks = peeks_with(&twice, LIMITS);
     assert_eq!(peeks.len(), 1, "one jiggle peek: {peeks:?}");
-    assert_eq!(peeks[0].peek.kind, PeekKind::Jiggle);
+    assert_eq!(peeks[0].peek.kind, PeekKind::Jiggle, "it is a jiggle");
     assert_eq!(peeks[0].peek.shakes, 2, "shaken twice");
 }
 
 #[test]
 fn out_a_little_and_staying_out_is_a_tight_swing() {
     let tight = moves(&[still(40), out_a_little()]);
-    assert_eq!(kinds(&tight), [PeekKind::TightSwing]);
+    assert_eq!(
+        kinds(&tight),
+        [PeekKind::TightSwing],
+        "a little way out, held"
+    );
 }
 
 #[test]
 fn out_far_and_staying_out_is_a_wide_swing() {
     // Out at 220 for 30 ticks: 103 units.
     let wide = moves(&[still(40), moving(30, 220.0)]);
-    assert_eq!(kinds(&wide), [PeekKind::WideSwing]);
+    assert_eq!(kinds(&wide), [PeekKind::WideSwing], "far out, held");
 }
 
 #[test]
 fn far_out_and_straight_back_is_a_wide_swing_and_coming_back_no_new_peek() {
     let given_up = moves(&[still(40), moving(30, 220.0), moving(30, -220.0)]);
-    assert_eq!(kinds(&given_up), [PeekKind::WideSwing]);
+    assert_eq!(
+        kinds(&given_up),
+        [PeekKind::WideSwing],
+        "one wide swing, and coming back is not a second peek"
+    );
 }
 
 #[test]
@@ -326,23 +344,13 @@ fn a_swing_that_draws_fire_and_wins_its_fight_standing_still_says_so() {
     assert_eq!(
         peeks[0].fight.map(|fight| fight.end),
         Some(FightEnd::Won),
-        "and lost the fight"
+        "and won the fight"
     );
     assert_eq!(
         peeks[0].stopped,
         Some(true),
         "the first bullet left standing still"
     );
-}
-
-#[test]
-fn a_jiggle_nobody_answers_begins_no_fight() {
-    let jiggle = moves(&[still(40), out_a_little(), moving(12, -200.0)]);
-    let peeks = peeks_with(&jiggle, LIMITS);
-    assert_eq!(peeks.len(), 1);
-    assert!(!peeks[0].shot_at);
-    assert_eq!(peeks[0].fight, None);
-    assert_eq!(peeks[0].stopped, None, "no bullet, so nothing to say");
 }
 
 #[test]
@@ -373,4 +381,26 @@ fn the_peek_rule_counts_each_kind_for_the_player_and_flags_nothing() {
     for kind in [PeekKind::Jiggle, PeekKind::TightSwing, PeekKind::WideSwing] {
         assert_eq!(times(kind), Some((PlayerSlot(0), 1)), "one {kind:?}");
     }
+}
+
+#[test]
+fn the_peek_rule_measures_a_swing_and_only_the_kinds_it_declares() {
+    let facts = facts(&moves(&[still(40), moving(30, 220.0)]));
+    let model = match_model(&facts);
+    let input = RuleInput {
+        facts: &facts,
+        model: &model,
+    };
+    let rule = RULES
+        .iter()
+        .find(|rule| rule.spec().key == "peeks")
+        .expect("the peek rule is in the list");
+    let metrics = rule.measure(&input, &rule_limits(*rule, &UNTUNED));
+    assert!(!metrics.is_empty(), "a wide swing is measured");
+    assert!(
+        metrics
+            .iter()
+            .all(|metric| rule.spec().metrics.contains(&metric.kind)),
+        "the peek rule measures only what it declares: {metrics:?}"
+    );
 }

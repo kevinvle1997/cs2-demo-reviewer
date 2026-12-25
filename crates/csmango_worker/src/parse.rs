@@ -9,6 +9,7 @@ use csmango_engine::{
 };
 
 use crate::Console;
+use crate::import_report::millis;
 use crate::report;
 
 pub(crate) struct Summary {
@@ -82,7 +83,7 @@ pub(crate) fn read_demo(path: &Path) -> Result<(Vec<u8>, u32), Rejection> {
         .len();
     check_demo_size(Bytes(size)).map_err(|problem| rejected(problem, size))?;
     let demo = fs::read(path).map_err(|_| rejected(Problem::DemoUnreadable, size))?;
-    Ok((demo, millis_since(started)))
+    Ok((demo, millis(started.elapsed())))
 }
 
 type EnginePass<T> = fn(&[u8], &dyn DemoDriver) -> Result<T, Failed>;
@@ -94,9 +95,5 @@ fn timed_pass<T>(
 ) -> Result<(T, u32), Rejection> {
     let started = Instant::now();
     let read = pass(demo, driver).map_err(|failed| Rejection::of(failed, demo.len() as u64))?;
-    Ok((read, millis_since(started)))
-}
-
-fn millis_since(started: Instant) -> u32 {
-    u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX)
+    Ok((read, millis(started.elapsed())))
 }

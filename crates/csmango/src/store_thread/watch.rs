@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use csmango_driver_os::open_folder_driver;
 use csmango_engine::{
     Failure, JobId, JobRow, JobState, RunConditions, Settings, UnixMillis, after_failure,
-    read_settings, watched_folders,
+    watched_folders,
 };
 use csmango_feature_import::{TryAgainController, WatchController};
 
@@ -41,7 +41,7 @@ impl ActivityShown {
 
 impl Store {
     pub(super) fn watch_tick(&mut self) {
-        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
+        let Some(settings) = self.settings_or_say() else {
             return;
         };
         self.activity.game_running = self.recorder_facts(&settings).game_running;
@@ -63,6 +63,7 @@ impl Store {
         self.activity.watched = watched;
         match looked {
             Ok(reply) => {
+                self.say_new_sentences(reply.sentences);
                 self.activity.listed = reply.value.listed;
                 if !reply.value.queued.is_empty() {
                     self.tell_imports();
@@ -70,6 +71,17 @@ impl Store {
             }
             Err(problem) => self.say(&problem),
         }
+    }
+
+    fn say_new_sentences(&mut self, sentences: Vec<String>) {
+        let new: Vec<String> = sentences
+            .iter()
+            .filter(|said| !self.activity.unlisted_said.contains(said))
+            .cloned()
+            .collect();
+        new.into_iter()
+            .for_each(|said| self.tell(StoreEvent::Said(said)));
+        self.activity.unlisted_said = sentences;
     }
 
     pub(super) fn tell_activity(&self) {

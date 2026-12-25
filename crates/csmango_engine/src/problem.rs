@@ -40,21 +40,24 @@ pub enum Problem {
     SteamNotRunning,
     PackedDemoBroken,
     UpdaterNotStarted,
+    RecorderNotInstalled,
+    RecorderDownloadUnexpected,
+    SettingsNotRead,
+    AlreadyRecording,
+    InstanceNotLocked,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FailureClass {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FailureClass {
     Transient,
     NotReady,
     NeedsUser,
     Unsupported,
     Corrupt,
-    Expired,
     Bug,
 }
 
-pub fn failure_class(problem: &Problem) -> FailureClass {
+pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
     match problem {
         Problem::DemoUnreadable => FailureClass::NeedsUser,
         Problem::NotADemo => FailureClass::Corrupt,
@@ -86,5 +89,10 @@ pub fn failure_class(problem: &Problem) -> FailureClass {
         Problem::SteamNotRunning => FailureClass::NotReady,
         Problem::PackedDemoBroken => FailureClass::Corrupt,
         Problem::UpdaterNotStarted => FailureClass::NeedsUser,
+        Problem::RecorderNotInstalled => FailureClass::NeedsUser,
+        Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
+        Problem::SettingsNotRead => FailureClass::NeedsUser,
+        Problem::AlreadyRecording => FailureClass::NotReady,
+        Problem::InstanceNotLocked => FailureClass::Unsupported,
     }
 }

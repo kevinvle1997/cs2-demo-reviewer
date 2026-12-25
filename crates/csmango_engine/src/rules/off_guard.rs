@@ -1,7 +1,8 @@
-use crate::facts::{KILLS, NAMES, TICKS};
+use crate::facts::{KILLS, NAMES, PLAYERS, ROUNDS, TICKS};
 use crate::finding::{EvidenceKind, Finding, Flag, Measure, evidence};
 use crate::model::{Death, round_ticks};
 use crate::rule::{Rule, RuleInput, RuleSpec, death_finding};
+use crate::rules::unused_utility::grenade_named;
 use crate::table::TableSpec;
 use crate::types::Tick;
 
@@ -9,17 +10,7 @@ use crate::types::Tick;
 /// belong here too, but a demo does not say when a player reloads.
 pub(crate) struct OffGuard;
 
-static READS: [&TableSpec; 3] = [&KILLS, &TICKS, &NAMES];
-
-/// What the game shows in a player's hands for each grenade.
-const GRENADES_IN_HAND: [&str; 6] = [
-    "Flashbang",
-    "High Explosive Grenade",
-    "Smoke Grenade",
-    "Molotov",
-    "Incendiary Grenade",
-    "Decoy Grenade",
-];
+static READS: [&TableSpec; 5] = [&KILLS, &TICKS, &NAMES, &PLAYERS, &ROUNDS];
 
 static SPEC: RuleSpec = RuleSpec {
     key: "off_guard",
@@ -41,9 +32,7 @@ impl Rule for OffGuard {
             .filter(|death| death.killer.is_some() && !death.after_the_end)
             .filter_map(|death| {
                 let held = held_before(input, death)?;
-                GRENADES_IN_HAND
-                    .contains(&held)
-                    .then(|| finding(death, held))
+                grenade_named(held).is_some().then(|| finding(death, held))
             })
             .collect()
     }

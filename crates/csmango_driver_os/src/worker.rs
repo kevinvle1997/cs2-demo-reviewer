@@ -116,9 +116,6 @@ pub(crate) fn in_the_background(command: &mut Command) {
     }
 }
 
-#[cfg(not(any(windows, unix)))]
-pub(crate) fn in_the_background(_command: &mut Command) {}
-
 fn pass_lines_on(said: ChildStdout, send: &Sender<String>) {
     for line in BufReader::new(said).lines() {
         let Ok(line) = line else {

@@ -1,8 +1,7 @@
 name: CI
 
-# Pull requests and main only. A change that touches nothing but docs runs
-# nothing: Windows minutes on a private repo are billed at twice the rate.
-# macOS lives in macos.yml and only runs when started by hand.
+# Pull requests and main only. A change that touches nothing but docs has
+# nothing to build. macOS lives in macos.yml and only runs when started by hand.
 on:
   push:
     branches: [main]
@@ -106,6 +105,10 @@ jobs:
         run: cargo clippy --workspace --exclude csmango --all-targets -- -D warnings
       - name: Test
         run: cargo test --workspace --exclude csmango
+      - name: Install FFmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+      - name: Test against FFmpeg
+        run: cargo test -p csmango_driver_os --test tools -- --ignored
       - name: Cache fixture demos
         uses: actions/cache@v6
         with:

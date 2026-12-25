@@ -61,7 +61,9 @@ fn vdf_entries(vdf: &str) -> Vec<Entry> {
         let quoted: Vec<&str> = line.split('"').skip(1).step_by(2).collect();
         match quoted.as_slice() {
             [id] if is_steam_id(id) => entries.push(Entry {
-                steam_id: id.parse().unwrap_or_default(),
+                steam_id: id
+                    .parse()
+                    .expect("a Steam ID is 17 digits, which fit a u64"),
                 ..Entry::default()
             }),
             [key, value] => {
@@ -88,7 +90,7 @@ fn is_steam_id(text: &str) -> bool {
     text.len() == 17 && text.starts_with("7656") && text.bytes().all(|byte| byte.is_ascii_digit())
 }
 
-pub fn player_in_every_match(rows: &[MatchRow]) -> Option<SteamId> {
+fn player_in_every_match(rows: &[MatchRow]) -> Option<SteamId> {
     let (first, rest) = rows.split_first().filter(|(_, rest)| !rest.is_empty())?;
     let mut everywhere = first.lines.iter().map(|line| line.steam_id).filter(|id| {
         rest.iter()
@@ -125,15 +127,23 @@ mod tests {
     #[test]
     fn the_most_recent_account_wins_over_a_later_timestamp() {
         let account = signed_in_account(TWO_ACCOUNTS).expect("an account");
-        assert_eq!(account.steam_id, SteamId(76_561_198_000_000_002));
-        assert_eq!(account.name, "darkness01");
+        assert_eq!(
+            account.steam_id,
+            SteamId(76_561_198_000_000_002),
+            "the account marked most recent"
+        );
+        assert_eq!(account.name, "darkness01", "with its persona name");
     }
 
     #[test]
     fn without_most_recent_the_latest_timestamp_wins() {
         let vdf = TWO_ACCOUNTS.replace("\"MostRecent\"\t\t\"1\"", "\"MostRecent\"\t\t\"0\"");
         let account = signed_in_account(&vdf).expect("an account");
-        assert_eq!(account.steam_id, SteamId(76_561_198_000_000_001));
+        assert_eq!(
+            account.steam_id,
+            SteamId(76_561_198_000_000_001),
+            "the account with the later timestamp"
+        );
     }
 
     #[test]
@@ -143,20 +153,40 @@ mod tests {
             my_steam_id: Some(SteamId(1)),
             ..Settings::default()
         };
-        assert_eq!(guess_me(&chosen, account.as_ref(), &[]), None);
+        assert_eq!(
+            guess_me(&chosen, account.as_ref(), &[]),
+            None,
+            "a chosen Steam ID is not guessed over"
+        );
         let declined = Settings {
             me_guess_off: true,
             ..Settings::default()
         };
-        assert_eq!(guess_me(&declined, account.as_ref(), &[]), None);
+        assert_eq!(
+            guess_me(&declined, account.as_ref(), &[]),
+            None,
+            "a user who turned guessing off is not guessed"
+        );
         let guess = guess_me(&Settings::default(), account.as_ref(), &[]).expect("a guess");
-        assert_eq!(guess.found, MeFound::SteamSignIn);
-        assert_eq!(guess.name.as_deref(), Some("darkness01"));
+        assert_eq!(
+            guess.found,
+            MeFound::SteamSignIn,
+            "the guess comes from Steam's sign-in"
+        );
+        assert_eq!(
+            guess.name.as_deref(),
+            Some("darkness01"),
+            "under the signed-in name"
+        );
     }
 
     #[test]
     fn text_without_accounts_names_nobody() {
-        assert_eq!(signed_in_account(""), None);
-        assert_eq!(signed_in_account("\"users\"\n{\n}\n"), None);
+        assert_eq!(signed_in_account(""), None, "an empty file");
+        assert_eq!(
+            signed_in_account("\"users\"\n{\n}\n"),
+            None,
+            "a file with no accounts"
+        );
     }
 }

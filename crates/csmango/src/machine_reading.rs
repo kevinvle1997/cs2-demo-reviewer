@@ -32,7 +32,7 @@ pub(crate) fn start_machine_reading(cx: &mut App) -> Entity<MachineReading> {
 
 fn read_this_machine() -> MachineReading {
     let read = open_machine_driver()
-        .map_err(|_| Problem::Unexpected)
+        .map_err(Problem::from)
         .and_then(|driver| read_machine(driver.as_ref()).map_err(Problem::from));
     match read {
         Ok(machine) => {

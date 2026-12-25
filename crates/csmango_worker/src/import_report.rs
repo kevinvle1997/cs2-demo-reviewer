@@ -17,9 +17,10 @@ pub(crate) fn write_import(
     writeln!(out, "{}", file_name(path))?;
     writeln!(out, "  Match       {}", summary.imported.match_id.hex())?;
     match &summary.imported.outcome {
-        ImportOutcome::AlreadyCurrent => write_already_current(console, summary),
+        ImportOutcome::AlreadyCurrent => write_already_current(console),
         ImportOutcome::Stored(report) => write_stored(console, summary, report),
-    }
+    }?;
+    write_log(console.err, summary)
 }
 
 pub(crate) fn write_log(err: &mut dyn Write, summary: &ImportSummary) -> io::Result<()> {
@@ -32,15 +33,11 @@ pub(crate) fn write_log(err: &mut dyn Write, summary: &ImportSummary) -> io::Res
     write_log_line(err, now(), &event)
 }
 
-fn write_already_current(console: &mut Console<'_>, summary: &ImportSummary) -> io::Result<()> {
+fn write_already_current(console: &mut Console<'_>) -> io::Result<()> {
     writeln!(
         console.out,
         "  Already in the library, decoded by this build. Nothing was done."
-    )?;
-    let skipped = LogEvent::DemoAlreadyImported {
-        demo_bytes: summary.demo_bytes,
-    };
-    write_log_line(console.err, now(), &skipped)
+    )
 }
 
 fn write_stored(
@@ -75,12 +72,7 @@ fn write_stored(
         megabytes(report.bundle),
         share(report.bundle, demo)
     )?;
-    write_timings(*out, summary, report)?;
-    write_log_line(
-        console.err,
-        now(),
-        &imported(summary.demo_bytes, summary.read_ms, report),
-    )
+    write_timings(*out, summary, report)
 }
 
 fn write_timings(

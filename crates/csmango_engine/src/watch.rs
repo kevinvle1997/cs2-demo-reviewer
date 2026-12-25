@@ -65,8 +65,7 @@ pub enum WatchChange {
     Remove(PathBuf),
 }
 
-pub fn watch_changed(settings: WatchSettings, change: WatchChange) -> WatchSettings {
-    let mut settings = settings;
+pub fn watch_changed(mut settings: WatchSettings, change: WatchChange) -> WatchSettings {
     match change {
         WatchChange::GameReplays(on) => settings.game_replays = on,
         WatchChange::Add(folder) => {

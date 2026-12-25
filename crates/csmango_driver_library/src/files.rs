@@ -1,5 +1,5 @@
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
 
@@ -133,14 +133,10 @@ pub(crate) fn check_stored_demo(file: &Path, id: MatchId) -> Result<(), DriverEr
 pub(crate) fn file_facts(file: &Path) -> Result<FileFacts, DriverError> {
     let mut hasher = blake3::Hasher::new();
     let bytes = File::open(file)
-        .and_then(|mut contents| copy_all(&mut contents, &mut hasher))
+        .and_then(|mut contents| io::copy(&mut contents, &mut hasher))
         .map_err(|error| read_failed(file, &error))?;
     Ok(FileFacts {
         bytes,
         digest: hasher.finalize().to_hex().to_string(),
     })
-}
-
-fn copy_all(from: &mut impl Read, hasher: &mut blake3::Hasher) -> io::Result<u64> {
-    io::copy(from, hasher)
 }

@@ -18,11 +18,7 @@ impl OpenMatchController<'_> {
         let match_id = ask.match_id;
         let open = open_match(ask, self.store)?;
         let first = RoundRequest { match_id, round: 1 };
-        let first_round = load_round(first, self.store)?;
+        let first_round = stored_round(first, self.store)?;
         Ok(Reply::of(Opened { open, first_round }))
     }
-}
-
-pub fn load_round(request: RoundRequest, store: StoreDrivers<'_>) -> Result<RoundTicks, Problem> {
-    stored_round(request, store).map_err(Problem::from)
 }

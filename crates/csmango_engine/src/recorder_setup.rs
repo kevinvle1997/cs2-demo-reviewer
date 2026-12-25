@@ -13,10 +13,9 @@ pub const FFMPEG_ARCHIVE_URL: &str = "https://github.com/BtbN/FFmpeg-Builds/rele
 pub const HLAE_PROGRAM: &str = "HLAE.exe";
 pub const FFMPEG_IN_HLAE: &str = "ffmpeg/bin/ffmpeg.exe";
 
-const MEGABYTE: u64 = Bytes::MEGABYTE;
-const RELEASE_LIMIT: Bytes = Bytes(MEGABYTE);
-const HLAE_LIMIT: Bytes = Bytes(400 * MEGABYTE);
-const FFMPEG_LIMIT: Bytes = Bytes(800 * MEGABYTE);
+const RELEASE_LIMIT: Bytes = Bytes(Bytes::MEGABYTE);
+const HLAE_LIMIT: Bytes = Bytes(400 * Bytes::MEGABYTE);
+const FFMPEG_LIMIT: Bytes = Bytes(800 * Bytes::MEGABYTE);
 const RELEASE_TIME: Duration = Duration::from_secs(30);
 /// Long enough for FFmpeg's archive on a slow line, short enough to end a
 /// download that hangs.
@@ -48,11 +47,15 @@ pub fn hlae_archive_url(release: &[u8]) -> Option<String> {
 
 pub fn hlae_files(files: Vec<ArchiveFile>) -> Option<Vec<ArchiveFile>> {
     let program = files.iter().find(|file| {
-        let name = file.name.rsplit('/').next().unwrap_or(&file.name);
+        let name = file
+            .name
+            .rsplit('/')
+            .next()
+            .expect("splitting gives at least one part");
         name.eq_ignore_ascii_case(HLAE_PROGRAM)
     })?;
     let folder = program.name.len() - HLAE_PROGRAM.len();
-    let prefix = program.name.get(..folder)?.to_owned();
+    let prefix = program.name[..folder].to_owned();
     let inside = files.into_iter().filter_map(|file| {
         let name = file.name.strip_prefix(&prefix)?.to_owned();
         (!name.is_empty()).then_some(ArchiveFile {
@@ -80,26 +83,31 @@ pub struct SetupDrivers<'a> {
 }
 
 pub fn set_up_recorder(drivers: SetupDrivers<'_>) -> Result<(), Failed> {
-    let failed = |error| Failed {
-        problem: Problem::RecorderSetupFailed,
-        said: Failed::from(error).said,
+    let failed = |problem| {
+        move |error| Failed {
+            problem,
+            said: Failed::from(error).said,
+        }
     };
     let release = drivers
         .download
         .file(request(HLAE_RELEASE_URL, RELEASE_LIMIT, RELEASE_TIME))
-        .map_err(failed)?;
-    let hlae_url = hlae_archive_url(&release).ok_or(Problem::RecorderSetupFailed)?;
+        .map_err(failed(Problem::RecorderSetupFailed))?;
+    let hlae_url = hlae_archive_url(&release).ok_or(Problem::RecorderDownloadUnexpected)?;
     let hlae = drivers
         .download
         .archive(request(&hlae_url, HLAE_LIMIT, ARCHIVE_TIME))
-        .map_err(failed)?;
-    let mut tools = hlae_files(hlae).ok_or(Problem::RecorderSetupFailed)?;
+        .map_err(failed(Problem::RecorderSetupFailed))?;
+    let mut tools = hlae_files(hlae).ok_or(Problem::RecorderDownloadUnexpected)?;
     let ffmpeg = drivers
         .download
         .archive(request(FFMPEG_ARCHIVE_URL, FFMPEG_LIMIT, ARCHIVE_TIME))
-        .map_err(failed)?;
-    tools.push(ffmpeg_file(ffmpeg).ok_or(Problem::RecorderSetupFailed)?);
-    drivers.recorder.install(&tools).map_err(failed)
+        .map_err(failed(Problem::RecorderSetupFailed))?;
+    tools.push(ffmpeg_file(ffmpeg).ok_or(Problem::RecorderDownloadUnexpected)?);
+    drivers
+        .recorder
+        .install(&tools)
+        .map_err(failed(Problem::RecorderNotInstalled))
 }
 
 fn request(url: &str, limit: Bytes, time_limit: Duration) -> ArchiveRequest<'_> {

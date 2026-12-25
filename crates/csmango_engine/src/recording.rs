@@ -27,9 +27,18 @@ pub struct RecordingJob<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipOutcome {
-    Recorded { bytes: u64 },
+    Recorded {
+        bytes: u64,
+    },
     Missing,
     Skipped,
+    /// Recorded, but FFmpeg could not widen it, so it is kept as recorded.
+    NotFilled {
+        bytes: u64,
+    },
+    /// Recorded, but the old clip could not be replaced, so the new one is
+    /// left in its take folder.
+    NotReplaced,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

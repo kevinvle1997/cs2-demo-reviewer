@@ -1,10 +1,9 @@
 mod common;
 
-use common::{facts_of, two_round_demo};
+use common::{UNMOVED, facts_of, two_round_demo};
 use csmango_engine::{
     DecodedDemo, DrawList, MapProjection, Presence, RadarPos, ReplayScene, RoundTicks, ScreenPos,
-    Side, SteamId, Tick, ViewTransform, fill_replay_draw_list, map_projection, projection_fitting,
-    radar_pos,
+    Side, SteamId, Tick, fill_replay_draw_list, map_projection, projection_fitting, radar_pos,
 };
 
 /// One world unit is one pixel, and world y 200 is the image's top edge.
@@ -12,11 +11,6 @@ const PLAIN: MapProjection = MapProjection {
     left: 0.0,
     top: 200.0,
     units_per_pixel: 1.0,
-};
-
-const UNMOVED: ViewTransform = ViewTransform {
-    scale: 1.0,
-    shift: ScreenPos { x: 0.0, y: 0.0 },
 };
 
 fn round_one(change: impl FnOnce(&mut DecodedDemo)) -> RoundTicks {

@@ -1,7 +1,7 @@
 //! The subject's peeks as rows to read and step through, each with the
 //! clip that shows it when one was planned.
 
-use csmango_engine::{AimAsk, FightEnd, PeekKind, PeekOutcome, Tick};
+use csmango_engine::{AimAsk, FightEnd, PeekKind, PeekOutcome, Tick, clock_text};
 
 use crate::lines::{ClipLine, clip_lines, line_holding};
 use crate::plan::MatchClips;
@@ -9,7 +9,6 @@ use crate::plan::MatchClips;
 /// The replay starts this long before a peek: a second to see where the
 /// player stood.
 const LEAD_TICKS: i32 = 64;
-const TICKS_PER_SECOND: i32 = 64;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PeekRow {
@@ -28,11 +27,10 @@ pub struct PeekRow {
     /// Where the replay goes for it.
     pub from: Tick,
     pub moment: AimAsk,
-    /// The clip line that shows it, if any.
     pub clip: Option<ClipLine>,
 }
 
-pub fn peek_name(kind: PeekKind) -> &'static str {
+fn peek_name(kind: PeekKind) -> &'static str {
     match kind {
         PeekKind::Jiggle => "Jiggle peek",
         PeekKind::TightSwing => "Tight swing",
@@ -78,9 +76,7 @@ fn peek_row(found: &PeekOutcome, clips: &MatchClips, lines: &[ClipLine]) -> Peek
 
 fn round_time(clips: &MatchClips, round: u16, tick: Tick) -> String {
     let live = clips.rounds.iter().find(|fact| fact.number == round);
-    let since = live.map_or(0, |fact| (tick.0 - fact.freeze_end.0).max(0));
-    let seconds = since / TICKS_PER_SECOND;
-    format!("{}:{:02}", seconds / 60, seconds % 60)
+    live.map_or_else(|| clock_text(0), |fact| fact.clock_at(tick))
 }
 
 fn detail(found: &PeekOutcome, clips: &MatchClips) -> String {

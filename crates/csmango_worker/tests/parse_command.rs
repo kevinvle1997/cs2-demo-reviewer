@@ -2,16 +2,17 @@ mod common;
 
 use std::process::ExitCode;
 
-use common::{VALVE_FIXTURE, run_worker};
+use common::{NOT_A_DEMO, VALVE_FIXTURE, run_worker};
 
 #[test]
 fn without_a_command_the_worker_prints_its_usage_and_fails() {
-    let commands: [&[&str]; 5] = [
+    let commands: [&[&str]; 6] = [
         &[],
         &["parse"],
         &["replay", "a.dem"],
         &["import"],
         &["import", "--library", "a-folder"],
+        &["catch-up", "--library", "anywhere"],
     ];
     for arguments in commands {
         let ran = run_worker(arguments);
@@ -58,8 +59,7 @@ fn a_missing_file_is_reported_in_a_sentence_and_logged_without_its_path() {
 
 #[test]
 fn a_file_that_is_not_a_demo_does_not_stop_the_demos_after_it() {
-    let not_a_demo = concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml");
-    let ran = run_worker(&["parse", not_a_demo, "also-missing.dem"]);
+    let ran = run_worker(&["parse", NOT_A_DEMO, "also-missing.dem"]);
     assert!(
         ran.err.contains("Cargo.toml: That's not a CS2 demo."),
         "the first file is refused in a sentence, got: {}",

@@ -1,6 +1,6 @@
 mod common;
 
-use common::{end, event, facts_of, kill, round, samples, two_round_demo};
+use common::{end, event, facts_of, kill, round, sample_at, two_round_demo};
 use csmango_engine::{
     DecodedDemo, Failed, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team,
     Tick, TickSample, TickSamples, score,
@@ -177,21 +177,26 @@ fn a_round_knows_which_team_plays_t_and_the_score_follows_the_teams_through_the_
 #[test]
 fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
     let mut demo = two_round_demo();
-    // Steam ID 9 joins the CT side, which is team A's after the swap.
-    swap_sides_from_round_two(&mut demo);
-    let late = samples(170..=220);
-    for row in (0..late.tick.len()).step_by(4) {
-        demo.samples.push(&TickSample {
-            tick: late.tick[row],
-            steam_id: 9,
-            position: [9.0, 0.0, 0.0],
-            health: 100,
-            alive: true,
-            presence: Presence::Ct,
-            ..TickSample::default()
-        });
+    demo.samples = TickSamples::default();
+    for tick in 1..=220 {
+        for steam_id in 1..=4 {
+            demo.samples.push(&sample_at(tick, steam_id));
+        }
+        // Steam ID 9 joins on T here; the swap below puts it on CT, team A's side by then.
+        let joined = tick >= 170;
+        if joined {
+            demo.samples.push(&TickSample {
+                tick: Tick(tick),
+                steam_id: 9,
+                position: [9.0, 0.0, 0.0],
+                health: 100,
+                alive: true,
+                presence: Presence::T,
+                ..TickSample::default()
+            });
+        }
     }
-    sort_by_tick(&mut demo.samples);
+    swap_sides_from_round_two(&mut demo);
     let facts = facts_of(demo).expect("the demo is sound");
     let joined = facts
         .players
@@ -203,19 +208,6 @@ fn a_player_who_joins_after_the_half_swap_lands_on_the_right_team() {
         Team::A,
         "team A is on CT after the swap, and that is the side the player joined"
     );
-}
-
-fn sort_by_tick(samples: &mut TickSamples) {
-    let mut order: Vec<usize> = (0..samples.tick.len()).collect();
-    order.sort_by_key(|row| samples.tick[*row]);
-    let mut sorted = TickSamples {
-        names: samples.names.clone(),
-        ..TickSamples::default()
-    };
-    for row in order {
-        sorted.push(&samples.sample(row));
-    }
-    *samples = sorted;
 }
 
 #[test]

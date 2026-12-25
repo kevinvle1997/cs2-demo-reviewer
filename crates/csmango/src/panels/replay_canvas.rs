@@ -6,7 +6,7 @@ use csmango_engine::{
     BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, PlayerSlot,
     ScreenPos, Side, SpotMarks, stack_labels,
 };
-use csmango_feature_replay::{Replay, ReplayPaint};
+use csmango_feature_replay::Replay;
 use gpui_kit::{
     App, BorderStyle, Bounds, Corners, FontWeight, Hsla, PathBuilder, Pixels, Point, RenderImage,
     ShapedLine, SharedString, TextAlign, TextRun, Window, fill, point, px, quad, size,
@@ -15,7 +15,7 @@ use gpui_kit::{
 
 use crate::style;
 
-const DOT_OUTLINE: f32 = 1.5;
+pub(super) const DOT_OUTLINE: f32 = 1.5;
 const DEAD_DOT_SCALE: f32 = 0.6;
 const DEAD_DOT_OPACITY: f32 = 0.4;
 const FACING_MARK_SCALE: f32 = 0.4;
@@ -74,7 +74,7 @@ pub(crate) fn paint_replay(
         height: bounds.size.height.as_f32(),
     });
     let mut draw_list = job.draw_list.borrow_mut();
-    replay.fill(&ReplayPaint { view: &view }, &mut draw_list);
+    replay.fill(&view, &mut draw_list);
     let radar = square(
         bounds.origin,
         draw_list.radar.top_left,
@@ -388,7 +388,7 @@ fn paint_circle(window: &mut Window, bounds: Bounds<Pixels>, color: Hsla, outlin
     ));
 }
 
-fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixels> {
+pub(super) fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixels> {
     let top_left = ScreenPos {
         x: center.x - radius,
         y: center.y - radius,
@@ -396,7 +396,7 @@ fn circle(origin: Point<Pixels>, center: ScreenPos, radius: f32) -> Bounds<Pixel
     square(origin, top_left, radius * 2.0)
 }
 
-fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
+pub(super) fn square(origin: Point<Pixels>, top_left: ScreenPos, side: f32) -> Bounds<Pixels> {
     Bounds::new(
         point(origin.x + px(top_left.x), origin.y + px(top_left.y)),
         size(px(side), px(side)),

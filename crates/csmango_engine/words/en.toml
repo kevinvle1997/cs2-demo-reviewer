@@ -31,6 +31,11 @@ steam_not_running = "Open Steam and sign in, then try again."
 recording_timed_out = "Recording took too long. Finished clips are kept."
 packed_demo_broken = "This compressed demo won't unpack. Download it again."
 updater_not_started = "Couldn't start the updater. Run Update CsMango.cmd instead."
+recorder_not_installed = "Couldn't put HLAE and FFmpeg in CsMango's folder. Check disk space."
+recorder_download_unexpected = "HLAE or FFmpeg didn't download as expected. Try again after an update."
+settings_not_read = "Can't read your settings file, so it isn't in use. CsMango won't save over it."
+instance_not_locked = "This disk can't lock files, so CsMango won't notice if a second copy opens. Keep one open."
+already_recording = "Another match is recording. Record this one when it's done."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.
@@ -171,10 +176,6 @@ tile_duel_length = "shot to death"
 tile_blind_left = "blind left"
 tile_unused_grenades = "nades unused"
 tile_unused_value = "utility wasted"
-tile_spent = "spent"
-tile_team_spent = "team spent, each"
-tile_bomb_time_left = "bomb time left"
-tile_players_alive = "Ts alive"
 tile_killer = "killed by"
 tile_died_blind = "died blind"
 tile_place = "place"
@@ -238,3 +239,15 @@ story_end_time_ran_out = "CT won: time ran out."
 story_end_defused = "CT won: bomb defused."
 story_end_defused_by = "CT won: {player} defused."
 story_end_other = "{side} won."
+player_unknown = "player {number}"
+
+# Clips recorded. The first sentence always, then one for each kind of take
+# that was not plainly recorded.
+clips_recorded = "Recorded {recorded} of {planned} clips."
+clips_not_filled = "{count} not widened: FFmpeg couldn't fill them."
+clips_missing = "{count} missing."
+clips_not_replaced = "{count} recorded but not kept: the old clip couldn't be replaced. Is it open in another program?"
+clips_skipped = "{count} skipped: player name not supported."
+
+# Watched folders.
+watched_folder_unlisted = "Can't look in {folder} for demos. Is its drive connected?"

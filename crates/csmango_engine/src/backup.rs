@@ -1,8 +1,14 @@
 use crate::log::UnixMillis;
 
-pub const KEPT_BACKUPS: usize = 7;
+const KEPT_BACKUPS: usize = 7;
 
-const MILLIS_A_DAY: u64 = 24 * 60 * 60 * 1000;
+const MILLIS_A_SECOND: i64 = 1000;
+const MILLIS_A_DAY: i64 = 24 * 60 * 60 * MILLIS_A_SECOND;
+
+/// How many seconds the user's clock is ahead of UTC at one moment. The
+/// engine has no time zone: the OS driver reads it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UtcOffset(pub i32);
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BackupPlan {
@@ -10,24 +16,25 @@ pub struct BackupPlan {
     pub remove: Vec<String>,
 }
 
-pub fn day_name(at: UnixMillis) -> String {
-    let days = i64::try_from(at.0 / MILLIS_A_DAY).unwrap_or(i64::MAX);
-    let (year, month, day) = civil_from_days(days);
+pub fn day_name(at: UnixMillis, offset: UtcOffset) -> String {
+    let (year, month, day) = civil_from_days(local_days(at, offset));
     format!("{year:04}-{month:02}-{day:02}")
 }
 
-pub fn short_day(at: UnixMillis) -> String {
+pub fn short_day(at: UnixMillis, offset: UtcOffset) -> String {
     const MONTHS: [&str; 12] = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
-    let days = i64::try_from(at.0 / MILLIS_A_DAY).unwrap_or(i64::MAX);
-    let (_, month, day) = civil_from_days(days);
-    let name = usize::try_from(month - 1)
-        .ok()
-        .and_then(|index| MONTHS.get(index))
-        .copied()
-        .unwrap_or_default();
+    let (_, month, day) = civil_from_days(local_days(at, offset));
+    let name = MONTHS[usize::try_from(month - 1).expect("a month is 1 to 12")];
     format!("{name} {day}")
+}
+
+/// Whole days since 1970-01-01 on the user's own calendar.
+fn local_days(at: UnixMillis, offset: UtcOffset) -> i64 {
+    let millis = i64::try_from(at.0).unwrap_or(i64::MAX);
+    let local = millis.saturating_add(i64::from(offset.0) * MILLIS_A_SECOND);
+    local.div_euclid(MILLIS_A_DAY)
 }
 
 /// Howard Hinnant's algorithm: days since 1970-01-01 to a calendar date.

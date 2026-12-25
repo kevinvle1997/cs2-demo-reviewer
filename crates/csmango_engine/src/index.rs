@@ -5,7 +5,7 @@ use crate::constants::SCHEMA_VERSION;
 use crate::driver::{Failed, IndexDriver, LibraryDriver};
 use crate::facts::{Score, score};
 use crate::flag_marks::flag_marks;
-use crate::import::{OpenMatch, StoreDrivers, open_stored_match};
+use crate::import::{StoreDrivers, open_stored_match};
 use crate::log::UnixMillis;
 use crate::match_line::{PlayerLine, player_lines};
 use crate::problem::Problem;
@@ -96,11 +96,7 @@ pub fn refresh_index(now: UnixMillis, drivers: IndexDrivers<'_>) -> Result<Index
     })
 }
 
-pub fn analysis_stamp(
-    schema_version: u32,
-    rules: &[RuleStamp],
-    library: &dyn LibraryDriver,
-) -> String {
+fn analysis_stamp(schema_version: u32, rules: &[RuleStamp], library: &dyn LibraryDriver) -> String {
     let json = serde_json::to_string(&(schema_version, rules))
         .expect("a rule stamp holds only text and numbers");
     library.digest(json.as_bytes())
@@ -131,33 +127,10 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
     let manifest = library
         .manifest(match_id)?
         .ok_or(Problem::StoredMatchDamaged)?;
-    let analysis = manifest_from_json(&manifest)
-        .map(|read| analysis_stamp(read.schema_version, &read.rules, library))
-        .ok_or(Problem::StoredMatchDamaged)?;
+    let read = manifest_from_json(&manifest)?;
+    let analysis = analysis_stamp(read.schema_version, &read.rules, library);
     let open = open_stored_match(match_id, drivers.store)?;
-    let stamps = RowStamps {
-        manifest_digest: library.digest(manifest.as_bytes()),
-        analysis,
-    };
-    let row = match_row(&open, stamps, now);
-    let index = drivers.index;
-    index
-        .put_match(&row)
-        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))?;
-    Ok(row)
-}
-
-struct RowStamps {
-    manifest_digest: String,
-    analysis: String,
-}
-
-fn match_row(open: &OpenMatch, stamps: RowStamps, added: UnixMillis) -> MatchRow {
-    let RowStamps {
-        manifest_digest,
-        analysis,
-    } = stamps;
-    MatchRow {
+    let row = MatchRow {
         match_id: open.match_id,
         map: open.header.map.clone(),
         game_build: open.header.game_build,
@@ -165,9 +138,14 @@ fn match_row(open: &OpenMatch, stamps: RowStamps, added: UnixMillis) -> MatchRow
         score: score(&open.rounds),
         players: u8::try_from(open.players.len()).unwrap_or(u8::MAX),
         kills: u32::try_from(open.kills.len()).unwrap_or(u32::MAX),
-        lines: player_lines(open),
-        manifest_digest,
+        lines: player_lines(&open),
+        manifest_digest: library.digest(manifest.as_bytes()),
         analysis,
-        added,
-    }
+        added: now,
+    };
+    let index = drivers.index;
+    index
+        .put_match(&row)
+        .and_then(|()| index.put_marks(match_id, &flag_marks(&open)))?;
+    Ok(row)
 }

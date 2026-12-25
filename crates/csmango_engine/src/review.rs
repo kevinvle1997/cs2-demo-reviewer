@@ -148,7 +148,7 @@ pub fn finding_place(finding: &Finding) -> Option<&str> {
         })
 }
 
-pub fn flag_weight(flag: Flag) -> f32 {
+fn flag_weight(flag: Flag) -> f32 {
     match flag {
         Flag::TeamFlashDeath => 5.0,
         Flag::UntradedDeathIsolated | Flag::RepeatedDeathSpot | Flag::WhiffedDuel => 4.0,
@@ -168,7 +168,7 @@ fn severity(finding: &Finding, player_rounds: &[PlayerRound]) -> f32 {
     });
     let lost = at
         .ok()
-        .and_then(|at| player_rounds.get(at))
+        .map(|at| &player_rounds[at])
         .is_some_and(|row| !row.won);
     flag_weight(finding.flag) * if lost { LOST_ROUND_WEIGHT } else { 1.0 }
 }
@@ -190,23 +190,15 @@ pub fn shows(filter: &FindingFilter, finding: &Finding) -> bool {
 
 pub fn queue_order(findings: &[Finding], filter: &FindingFilter) -> Vec<usize> {
     let mut order: Vec<usize> = (0..findings.len())
-        .filter(|at| {
-            findings
-                .get(*at)
-                .is_some_and(|finding| shows(filter, finding))
-        })
+        .filter(|at| shows(filter, &findings[*at]))
         .collect();
-    let by = |at: &usize| {
-        findings
-            .get(*at)
-            .map(|finding| (finding.severity, finding.tick))
-    };
-    order.sort_by(|one, other| match (by(one), by(other)) {
-        (Some((severity, tick)), Some((other_severity, other_tick))) => other_severity
-            .partial_cmp(&severity)
+    order.sort_by(|one, other| {
+        let (one, other) = (&findings[*one], &findings[*other]);
+        other
+            .severity
+            .partial_cmp(&one.severity)
             .unwrap_or(Ordering::Equal)
-            .then(tick.cmp(&other_tick)),
-        (_, _) => Ordering::Equal,
+            .then(one.tick.cmp(&other.tick))
     });
     order
 }

@@ -3,6 +3,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::types::MatchId;
+use crate::words::matches_text;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClipQueue {
@@ -71,11 +72,7 @@ pub fn auto_record_line(
     waiting: usize,
     idle_needed: Duration,
 ) -> Option<String> {
-    let matches = if waiting == 1 {
-        "1 match".to_owned()
-    } else {
-        format!("{waiting} matches")
-    };
+    let matches = matches_text(waiting);
     let minutes = idle_needed.as_secs() / 60;
     let line = match state {
         AutoRecord::Nothing | AutoRecord::Off | AutoRecord::Start => return None,

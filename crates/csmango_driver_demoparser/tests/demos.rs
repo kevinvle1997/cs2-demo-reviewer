@@ -2,9 +2,9 @@ use std::fs;
 
 use csmango_driver_demoparser::open_demo_driver;
 use csmango_engine::{
-    BombMoment, DemoDriver, Flag, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence,
-    Problem, RULES, ScoreFacts, ScoreLine, Side, Site, Team, UNTUNED, demo_facts, demo_header,
-    demo_outline, run_rules, scoreboard,
+    BombMoment, Flag, GameBuild, GrenadeKind, MatchFacts, PlayerSlot, Presence, Problem, RULES,
+    ScoreFacts, ScoreLine, Side, Site, Team, UNTUNED, demo_facts, demo_header, demo_outline,
+    run_rules, scoreboard,
 };
 
 const VALVE_FIXTURE: &str = concat!(
@@ -12,17 +12,13 @@ const VALVE_FIXTURE: &str = concat!(
     "/../../fixtures/cache/valve-de_mirage-472514809.dem"
 );
 
-fn driver() -> Box<dyn DemoDriver> {
-    open_demo_driver().expect("the demo driver opens without a file")
-}
-
 fn valve_fixture() -> Vec<u8> {
     fs::read(VALVE_FIXTURE).expect("the fixture is in fixtures/cache: run cargo xtask fixtures")
 }
 
 #[test]
 fn a_file_that_is_not_a_demo_is_reported_as_not_a_demo() {
-    let driver = driver();
+    let driver = open_demo_driver();
     for not_a_demo in [&b""[..], b"hello", b"HL2DEMO\0 and then some more bytes"] {
         assert_eq!(
             demo_header(not_a_demo, driver.as_ref()),
@@ -35,7 +31,7 @@ fn a_file_that_is_not_a_demo_is_reported_as_not_a_demo() {
 
 #[test]
 fn a_demo_cut_inside_its_first_bytes_is_reported_as_truncated() {
-    let driver = driver();
+    let driver = open_demo_driver();
     let ten_bytes = b"PBDEMS2\0\x01\x02";
     assert_eq!(
         demo_outline(ten_bytes, driver.as_ref()),
@@ -45,20 +41,9 @@ fn a_demo_cut_inside_its_first_bytes_is_reported_as_truncated() {
 }
 
 #[test]
-fn the_driver_build_names_the_vendored_parser_commit() {
-    let build = driver().build();
-    assert_eq!(
-        build.parser_commit.len(),
-        40,
-        "a full git commit hash, got {}",
-        build.parser_commit
-    );
-}
-
-#[test]
 #[ignore = "needs fixture demos: run cargo xtask fixtures"]
 fn a_valve_matchmaking_demo_reports_its_map_build_rounds_and_players() {
-    let driver = driver();
+    let driver = open_demo_driver();
     let demo = valve_fixture();
     let header = demo_header(&demo, driver.as_ref()).expect("the fixture's header reads");
     assert_eq!(header.map, "de_mirage", "the fixture was played on Mirage");
@@ -83,7 +68,7 @@ fn a_valve_matchmaking_demo_reports_its_map_build_rounds_and_players() {
 #[test]
 #[ignore = "needs fixture demos: run cargo xtask fixtures"]
 fn a_demo_cut_to_its_first_megabyte_is_reported_as_truncated() {
-    let driver = driver();
+    let driver = open_demo_driver();
     let demo = valve_fixture();
     let first_megabyte = &demo[..1024 * 1024];
     let cut_after_a_megabyte = Err(Problem::DemoTruncated {
@@ -105,7 +90,7 @@ fn a_demo_cut_to_its_first_megabyte_is_reported_as_truncated() {
 #[test]
 #[ignore = "needs fixture demos: run cargo xtask fixtures"]
 fn a_valve_matchmaking_demo_decodes_into_facts_that_pass_every_check() {
-    let driver = driver();
+    let driver = open_demo_driver();
     let demo = valve_fixture();
     let facts = demo_facts(&demo, driver.as_ref())
         .unwrap_or_else(|failed| panic!("the fixture decodes, got {failed:?}"));
@@ -146,9 +131,10 @@ fn assert_the_aim_facts_are_there(facts: &MatchFacts) {
         "most shots are from guns and each of those has its bullet: {with_a_bullet} of {}",
         shots.len()
     );
-    let any = |held: fn(&csmango_engine::RoundTicks) -> bool| facts.ticks.iter().all(held);
+    let in_every_round =
+        |held: fn(&csmango_engine::RoundTicks) -> bool| facts.ticks.iter().all(held);
     assert!(
-        any(|round| round.keys.iter().any(|keys| *keys != 0)),
+        in_every_round(|round| round.keys.iter().any(|keys| *keys != 0)),
         "someone holds a key in every round"
     );
     let spotted_in =

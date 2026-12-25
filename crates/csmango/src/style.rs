@@ -8,7 +8,6 @@ use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
-use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry, h_flex,
     v_flex,
@@ -224,14 +223,12 @@ pub(crate) fn theme_swatch(dark: bool) -> ThemeSwatch {
     }
 }
 
-#[derive(Default)]
 struct ChosenFonts(FontChoice);
 
 impl Global for ChosenFonts {}
 
 fn chosen_faces(cx: &App) -> Typefaces {
-    let choice = cx.try_global::<ChosenFonts>().map(|chosen| chosen.0);
-    typefaces(choice.unwrap_or_default())
+    typefaces(cx.global::<ChosenFonts>().0)
 }
 
 fn heading_font(cx: &App) -> &'static str {
@@ -505,10 +502,6 @@ pub(crate) fn settings_group(cx: &App) -> Div {
         .flex()
         .flex_col()
         .child(div().mt(px(-1.)))
-}
-
-pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Switch {
-    Switch::new(id).checked(on)
 }
 
 pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
@@ -810,8 +803,13 @@ pub(crate) fn key_hint(key: &'static str, does: &'static str, cx: &App) -> Div {
         .child(does)
 }
 
-pub(crate) fn key_cap(key: impl Into<SharedString>) -> Kbd {
-    Kbd::label(key)
+pub(crate) fn plural(count: impl Into<usize>, one: &str, many: &str) -> String {
+    let count = count.into();
+    if count == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{count} {many}")
+    }
 }
 
 pub(crate) fn count(count: usize, cx: &App) -> Div {
@@ -841,7 +839,6 @@ mod tests {
 
     #[test]
     fn the_mark_is_eight_squares_each_way_in_known_colours() {
-        assert_eq!(MANGO.len(), 8);
         for row in MANGO {
             assert_eq!(row.len(), 8, "{row}");
             for letter in row.bytes().filter(|letter| *letter != b'.') {

@@ -1,11 +1,12 @@
 use std::iter::successors;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange,
-    Language, Words, focus_plan_for, focus_progress, recurring_habits, spot_title, suggest_focus,
-    words_in,
+    Language, Words, flag_title, focus_plan_for, focus_progress, recurring_habits, spot_title,
+    suggest_focus, words_in,
 };
-use csmango_feature_habits::{FocusLines, flag_name, focus_lines};
+use csmango_feature_habits::{FocusLines, focus_lines};
 use csmango_feature_review::flag_after;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -172,7 +173,10 @@ impl FocusPanel {
 
     fn flag_menu(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
         let name = |flag: Option<Flag>| {
-            flag.map_or_else(|| "No flag".to_owned(), |flag| flag_name(flag, &self.words))
+            flag.map_or_else(
+                || "No flag".to_owned(),
+                |flag| flag_title(flag, &self.words),
+            )
         };
         let choices: Vec<(Option<Flag>, String)> = std::iter::once(None)
             .chain(successors(flag_after(None), |flag| flag_after(Some(*flag))).map(Some))
@@ -208,9 +212,12 @@ impl FocusPanel {
         .on_click(
             cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::Habit(HabitChange::End))),
         );
-        card.child(lines_of(focus_lines(focus, &self.words), cx))
-            .children(progress.map(|progress| progress_block(progress, cx)))
-            .child(style::row().pt_2().child(end))
+        card.child(lines_of(
+            focus_lines(focus, &self.words, &utc_offset_at),
+            cx,
+        ))
+        .children(progress.map(|progress| progress_block(progress, cx)))
+        .child(style::row().pt_2().child(end))
     }
 
     fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
@@ -310,7 +317,7 @@ impl FocusPanel {
         past.peek()?;
         let card = card(cx).child(style::fact_name("Before", cx));
         Some(past.fold(card, |card, focus: &Focus| {
-            card.child(lines_of(focus_lines(focus, &self.words), cx).pt_2())
+            card.child(lines_of(focus_lines(focus, &self.words, &utc_offset_at), cx).pt_2())
         }))
     }
 }
@@ -325,7 +332,7 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
             style::column()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_sm().child(flag_name(habit.flag, words)))
+                .child(div().text_sm().child(flag_title(habit.flag, words)))
                 .child(style::note(spot_title(&habit.spot), cx).text_size(style::CAPTION)),
         )
         .child(style::digits(format!("{}×", habit.times), cx).text_sm())
@@ -334,13 +341,7 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
 
 /// The watched flag per 10 rounds before the focus and since, in words.
 pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
-    let matches = |count: usize| {
-        if count == 1 {
-            "1 match".to_owned()
-        } else {
-            format!("{count} matches")
-        }
-    };
+    let matches = |count: usize| style::plural(count, "match", "matches");
     let mut lines = Vec::new();
     match progress.before {
         Some(before) => lines.push(format!(
@@ -359,7 +360,7 @@ pub(crate) fn progress_words(progress: &FocusProgress) -> Vec<String> {
         None => lines.push("Since: play a match to see.".to_owned()),
     }
     if progress.looks_done {
-        lines.push("Under half your old rate for 5 matches. Looks done.".to_owned());
+        lines.push("Half your old rate or less for 5 matches. Looks done.".to_owned());
     }
     lines
 }

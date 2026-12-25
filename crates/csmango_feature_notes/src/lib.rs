@@ -1,4 +1,4 @@
-use csmango_engine::{MatchId, Moment, NoteChange, Notes, OpenMatch, Tick};
+use csmango_engine::{MatchId, Moment, NoteChange, Notes, OpenMatch, Tick, clock_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplayPosition {
@@ -50,12 +50,7 @@ pub fn marked_ticks(notes: &Notes, match_id: MatchId) -> Vec<(u16, Tick)> {
 }
 
 fn round_clock(open: &OpenMatch, round: u16, tick: Tick) -> String {
-    let start = open
-        .rounds
-        .iter()
-        .find(|fact| fact.number == round)
-        .map_or(tick.0, |fact| fact.start.0);
-    // The game runs 64 ticks a second, on every server.
-    let seconds = (tick.0 - start).max(0) / 64;
-    format!("Round {round}, {}:{:02}", seconds / 60, seconds % 60)
+    let fact = open.rounds.iter().find(|fact| fact.number == round);
+    let clock = fact.map_or_else(|| clock_text(0), |fact| fact.clock_at(tick));
+    format!("Round {round}, {clock}")
 }

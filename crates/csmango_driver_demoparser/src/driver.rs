@@ -17,7 +17,7 @@ use crate::request::{
     ROUND_END_EVENT, decode_events_request, decode_piecewise_ticks_request,
     decode_projectiles_request, decode_sequential_ticks_request, header_request, outline_request,
 };
-use crate::samples::{TickPasses, samples};
+use crate::samples::samples;
 
 /// The demoparser2 commit vendored in `third_party/demoparser`.
 const PARSER_COMMIT: &str = "2e83bd2b0308d7e04e45067b476441b2026ad3c4";
@@ -32,10 +32,10 @@ const TRAILER_OFFSET_AT: usize = 12;
 /// unassigned and spectators.
 const PLAYING_TEAMS: [i32; 2] = [2, 3];
 
-pub fn open_demo_driver() -> Result<Box<dyn DemoDriver>, DriverError> {
-    Ok(Box::new(Demoparser2Driver {
+pub fn open_demo_driver() -> Box<dyn DemoDriver> {
+    Box::new(Demoparser2Driver {
         huffman: create_huffman_lookup_table(),
-    }))
+    })
 }
 
 struct Demoparser2Driver {
@@ -70,16 +70,12 @@ impl DemoDriver for Demoparser2Driver {
     fn decode(&self, demo: &[u8]) -> Result<DecodedDemo, DriverError> {
         let header = self.header(demo)?;
         let passes = parse_passes(&self.huffman, demo)?;
-        let ticks = TickPasses {
-            piecewise: &passes.piecewise_ticks,
-            sequential: &passes.sequential_ticks,
-        };
         Ok(DecodedDemo {
             header,
             players: named_players(&passes.events),
             round_events: round_events(&passes.events.game_events),
             kills: kills(&passes.events.game_events),
-            samples: samples(&ticks)?,
+            samples: samples(&passes.piecewise_ticks, &passes.sequential_ticks)?,
             events: other_events(&passes.events.game_events),
             projectiles: projectiles(&passes.thrown)?,
         })

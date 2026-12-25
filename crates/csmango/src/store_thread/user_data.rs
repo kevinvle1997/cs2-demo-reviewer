@@ -1,4 +1,4 @@
-use csmango_driver_os::back_up_user_data;
+use csmango_driver_os::{back_up_user_data, utc_offset_at};
 use csmango_engine::{
     HabitChange, HabitChangeAt, Habits, NoteChange, Notes, Problem, change_kept, day_name,
     read_kept,
@@ -20,28 +20,38 @@ impl Store {
     }
 
     pub(super) fn note(&self, change: NoteChange) {
-        match change_kept(self.files.notes.as_ref(), |notes: &mut Notes| {
+        let notes = change_kept(self.files.notes.as_ref(), |notes: &mut Notes| {
             notes.change(change)
-        }) {
-            Ok(notes) => self.tell(StoreEvent::UserData(UserData::Notes(notes))),
-            Err(problem) => self.say(&problem),
-        }
-        self.back_up();
+        });
+        self.tell_changed(notes, |notes| StoreEvent::UserData(UserData::Notes(notes)));
     }
 
     pub(super) fn change_habit(&self, change: HabitChange) {
         let change = HabitChangeAt { change, at: now() };
-        match change_kept(self.files.habits.as_ref(), |habits: &mut Habits| {
+        let habits = change_kept(self.files.habits.as_ref(), |habits: &mut Habits| {
             habits.change(change)
-        }) {
-            Ok(habits) => self.tell(StoreEvent::UserData(UserData::Habits(habits))),
+        });
+        self.tell_changed(habits, |habits| {
+            StoreEvent::UserData(UserData::Habits(habits))
+        });
+    }
+
+    pub(super) fn tell_changed<T>(
+        &self,
+        changed: Result<T, Problem>,
+        told: impl FnOnce(T) -> StoreEvent,
+    ) {
+        match changed {
+            Ok(value) => self.tell(told(value)),
             Err(problem) => self.say(&problem),
         }
         self.back_up();
     }
 
     pub(super) fn back_up(&self) {
-        if let Err(error) = back_up_user_data(&self.data_folder, &day_name(now())) {
+        let now = now();
+        let today = day_name(now, utc_offset_at(now));
+        if let Err(error) = back_up_user_data(&self.data_folder, &today) {
             self.say(&Problem::from(error));
         }
     }

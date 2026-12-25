@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 mod filters;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, Judgments, ListStep, MatchEnd, MatchId, MatchQuery,
     MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, judged_in,
@@ -17,7 +18,7 @@ use gpui_kit::{
 };
 
 use crate::radar_image::decode_small_then;
-use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest, sentence};
+use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
@@ -229,7 +230,10 @@ impl LibraryPanel {
         let closer = panel.clone();
         let text = match row.line_of(self.me(cx)) {
             Some(line) if line.flags > 0 => {
-                format!("{map} is ready. {} to look at.", flags_text(line.flags))
+                format!(
+                    "{map} is ready. {} to look at.",
+                    style::plural(line.flags, "flag", "flags")
+                )
             }
             _ => format!("{map} is ready."),
         };
@@ -263,7 +267,7 @@ impl LibraryPanel {
         let Some(next) = up_next(matches, self.me(cx), self.judgments(cx)) else {
             return Some(caught_up_card(cx));
         };
-        let row = matches.get(next.row)?;
+        let row = &matches[next.row];
         let (store, match_id) = (self.store.clone(), row.match_id);
         let (label, left) = up_next_words(next, row);
         let result = match row.line_of(self.me(cx)) {
@@ -285,10 +289,7 @@ impl LibraryPanel {
                     .child(style::subtitle(map_title(&row.map), cx))
                     .child(result),
             )
-            .child(style::note(
-                format!("{} · {left}", short_day(row.added)),
-                cx,
-            ));
+            .child(style::note(format!("{} · {left}", added_on(row)), cx));
         let card = style::surface(cx).w_full().p_4().flex().flex_row();
         Some(
             card.items_center()
@@ -367,7 +368,7 @@ impl LibraryPanel {
             .min_w_0()
             .child(style::fact_name(map_title(&row.map), cx))
             .child(
-                style::note(format!("{} · {}", short_day(row.added), row.map), cx)
+                style::note(format!("{} · {}", added_on(row), row.map), cx)
                     .text_size(style::CAPTION),
             );
         line.cursor_pointer()
@@ -402,13 +403,7 @@ impl LibraryPanel {
             cell(KD_COLUMN_WIDTH).child(kills_deaths(line.kills.into(), line.deaths.into(), cx)),
             cell(ADR_COLUMN_WIDTH).child(style::digits(adr_text(line.adr()), cx).text_sm()),
             cell(FLAGS_COLUMN_WIDTH).child(flags),
-            cell(REVIEWED_COLUMN_WIDTH).child(reviewed(
-                Reviewed {
-                    judged,
-                    flags: line.flags,
-                },
-                cx,
-            )),
+            cell(REVIEWED_COLUMN_WIDTH).child(reviewed(judged, line.flags, cx)),
         ]
     }
 
@@ -495,12 +490,7 @@ impl LibraryPanel {
                 cx,
             ));
         };
-        let games = record.ends.len();
-        let over = if games == 1 {
-            "1 match".to_owned()
-        } else {
-            format!("{games} matches")
-        };
+        let over = style::plural(record.ends.len(), "match", "matches");
         Some(
             style::row()
                 .w_full()
@@ -525,11 +515,8 @@ impl LibraryPanel {
     }
 
     fn imports_note(&self, cx: &mut Context<Self>) -> Option<Div> {
-        let open: Vec<&JobRow> = self
-            .imports
-            .iter()
-            .filter(|job| !is_done(&job.state))
-            .collect();
+        // The index keeps no finished import, so every job listed is open.
+        let open = &self.imports;
         if open.is_empty() {
             return None;
         }
@@ -572,7 +559,10 @@ impl EventEmitter<ShowActivity> for LibraryPanel {}
 
 fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
     match next.flags_left {
-        Some(left) => ("Up next", format!("{} to look at", flags_text(left))),
+        Some(left) => (
+            "Up next",
+            format!("{} to look at", style::plural(left, "flag", "flags")),
+        ),
         None => ("Newest match", format!("{} rounds", row.rounds)),
     }
 }
@@ -590,22 +580,9 @@ fn caught_up_card(cx: &App) -> Div {
         .child(style::note("All caught up.", cx))
 }
 
-fn flags_text(count: u16) -> String {
-    if count == 1 {
-        return "1 flag".to_owned();
-    }
-    format!("{count} flags")
-}
-
 fn imports_text(open: usize, failed: usize) -> String {
     let importing = open - failed;
-    let demos = |count: usize| {
-        if count == 1 {
-            "1 demo".to_owned()
-        } else {
-            format!("{count} demos")
-        }
-    };
+    let demos = |count: usize| style::plural(count, "demo", "demos");
     match (importing, failed) {
         (_, 0) => format!("Importing {}.", demos(importing)),
         (0, _) => format!("{} could not be imported.", demos(failed)),
@@ -679,23 +656,18 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
             .rounded(px(2.0))
             .bg(end_colour(*end, cx))
     }));
-    style::surface(cx)
-        .flex_1()
-        .min_w_0()
-        .px_4()
-        .py_3()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .child(
-            style::row()
-                .items_center()
-                .gap_3()
-                .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
-                .child(div().flex_1())
-                .child(chips),
-        )
-        .child(style::note("Won – lost", cx).text_size(style::CAPTION))
+    let head = style::row()
+        .items_center()
+        .gap_3()
+        .child(value)
+        .child(div().flex_1())
+        .child(chips);
+    tile(head, "Won – lost".to_owned(), cx)
+}
+
+/// The day the match was added, on the user's own calendar.
+pub(crate) fn added_on(row: &MatchRow) -> String {
+    short_day(row.added, utc_offset_at(row.added))
 }
 
 fn cell(width: f32) -> Div {
@@ -762,14 +734,7 @@ pub(crate) fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
         .child(style::score(ours, theirs, cx).text_sm())
 }
 
-#[derive(Clone, Copy)]
-pub(crate) struct Reviewed {
-    pub(crate) judged: u16,
-    pub(crate) flags: u16,
-}
-
-pub(crate) fn reviewed(count: Reviewed, cx: &App) -> Div {
-    let Reviewed { judged, flags } = count;
+pub(crate) fn reviewed(judged: u16, flags: u16, cx: &App) -> Div {
     if flags == 0 {
         return dash(cx);
     }
@@ -847,33 +812,7 @@ fn is_failed(state: &JobState) -> bool {
     }
 }
 
-fn is_done(state: &JobState) -> bool {
-    match state {
-        JobState::Done { .. } => true,
-        JobState::Queued
-        | JobState::Running { .. }
-        | JobState::Failed { .. }
-        | JobState::Waiting { .. } => false,
-    }
-}
-
-pub(super) fn import_state(state: &JobState) -> String {
-    match state {
-        JobState::Queued => "Waiting".to_owned(),
-        JobState::Running { stage: None } => "Starting".to_owned(),
-        JobState::Running { stage: Some(stage) } => stage_name(*stage).to_owned(),
-        JobState::Done { .. } => "Done".to_owned(),
-        JobState::Failed { problem } => sentence(problem),
-        JobState::Waiting { .. } => "Failed, retrying".to_owned(),
-    }
-}
-
-pub(super) fn job_file_name(job: &JobRow) -> String {
-    let name = job.demo.file_name().unwrap_or(job.demo.as_os_str());
-    name.to_string_lossy().into_owned()
-}
-
-fn stage_name(stage: ImportStage) -> &'static str {
+pub(super) fn stage_name(stage: ImportStage) -> &'static str {
     match stage {
         ImportStage::Store => "Storing",
         ImportStage::Decode => "Reading",

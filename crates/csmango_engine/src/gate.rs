@@ -1,14 +1,10 @@
-use serde::Serialize;
-use strum::EnumIter;
-
 use crate::constants::{TEAM_SIZE_LIMIT, WORLD_LIMIT};
 use crate::decoded::Presence;
 use crate::facts::{MatchFacts, RoundFact, RoundTicks};
 use crate::types::Team;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, EnumIter)]
-#[serde(rename_all = "snake_case")]
-pub enum GateCheck {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GateCheck {
     NoScoredRounds,
     RoundWithoutWinner,
     RoundsNotCounted,
@@ -19,7 +15,7 @@ pub enum GateCheck {
     NumberNotFinite,
 }
 
-pub fn check_facts(facts: &MatchFacts) -> Result<(), GateCheck> {
+pub(crate) fn check_facts(facts: &MatchFacts) -> Result<(), GateCheck> {
     check_rounds(&facts.rounds)?;
     check_roster(facts)?;
     facts.ticks.iter().try_for_each(check_round_ticks)

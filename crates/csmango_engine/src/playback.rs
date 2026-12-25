@@ -18,7 +18,7 @@ pub enum Speed {
     Quadruple,
 }
 
-pub fn speed_factor(speed: Speed) -> f64 {
+fn speed_factor(speed: Speed) -> f64 {
     match speed {
         Speed::Quarter => 0.25,
         Speed::Half => 0.5,
@@ -225,6 +225,6 @@ pub fn round_time(playback: &Playback, rounds: &[RoundFact]) -> Duration {
     let Some(round) = round_numbered(playback.round, rounds) else {
         return Duration::ZERO;
     };
-    let ticks = (playback.tick - f64::from(round.start.0)).max(0.0);
+    let ticks = (playback.tick - f64::from(round.freeze_end.0)).max(0.0);
     Duration::from_secs_f64(ticks / TICKS_PER_SECOND)
 }

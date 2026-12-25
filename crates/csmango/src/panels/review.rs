@@ -2,16 +2,17 @@ use std::cell::RefCell;
 use std::iter::successors;
 use std::rc::Rc;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Language, NOT_ON_ME, NotOnMe, OpenMatch, PlayerFact,
-    SettingsChange, SteamId, Verdict, Words, flag_topic, shows, words_in,
+    FindingFilter, Flag, FlagTopic, Language, ListStep, NOT_ON_ME, NotOnMe, OpenMatch, PlayerFact,
+    SettingsChange, SteamId, Verdict, Words, flag_title, flag_topic, shows, words_in,
 };
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    FlagDetail, QueueLine, ReviewQueue, Step, flag_after, flag_detail, flag_title, flagged_rounds,
-    judge_request, judged_line, metric_lines, peek_lines, player_after, queue_line, reason_of,
-    set_aside_findings, verdict_of,
+    FlagDetail, QueueLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge_request,
+    judged_line, metric_lines, peek_lines, player_after, queue_line, reason_of, set_aside_findings,
+    verdict_of,
 };
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -110,13 +111,21 @@ impl ReviewPanel {
             .map(|replay| ReviewQueue::new(replay.open(), self.user.read(cx).settings()));
         self.queue = queue;
         self.lists_all = false;
-        self.last_word = None;
+        self.forget_the_last_word();
         self.refresh_set_aside(cx);
         // Drawn as a cached view: it shows the new match only once told.
         cx.notify();
     }
 
+    /// The last word holds places in the list of findings, which name
+    /// other findings once the list is a new one.
+    fn forget_the_last_word(&mut self) {
+        self.last_word = None;
+        self.select_when_judged = None;
+    }
+
     pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
+        self.forget_the_last_word();
         {
             let replay = self.replay.borrow();
             let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
@@ -303,7 +312,7 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    pub(crate) fn step(&mut self, step: Step, cx: &mut Context<Self>) {
+    pub(crate) fn step(&mut self, step: ListStep, cx: &mut Context<Self>) {
         let to = self.queue.as_mut().and_then(|queue| queue.step(step));
         if let Some(place) = self.queue.as_ref().and_then(ReviewQueue::place) {
             self.scroll.scroll_to_item(place);
@@ -517,19 +526,10 @@ impl ReviewPanel {
         std::iter::once(all_kinds).chain(kinds).collect()
     }
 
-    fn this_is_me(&self, filter: FindingFilter, open: &OpenMatch, cx: &App) -> Option<Button> {
-        let player = open.players.get(usize::from(filter.player?.0))?;
-        if self.is_me(player, cx) {
-            return None;
-        }
-        let (store, steam_id) = (self.store.clone(), player.steam_id);
-        let button = style::small(style::quiet_button("this-is-me", "This is me")).on_click(
-            move |_, _, _| {
-                store.ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
-                    steam_id,
-                ))))
-            },
-        );
+    fn this_is_me(&self, cx: &Context<Self>) -> Option<Button> {
+        self.shown_stranger(cx)?;
+        let button = style::small(style::quiet_button("this-is-me", "This is me"))
+            .on_click(cx.listener(|panel, _, _, cx| panel.say_this_is_me(cx)));
         Some(button)
     }
 
@@ -549,7 +549,7 @@ impl ReviewPanel {
             .child(self.filter_menu("filter-player", self.player_choices(filter, open, cx), cx))
             .child(self.filter_menu("filter-flag", self.flag_choices(filter), cx))
             .child(div().flex_1())
-            .children(self.this_is_me(filter, open, cx))
+            .children(self.this_is_me(cx))
             .child(view)
     }
 
@@ -579,7 +579,7 @@ impl ReviewPanel {
 
     fn next_button(id: &'static str, label: &'static str, cx: &Context<Self>) -> Button {
         style::main_button(id, label)
-            .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Next, cx)))
+            .on_click(cx.listener(|panel, _, _, cx| panel.step(ListStep::Next, cx)))
     }
 
     fn open_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
@@ -823,7 +823,7 @@ impl ReviewPanel {
 
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let back = style::quiet_button("previous-flag", "Back")
-            .on_click(cx.listener(|panel, _, _, cx| panel.step(Step::Previous, cx)));
+            .on_click(cx.listener(|panel, _, _, cx| panel.step(ListStep::Previous, cx)));
         let actions = style::row()
             .w_full()
             .pt_4()
@@ -864,7 +864,7 @@ impl ReviewPanel {
 impl ReviewPanel {
     fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
         let focus = self.user.read(cx).habits().current()?;
-        let lines = focus_lines(focus, &self.words);
+        let lines = focus_lines(focus, &self.words, &utc_offset_at);
         let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
         let slips = slips.map(|(count, flag)| format!("{flag}: {count}"));
         let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));

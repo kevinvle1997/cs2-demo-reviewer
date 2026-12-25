@@ -2,6 +2,7 @@ use ahash::AHashMap;
 use csmango_engine::DriverError;
 use parser::first_pass::parser_settings::{ParserInputs, rm_user_friendly_names};
 
+use crate::events::{BOMB_EVENTS, GRENADE_EVENTS};
 use crate::failure::contained;
 
 pub(crate) const ROUND_START_EVENT: &str = "round_start";
@@ -14,26 +15,6 @@ pub(crate) const SHOT_EVENT: &str = "weapon_fire";
 pub(crate) const BULLET_EVENT: &str = "fire_bullets";
 pub(crate) const BLIND_EVENT: &str = "player_blind";
 pub(crate) const PURCHASE_EVENT: &str = "item_purchase";
-pub(crate) const GRENADE_EVENTS: [&str; 8] = [
-    "flashbang_detonate",
-    "hegrenade_detonate",
-    "smokegrenade_detonate",
-    "smokegrenade_expired",
-    "inferno_startburn",
-    "inferno_expire",
-    "decoy_started",
-    "decoy_detonate",
-];
-pub(crate) const BOMB_EVENTS: [&str; 7] = [
-    "bomb_pickup",
-    "bomb_dropped",
-    "bomb_beginplant",
-    "bomb_planted",
-    "bomb_begindefuse",
-    "bomb_defused",
-    "bomb_exploded",
-];
-
 /// demoparser2's friendly names for the per-tick player columns.
 pub(crate) const X: &str = "X";
 pub(crate) const Y: &str = "Y";
@@ -128,8 +109,8 @@ pub(crate) fn decode_events_request(huffman: &Vec<(u8, u8)>) -> ParserInputs<'_>
         BLIND_EVENT,
         PURCHASE_EVENT,
     ];
-    events.extend(GRENADE_EVENTS);
-    events.extend(BOMB_EVENTS);
+    events.extend(GRENADE_EVENTS.iter().map(|row| row.name));
+    events.extend(BOMB_EVENTS.iter().map(|row| row.name));
     request(
         huffman,
         RequestedFields {

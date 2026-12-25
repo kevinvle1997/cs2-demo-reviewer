@@ -1,9 +1,6 @@
-use csmango_engine::{
-    DecodedBlind, DecodedDemo, DecodedGrenadeEvent, DecodedPurchase, Flag, GrenadeKind,
-    GrenadeMoment, SteamId, Tick,
-};
+use csmango_engine::{DecodedBlind, DecodedDemo, DecodedPurchase, Flag, SteamId, Tick};
 
-use super::common::two_round_demo;
+use super::common::{add_a_flash, two_round_demo};
 use super::{Scenario, death, scenario};
 
 fn blinded_for(seconds: f32, at: i32) -> DecodedDemo {
@@ -53,28 +50,6 @@ fn buys_at(demo: &mut DecodedDemo, (tick, items): (i32, &[&str])) {
         }));
 }
 
-fn throws_a_flash(demo: &mut DecodedDemo) {
-    for tick in 112..=115 {
-        demo.projectiles.tick.push(Tick(tick));
-        demo.projectiles.entity.push(9);
-        demo.projectiles.kind.push(GrenadeKind::Flash);
-        demo.projectiles.thrower.push(SteamId(1));
-        demo.projectiles.x.push(0.0);
-        demo.projectiles.y.push(0.0);
-        demo.projectiles.z.push(0.0);
-    }
-    demo.events.grenades.push(DecodedGrenadeEvent {
-        tick: Tick(115),
-        kind: GrenadeKind::Flash,
-        moment: GrenadeMoment::Effect,
-        entity: 9,
-        thrower: Some(SteamId(1)),
-        x: 0.0,
-        y: 0.0,
-        z: 0.0,
-    });
-}
-
 fn unused_utility_scenarios() -> Vec<Scenario> {
     let unused = |what, demo| {
         scenario("unused_utility", what)
@@ -82,11 +57,11 @@ fn unused_utility_scenarios() -> Vec<Scenario> {
             .demo(demo)
     };
     let mut one_thrown = bought(&["Flashbang", "Flashbang"]);
-    throws_a_flash(&mut one_thrown);
+    add_a_flash(&mut one_thrown);
     // The parser reports a player's buys again later in the round; the
     // flash already thrown must not come back as one still held.
     let mut told_again = bought(&["Flashbang", "Smoke Grenade"]);
-    throws_a_flash(&mut told_again);
+    add_a_flash(&mut told_again);
     buys_at(&mut told_again, (119, &["Flashbang", "Smoke Grenade"]));
     vec![
         unused(

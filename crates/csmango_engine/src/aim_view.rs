@@ -1,11 +1,11 @@
-use crate::aim::{Aim, angle_off, eye};
+use crate::aim::Aim;
 use crate::constants::{
     ACCURATE_SPEED_SHARE, AIM_VIEW_LEAD_TICKS, AIM_VIEW_TAIL_TICKS, ENGAGEMENT_GAP_TICKS,
 };
-use crate::engagements::{Engagement, round_engagements};
+use crate::engagements::{Engagement, crosshair_off, round_engagements};
 use crate::facts::RoundTicks;
 use crate::finding::{EvidenceKind, Finding, Flag, Measure};
-use crate::shots::{AimRound, Shot, round_shots, spot_at};
+use crate::shots::{AimRound, Shot, round_shots};
 use crate::types::{PlayerSlot, Tick};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,9 +116,13 @@ pub fn aim_view(input: &AimRound<'_>, ask: &AimAsk) -> Option<AimView> {
     let shots = round_shots(input);
     let engagements = round_engagements(input, &shots);
     let fight = nearest_fight(&engagements, ask)?;
-    let (own, other) = fight.sides(ask.player)?;
+    let (own, other) = fight
+        .sides(ask.player)
+        .expect("nearest_fight keeps only fights the asked player is in");
     let held = input.ticks;
-    let last_held = held.first.0 + i32::try_from(held.ticks).unwrap_or(i32::MAX) - 1;
+    let last_held = held.first.0
+        + i32::try_from(held.ticks).expect("a round's ticks held in memory fit an i32")
+        - 1;
     let first = Tick((fight.begins().0 - AIM_VIEW_LEAD_TICKS).max(held.first.0));
     let last = Tick((fight.last.0 + AIM_VIEW_TAIL_TICKS).min(last_held));
     let shown = |shot: &&Shot| (first..=last).contains(&shot.tick);
@@ -181,24 +185,13 @@ fn moments(
         let row = ticks.row(pair.0, tick)?;
         Some(AimMoment {
             tick,
-            error: crosshair_error(ticks, pair, tick),
+            error: crosshair_off(ticks, pair, tick),
             speed: ticks.velocity_x[row].hypot(ticks.velocity_y[row]),
             keys: ticks.keys[row],
             airborne: ticks.airborne[row],
         })
     };
     (shown.0.0..=shown.1.0).filter_map(moment).collect()
-}
-
-fn crosshair_error(ticks: &RoundTicks, pair: (PlayerSlot, PlayerSlot), tick: Tick) -> Option<f32> {
-    let (own, other) = (ticks.row(pair.0, tick)?, ticks.row(pair.1, tick)?);
-    let view = Aim {
-        pitch: ticks.pitch[own],
-        yaw: ticks.yaw[own],
-    };
-    let from = eye(spot_at(ticks, own), ticks.duck[own]);
-    let head = eye(spot_at(ticks, other), ticks.duck[other]);
-    (ticks.alive[own] && ticks.alive[other]).then(|| angle_off(view, from, head))
 }
 
 fn own_shots<'a>(

@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, GameBuild,
+    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
     MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_header,
     demo_outline, read_machine,
 };
@@ -38,37 +38,6 @@ impl DemoDriver for FailingDemoDriver {
     }
 }
 
-struct MirageDriver;
-
-impl DemoDriver for MirageDriver {
-    fn build(&self) -> DriverBuild {
-        DriverBuild {
-            driver_version: "test",
-            parser_commit: "test",
-        }
-    }
-
-    fn header(&self, _demo: &[u8]) -> Result<DemoHeader, DriverError> {
-        Ok(DemoHeader {
-            map: "de_mirage".to_owned(),
-            game_build: GameBuild(14197),
-        })
-    }
-
-    fn outline(&self, _demo: &[u8]) -> Result<DemoOutline, DriverError> {
-        Ok(DemoOutline {
-            rounds: 10,
-            players: Vec::new(),
-        })
-    }
-
-    fn decode(&self, _demo: &[u8]) -> Result<DecodedDemo, DriverError> {
-        Err(DriverError {
-            reason: Reason::NotADemo,
-        })
-    }
-}
-
 struct FixedMachine;
 
 impl MachineDriver for FixedMachine {
@@ -91,22 +60,6 @@ impl MachineDriver for FixedMachine {
             cpu_time: Duration::from_secs(2),
         })
     }
-}
-
-#[test]
-fn what_the_driver_reports_about_a_demo_comes_back_unchanged() {
-    let header = demo_header(b"demo", &MirageDriver);
-    assert_eq!(
-        header.map(|header| header.map),
-        Ok("de_mirage".to_owned()),
-        "the map the driver reported"
-    );
-    let outline = demo_outline(b"demo", &MirageDriver);
-    assert_eq!(
-        outline.map(|outline| outline.rounds),
-        Ok(10),
-        "the rounds the driver reported"
-    );
 }
 
 #[test]

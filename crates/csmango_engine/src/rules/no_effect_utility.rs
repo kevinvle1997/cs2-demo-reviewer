@@ -1,5 +1,6 @@
 use crate::decoded::GrenadeKind;
 use crate::event_facts::{BLINDS, DAMAGES, GRENADES};
+use crate::facts::{PLAYERS, ROUNDS};
 use crate::finding::{
     Evidence, EvidenceKind, Finding, Flag, Measure, count_measure, evidence, evidence_against,
     seconds_measure,
@@ -10,7 +11,7 @@ use crate::table::TableSpec;
 
 pub(crate) struct NoEffectUtility;
 
-static READS: [&TableSpec; 3] = [&GRENADES, &BLINDS, &DAMAGES];
+static READS: [&TableSpec; 5] = [&GRENADES, &BLINDS, &DAMAGES, &PLAYERS, &ROUNDS];
 
 static THRESHOLDS: [ThresholdSpec; 2] = [
     ThresholdSpec {
@@ -45,7 +46,7 @@ impl Rule for NoEffectUtility {
 
     fn run(&self, input: &RuleInput<'_>, limits: &[f32]) -> Vec<Finding> {
         let &[long, hurt] = limits else {
-            return Vec::new();
+            unreachable!("rule_limits gives one limit per declared threshold");
         };
         let grenades = input.model.grenades.iter();
         grenades

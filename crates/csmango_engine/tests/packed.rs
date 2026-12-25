@@ -2,8 +2,7 @@ mod common;
 
 use common::store::MemoryStore;
 use csmango_engine::{
-    DemoPacking, DriverError, Failed, FailureClass, Problem, Reason, failure_class, packing_of,
-    unpacked_demo,
+    DemoPacking, DriverError, Failed, Problem, Reason, packing_of, unpacked_demo,
 };
 
 #[test]
@@ -48,10 +47,5 @@ fn a_packed_demo_that_does_not_unpack_is_a_problem_with_the_reason_kept_aside() 
         Failed::from(broken),
         Failed::said(Problem::PackedDemoBroken, said),
         "the user is told the demo does not unpack, and the tool's own text rides along"
-    );
-    assert_eq!(
-        failure_class(&Problem::PackedDemoBroken),
-        FailureClass::Corrupt,
-        "a broken file is not tried again"
     );
 }

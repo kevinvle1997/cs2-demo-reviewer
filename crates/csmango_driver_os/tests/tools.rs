@@ -1,9 +1,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
-use csmango_driver_os::{fill_clip, frame_size_in, install_tools, next_jpeg, open_video_driver};
-use csmango_engine::{ArchiveFile, FrameFormat, FramePixels, ReadFor, VideoAsk};
+use csmango_driver_os::{
+    fill_clip, frame_size_in, gather_take, install_tools, next_jpeg, open_video_driver,
+};
+use csmango_engine::{ArchiveFile, ClipOutcome, FrameFormat, FramePixels, ReadFor, VideoAsk};
 
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("csmango-tools-{name}-{}", std::process::id()));
@@ -57,15 +59,6 @@ fn names_that_climb_out_of_the_folder_are_left_out() {
     assert!(!tools.join("rooted.txt").exists());
 }
 
-fn ffmpeg_runs() -> bool {
-    Command::new("ffmpeg")
-        .arg("-version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
 fn test_clip(folder: &Path) -> PathBuf {
     let clip = folder.join("clip.mp4");
     let made = Command::new("ffmpeg")
@@ -80,11 +73,8 @@ fn test_clip(folder: &Path) -> PathBuf {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_clip_is_read_back_small_and_at_the_rate_asked() {
-    if !ffmpeg_runs() {
-        // FFmpeg is not on the path: reading a clip is not tried.
-        return;
-    }
     let folder = scratch("read");
     let clip = test_clip(&folder);
     let ask = VideoAsk {
@@ -112,10 +102,8 @@ fn a_clip_is_read_back_small_and_at_the_rate_asked() {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_file_that_is_not_a_clip_gives_no_frames() {
-    if !ffmpeg_runs() {
-        return;
-    }
     let folder = scratch("broken");
     let broken = folder.join("broken.mp4");
     fs::write(&broken, "not a video").expect("a broken clip");
@@ -159,11 +147,8 @@ fn frame_size(clip: &Path) -> (u32, u32) {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
-    if !ffmpeg_runs() {
-        // FFmpeg is not on the path: filling a clip is not tried.
-        return;
-    }
     let folder = scratch("fill");
     let barred = barred_clip(&folder);
     let bytes = fill_clip(Path::new("ffmpeg"), &barred).expect("the clip is filled");
@@ -201,11 +186,8 @@ fn a_clip_between_black_bars_is_cut_free_and_widened_to_fill_16_9() {
 }
 
 #[test]
+#[ignore = "needs FFmpeg on PATH"]
 fn a_clip_is_read_back_as_one_jpeg_a_frame() {
-    if !ffmpeg_runs() {
-        // FFmpeg is not on the path: reading a clip is not tried.
-        return;
-    }
     let folder = scratch("jpeg");
     let clip = test_clip(&folder);
     let ask = VideoAsk {
@@ -248,4 +230,52 @@ fn jpegs_run_together_are_split_at_each_end_marker() {
         "a restart marker does not end it"
     );
     assert_eq!(next_jpeg(&mut input), None, "the end of the stream");
+}
+
+fn recorded_take(folder: &Path) -> (PathBuf, PathBuf) {
+    let take = folder.join("take");
+    let recorded = take.join("take0000").join("video.mp4");
+    fs::create_dir_all(recorded.parent().expect("the recording is in a folder"))
+        .expect("the take folder is made");
+    fs::write(&recorded, "new").expect("the take is written");
+    (take, recorded)
+}
+
+#[test]
+fn a_new_take_replaces_the_old_clip_and_its_folder_goes() {
+    let folder = scratch("take_replaces");
+    let (take, _) = recorded_take(&folder);
+    let kept = folder.join("clip.mp4");
+    fs::write(&kept, "old clip").expect("the old clip is written");
+    assert_eq!(
+        gather_take(&take, &kept),
+        ClipOutcome::Recorded { bytes: 3 },
+        "the new take is the clip now"
+    );
+    assert_eq!(
+        fs::read_to_string(&kept).expect("the clip reads"),
+        "new",
+        "the clip file holds the new take"
+    );
+    assert!(!take.exists(), "what the game left beside the clip goes");
+}
+
+#[test]
+fn a_take_that_cannot_replace_the_old_clip_is_kept_and_said() {
+    let folder = scratch("take_not_replaced");
+    let (take, recorded) = recorded_take(&folder);
+    // A folder in the clip's place cannot be renamed over, as an open file on
+    // Windows cannot.
+    let kept = folder.join("clip.mp4");
+    fs::create_dir_all(kept.join("inside")).expect("the stand-in is made");
+    assert_eq!(
+        gather_take(&take, &kept),
+        ClipOutcome::NotReplaced,
+        "the user is told the clip was recorded but not kept, not that it is missing"
+    );
+    assert!(
+        recorded.is_file(),
+        "the new recording is still in its take folder"
+    );
+    assert!(kept.join("inside").exists(), "the old clip is left whole");
 }

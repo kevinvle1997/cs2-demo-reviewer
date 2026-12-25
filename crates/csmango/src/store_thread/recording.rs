@@ -18,7 +18,7 @@ use super::{Store, StoreEvent, StoreMessage, TOOLS_FOLDER, recorder_places, sent
 
 /// How often the queue looks whether it may record. Each look asks the
 /// system whether CS2 runs, so not more often than this.
-pub(super) const LOOK_EVERY: Duration = Duration::from_secs(30);
+pub(crate) const LOOK_EVERY: Duration = Duration::from_secs(30);
 const SET_UP_DONE: &str = "Recording is ready.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -160,8 +160,9 @@ impl Store {
     }
 
     pub(super) fn queue_clips_of(&mut self, match_id: MatchId) {
-        let records = read_settings(self.files.settings.as_ref())
-            .is_ok_and(|settings| settings.clips.record_by_itself);
+        let records = self
+            .settings_or_say()
+            .is_some_and(|settings| settings.clips.record_by_itself);
         if records {
             self.change_the_clip_queue(|queue| queue.add(match_id));
             self.tell_recorder();
@@ -191,8 +192,8 @@ impl Store {
         (state, idle_needed)
     }
 
-    pub(super) fn tell_recorder(&self) {
-        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
+    pub(super) fn tell_recorder(&mut self) {
+        let Some(settings) = self.settings_or_say() else {
             return;
         };
         let (state, idle_needed) = self.auto_record_now(&settings);
@@ -205,7 +206,7 @@ impl Store {
     }
 
     pub(super) fn recording_tick(&mut self) {
-        let Ok(settings) = read_settings(self.files.settings.as_ref()) else {
+        let Some(settings) = self.settings_or_say() else {
             return;
         };
         let (state, _) = self.auto_record_now(&settings);

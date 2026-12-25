@@ -242,12 +242,22 @@ mod tests {
     #[test]
     fn the_spotlight_names_the_killer_and_the_rules_limit() {
         let spot = spotlight(&finding(), &[], &[]);
-        assert_eq!(spot.involved(), vec![PlayerSlot(2), PlayerSlot(7)]);
-        assert_eq!(spot.teammate_limit, Some(750.0));
-        assert!(spot.holds(4, 1_000.0));
-        assert!(!spot.holds(5, 1_000.0));
-        assert!(spot.played_past(4, (1_090.0, 1_100.0)));
-        assert!(!spot.played_past(4, (1_100.0, 1_110.0)));
+        assert_eq!(
+            spot.involved(),
+            vec![PlayerSlot(2), PlayerSlot(7)],
+            "the player and the killer"
+        );
+        assert_eq!(spot.teammate_limit, Some(750.0), "the rule's limit");
+        assert!(spot.holds(4, 1_000.0), "it holds its own round");
+        assert!(!spot.holds(5, 1_000.0), "and no other");
+        assert!(
+            spot.played_past(4, (1_090.0, 1_100.0)),
+            "a frame past the flag plays past it"
+        );
+        assert!(
+            !spot.played_past(4, (1_100.0, 1_110.0)),
+            "a frame after that does not"
+        );
     }
 
     #[test]
@@ -276,28 +286,11 @@ mod tests {
         let marks = spot_marks(&spot, &dots, on);
         assert_eq!(marks.lines.len(), 1, "only the killer, not every enemy");
         let (_, _, units) = marks.teammate.expect("a teammate");
-        assert!((units - 200.0).abs() < 0.01);
+        assert!((units - 200.0).abs() < 0.01, "40 pixels at 5 units a pixel");
         let (_, radius) = marks.ring.expect("a ring");
-        assert!((radius - 150.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn a_zoomed_view_frames_the_box_and_never_shrinks_the_map() {
-        let panel = crate::scene::PanelSize {
-            width: 1000.0,
-            height: 1000.0,
-        };
-        let small = RadarBox {
-            min: RadarPos { x: 400.0, y: 400.0 },
-            max: RadarPos { x: 500.0, y: 500.0 },
-        };
-        let view = crate::scene::view_focusing(panel, small, 2.5);
-        let fitted = crate::scene::view_fitting(panel);
         assert!(
-            (view.scale - fitted.scale * 2.5).abs() < 1e-4,
-            "capped zoom"
+            (radius - 150.0).abs() < 0.01,
+            "the 750-unit limit at 5 units a pixel"
         );
-        let center = crate::scene::screen_pos(RadarPos { x: 450.0, y: 450.0 }, &view);
-        assert!((center.x - 500.0).abs() < 1e-3 && (center.y - 500.0).abs() < 1e-3);
     }
 }

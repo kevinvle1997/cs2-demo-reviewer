@@ -5,6 +5,7 @@ use csmango_engine::{
     Bytes, DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo, packing_of,
 };
 
+use crate::failure::damaged;
 use crate::files::{
     check_stored_demo, compress_demo, file_facts, folders_in, make_folder, move_into_place,
     read_stored_demo, remove_folder, size_if_present, text_if_present, unpack_demo, write_file,
@@ -115,8 +116,14 @@ impl LibraryDriver for FolderLibrary {
         compress_demo(demo, &arriving)?;
         check_stored_demo(&arriving, id)?;
         move_into_place(&arriving, &kept)?;
+        let size = size_if_present(&kept)?.ok_or_else(|| {
+            damaged(
+                &kept,
+                "the stored demo is gone once it was moved into place",
+            )
+        })?;
         Ok(StoredDemo {
-            size: size_if_present(&kept)?.unwrap_or_default(),
+            size,
             already_stored: false,
         })
     }

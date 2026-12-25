@@ -29,7 +29,7 @@ pub enum PeekMeasure {
 
 pub const PEEK_KINDS: [PeekKind; 3] = [PeekKind::Jiggle, PeekKind::TightSwing, PeekKind::WideSwing];
 
-pub const PEEK_MEASURES: [PeekMeasure; 4] = [
+const PEEK_MEASURES: [PeekMeasure; 4] = [
     PeekMeasure::ShotAt,
     PeekMeasure::FightsWon,
     PeekMeasure::FightsLost,
@@ -37,7 +37,6 @@ pub const PEEK_MEASURES: [PeekMeasure; 4] = [
 ];
 
 impl MetricKind {
-    /// Every kind, in order.
     pub fn all() -> impl Iterator<Item = Self> {
         let peeks = PEEK_KINDS.into_iter().flat_map(|kind| {
             PEEK_MEASURES
@@ -64,38 +63,20 @@ pub fn metric_key(kind: MetricKind) -> &'static str {
 }
 
 fn peek_key(kind: PeekKind, measure: PeekMeasure) -> &'static str {
-    const KEYS: [[&str; 4]; 3] = [
-        [
-            "jiggle_shot_at",
-            "jiggle_fights_won",
-            "jiggle_fights_lost",
-            "jiggle_stopped",
-        ],
-        [
-            "tight_swing_shot_at",
-            "tight_swing_fights_won",
-            "tight_swing_fights_lost",
-            "tight_swing_stopped",
-        ],
-        [
-            "wide_swing_shot_at",
-            "wide_swing_fights_won",
-            "wide_swing_fights_lost",
-            "wide_swing_stopped",
-        ],
-    ];
-    let kind = match kind {
-        PeekKind::Jiggle => 0,
-        PeekKind::TightSwing => 1,
-        PeekKind::WideSwing => 2,
-    };
-    let measure = match measure {
-        PeekMeasure::ShotAt => 0,
-        PeekMeasure::FightsWon => 1,
-        PeekMeasure::FightsLost => 2,
-        PeekMeasure::Stopped => 3,
-    };
-    KEYS[kind][measure]
+    match (kind, measure) {
+        (PeekKind::Jiggle, PeekMeasure::ShotAt) => "jiggle_shot_at",
+        (PeekKind::Jiggle, PeekMeasure::FightsWon) => "jiggle_fights_won",
+        (PeekKind::Jiggle, PeekMeasure::FightsLost) => "jiggle_fights_lost",
+        (PeekKind::Jiggle, PeekMeasure::Stopped) => "jiggle_stopped",
+        (PeekKind::TightSwing, PeekMeasure::ShotAt) => "tight_swing_shot_at",
+        (PeekKind::TightSwing, PeekMeasure::FightsWon) => "tight_swing_fights_won",
+        (PeekKind::TightSwing, PeekMeasure::FightsLost) => "tight_swing_fights_lost",
+        (PeekKind::TightSwing, PeekMeasure::Stopped) => "tight_swing_stopped",
+        (PeekKind::WideSwing, PeekMeasure::ShotAt) => "wide_swing_shot_at",
+        (PeekKind::WideSwing, PeekMeasure::FightsWon) => "wide_swing_fights_won",
+        (PeekKind::WideSwing, PeekMeasure::FightsLost) => "wide_swing_fights_lost",
+        (PeekKind::WideSwing, PeekMeasure::Stopped) => "wide_swing_stopped",
+    }
 }
 
 fn metric_named(key: &str) -> Option<MetricKind> {
@@ -134,10 +115,9 @@ pub(crate) fn metric_per_player(
             });
             metrics.len() - 1
         });
-        if let Some(metric) = metrics.get_mut(at) {
-            metric.whole += 1;
-            metric.part += u32::from(in_the_part);
-        }
+        let metric = &mut metrics[at];
+        metric.whole += 1;
+        metric.part += u32::from(in_the_part);
     }
     metrics
 }

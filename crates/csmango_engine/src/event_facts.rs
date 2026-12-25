@@ -1,5 +1,7 @@
 use crate::decoded::{BombMoment, Bullet, GrenadeKind};
-use crate::facts::{column, round_number, slot_from, slot_number};
+use crate::facts::{
+    column, flags, floats, ints, named, one_group, round_number, slot_from, slot_number, texts,
+};
 use crate::table::{
     Column, ColumnKind, Damage, Packing, Reading, RowGroup, StoredTable, TableSpec,
 };
@@ -197,22 +199,6 @@ pub(crate) static PURCHASES: TableSpec = TableSpec {
 
 const NO_TICK: i32 = -1;
 
-fn ints<T>(rows: &[T], value: fn(&T) -> i32) -> Column {
-    Column::Ints(rows.iter().map(value).collect())
-}
-
-fn floats<T>(rows: &[T], value: fn(&T) -> f32) -> Column {
-    Column::Floats(rows.iter().map(value).collect())
-}
-
-fn texts<T>(rows: &[T], value: fn(&T) -> String) -> Column {
-    Column::Texts(rows.iter().map(value).collect())
-}
-
-fn flags<T>(rows: &[T], value: fn(&T) -> bool) -> Column {
-    Column::Flags(rows.iter().map(value).collect())
-}
-
 fn damage_rows(damages: &[DamageFact]) -> RowGroup {
     vec![
         ints(damages, |damage| i32::from(damage.round)),
@@ -352,7 +338,11 @@ pub(crate) fn grenades_from(group: RowGroup) -> Result<Vec<GrenadeFact>, Damage>
     let grenade = |row: usize| {
         Ok(GrenadeFact {
             round: round_number(round[row])?,
-            kind: kind_named(&kind[row])?,
+            kind: named(
+                kind[row].as_str(),
+                kind_name,
+                "a grenade is of no known kind",
+            )?,
             thrower: slot_from(thrower[row])?,
             thrown: Tick(thrown[row]),
             effect: tick_from(effect[row]),
@@ -409,7 +399,11 @@ pub(crate) fn bomb_from(group: RowGroup) -> Result<Vec<BombFact>, Damage> {
         Ok(BombFact {
             round: round_number(round[row])?,
             tick: Tick(tick[row]),
-            moment: moment_named(&moment[row])?,
+            moment: named(
+                moment[row].as_str(),
+                moment_name,
+                "a bomb event is of no known kind",
+            )?,
             player: slot_from(player[row])?,
             site: site_named(&site[row])?,
             x: x[row],
@@ -474,17 +468,6 @@ fn kind_name(kind: GrenadeKind) -> &'static str {
     }
 }
 
-fn kind_named(name: &str) -> Result<GrenadeKind, Damage> {
-    match name {
-        "flash" => Ok(GrenadeKind::Flash),
-        "he" => Ok(GrenadeKind::He),
-        "smoke" => Ok(GrenadeKind::Smoke),
-        "fire" => Ok(GrenadeKind::Fire),
-        "decoy" => Ok(GrenadeKind::Decoy),
-        _ => Err(Damage("a grenade is of no known kind")),
-    }
-}
-
 fn moment_name(moment: BombMoment) -> &'static str {
     match moment {
         BombMoment::PickedUp => "picked_up",
@@ -494,19 +477,6 @@ fn moment_name(moment: BombMoment) -> &'static str {
         BombMoment::DefuseStarted => "defuse_started",
         BombMoment::Defused => "defused",
         BombMoment::Exploded => "exploded",
-    }
-}
-
-fn moment_named(name: &str) -> Result<BombMoment, Damage> {
-    match name {
-        "picked_up" => Ok(BombMoment::PickedUp),
-        "dropped" => Ok(BombMoment::Dropped),
-        "plant_started" => Ok(BombMoment::PlantStarted),
-        "planted" => Ok(BombMoment::Planted),
-        "defuse_started" => Ok(BombMoment::DefuseStarted),
-        "defused" => Ok(BombMoment::Defused),
-        "exploded" => Ok(BombMoment::Exploded),
-        _ => Err(Damage("a bomb event is of no known kind")),
     }
 }
 
@@ -528,10 +498,6 @@ fn site_named(name: &str) -> Result<Option<Site>, Damage> {
 }
 
 pub(crate) fn event_tables(events: &EventFacts) -> Vec<StoredTable> {
-    let one_group = |spec, group| StoredTable {
-        spec,
-        groups: vec![group],
-    };
     vec![
         one_group(&DAMAGES, damage_rows(&events.damages)),
         one_group(&SHOTS, shot_rows(&events.shots)),

@@ -987,7 +987,10 @@ mod tests {
     #[test]
     fn a_kit_icon_is_drawn_from_phosphor() {
         // Lucide draws with strokes; Phosphor with filled shapes.
-        assert!(loaded("icons/search.svg").contains("fill=\"currentColor\""));
+        assert!(
+            loaded("icons/search.svg").contains("fill=\"currentColor\""),
+            "the Kit's search icon is Phosphor's filled shape"
+        );
     }
 
     #[test]
@@ -1033,7 +1036,8 @@ mod tests {
     fn an_icon_twice_its_own_size_is_scaled_whole() {
         assert_eq!(
             view_box(&icon_path(Ic::Upload, LARGE_ICON_BOX)),
-            [0, 0, 256, 256]
+            [0, 0, 256, 256],
+            "the large icon's view box is its whole 16-unit drawing"
         );
     }
 
@@ -1045,7 +1049,10 @@ mod tests {
             include_str!("../themes/csmango-warm-cream.json"),
             include_str!("../themes/csmango-warm-night.json"),
         ] {
-            assert!(theme.contains("\"font.size\": 14,"));
+            assert!(
+                theme.contains("\"font.size\": 14,"),
+                "each theme sets the 14-pixel type the icon boxes are sized for"
+            );
         }
     }
 
@@ -1078,10 +1085,10 @@ mod tests {
         Ic::Gamepad2,
         Ic::Goal,
         Ic::Inbox,
-        Ic::Keyboard,
         Ic::LayoutDashboard,
         Ic::Library,
         Ic::List,
+        Ic::Loader,
         Ic::Maximize,
         Ic::Minimize,
         Ic::NotebookPen,

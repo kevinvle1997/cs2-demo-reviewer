@@ -9,6 +9,9 @@ license.workspace = true
 [dependencies]
 csmango_engine.workspace = true
 dirs = "7"
+# The PC's time zone, so a day shown is the user's day. Reads the zone
+# Windows and Linux are set to; already in the lock file through other crates.
+jiff = "1"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk"] }
 
 [target.'cfg(unix)'.dependencies]

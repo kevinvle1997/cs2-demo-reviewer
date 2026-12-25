@@ -43,10 +43,6 @@ pub fn usual_rate(rates: &[FlagRate]) -> Option<f32> {
         return None;
     }
     let sum: f32 = before.iter().map(|rate| rate.per_ten_rounds).sum();
-    #[expect(
-        clippy::cast_precision_loss,
-        reason = "at most ten matches are averaged"
-    )]
     let count = before.len() as f32;
     Some(sum / count)
 }

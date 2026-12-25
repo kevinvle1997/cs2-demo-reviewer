@@ -1,10 +1,10 @@
 mod common;
 
-use common::{facts_of, two_round_demo};
+use common::{bomb, facts_of, two_round_demo};
 use csmango_engine::{
-    BombMoment, DecodedBlind, DecodedBombEvent, DecodedDamage, DecodedDemo, DecodedGrenadeEvent,
-    DecodedPurchase, DecodedShot, EventFacts, GrenadeFact, GrenadeKind, GrenadeMoment, PlayerSlot,
-    Site, SteamId, Tick,
+    BombMoment, DecodedBlind, DecodedDamage, DecodedDemo, DecodedGrenadeEvent, DecodedPurchase,
+    DecodedShot, EventFacts, GrenadeFact, GrenadeKind, GrenadeMoment, PlayerSlot, Site, SteamId,
+    Tick,
 };
 
 fn damage(tick: i32, victim: u64) -> DecodedDamage {
@@ -48,14 +48,6 @@ fn grenade_event(
         x: 500.0,
         y: 600.0,
         z: 700.0,
-    }
-}
-
-fn bomb(tick: i32, moment: BombMoment, player: u64) -> DecodedBombEvent {
-    DecodedBombEvent {
-        tick: Tick(tick),
-        moment,
-        player: Some(SteamId(player)),
     }
 }
 

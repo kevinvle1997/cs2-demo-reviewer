@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::constants::SCHEMA_VERSION;
-use crate::driver::DriverBuild;
+use crate::driver::{DriverBuild, Failed};
+use crate::problem::Problem;
 use crate::types::{GameBuild, MatchId};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -19,6 +20,7 @@ pub struct Manifest {
 pub struct RuleStamp {
     pub key: String,
     pub version: u16,
+    // Manifests written before thresholds were stamped are on users' disks; they read as stale.
     #[serde(default)]
     pub limits: Vec<f32>,
 }
@@ -71,12 +73,12 @@ pub fn is_current(manifest: &Manifest, today: &Today) -> bool {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ImportPlan {
+pub(crate) enum ImportPlan {
     Decode,
     Keep,
 }
 
-pub fn plan_import(stored: Option<&Manifest>, today: &Today) -> ImportPlan {
+pub(crate) fn plan_import(stored: Option<&Manifest>, today: &Today) -> ImportPlan {
     let is_stored_and_current = stored.is_some_and(|manifest| is_current(manifest, today));
     if is_stored_and_current {
         return ImportPlan::Keep;
@@ -88,18 +90,19 @@ pub fn manifest_json(manifest: &Manifest) -> String {
     serde_json::to_string_pretty(manifest).expect("a Manifest holds only text and numbers")
 }
 
-pub fn manifest_from_json(json: &str) -> Option<Manifest> {
-    serde_json::from_str(json).ok()
+pub fn manifest_from_json(json: &str) -> Result<Manifest, Failed> {
+    serde_json::from_str(json)
+        .map_err(|error| Failed::said(Problem::StoredMatchDamaged, error.to_string()))
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum CatchUpPlan {
+pub(crate) enum CatchUpPlan {
     Keep,
     Analyze(DecodeStamp),
     Decode,
 }
 
-pub fn plan_catch_up(
+pub(crate) fn plan_catch_up(
     stored: Option<&Manifest>,
     build: &DriverBuild,
     rules: &[RuleStamp],

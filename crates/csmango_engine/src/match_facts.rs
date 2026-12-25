@@ -74,7 +74,7 @@ fn round_facts(events: &[RoundEvent], last_tick: Tick) -> Result<Vec<RoundFact>,
 
 fn scored_round(event: &RoundEvent, open: &mut OpenRound) -> Result<Option<RoundFact>, GateCheck> {
     let RoundEventKind::End { winner, reason } = &event.kind else {
-        return Ok(None);
+        unreachable!("scored_round is called only for a round's end");
     };
     let scores = event.rounds_played > 0;
     let (Some(start), Some(freeze_end), true) = (open.start, open.freeze_end, scores) else {
@@ -254,17 +254,15 @@ fn spotted_by_slots(spotted_by: u32, spotters: &[Option<PlayerSlot>]) -> u16 {
 }
 
 fn kill_facts(kills: &[DecodedKill], shaping: &Shaping<'_>) -> Vec<KillFact> {
-    let slot_of =
-        |steam_id: &Option<SteamId>| steam_id.and_then(|id| shaping.slots.get(&id).copied());
     kills
         .iter()
         .filter_map(|kill| {
             Some(KillFact {
                 round: shaping.round_at(kill.tick)?.number,
                 tick: kill.tick,
-                victim: *shaping.slots.get(&kill.victim)?,
-                attacker: slot_of(&kill.attacker),
-                assister: slot_of(&kill.assister),
+                victim: shaping.slot(kill.victim)?,
+                attacker: shaping.slot_of(kill.attacker),
+                assister: shaping.slot_of(kill.assister),
                 weapon: kill.weapon.clone(),
                 headshot: kill.headshot,
                 flash_assist: kill.flash_assist,

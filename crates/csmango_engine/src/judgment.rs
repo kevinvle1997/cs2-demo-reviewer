@@ -142,6 +142,7 @@ pub struct Judged<'a> {
 }
 
 impl Judgments {
+    // Keyed by the event, not a tick, so a judgment outlives the rules running again.
     fn place(&self, of: &Judged<'_>) -> Option<usize> {
         let finding = of.finding;
         self.judged.iter().position(|judgment| {
@@ -153,16 +154,8 @@ impl Judgments {
         })
     }
 
-    /// Whether the user set this flag aside as not a mistake. It stays
-    /// set aside after the rules run again, since the key it is kept
-    /// under names the event and not a tick.
-    pub fn dismissed(&self, of: &Judged<'_>) -> bool {
-        self.verdict(of) == Some(Verdict::Wrong)
-    }
-
     pub fn verdict(&self, of: &Judged<'_>) -> Option<Verdict> {
-        let judgment = self.place(of).and_then(|place| self.judged.get(place))?;
-        Some(judgment.verdict)
+        self.place(of).map(|place| self.judged[place].verdict)
     }
 
     pub fn judge(&mut self, of: &Judged<'_>, verdict: Option<Verdict>) {
@@ -186,15 +179,14 @@ impl Judgments {
 
     pub fn give_reason(&mut self, of: &Judged<'_>, reason: Option<NotOnMe>) {
         let place = self.place(of);
-        let judgment = place.and_then(|place| self.judged.get_mut(place));
+        let judgment = place.map(|place| &mut self.judged[place]);
         if let Some(judgment) = judgment.filter(|judgment| judgment.verdict == Verdict::Wrong) {
             judgment.reason = reason;
         }
     }
 
     pub fn reason(&self, of: &Judged<'_>) -> Option<NotOnMe> {
-        let judgment = self.place(of).and_then(|place| self.judged.get(place))?;
-        judgment.reason
+        self.place(of).and_then(|place| self.judged[place].reason)
     }
 
     pub fn wrong_flags(&self, flag: Flag) -> usize {

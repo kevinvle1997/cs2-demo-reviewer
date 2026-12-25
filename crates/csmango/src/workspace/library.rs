@@ -17,6 +17,7 @@ use crate::store_thread::{
     ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreHandle,
     StoreRequest, UserData, start_store_thread,
 };
+use crate::style;
 use crate::user_state::{SettingsChanged, UserState};
 
 pub(super) struct Library {
@@ -209,10 +210,13 @@ pub(super) fn open_library(
     let look_kept = cx.subscribe_in(
         &library.user,
         window,
-        |workspace, user, changed: &SettingsChanged, window, cx| {
-            let look = user.read(cx).settings().look;
-            if look != changed.before.look {
-                workspace.show_look(look, window, cx);
+        |_, user, changed: &SettingsChanged, window, cx| {
+            let (look, before) = (user.read(cx).settings().look, changed.before.look);
+            if look.theme != before.theme {
+                style::show_theme(look.theme, window, cx);
+            }
+            if look.fonts != before.fonts {
+                style::show_fonts(look.fonts, cx);
             }
         },
     );

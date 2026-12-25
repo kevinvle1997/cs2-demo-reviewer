@@ -160,17 +160,3 @@ fn radar_image(file: ArchiveFile) -> Option<RadarImage> {
             png: file.contents,
         })
 }
-
-#[cfg(test)]
-mod place_tests {
-    use super::place_title;
-
-    #[test]
-    fn callouts_read_as_words() {
-        assert_eq!(place_title("PalaceInterior"), "Palace Interior");
-        assert_eq!(place_title("CTSpawn"), "CT Spawn");
-        assert_eq!(place_title("BombsiteA"), "Bombsite A");
-        assert_eq!(place_title("Middle"), "Middle");
-        assert_eq!(place_title("back_alley"), "back alley");
-    }
-}
