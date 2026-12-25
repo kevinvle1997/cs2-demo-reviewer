@@ -11,7 +11,7 @@ use common::store::{MemoryStore, drivers_of, import, match_id};
 use csmango_engine::{
     AimAsk, ArchiveFile, ClipAnchor, ClipOutcome, ClipView, DriverError, FightEnd, MatchAsk, Peek,
     PeekFight, PeekKind, PeekOutcome, PlayerSlot, Problem, RecorderDriver, RecorderFacts,
-    RecordingJob, Settings, SteamId, Tick, UNTUNED, WatchRequest, open_match,
+    RecordingJob, Settings, SteamId, TICKS_PER_SECOND, Tick, UNTUNED, WatchRequest, open_match,
 };
 use csmango_feature_clips::{
     ClipLineKind, MatchClips, PlanClipsController, RecordClipsController, RecordRequest,
@@ -129,7 +129,7 @@ fn my_peek(clips: &MatchClips, kind: PeekKind, start: Option<Tick>) -> Peek {
     let round = clips.plan.clips[0].round;
     let live = clips.rounds.iter().find(|fact| fact.number == round);
     let freeze_end = live.expect("the round is known").freeze_end;
-    let start = start.unwrap_or(Tick(freeze_end.0 + 2 * 64));
+    let start = start.unwrap_or(Tick(freeze_end.0 + (2.0 * TICKS_PER_SECOND) as i32));
     Peek {
         round,
         player: clips.subject.expect("I am in the match"),
