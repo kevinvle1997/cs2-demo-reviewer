@@ -297,6 +297,54 @@ fn off_windows_the_recorder_says_that_clips_need_windows() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn on_windows_the_recorder_looks_and_finds_nothing_in_an_empty_folder() {
+    // Named here and not at the top: off Windows this test is not built.
+    use csmango_driver_os::{RecorderPlaces, open_recorder_driver};
+
+    let empty = std::env::temp_dir().join(format!("csmango-no-game-{}", std::process::id()));
+    std::fs::create_dir_all(&empty).expect("the temp folder is writable");
+    let recorder = open_recorder_driver(RecorderPlaces {
+        hlae: Some(empty.clone()),
+        game: Some(empty.clone()),
+        tools: None,
+    });
+    let facts = recorder.facts().expect("on Windows the recorder can look");
+    assert!(
+        !facts.game_found && !facts.recorder_found,
+        "an empty folder holds neither the game nor its recorder"
+    );
+    let _ = std::fs::remove_dir_all(&empty);
+}
+
+#[cfg(windows)]
+#[test]
+fn on_windows_the_task_list_names_a_program_that_runs_and_none_that_does_not() {
+    use std::process::{Command, Stdio};
+
+    use csmango_driver_os::task_list_of;
+
+    // A program every Windows has, left running while the list is asked.
+    let mut ping = Command::new("ping")
+        .args(["-n", "30", "127.0.0.1"])
+        .stdout(Stdio::null())
+        .spawn()
+        .expect("Windows has ping");
+    let running = task_list_of("ping.exe");
+    let _ = ping.kill();
+    let _ = ping.wait();
+    assert!(
+        running.is_some_and(|listed| listed.to_lowercase().contains("ping.exe")),
+        "a program that runs is in the list, as CS2 is when it runs"
+    );
+    let absent = task_list_of("csmango-no-such-program.exe");
+    assert!(
+        absent.is_some_and(|listed| !listed.to_lowercase().contains("csmango")),
+        "the list is given for a program that does not run, and does not name it"
+    );
+}
+
 #[test]
 fn the_frame_size_and_the_bars_are_read_from_what_ffmpeg_prints() {
     let said = "Input #0, mov,mp4,m4a,3gp,3g2,mj2, from 'clip.mp4':\n  Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(progressive), 1920x1080 [SAR 1:1 DAR 16:9], 4096 kb/s, 60 fps\n[Parsed_cropdetect_0 @ 0x1] x1:240 x2:1679 y1:0 y2:1079 w:1440 h:1072 x:240 y:4 pts:1 t:0.1 limit:0.094 crop=1440:1072:240:4\n[Parsed_cropdetect_0 @ 0x1] x1:240 x2:1679 y1:0 y2:1079 w:1440 h:1080 x:240 y:0 pts:2 t:0.2 limit:0.094 crop=1440:1080:240:0\n";

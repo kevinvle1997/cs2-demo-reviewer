@@ -1,9 +1,12 @@
 mod commands;
 mod home;
 mod library;
+mod screen_table;
 mod screens;
 mod settings;
 mod sidebar;
+#[cfg(test)]
+mod window_tests;
 
 use std::time::Duration;
 
@@ -17,67 +20,15 @@ use gpui_kit::{
 use crate::Launch;
 use crate::draw_pace;
 use crate::frame_loop::FrameLoop;
-use crate::machine_reading::start_machine_reading;
+use crate::machine_reading::{MachineReading, start_machine_reading};
 use crate::palette::Palette;
 use crate::panels::{FramesPanel, MachinePanel, ReportsPanel, ScenePanel, UpdatesPanel};
 use crate::perf_watch;
-use crate::store_thread::{Stopped, StoreEvent, StoreRequest};
+use crate::store_thread::{Stopped, StoreEvent, StoreHandle, StoreRequest, start_store_thread};
 use crate::style::{self, FontChoice, Ic, ThemeChoice};
 use library::{Library, open_library};
+pub(crate) use screen_table::{PanelLine, Rail, SCREENS, Screen};
 use sidebar::{SidebarView, TOPICS};
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Screen {
-    Home,
-    Matches,
-    Activity,
-    Review,
-    Deaths,
-    Peeks,
-    Scoreboard,
-    Notes,
-    Focus,
-    Settings,
-}
-
-impl Screen {
-    /// The screen's name on a log line.
-    fn log_name(self) -> &'static str {
-        match self {
-            Self::Home => "home",
-            Self::Matches => "matches",
-            Self::Activity => "activity",
-            Self::Review => "review",
-            Self::Deaths => "deaths",
-            Self::Peeks => "peeks",
-            Self::Scoreboard => "scoreboard",
-            Self::Notes => "notes",
-            Self::Focus => "focus",
-            Self::Settings => "settings",
-        }
-    }
-
-    fn plays_the_match(self) -> bool {
-        match self {
-            Self::Review | Self::Deaths | Self::Peeks | Self::Notes => true,
-            Self::Home
-            | Self::Matches
-            | Self::Activity
-            | Self::Scoreboard
-            | Self::Focus
-            | Self::Settings => false,
-        }
-    }
-}
-
-const MATCH_SCREENS: [Screen; 6] = [
-    Screen::Matches,
-    Screen::Review,
-    Screen::Deaths,
-    Screen::Peeks,
-    Screen::Scoreboard,
-    Screen::Notes,
-];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettingsPart {
@@ -194,11 +145,23 @@ enum WindowContent {
 
 impl Workspace {
     pub(crate) fn new(launch: &Launch, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let machine = start_machine_reading(cx);
+        Self::with(launch, machine, start_store_thread, window, cx)
+    }
+
+    /// The window on a machine reading and a store handed to it. The app
+    /// hands it this PC's; a test hands it doubles.
+    pub(crate) fn with(
+        launch: &Launch,
+        machine: Entity<MachineReading>,
+        start_store: impl FnOnce() -> (StoreHandle, UnboundedReceiver<StoreEvent>),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         cx.observe_window_appearance(window, |workspace, window, cx| {
             style::show_theme(workspace.look(cx).theme, window, cx);
         })
         .detach();
-        let machine = start_machine_reading(cx);
         let window_id = window.window_handle().window_id();
         let frame_loop =
             cx.new(|_| FrameLoop::new(window_id, machine.clone(), launch.screen_pixels));
@@ -210,7 +173,7 @@ impl Workspace {
             frame_loop.update(cx, |frame_loop, cx| frame_loop.start_check(true, cx));
             WindowContent::Check(cx.new(|cx| ScenePanel::new(frame_loop.clone(), cx)))
         } else {
-            WindowContent::Library(open_library(launch, &frame_loop, window, cx))
+            WindowContent::Library(open_library(launch, &frame_loop, start_store(), window, cx))
         };
         Self {
             machine: cx.new(|cx| MachinePanel::new(machine, cx)),
@@ -270,9 +233,9 @@ impl Workspace {
                 .replay
                 .update(cx, |replay, cx| replay.show_radar(&map, png, cx)),
         }
-        // The workspace does not hear the replay's every frame; it draws
-        // again after each word from the store instead, which is when the
-        // open match, its findings or its rounds change.
+        // The workspace is drawn with every frame of the window, told or
+        // not. Telling is for the sidebar, a cached view that hears the
+        // workspace and counts from what the store just said.
         cx.notify();
     }
 
@@ -328,7 +291,7 @@ impl Workspace {
             library.store.ask(StoreRequest::MeasureClips);
         }
         self.screen = screen;
-        perf_watch::note_screen(screen.log_name(), cx);
+        perf_watch::note_screen(screen.row().log_name, cx);
         cx.notify();
     }
 
@@ -418,12 +381,6 @@ impl Render for Workspace {
             let workspace = cx.entity();
             self.sidebar_view = Some(cx.new(|cx| SidebarView::new(&workspace, library, cx)));
         }
-        let typing = match &self.shows {
-            WindowContent::Library(library) => {
-                library.is_typing(window, cx) || self.settings.is_typing(window, cx)
-            }
-            WindowContent::Check(_) => false,
-        };
         let window = style::column()
             .id("workspace")
             .relative()
@@ -431,7 +388,7 @@ impl Render for Workspace {
             .bg(style::background_color(cx))
             .text_color(style::text_color(cx))
             .track_focus(&self.focus)
-            .key_context(self.key_context(typing))
+            .key_context(self.key_context())
             .on_action(cx.listener(Self::run_shortcut));
         let window = match &self.shows {
             WindowContent::Check(scene) => window.child(self.check_screen(scene, cx)),

@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
-    SteamId, UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress, map_title,
-    mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
+    SteamId, UpNext, Verdict, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
+    map_title, mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
 };
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 
 use super::{Library, Screen, Workspace};
+use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
 use crate::panels::focus::{habit_line, progress_words};
 use crate::panels::library::{added_on, result, reviewed};
 use crate::store_thread::StoreRequest;
@@ -168,7 +169,10 @@ impl Workspace {
             .child(start)
             .child(all)
             .child(div().flex_1())
-            .child(style::key_hint("Enter", "start", cx))
+            .children(
+                key_on(Screen::Home, AppCommand::OpenRow)
+                    .map(|key| style::key_hint(key, "start", cx)),
+            )
     }
 
     fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
@@ -625,8 +629,10 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
                 .text_size(style::CAPTION),
         );
     let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
+        let mine = AppCommand::Review(ReviewCommand::Judge(Verdict::Right));
+        let marked = with_key("My mistake", key_on(Screen::Review, mine));
         return tile.child(label).child(style::note(
-            "Mark flags My mistake (R) in Review to fill this.",
+            format!("Mark flags {marked} in Review to fill this."),
             cx,
         ));
     };

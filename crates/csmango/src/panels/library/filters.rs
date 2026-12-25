@@ -3,7 +3,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
-    AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _, IntoElement,
+    AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     px,
 };
@@ -109,12 +109,6 @@ impl LibraryPanel {
         self.search = Some(search.clone());
         self._typed = Some(typed);
         search
-    }
-
-    pub(crate) fn is_typing(&self, window: &Window, cx: &gpui_kit::App) -> bool {
-        self.search
-            .as_ref()
-            .is_some_and(|search| search.read(cx).focus_handle(cx).is_focused(window))
     }
 
     pub(super) fn filters(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {

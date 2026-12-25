@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, OnceLock};
 
 use strum::EnumIter;
 
@@ -15,17 +16,27 @@ pub struct Message {
     pub facts: BTreeMap<String, String>,
 }
 
+#[derive(Clone)]
 pub struct Words {
-    sentences: BTreeMap<String, String>,
+    sentences: Arc<BTreeMap<String, String>>,
 }
 
+/// A language's words. The file is read the first time it is asked for:
+/// a view asks for each row it draws, and what it gets is the one copy.
 pub fn words_in(language: Language) -> Words {
-    let catalog = match language {
-        Language::English => include_str!("../words/en.toml"),
+    static ENGLISH: OnceLock<Words> = OnceLock::new();
+    let (read, catalog) = match language {
+        Language::English => (&ENGLISH, include_str!("../words/en.toml")),
     };
+    read.get_or_init(|| words_of(catalog)).clone()
+}
+
+fn words_of(catalog: &str) -> Words {
     let sentences = toml::from_str(catalog)
         .expect("a words file is a flat table of sentences: the words tests hold this");
-    Words { sentences }
+    Words {
+        sentences: Arc::new(sentences),
+    }
 }
 
 impl Words {

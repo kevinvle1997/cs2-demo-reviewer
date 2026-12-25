@@ -11,9 +11,9 @@ use csmango_feature_review::flag_after;
 use gpui_kit::component::input::{Input, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, Focusable as _, InteractiveElement as _,
-    IntoElement, ParentElement as _, Render, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window, div, px, relative,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, Render, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, px, relative,
 };
 
 use crate::panels::LibraryPanel;
@@ -70,14 +70,6 @@ impl FocusPanel {
             spot: None,
             filling: None,
         }
-    }
-
-    pub(crate) fn is_typing(&self, window: &Window, cx: &App) -> bool {
-        self.inputs.as_ref().is_some_and(|inputs| {
-            [&inputs.habit, &inputs.cue]
-                .iter()
-                .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
-        })
     }
 
     /// Puts a plan in the form, for the user to change or start.

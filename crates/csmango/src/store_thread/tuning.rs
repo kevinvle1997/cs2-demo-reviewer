@@ -10,7 +10,7 @@ use csmango_engine::{
 use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
 
-use super::imports::{PlacesForWorker, failed_unexpectedly, failure_of, worker_program};
+use super::imports::{PlacesForWorker, failed_unexpectedly, failure_of};
 use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
 use crate::build_identity::APP_VERSION;
 use crate::log_file::append_log;
@@ -238,7 +238,7 @@ fn catch_up_and_report(
     started: Instant,
     work: &Sender<StoreMessage>,
 ) {
-    let worker = open_worker_driver(&worker_program(), Some(&places.kept));
+    let worker = open_worker_driver(&places.program, Some(&places.kept));
     let run = JobRun {
         worker: worker.as_ref(),
         places: places.places(),

@@ -157,6 +157,22 @@ fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() 
     assert_eq!(again, JobState::Done { match_id }, "the job ends done");
 }
 
+#[test]
+#[ignore = "needs the fixture demos: cargo xtask fixtures"]
+fn a_library_under_a_name_with_spaces_and_letters_beyond_english_stores_its_match() {
+    // The data folder is under the user's own, which carries their name.
+    let library = scratch_folder("Jörg Åkesson 試合").join("library");
+    let stored = run_job(job_for(VALVE_FIXTURE), &library, &Run::default());
+    let listed = open_library(&library)
+        .expect("the library opens")
+        .stored_matches()
+        .expect("the library is listed");
+    let [match_id] = listed[..] else {
+        panic!("the run stores one match, got {listed:?}");
+    };
+    assert_eq!(stored, JobState::Done { match_id }, "the job ends done");
+}
+
 fn started_by_an_app(library: &Path) -> std::process::Child {
     std::process::Command::new(WORKER)
         .args(import_arguments(

@@ -40,6 +40,12 @@ zune-jpeg = "0.5"
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+# The Kit's test support opens the app's real window with no screen, so a
+# test can press keys in it and read what is drawn.
+gpui-kit = { version = "=1.0.0", default-features = false, features = ["test-support"] }
+# A test lists every screen through this, to find one the table of screens
+# leaves out.
+strum.workspace = true
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 gpui-kit = { version = "=1.0.0", default-features = false, features = ["x11"] }

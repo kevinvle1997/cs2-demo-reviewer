@@ -1,0 +1,494 @@
+//! The app's own window, opened with no screen on a store that is a
+//! double. A test presses keys and clicks in it, says what the store would
+//! say, and reads what the window asked for.
+
+use csmango_engine::{
+    GameBuild, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes, Score, Settings,
+    SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis,
+};
+use csmango_feature_replay::OpenMatchController;
+use gpui_kit::base::Root;
+use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::{
+    App, AppContext as _, Entity, MouseButton, Role, TestAppContext, Window, WindowHandle, px, size,
+};
+
+use super::{SCREENS, Screen, SettingsPart, Workspace};
+use crate::Launch;
+use crate::engine_doubles::store::{MemoryStore, drivers_of, import, match_id};
+use crate::machine_reading::MachineReading;
+use crate::store_thread::{
+    OpenedMatch, RetunedFindings, StoreDouble, StoreEvent, StoreRequest, UserData, store_double,
+};
+
+struct Opened {
+    window: WindowHandle<Root>,
+    workspace: Entity<Workspace>,
+    store: StoreDouble,
+}
+
+impl Opened {
+    /// Says what the store would, and lets the window hear it.
+    fn tell(&self, event: StoreEvent, cx: &mut TestAppContext) {
+        let heard = self.store.tell.unbounded_send(event);
+        assert!(heard.is_ok(), "the window listens to its store");
+        cx.run_until_parked();
+    }
+
+    /// Works in the window, after a frame that shows what changed outside
+    /// it. What follows a key through a subscription has arrived when this
+    /// returns.
+    fn in_window<T>(
+        &self,
+        cx: &mut TestAppContext,
+        work: impl FnOnce(&mut Window, &mut App) -> T,
+    ) -> T {
+        let done = cx.update_window(self.window.into(), |_, window, cx| {
+            window.render_frame(cx);
+            work(window, cx)
+        });
+        cx.run_until_parked();
+        done.expect("the window is open")
+    }
+
+    /// Draws as the app draws: with no refresh, so a cached view is drawn
+    /// again only if it was told. The Kit's `render_frame`, `click` and
+    /// `press` refresh first, which draws every cached view anew.
+    fn draw(&self, cx: &mut TestAppContext) {
+        let drawn = cx.update_window(self.window.into(), |_, window, cx| {
+            window.draw(cx).clear(cx);
+        });
+        drawn.expect("the window is open");
+    }
+
+    fn screen(&self, cx: &mut TestAppContext) -> Screen {
+        cx.update(|cx| self.workspace.read(cx).screen)
+    }
+
+    fn press(&self, key: &str, cx: &mut TestAppContext) {
+        self.in_window(cx, |window, cx| window.press(key, cx));
+    }
+}
+
+/// The app's window as `main` opens it, but for the store and the reading
+/// of this PC.
+fn open_the_window(cx: &mut TestAppContext) -> Opened {
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        crate::style::install_themes(cx);
+        crate::keys::bind_keys(cx);
+    });
+    let launch = Launch {
+        check_and_quit: false,
+        demos: Vec::new(),
+        screen_pixels: false,
+    };
+    let (store, told, double) = store_double();
+    let mut made = None;
+    let window = cx.open_window(size(px(1440.), px(900.)), |window, cx| {
+        let workspace = cx.new(|cx| {
+            let machine = cx.new(|_| MachineReading::Reading);
+            Workspace::with(&launch, machine, || (store, told), window, cx)
+        });
+        made = Some(workspace.clone());
+        Root::new(workspace, window, cx)
+    });
+    cx.run_until_parked();
+    Opened {
+        window,
+        workspace: made.expect("the window ran its builder"),
+        store: double,
+    }
+}
+
+/// The hand-written match of the engine's tests, with its one flag as many
+/// times over as asked, under an id of its own.
+fn a_match(flags: usize, id: u8) -> StoreEvent {
+    StoreEvent::Opened(Box::new(an_opened_match(flags, id)))
+}
+
+fn an_opened_match(flags: usize, id: u8) -> OpenedMatch {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let controller = OpenMatchController {
+        store: drivers_of(&store),
+    };
+    let ask = MatchAsk {
+        match_id: match_id(&store),
+        tuning: &UNTUNED,
+    };
+    let mut opened = controller.open(ask).expect("the match is stored").value;
+    let flag = opened.open.findings[0].clone();
+    opened.open.findings = vec![flag; flags];
+    opened.open.match_id = MatchId([id; 32]);
+    OpenedMatch {
+        opened,
+        radar_png: None,
+    }
+}
+
+/// The player all the flags of that match are of.
+fn the_flagged_player(of: &OpenedMatch) -> Option<SteamId> {
+    let open = &of.opened.open;
+    let flagged = open.findings.first()?.player;
+    let player = open.players.iter().find(|player| player.slot == flagged)?;
+    Some(player.steam_id)
+}
+
+/// Eight matches, from which on the Matches page has its search box.
+fn eight_matches() -> StoreEvent {
+    let row = |id: u8| MatchRow {
+        match_id: MatchId([id; 32]),
+        map: "de_mirage".to_owned(),
+        game_build: GameBuild(1),
+        rounds: 2,
+        score: Score::default(),
+        players: 4,
+        kills: 2,
+        lines: Vec::new(),
+        manifest_digest: "a".to_owned(),
+        analysis: "a".to_owned(),
+        added: UnixMillis(u64::from(id)),
+    };
+    StoreEvent::Matches {
+        matches: (10..18).map(row).collect(),
+        art: Vec::new(),
+    }
+}
+
+fn text_boxes(window: &mut Window, _: &mut App) -> usize {
+    window.find_all_by_role(Role::TextInput).len()
+}
+
+/// Clicks in the middle of one of the text boxes on screen.
+fn click_text_box(which: usize) -> impl FnOnce(&mut Window, &mut App) {
+    move |window, cx| {
+        let boxes = window.find_all_by_role(Role::TextInput);
+        let middle = boxes[which].bounds().center();
+        window.pointer_down(middle, MouseButton::Left, cx);
+        window.pointer_up(middle, MouseButton::Left, cx);
+    }
+}
+
+fn text_in_box(which: usize) -> impl FnOnce(&mut Window, &mut App) -> Option<String> {
+    move |window, _| {
+        let boxes = window.find_all_by_role(Role::TextInput);
+        boxes.get(which)?.value().map(str::to_owned)
+    }
+}
+
+#[gpui_kit::test]
+fn a_digit_is_a_shortcut_until_it_is_typed_into_a_text_box(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    assert!(app.screen(cx) == Screen::Home, "the app opens on Home");
+    app.press("ctrl-,", cx);
+    assert!(
+        app.screen(cx) == Screen::Settings,
+        "Ctrl and comma open Settings"
+    );
+    app.press("8", cx);
+    assert!(
+        app.screen(cx) == Screen::Activity,
+        "8 goes to Activity when nothing is typed into"
+    );
+
+    app.press("ctrl-,", cx);
+    app.in_window(cx, click_text_box(0));
+    app.press("8", cx);
+    assert!(
+        app.screen(cx) == Screen::Settings,
+        "a digit typed into the search box left Settings"
+    );
+    assert_eq!(
+        app.in_window(cx, text_in_box(0)).as_deref(),
+        Some("8"),
+        "the digit is in the box"
+    );
+}
+
+/// Types a digit, a letter and Space into each text box of a screen, and
+/// returns how many boxes it has.
+fn type_into_every_box_of(screen: Screen, app: &Opened, cx: &mut TestAppContext) -> usize {
+    let name = screen.row().log_name;
+    let go = |app: &Opened, cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            app.workspace
+                .update(cx, |workspace, cx| workspace.show_screen(screen, cx));
+        });
+    };
+    go(app, cx);
+    let boxes = app.in_window(cx, text_boxes);
+    for which in 0..boxes {
+        go(app, cx);
+        app.in_window(cx, click_text_box(which));
+        for key in ["8", "r", "space"] {
+            app.press(key, cx);
+        }
+        assert!(
+            app.screen(cx) == screen,
+            "typing into text box {which} of {name} ran a shortcut that left the screen"
+        );
+        let typed = app.in_window(cx, text_in_box(which));
+        assert_eq!(
+            typed.as_deref(),
+            Some("8r "),
+            "text box {which} of {name} holds what was typed"
+        );
+    }
+    boxes
+}
+
+#[gpui_kit::test]
+fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(eight_matches(), cx);
+    app.tell(a_match(7, 1), cx);
+    app.press("n", cx);
+    let _asked_so_far = app.store.asked();
+    let boxes: Vec<(&str, usize)> = SCREENS
+        .iter()
+        .map(|row| (row.log_name, type_into_every_box_of(row.screen, &app, cx)))
+        .filter(|(_, boxes)| *boxes > 0)
+        .collect();
+    assert_eq!(
+        boxes,
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 1)],
+        "the screens with text boxes, and how many each has"
+    );
+    assert_eq!(
+        verdicts_asked(&app),
+        0,
+        "an R typed into a text box judged a flag"
+    );
+}
+
+#[gpui_kit::test]
+fn a_second_match_replaces_the_first_in_the_cached_flag_list(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    // Seven flags: the list shows five and offers the rest.
+    app.tell(a_match(7, 1), cx);
+    app.draw(cx);
+    assert!(
+        app.screen(cx) == Screen::Review,
+        "an opened match shows its flags"
+    );
+    assert!(
+        offers_more(&app, cx),
+        "the first match's list offers the rest of its flags"
+    );
+
+    // A match with no flag has nothing more to offer.
+    app.tell(a_match(0, 2), cx);
+    assert!(
+        !offers_more(&app, cx),
+        "the Flags list still shows the first match"
+    );
+}
+
+/// Whether the list of flags, drawn as the app draws it, offers more than
+/// it shows. It does from six flags on.
+fn offers_more(app: &Opened, cx: &mut TestAppContext) -> bool {
+    app.draw(cx);
+    let offers = cx.update_window(app.window.into(), |_, window, _| {
+        window.try_find("list-all").is_some()
+    });
+    offers.expect("the window is open")
+}
+
+/// The clip plans the window asked for since this was last read: each
+/// one's match, and how many flags it was asked with.
+fn plans_asked(app: &Opened) -> Vec<(MatchId, usize)> {
+    let mut plans = Vec::new();
+    for ask in app.store.asked() {
+        if let StoreRequest::PlanClips(plan) = ask {
+            plans.push((plan.match_id, plan.findings.len()));
+        }
+    }
+    plans
+}
+
+#[gpui_kit::test]
+fn the_lists_of_a_match_hear_it_open_and_its_flags_change(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    let flagged = an_opened_match(7, 1);
+    // Clips are planned for the user, and the flags listed are the
+    // user's: the window is told that the flagged player is who it is.
+    let settings = Settings {
+        my_steam_id: the_flagged_player(&flagged),
+        ..Settings::default()
+    };
+    app.tell(StoreEvent::Settings(settings), cx);
+    let opened = flagged.opened.open.match_id;
+    app.tell(StoreEvent::Opened(Box::new(flagged)), cx);
+    assert_eq!(
+        plans_asked(&app),
+        [(opened, 7)],
+        "the Deaths list asks for the clips of the match that opened"
+    );
+    assert!(offers_more(&app, cx), "seven flags are more than are shown");
+
+    let retuned = RetunedFindings {
+        match_id: opened,
+        findings: Vec::new(),
+        metrics: Vec::new(),
+    };
+    app.tell(StoreEvent::RetunedFindings(Box::new(retuned)), cx);
+    assert_eq!(
+        plans_asked(&app),
+        [(opened, 0)],
+        "the Deaths list asks again once the flags were made anew"
+    );
+    assert!(
+        !offers_more(&app, cx),
+        "the Flags list still shows the flags from before the limits changed"
+    );
+}
+
+#[gpui_kit::test]
+fn a_look_chosen_in_settings_is_asked_of_the_store(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.press("ctrl-,", cx);
+    // The cards are further down the page than the window is tall.
+    cx.update(|cx| {
+        app.workspace.update(cx, |workspace, cx| {
+            workspace.settings.go_to(SettingsPart::Appearance);
+            cx.notify();
+        });
+    });
+    app.in_window(cx, |_, _| {});
+    let night = ("theme-card", ThemeChoice::Night as usize);
+    app.in_window(cx, |window, cx| window.click(night, cx));
+    let mut themes = Vec::new();
+    for ask in app.store.asked() {
+        if let StoreRequest::ChangeSettings(SettingsChange::Theme(theme)) = ask {
+            themes.push(theme);
+        }
+    }
+    assert_eq!(
+        themes,
+        [ThemeChoice::Night],
+        "a theme that is only shown, and never asked of the store, is gone at the next start"
+    );
+}
+
+fn is_playing(app: &Opened, cx: &mut TestAppContext) -> bool {
+    cx.update(|cx| {
+        let library = app.workspace.read(cx).library();
+        let replay = library.map(|library| library.replay.read(cx).shared_replay());
+        replay.is_some_and(|replay| {
+            let replay = replay.borrow();
+            replay
+                .as_ref()
+                .is_some_and(|replay| replay.playback().playing)
+        })
+    })
+}
+
+#[gpui_kit::test]
+fn space_and_enter_are_the_replays_after_a_button_was_clicked(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(7, 1), cx);
+    app.press("n", cx);
+    assert!(is_playing(&app, cx), "N plays the flag it selects");
+    assert!(offers_more(&app, cx), "the flags are shown as a list");
+
+    // One at a time, the list is not drawn. A second press of the button
+    // would bring it back.
+    app.in_window(cx, |window, cx| window.click("toggle-one-at-a-time", cx));
+    assert!(!offers_more(&app, cx), "the click shows one flag at a time");
+
+    app.press("space", cx);
+    assert!(!is_playing(&app, cx), "Space pauses, as before the click");
+    app.press("enter", cx);
+    assert!(is_playing(&app, cx), "Enter plays the selected flag again");
+    assert!(
+        !offers_more(&app, cx),
+        "Space or Enter pressed the button that was clicked last"
+    );
+}
+
+#[gpui_kit::test]
+fn leaving_settings_asks_the_store_to_catch_up(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.press("ctrl-,", cx);
+    app.press("8", cx);
+    let asked = app.store.asked();
+    let count = |wanted: fn(&StoreRequest) -> bool| asked.iter().filter(|ask| wanted(ask)).count();
+    assert_eq!(
+        count(|ask| matches!(ask, StoreRequest::MeasureClips)),
+        1,
+        "opening Settings measures the clips anew"
+    );
+    assert_eq!(
+        count(|ask| matches!(ask, StoreRequest::CatchUpNow)),
+        1,
+        "leaving Settings lets the stored matches catch up"
+    );
+}
+
+fn verdicts_asked(app: &Opened) -> usize {
+    let asked = app.store.asked();
+    let verdicts = asked
+        .iter()
+        .filter(|ask| matches!(ask, StoreRequest::Judge(_)));
+    verdicts.count()
+}
+
+#[gpui_kit::test]
+fn no_app_key_runs_while_a_menu_is_open(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(7, 1), cx);
+    app.press("n", cx);
+    app.press("r", cx);
+    assert_eq!(verdicts_asked(&app), 1, "N selects a flag and R judges it");
+
+    app.in_window(cx, |window, cx| window.click("filter-player", cx));
+    let menus = app.in_window(cx, |window, _| window.find_all_by_role(Role::Menu).len());
+    assert_eq!(menus, 1, "the menu of whose flags to show is open");
+    app.press("r", cx);
+    app.press("8", cx);
+    assert_eq!(
+        verdicts_asked(&app),
+        0,
+        "a letter typed over an open menu gave a verdict"
+    );
+    assert!(
+        app.screen(cx) == Screen::Review,
+        "a digit typed over an open menu left Review"
+    );
+}
+
+#[gpui_kit::test]
+fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    let opened = an_opened_match(1, 1);
+    let open = &opened.opened.open;
+    let noted = Moment {
+        match_id: open.match_id,
+        round: open.rounds[0].number,
+        tick: open.rounds[0].start,
+        note: "too wide".to_owned(),
+    };
+    let notes = Notes {
+        moments: vec![noted],
+    };
+    app.tell(StoreEvent::Opened(Box::new(opened)), cx);
+    app.tell(StoreEvent::UserData(UserData::Notes(notes)), cx);
+    app.press("6", cx);
+    assert!(app.screen(cx) == Screen::Notes, "6 goes to Notes");
+    let _asked_so_far = app.store.asked();
+
+    // The button lies on its row, and a click on the row plays the note.
+    app.in_window(cx, |window, cx| window.click("remove-note", cx));
+    let mut removed = 0;
+    for ask in app.store.asked() {
+        if let StoreRequest::Note(NoteChange::Remove { .. }) = ask {
+            removed += 1;
+        }
+    }
+    assert_eq!(removed, 1, "the store is asked to remove the note");
+    assert!(
+        !is_playing(&app, cx),
+        "the click that removed the note went on to its row and played it"
+    );
+}

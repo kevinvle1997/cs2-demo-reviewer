@@ -27,7 +27,7 @@ pub use machine::open_machine_driver;
 pub use pixels::{PixelMode, draw_at_screen_pixels};
 pub use recorder::{
     RecorderPlaces, game_listed_in, gather_take, install_tools, open_recorder_driver, show_file,
-    steam_folder_in, steam_libraries_in, steam_listed_in, steam_sign_ins,
+    steam_folder_in, steam_libraries_in, steam_listed_in, steam_sign_ins, task_list_of,
 };
 pub use settings::{
     back_up_user_data, open_clip_queue_driver, open_habits_driver,

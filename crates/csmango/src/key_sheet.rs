@@ -1,7 +1,7 @@
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
 
-use crate::keys::{SHEET_SCOPES, SHORTCUTS, Scope, key_label, scope_name};
+use crate::keys::{AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, key_in, key_label, scope_name};
 use crate::style;
 
 const SHEET_WIDTH: f32 = 760.0;
@@ -53,7 +53,10 @@ pub(crate) fn key_sheet(cx: &App) -> Div {
                 .items_center()
                 .gap_3()
                 .child(style::subtitle("Keys", cx))
-                .child(style::note("More in the palette: Ctrl K", cx)),
+                .children(
+                    key_in(Scope::Anywhere, AppCommand::Palette)
+                        .map(|key| style::note(format!("More in the palette: {key}"), cx)),
+                ),
         )
         .child(
             style::row()

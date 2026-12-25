@@ -3,6 +3,8 @@ mod imports;
 mod me;
 mod radar;
 mod recording;
+#[cfg(test)]
+mod sequences;
 mod tuning;
 mod user_data;
 mod watch;
@@ -205,6 +207,22 @@ impl StoreHandle {
     }
 }
 
+/// Where the store keeps the user's files and finds its helper program.
+/// The app gives this PC's; a test gives a folder of its own.
+struct StorePlaces {
+    data_folder: PathBuf,
+    worker: PathBuf,
+}
+
+impl StorePlaces {
+    fn on_this_pc() -> Result<Self, DriverError> {
+        Ok(Self {
+            data_folder: open_machine_driver()?.data_folder()?,
+            worker: imports::worker_program(),
+        })
+    }
+}
+
 pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent>) {
     let (work, work_in) = channel();
     let (told, told_in) = unbounded();
@@ -212,7 +230,8 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
     let open_and_run = move || {
         let said = told.clone();
         let ran = catch_unwind(AssertUnwindSafe(|| {
-            Store::open(for_jobs, told).map(|mut store| store.run(&work_in))
+            let places = StorePlaces::on_this_pc()?;
+            Store::open(places, for_jobs, told).map(|mut store| store.run(&work_in))
         }));
         // After a panic the store is not carried on with: what it was in
         // the middle of changing is left half changed.
@@ -234,6 +253,35 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
         .spawn(open_and_run)
         .expect("the PC can start one more thread");
     (StoreHandle { work }, told_in)
+}
+
+/// Stands in for the store thread in a window test: it keeps what the
+/// window asked for, and the test says through it what the store would.
+#[cfg(test)]
+pub(crate) struct StoreDouble {
+    asked: Receiver<StoreMessage>,
+    pub(crate) tell: UnboundedSender<StoreEvent>,
+}
+
+#[cfg(test)]
+impl StoreDouble {
+    /// What the window asked for since this was last read.
+    pub(crate) fn asked(&self) -> Vec<StoreRequest> {
+        let mut asked = Vec::new();
+        for message in self.asked.try_iter() {
+            if let StoreMessage::Request(request, _) = message {
+                asked.push(request);
+            }
+        }
+        asked
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn store_double() -> (StoreHandle, UnboundedReceiver<StoreEvent>, StoreDouble) {
+    let (work, asked) = channel();
+    let (tell, told) = unbounded();
+    (StoreHandle { work }, told, StoreDouble { asked, tell })
 }
 
 /// Long work the store hands to a thread of its own.
@@ -290,6 +338,7 @@ fn keep_its_words(failed: &Failed, data_folder: &Path) {
 struct Store {
     data_folder: PathBuf,
     library_folder: PathBuf,
+    worker: PathBuf,
     library: Box<dyn LibraryDriver>,
     tables: Box<dyn TableDriver>,
     index: Box<dyn IndexDriver>,
@@ -433,10 +482,14 @@ struct OpenMatchState {
 
 impl Store {
     fn open(
+        places: StorePlaces,
         work: Sender<StoreMessage>,
         told: UnboundedSender<StoreEvent>,
     ) -> Result<Self, DriverError> {
-        let data_folder = open_machine_driver()?.data_folder()?;
+        let StorePlaces {
+            data_folder,
+            worker,
+        } = places;
         let instance = hold_instance_lock(&data_folder)?;
         let library_folder = data_folder.join(LIBRARY_FOLDER);
         let library = open_library(&library_folder)?;
@@ -445,6 +498,7 @@ impl Store {
             files: UserFiles::open(&data_folder),
             data_folder,
             library_folder,
+            worker,
             library,
             tables: open_table_driver(),
             index,
@@ -474,6 +528,31 @@ impl Store {
     }
 
     fn run(&mut self, work: &Receiver<StoreMessage>) {
+        self.start();
+        // The clock's first tick is the first look in the watched
+        // folders; what settled is taken on the next, 30 seconds later.
+        recording::start_the_clock(self.work.clone(), self.data_folder.clone());
+        for work in work {
+            let (name, started) = (work.log_name(), Instant::now());
+            if let StoreMessage::Request(_, asked) = &work {
+                self.times.tally.note(TimeTaken {
+                    what: Timed::StoreWait,
+                    of: name,
+                    took: started.duration_since(*asked),
+                });
+            }
+            self.handle(work);
+            self.times.tally.note(TimeTaken {
+                what: Timed::StoreRequest,
+                of: name,
+                took: started.elapsed(),
+            });
+            self.sum_times_when_due();
+        }
+    }
+
+    /// What the store says and does before it is asked anything.
+    fn start(&mut self) {
         // A recording left by a run that ended midway is never finished.
         let _ = std::fs::remove_dir_all(self.data_folder.join(RECORDING_FOLDER));
         if !self.instance.is_held() {
@@ -495,27 +574,7 @@ impl Store {
         self.tell_user_data();
         self.read_the_clip_queue();
         self.measure_clips();
-        recording::start_the_clock(self.work.clone(), self.data_folder.clone());
-        // The clock's first tick is the first look in the watched
-        // folders; what settled is taken on the next, 30 seconds later.
         self.start_a_job_if_none_runs();
-        for work in work {
-            let (name, started) = (work.log_name(), Instant::now());
-            if let StoreMessage::Request(_, asked) = &work {
-                self.times.tally.note(TimeTaken {
-                    what: Timed::StoreWait,
-                    of: name,
-                    took: started.duration_since(*asked),
-                });
-            }
-            self.handle(work);
-            self.times.tally.note(TimeTaken {
-                what: Timed::StoreRequest,
-                of: name,
-                took: started.elapsed(),
-            });
-            self.sum_times_when_due();
-        }
     }
 
     fn handle(&mut self, work: StoreMessage) {

@@ -302,7 +302,10 @@ More:
 | A kind of evidence | One `EvidenceKind` variant, its sentence around `{value}` (and `{limit}`) under its name in snake case, and the label of its tile under `tile_<key>` | The same words test |
 | A setting | One field of `Settings` with a serde default, so an older file still reads. If the user changes it in the app, one `SettingsChange` arm and its line in `Settings::change`, sent as `StoreRequest::ChangeSettings` | The settings driver's test, and the engine's `user_data` tests against a file kept in memory |
 | A table of the index | Its SQL in the SQLite driver beside the functions that write and read it, a method on `IndexDriver`, and a bump of the driver's `INDEX_VERSION` | The driver's tests on a real file |
-| A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `AppCommand` and its arm in `run` | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys |
+| A key | One row of `SHORTCUTS` in the app's `keys.rs`: its keys, its scope and what it does in words. Something the app could not do yet is one variant of `AppCommand` and its arm in `run`. A hint or a tooltip that names the key asks the table for it (`key_on`, `key_in`), and is never written by hand | Tests: no key does two things on one screen, every key is one GPUI reads, every key is on the sheet of keys, every hint under a list names a key that works on its screen |
+| A screen | One variant of `Screen` and its row in `SCREENS` in the app's `workspace/screen_table.rs`: its name in the log, the rail entry it is lit under, its line in the match's panel if it has one, and the scopes of its keys. Then its `Go to` row in `SHORTCUTS` and its arm wherever the compiler asks for one | Tests: every screen has one row and a name of its own, and a key leads to every screen |
+| A panel that shows the open match | Where the panel is made, it subscribes to the replay panel's `MatchOpened`, and to `FindingsChanged` if it shows flags. The replay panel is the one writer of the open match and says when it has written | The window test of what the lists of a match hear |
+| A text box or a menu | Nothing. While one holds the keyboard a key is its own, and only the keys that work anywhere run: the window is asked when the key arrives | The window tests that type into every text box of every screen, and under an open menu |
 
 A new pattern worth following gets a row here.
 
@@ -323,6 +326,19 @@ A new pattern worth following gets a row here.
 - A test that needs a real demo reads a fixture, is marked `#[ignore]` with
   the command that downloads it, and runs in CI.
 - Tests use public names only.
+- **The window is tested as a window.** `workspace/window_tests.rs` opens the
+  app's own window with no screen, on a store that is a double. A test
+  presses keys and clicks in it, says what the store would say, and reads
+  what the window asked the store for. A cached view is drawn with
+  `window.draw`: the Kit's `render_frame`, `click` and `press` draw every
+  cached view anew, which hides a view that was never told.
+- **The store's sequences are tested on the real store**, opened in a folder
+  of the test's own (`store_thread/sequences.rs`). A test calls `start` and
+  `handle` as the store's loop does, and hands on what a job sends back.
+- What only Windows does (a file that cannot be renamed over while it is
+  open, the task list) is tested under `#[cfg(windows)]` and run by the
+  Windows job. Where Windows may answer either way, the test holds what
+  must be true after both.
 - Tests are named as sentences, and every assertion carries a message saying
   what was expected.
 - No tests for fallbacks nothing real reaches, or races faked by patching.
@@ -428,15 +444,16 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | pass | | One run forwards through a demo by the recorder. Two clips of the same ticks need two |
 | take | | One clip of a run as it came out: recorded, missing or skipped |
 | recorder | | The driver that starts the game and records a plan's clips in it |
-| screen | | What the window shows beside the sidebar, one at a time: Matches, Review, Deaths, Scoreboard or Settings |
+| screen | | What the window shows beside the sidebar, one at a time: Home, Matches, Review, Deaths, Peeks, Scoreboard, Notes, Focus, Activity or Settings |
+| table of screens | | Every screen, with its name in the log, where the sidebar shows it and the scopes of its keys. The sidebar, the keys of a screen and the log's name for it are read from it |
 | sidebar | | The way around the app at the left: the library, the open match's own screens with their counts, and Settings. It folds down to its icons |
 | stage | | The map and the one row that moves it, on the screens that play the match |
 | strip of rounds | | A square for every round in the colour of the side that won it, with a dot over a round that holds a listed flag |
 | short list | | The gravest five flags a list opens on, until the user asks for the rest or steps past them |
 | flag topic | Positioning, Utility, Aim | What a flag is about. Every flag has one, and the queue's filter can show one alone |
 | one at a time | | The review queue shown as one flag with its place in the queue, in place of the list |
-| table of keys | | Every key the app answers to, with where it works and what it does. The bindings, the sheet of keys and the palette are all made from it |
-| scope (of a key) | Anywhere, Screens, Lists, Replay, Review, Deaths | Where a key works. A screen has the keys of its scopes, and none of them while something lies over it |
+| table of keys | | Every key the app answers to, with where it works and what it does. The bindings, the sheet of keys, the palette and every hint or tooltip that names a key are made from it |
+| scope (of a key) | Anywhere, Screens, Lists, Replay, Review, Deaths | Where a key works. A screen has the keys of its scopes, and none of them while something lies over it. While a text box or a menu holds the keyboard, only the keys of Anywhere run |
 | palette | | The field that Ctrl K opens over the screen, to search everything the app can do and every match by typing |
 | sheet of keys | | The card that the question mark opens over the screen, listing every key by scope |
 

@@ -12,10 +12,11 @@ use gpui_kit::{
     Styled as _, Window, div,
 };
 
-use crate::panels::{ClipToPlay, ClipsToPlay, ReplayPanel};
+use crate::panels::{ClipToPlay, ClipsToPlay, FindingsChanged, MatchOpened, ReplayPanel};
 use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
+use crate::workspace::Screen;
 
 const READ_EARLY_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
@@ -47,6 +48,14 @@ impl ClipsPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         let replay = replay_panel.read(cx).shared_replay();
+        cx.subscribe(&replay_panel, |clips, _, _: &MatchOpened, cx| {
+            clips.show_match(cx);
+        })
+        .detach();
+        cx.subscribe(&replay_panel, |clips, _, _: &FindingsChanged, cx| {
+            clips.ask_for_the_plan(cx);
+        })
+        .detach();
         cx.subscribe(&user, |clips, user, changed: &SettingsChanged, cx| {
             let before = &changed.before;
             let now = user.read(cx).settings();
@@ -82,17 +91,13 @@ impl ClipsPanel {
         cx.notify();
     }
 
-    pub(crate) fn show_match(&mut self, cx: &mut Context<Self>) {
+    fn show_match(&mut self, cx: &mut Context<Self>) {
         self.shown = None;
         self.selected = None;
         self.said = None;
         self.asking_to_delete = false;
         self.ask_for_the_plan(cx);
         cx.notify();
-    }
-
-    pub(crate) fn findings_changed(&mut self, cx: &mut Context<Self>) {
-        self.ask_for_the_plan(cx);
     }
 
     /// Clips were deleted, here or in Settings: what is on disk is read
@@ -456,12 +461,18 @@ impl ClipsPanel {
                     .collect()
             })
             .unwrap_or_default();
+        // A peek has no place among the deaths, and is played from Peeks.
+        let list = if place.is_some() {
+            Screen::Deaths
+        } else {
+            Screen::Peeks
+        };
         let play = ClipsToPlay {
             title: line.title.clone().into(),
             clips,
             tools: shown.tools.clone(),
             next_clip,
-            steps: place.is_some(),
+            list,
         };
         self.replay_panel
             .update(cx, |panel, cx| panel.play_clips(play, window, cx));

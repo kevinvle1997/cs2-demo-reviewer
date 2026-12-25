@@ -17,6 +17,7 @@ use gpui_kit::{
     UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
+use crate::keys::{AppCommand, Scope, key_in};
 use crate::radar_image::decode_small_then;
 use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
@@ -491,7 +492,10 @@ impl LibraryPanel {
             .child(style::title("Matches", cx))
             .children((count > 0).then(|| style::count(count, cx).text_sm()))
             .child(div().flex_1())
-            .child(style::key_hint("Ctrl O", "add a demo", cx))
+            .children(
+                key_in(Scope::Anywhere, AppCommand::AddDemos)
+                    .map(|key| style::key_hint(key, "add a demo", cx)),
+            )
     }
 
     fn record(&self, cx: &Context<Self>) -> Option<Div> {

@@ -35,7 +35,7 @@ pub(crate) use machine::MachinePanel;
 pub(crate) use notes::NotesPanel;
 pub(crate) use peeks::PeeksPanel;
 pub(crate) use recording::RecordingPanel;
-pub(crate) use replay::{ReplayPanel, SPEEDS, speed_label};
+pub(crate) use replay::{FindingsChanged, MatchOpened, ReplayPanel, SPEEDS, speed_label};
 pub(crate) use reports::ReportsPanel;
 pub(crate) use review::ReviewPanel;
 pub(crate) use scene::ScenePanel;

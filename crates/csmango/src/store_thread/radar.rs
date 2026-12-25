@@ -99,7 +99,7 @@ impl Store {
 }
 
 /// Every PNG ends with this chunk, so a file without it was cut short.
-const PNG_END: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82];
+pub(super) const PNG_END: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82];
 const BEING_WRITTEN: &str = "new";
 
 /// The PNG kept in the file, if it was written whole: one cut short by an

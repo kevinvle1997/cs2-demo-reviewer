@@ -108,14 +108,19 @@ fn program_at(place: &Path, program: &str) -> Option<PathBuf> {
     file.is_file().then_some(file)
 }
 
+/// What Windows' list of running programs says of one program. `None`
+/// when the list cannot be asked for.
+pub fn task_list_of(program: &str) -> Option<String> {
+    let filter = format!("IMAGENAME eq {program}");
+    said("tasklist", &["/FI", &filter, "/NH"])
+}
+
 fn game_running() -> bool {
-    let filter = format!("IMAGENAME eq {GAME_PROGRAM}");
-    said("tasklist", &["/FI", &filter, "/NH"]).is_some_and(|listed| game_listed_in(&listed))
+    task_list_of(GAME_PROGRAM).is_some_and(|listed| game_listed_in(&listed))
 }
 
 fn steam_running() -> bool {
-    let filter = format!("IMAGENAME eq {STEAM_PROGRAM}");
-    said("tasklist", &["/FI", &filter, "/NH"]).is_some_and(|listed| steam_listed_in(&listed))
+    task_list_of(STEAM_PROGRAM).is_some_and(|listed| steam_listed_in(&listed))
 }
 
 fn stop_the_game() {

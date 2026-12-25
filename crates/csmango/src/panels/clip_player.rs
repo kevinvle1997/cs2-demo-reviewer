@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
-    FramesHeld, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlayerSpeed, ReadFor,
-    TimeTaken, player_height, player_width,
+    FramesHeld, ListStep, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlaybackCommand,
+    PlayerSpeed, ReadFor, TimeTaken, player_height, player_width,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -18,10 +18,12 @@ use gpui_kit::{
 };
 
 use crate::draw_pace::pace_now;
+use crate::keys::{AppCommand, ClipsCommand, key_on, with_key};
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading};
 use crate::perf_watch;
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
+use crate::workspace::Screen;
 
 const VIEW_GAP: f32 = 12.0;
 const SPEEDS: [PlayerSpeed; 3] = [PlayerSpeed::Quarter, PlayerSpeed::Half, PlayerSpeed::Normal];
@@ -141,8 +143,9 @@ pub(crate) struct ClipsToPlay {
     /// The next recorded death's views, read ahead in full screen so N
     /// shows them at once.
     pub(crate) next_clip: Vec<PathBuf>,
-    /// Whether N and P step through the deaths: not from a peek.
-    pub(crate) steps: bool,
+    /// The screen whose list plays them. Its keys are the ones the player
+    /// names.
+    pub(crate) list: Screen,
 }
 
 /// What a player leaves to the one that takes its place: whether it was
@@ -396,7 +399,7 @@ pub(crate) struct ClipPlayer {
     views: Vec<View>,
     tools: PathBuf,
     next_clip: Vec<PathBuf>,
-    steps: bool,
+    list: Screen,
     spare: Vec<Reading>,
     full: bool,
     shown: usize,
@@ -438,7 +441,7 @@ impl ClipPlayer {
             views,
             tools: play.tools,
             next_clip: play.next_clip,
-            steps: play.steps,
+            list: play.list,
             spare,
             full,
             shown,
@@ -711,14 +714,32 @@ impl ClipPlayer {
         self.spare = others;
     }
 
+    /// What a control does, with the key that does the same on the screen
+    /// whose list plays the clips.
+    fn tip(&self, does: &str, run: AppCommand) -> String {
+        with_key(does, key_on(self.list, run))
+    }
+
+    /// The keys that step from clip to clip. Only the list of deaths
+    /// steps so: a peek's clip is played by itself.
+    fn step_note(&self) -> Option<String> {
+        if self.list != Screen::Deaths {
+            return None;
+        }
+        let next = key_on(self.list, AppCommand::Row(ListStep::Next))?;
+        let previous = key_on(self.list, AppCommand::Row(ListStep::Previous))?;
+        Some(format!("{next} next clip, {previous} previous"))
+    }
+
     fn top(&self, cx: &Context<Self>) -> Div {
-        let close = style::icon_button("close-clips", Ic::X, "Close (Esc)")
+        let close = style::icon_button("close-clips", Ic::X, self.tip("Close", AppCommand::Close))
             .on_click(cx.listener(|player, _, window, cx| player.close(window, cx)));
-        let (icon, tip) = if self.full {
-            (Ic::Minimize, "Exit full screen (F)")
+        let (icon, does) = if self.full {
+            (Ic::Minimize, "Exit full screen")
         } else {
-            (Ic::Maximize, "Full screen (F)")
+            (Ic::Maximize, "Full screen")
         };
+        let tip = self.tip(does, AppCommand::Clips(ClipsCommand::FullScreen));
         let full = style::icon_button("clips-full-screen", icon, tip)
             .on_click(cx.listener(|player, _, window, cx| player.toggle_full(window, cx)));
         let views = self.full.then(|| self.view_choice(cx));
@@ -743,7 +764,7 @@ impl ClipPlayer {
         let buttons = self.views.iter().enumerate().map(|(place, view)| {
             let id = ("clip-view", place);
             let label = if self.views.len() > 1 {
-                format!("{} (Tab)", view.label)
+                self.tip(view.label, AppCommand::Players)
             } else {
                 view.label.to_owned()
             };
@@ -756,29 +777,28 @@ impl ClipPlayer {
         style::row()
             .gap_1()
             .items_center()
-            .children(
-                self.steps
-                    .then(|| style::note("N next clip, P previous", cx).pr_2()),
-            )
+            .children(self.step_note().map(|note| style::note(note, cx).pr_2()))
             .children(buttons)
     }
 
     fn controls(&self, cx: &Context<Self>) -> Div {
-        let (icon, tip) = if self.clock.playing {
-            (Ic::Pause, "Pause (Space)")
+        let (icon, does) = if self.clock.playing {
+            (Ic::Pause, "Pause")
         } else {
-            (Ic::Play, "Play (Space)")
+            (Ic::Play, "Play")
         };
+        let step =
+            |does, frames| self.tip(does, AppCommand::Playback(PlaybackCommand::Step(frames)));
         let play = Button::new("clip-play")
             .outline()
             .icon(style::button_icon(icon))
-            .tooltip(tip)
+            .tooltip(self.tip(does, AppCommand::Playback(PlaybackCommand::TogglePlaying)))
             .on_click(cx.listener(|player, _, _, cx| player.toggle_playing(cx)));
         let restart = style::icon_button("clip-restart", Ic::RotateCcw, "Restart")
             .on_click(cx.listener(|player, _, _, cx| player.restart(cx)));
-        let back = style::icon_button("clip-back", Ic::StepBack, "Frame back (,)")
+        let back = style::icon_button("clip-back", Ic::StepBack, step("Frame back", -1))
             .on_click(cx.listener(|player, _, _, cx| player.step(-1, cx)));
-        let on = style::icon_button("clip-on", Ic::StepForward, "Frame forward (.)")
+        let on = style::icon_button("clip-on", Ic::StepForward, step("Frame forward", 1))
             .on_click(cx.listener(|player, _, _, cx| player.step(1, cx)));
         style::row()
             .w_full()

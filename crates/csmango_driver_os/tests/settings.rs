@@ -33,6 +33,64 @@ fn settings_are_none_before_they_are_kept_and_read_back_once_they_are() {
     );
 }
 
+fn settings_of(player: u64) -> Settings {
+    Settings {
+        my_steam_id: Some(SteamId(player)),
+        ..Settings::default()
+    }
+}
+
+#[test]
+fn settings_kept_again_take_the_place_of_the_last() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("settings_kept_twice");
+    let _ = fs::remove_dir_all(&folder);
+    let driver = open_settings_driver(&folder);
+    for player in [1, 2] {
+        assert_eq!(
+            save_kept(&settings_of(player), driver.as_ref()),
+            Ok(()),
+            "save {player} goes through, over the file of the save before"
+        );
+    }
+    assert_eq!(read_settings(driver.as_ref()), Ok(settings_of(2)));
+    assert!(
+        !folder.join("settings.json.new").exists(),
+        "nothing is left beside the file once it is in place"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn a_save_while_another_program_holds_the_file_leaves_it_whole() {
+    // Named here and not at the top: off Windows this test is not built.
+    use std::os::windows::fs::OpenOptionsExt as _;
+
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("settings_held");
+    let _ = fs::remove_dir_all(&folder);
+    let driver = open_settings_driver(&folder);
+    save_kept(&settings_of(1), driver.as_ref()).expect("kept");
+    // Shared with no one, as a scanner or a backup program opens a file.
+    let held = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(0)
+        .open(folder.join("settings.json"))
+        .expect("the kept file opens");
+    let saved = save_kept(&settings_of(2), driver.as_ref());
+    drop(held);
+    let kept = if saved.is_ok() { 2 } else { 1 };
+    assert_eq!(
+        read_settings(driver.as_ref()),
+        Ok(settings_of(kept)),
+        "a save that was refused left the old settings, and one that went through the new"
+    );
+    assert_eq!(
+        save_kept(&settings_of(3), driver.as_ref()),
+        Ok(()),
+        "once the file is let go a save goes through"
+    );
+    assert_eq!(read_settings(driver.as_ref()), Ok(settings_of(3)));
+}
+
 #[test]
 fn the_user_files_are_copied_once_a_day_and_a_week_of_copies_is_kept() {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("user_backups");
