@@ -78,7 +78,8 @@ jobs:
         run: |
           archive="$(grep -A 1 'const FFMPEG_ARCHIVE_URL' crates/csmango_engine/src/recorder_setup.rs | grep -o 'https://[^"]*')"
           curl --fail --silent --show-error --location --retry 3 --output "$RUNNER_TEMP/ffmpeg.zip" "$archive"
-          unzip -q -j "$RUNNER_TEMP/ffmpeg.zip" '*/bin/ffmpeg.exe' -d "$RUNNER_TEMP/ffmpeg"
+          7z e -y -o"$RUNNER_TEMP/ffmpeg" "$RUNNER_TEMP/ffmpeg.zip" ffmpeg.exe -r
+          test -f "$RUNNER_TEMP/ffmpeg/ffmpeg.exe"
           cygpath -w "$RUNNER_TEMP/ffmpeg" >> "$GITHUB_PATH"
       - name: Test against FFmpeg
         run: cargo test -p csmango_driver_os --test tools -- --ignored
