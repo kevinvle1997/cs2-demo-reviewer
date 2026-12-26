@@ -497,6 +497,29 @@ fn a_stored_demo_is_removed_with_its_record() {
     assert!(library.remove_demo(id).is_ok(), "removing it again is fine");
 }
 
+/// Sets back when a file or folder last changed. Windows opens a folder only
+/// with backup semantics, and changes its time only through a write handle.
+fn set_back(path: &std::path::Path, when: SystemTime) {
+    let mut options = fs::File::options();
+    options.write(true);
+    if path.is_dir() {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            options.custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        }
+        #[cfg(not(windows))]
+        {
+            options.write(false).read(true);
+        }
+    }
+    options
+        .open(path)
+        .and_then(|opened| opened.set_modified(when))
+        .expect("the time is set back");
+}
+
 #[test]
 fn staging_another_process_left_a_minute_ago_is_removed_when_asked() {
     let (library, root) = library("staging_left");
@@ -511,9 +534,7 @@ fn staging_another_process_left_a_minute_ago_is_removed_when_asked() {
         left.join("part.dem.zst"),
         own_staging(&root).join("part.dem.zst"),
     ] {
-        fs::File::open(&file)
-            .and_then(|opened| opened.set_modified(two_minutes_ago))
-            .expect("the time is set back");
+        set_back(&file, two_minutes_ago);
     }
     library.remove_left_staging();
     assert!(!left.exists(), "what a stopped worker left is removed");
