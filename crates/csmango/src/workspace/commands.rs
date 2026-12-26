@@ -63,6 +63,8 @@ fn settings_entries() -> Vec<PaletteEntry> {
     parts.chain(looks).chain(fonts).collect()
 }
 
+const NO_CLIP_TO_FILL: &str = "No clip is playing to fill the window.";
+
 impl Workspace {
     pub(super) fn library(&self) -> Option<&Library> {
         match &self.shows {
@@ -307,7 +309,10 @@ impl Workspace {
         let library = self.shown_library();
         let (clips, replay) = (library.clips.clone(), library.replay.clone());
         if what == ClipsCommand::FullScreen {
-            replay.update(cx, |replay, cx| replay.toggle_full_clips(window, cx));
+            let filled = replay.update(cx, |replay, cx| replay.toggle_full_clips(window, cx));
+            if !filled {
+                self.show_said(NO_CLIP_TO_FILL.to_owned(), cx);
+            }
             return;
         }
         self.show_screen(Screen::Deaths, cx);

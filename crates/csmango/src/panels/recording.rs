@@ -341,7 +341,7 @@ impl RecordingPanel {
         [
             style::setting_row(
                 "Before the fight",
-                "Seconds kept before the fight starts. Clips start 4 to 12 s before the death.",
+                "Seconds kept before the fight starts. A clip still starts at least 4 s and at most 12 s before the death.",
                 control(&before, "Before the fight, in seconds"),
                 cx,
             ),
