@@ -10,9 +10,8 @@ use std::time::{Duration, Instant};
 use csmango_driver_os::settings_file;
 use csmango_engine::{
     ClipOutcome, ClipQueue, ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES,
-    RecordingPlan, RecordingTools, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick,
-    UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name, read_kept,
-    threshold_rows, tries_of,
+    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick, UNTUNED, Verdict,
+    catch_up_job, demo_record, import_demo, radar_file_name, read_kept, threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
 use csmango_feature_review::JudgeRequest;
@@ -594,7 +593,7 @@ fn off_windows_setting_up_recording_says_clips_need_windows_and_downloads_nothin
     });
     assert_eq!(
         shown,
-        Some(RecordingTools::NeedsWindows),
+        Some(csmango_engine::RecordingTools::NeedsWindows),
         "Settings says what recording needs here, not that it can be set up"
     );
     let sent = started.from_jobs.recv_timeout(SOON);
