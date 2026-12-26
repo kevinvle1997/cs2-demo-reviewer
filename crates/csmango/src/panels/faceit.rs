@@ -155,11 +155,14 @@ impl FaceitPanel {
 
     fn foot(&self, cx: &Context<Self>) -> Div {
         let left = self.shown.new.len().saturating_sub(MATCHES_SHOWN);
-        let how = match self.unwatched_downloads(cx) {
-            Some(_) => {
-                "Get demo opens the match room. Press Watch Demo there. CsMango then watches your Downloads folder and imports the file."
+        let how = match (&self.shown.downloads, self.unwatched_downloads(cx)) {
+            (None, _) => {
+                "Get demo opens the match room. Press Watch Demo there, and add the folder your browser saves to in Settings > Library."
             }
-            None => {
+            (Some(_), Some(_)) => {
+                "Get demo opens the match room. Press Watch Demo there. CsMango then watches Downloads and imports the file."
+            }
+            (Some(_), None) => {
                 "Get demo opens the match room. Press Watch Demo there, and the file imports from Downloads by itself."
             }
         };
@@ -323,7 +326,7 @@ impl Render for FaceitKeyPanel {
         style::settings_group(cx)
             .child(style::setting_row(
                 "API key",
-                "Lists your new FACEIT matches on Matches, so you can fetch each demo in two clicks. Make an app at FACEIT's developer site and copy its client-side API key.",
+                "Lists your FACEIT matches that aren't imported yet on Matches. Use the client-side key of an app you make on FACEIT's developer site.",
                 style::row().gap_3().items_center().children(state_pill).child(key),
                 cx,
             ))
