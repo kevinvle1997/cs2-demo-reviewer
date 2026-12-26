@@ -45,9 +45,13 @@ impl Shaping<'_> {
         steam_id.and_then(|id| self.slot(id))
     }
 
-    fn sample(&self, slot: PlayerSlot, tick: Tick) -> Option<(&RoundTicks, usize)> {
+    fn ticks_at(&self, tick: Tick) -> Option<&RoundTicks> {
         let round = self.round_at(tick)?;
-        let ticks = self.ticks.get(usize::from(round.number).checked_sub(1)?)?;
+        self.ticks.get(usize::from(round.number).checked_sub(1)?)
+    }
+
+    fn sample(&self, slot: PlayerSlot, tick: Tick) -> Option<(&RoundTicks, usize)> {
+        let ticks = self.ticks_at(tick)?;
         Some((ticks, ticks.row(slot, tick)?))
     }
 }
@@ -58,7 +62,7 @@ pub(crate) fn event_facts(decoded: &DecodedDemo, shaping: &Shaping<'_>) -> Event
     EventFacts {
         damages: damage_facts(events, shaping),
         shots: shot_facts(events, shaping),
-        blinds: blind_facts(events, shaping),
+        blinds: blind_facts(events, &grenades, shaping),
         grenades,
         paths,
         bomb: bomb_facts(&events.bomb, shaping),
@@ -96,7 +100,14 @@ fn shot_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<ShotFact> {
     events.shots.iter().filter_map(fact).collect()
 }
 
-fn blind_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<BlindFact> {
+fn blind_facts(
+    events: &DecodedEvents,
+    grenades: &[GrenadeFact],
+    shaping: &Shaping<'_>,
+) -> Vec<BlindFact> {
+    if events.blinds.is_empty() {
+        return blinds_in_flash_times(grenades, shaping);
+    }
     let fact = |blind: &crate::decoded::DecodedBlind| {
         Some(BlindFact {
             round: shaping.round_at(blind.tick)?.number,
@@ -107,6 +118,64 @@ fn blind_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<BlindFact> 
         })
     };
     events.blinds.iter().filter_map(fact).collect()
+}
+
+/// Some demos carry no blind event at all, as an HLTV one of 2026 does.
+/// The game sets a player's flash time on the tick a flash blinds them, so
+/// a flash time that rises on the tick a flash went off is that blind: in
+/// the demos that have the events, every event is such a rise.
+fn blinds_in_flash_times(grenades: &[GrenadeFact], shaping: &Shaping<'_>) -> Vec<BlindFact> {
+    let flashes: Vec<&GrenadeFact> = grenades
+        .iter()
+        .filter(|grenade| grenade.kind == GrenadeKind::Flash && grenade.effect.is_some())
+        .collect();
+    let mut blinds: Vec<BlindFact> = flashes
+        .iter()
+        .flat_map(|flash| blinds_by(flash, &flashes, shaping))
+        .collect();
+    blinds.sort_by_key(|blind| (blind.tick, blind.victim));
+    blinds.dedup_by_key(|blind| (blind.tick, blind.victim));
+    blinds
+}
+
+fn blinds_by(
+    flash: &GrenadeFact,
+    flashes: &[&GrenadeFact],
+    shaping: &Shaping<'_>,
+) -> Vec<BlindFact> {
+    let tick = flash
+        .effect
+        .expect("only flashes that went off are asked about");
+    let Some(ticks) = shaping.ticks_at(tick) else {
+        return Vec::new();
+    };
+    // Two flashes that go off on one tick can't be told apart by who they blinded.
+    let went_off_alone = flashes
+        .iter()
+        .filter(|other| other.effect == Some(tick))
+        .count()
+        == 1;
+    let blinded = |slot: u8| {
+        Some(BlindFact {
+            round: flash.round,
+            tick,
+            victim: PlayerSlot(slot),
+            attacker: flash.thrower.filter(|_| went_off_alone),
+            seconds: flash_time_risen(ticks, PlayerSlot(slot), tick)?,
+        })
+    };
+    (0..ticks.players).filter_map(blinded).collect()
+}
+
+fn flash_time_risen(ticks: &RoundTicks, player: PlayerSlot, tick: Tick) -> Option<f32> {
+    let row = ticks.row(player, tick)?;
+    let now = ticks.flash_seconds[row];
+    let before = ticks
+        .row(player, Tick(tick.0 - 1))
+        .map_or(0.0, |row| ticks.flash_seconds[row]);
+    // The game blinds a dead player too, and tells it as a blind event.
+    let risen = now > 0.0 && (now - before).abs() > f32::EPSILON;
+    risen.then_some(now)
 }
 
 fn purchase_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<PurchaseFact> {
