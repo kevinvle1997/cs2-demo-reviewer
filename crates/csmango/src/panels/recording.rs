@@ -3,7 +3,7 @@ use csmango_engine::{
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::Sizable as _;
-use gpui_kit::component::input::{InputEvent, InputState, NumberInput};
+use gpui_kit::component::input::{InputEvent, InputState, MaskPattern, NumberInput};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement,
@@ -235,7 +235,11 @@ impl RecordingPanel {
         let most = f64::from(length.most_millis()) / 1000.0;
         let shown = seconds_shown(self.clips(cx).length(length));
         let state = cx.new(|cx| {
+            // The number mask keeps only digits and a dot, which turned a typed
+            // "1,5" into 15; what can become seconds is checked here instead.
             let mut state = InputState::new(window, cx)
+                .mask_pattern(MaskPattern::None)
+                .validate(|text, _| can_become_seconds(text))
                 .step(LENGTH_STEP_SECONDS)
                 .min(0.0)
                 .max(most);
@@ -452,4 +456,14 @@ impl Render for RecordingPanel {
                 cx,
             ))
     }
+}
+
+/// Digits with at most one decimal point or comma, as "1,5" is typed on a
+/// German or French keyboard.
+fn can_become_seconds(text: &str) -> bool {
+    let points = text.chars().filter(|ch| matches!(ch, '.' | ',')).count();
+    let only_digits_and_points = text
+        .chars()
+        .all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | ','));
+    only_digits_and_points && points <= 1
 }
