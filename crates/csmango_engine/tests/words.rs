@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use csmango_engine::{Language, Problem, problem_message, words_in};
+use csmango_engine::{Language, Problem, last_matches_text, problem_message, words_in};
 use strum::IntoEnumIterator;
 
 #[test]
@@ -54,4 +54,10 @@ fn every_language_has_every_key_with_the_same_placeholders() {
             );
         }
     }
+}
+
+#[test]
+fn one_match_is_said_in_the_singular() {
+    assert_eq!(last_matches_text(1), "last match");
+    assert_eq!(last_matches_text(5), "last 5 matches");
 }

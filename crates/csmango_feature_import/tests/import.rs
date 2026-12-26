@@ -213,6 +213,32 @@ fn a_watched_folder_that_cannot_be_listed_is_named_and_the_others_are_still_look
 }
 
 #[test]
+fn archives_in_a_watched_folder_are_not_taken_but_are_counted_aloud() {
+    let index = MemoryIndex::default();
+    let folders = Folders(vec![(
+        PathBuf::from("replays"),
+        vec![found("replays/hltv.zip", 10), found("replays/ESEA.RAR", 10)],
+    )]);
+    let controller = WatchController {
+        folders: &folders,
+        index: &index,
+    };
+    let watched = [PathBuf::from("replays")];
+    let first = controller.look(&watched, &[]).expect("the index is read");
+    let second = controller
+        .look(&watched, &first.value.listed)
+        .expect("the index is read");
+    assert!(second.value.queued.is_empty(), "an archive is not imported");
+    assert_eq!(
+        second.sentences,
+        [
+            "Archives in watched folders aren't opened (2 now). Unpack the .dem from one to import it."
+        ],
+        "but the user is told they are there"
+    );
+}
+
+#[test]
 fn a_found_job_waits_while_cs2_runs_and_one_the_user_dropped_does_not() {
     let index = MemoryIndex::default();
     let found_one = JobRow {
@@ -252,6 +278,7 @@ fn a_job_runs_in_the_worker_and_ends_as_the_worker_says() {
             },
             WorkerLine::Imported {
                 match_id: MatchId([5; 32]),
+                already_there: false,
             },
         ],
         started_with: RefCell::default(),
@@ -271,6 +298,7 @@ fn a_job_runs_in_the_worker_and_ends_as_the_worker_says() {
     });
     let done = JobState::Done {
         match_id: MatchId([5; 32]),
+        already_there: false,
     };
     assert_eq!(finished, job(1, done), "the job ends done");
     assert_eq!(stages.len(), 2, "each stage was passed on once");
@@ -294,6 +322,7 @@ fn a_failed_job_stays_in_the_index_until_cleared_and_a_done_one_leaves_it() {
         2,
         JobState::Done {
             match_id: MatchId([5; 32]),
+            already_there: false,
         },
     );
     index.put_job(&job(2, JobState::Queued)).expect("written");
@@ -309,6 +338,42 @@ fn a_failed_job_stays_in_the_index_until_cleared_and_a_done_one_leaves_it() {
     let left = controller.clear().expect("the index is written").value;
     assert_eq!(left, [job(3, JobState::Queued)], "the waiting job is left");
     assert_eq!(index.jobs(), Ok(left), "and the index says the same");
+}
+
+#[test]
+fn a_demo_that_imports_at_last_clears_its_earlier_failed_try() {
+    let index = MemoryIndex::default();
+    let same_file = |id, state| JobRow {
+        demo: PathBuf::from("replays/download.dem"),
+        ..job(id, state)
+    };
+    let cut_off = same_file(
+        1,
+        JobState::Failed {
+            problem: Problem::DemoTruncated { bytes_read: 30 },
+        },
+    );
+    index.put_job(&cut_off).expect("written");
+    index
+        .put_job(&same_file(2, JobState::Queued))
+        .expect("written");
+    let other = job(
+        3,
+        JobState::Failed {
+            problem: Problem::NotADemo,
+        },
+    );
+    index.put_job(&other).expect("written");
+    let done = JobState::Done {
+        match_id: MatchId([5; 32]),
+        already_there: false,
+    };
+    record_job(&same_file(2, done), &index).expect("written");
+    assert_eq!(
+        index.jobs(),
+        Ok(vec![other]),
+        "the cut-off try at the same file is answered, and another file's is not"
+    );
 }
 
 #[test]

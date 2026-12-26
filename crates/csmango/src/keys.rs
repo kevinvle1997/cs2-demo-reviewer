@@ -62,16 +62,18 @@ pub(crate) enum Scope {
     List,
     Review,
     Deaths,
+    Peeks,
     Sheet,
 }
 
-pub(crate) const SHEET_SCOPES: [Scope; 6] = [
+pub(crate) const SHEET_SCOPES: [Scope; 7] = [
     Scope::Anywhere,
     Scope::Window,
     Scope::List,
     Scope::Match,
     Scope::Review,
     Scope::Deaths,
+    Scope::Peeks,
 ];
 
 pub(crate) fn scope_name(scope: Scope) -> &'static str {
@@ -82,6 +84,7 @@ pub(crate) fn scope_name(scope: Scope) -> &'static str {
         Scope::List => "Lists",
         Scope::Review => "Review",
         Scope::Deaths => "Deaths",
+        Scope::Peeks => "Peeks",
         Scope::Sheet => "Keys",
     }
 }
@@ -92,6 +95,7 @@ pub(crate) mod context {
     pub(crate) const LIST: &str = "CsMangoList";
     pub(crate) const REVIEW: &str = "CsMangoReview";
     pub(crate) const DEATHS: &str = "CsMangoDeaths";
+    pub(crate) const PEEKS: &str = "CsMangoPeeks";
     /// The palette is typed into, so no key without Ctrl may work there.
     pub(crate) const PALETTE: &str = "CsMangoPalette";
     pub(crate) const SHEET: &str = "CsMangoSheet";
@@ -105,6 +109,7 @@ pub(crate) fn scope_context(scope: Scope) -> Option<&'static str> {
         Scope::List => Some(context::LIST),
         Scope::Review => Some(context::REVIEW),
         Scope::Deaths => Some(context::DEATHS),
+        Scope::Peeks => Some(context::PEEKS),
         Scope::Sheet => Some(context::SHEET),
     }
 }
@@ -142,7 +147,7 @@ const fn playback(
     on(Scope::Match, keys, does, AppCommand::Playback(command))
 }
 
-pub(crate) const SHORTCUTS: [Shortcut; 44] = [
+pub(crate) const SHORTCUTS: [Shortcut; 46] = [
     on(
         Scope::Anywhere,
         &["ctrl-k", "ctrl-p"],
@@ -343,6 +348,18 @@ pub(crate) const SHORTCUTS: [Shortcut; 44] = [
         AppCommand::Row(ListStep::Previous),
     ),
     on(
+        Scope::Peeks,
+        &["n"],
+        "Next peek",
+        AppCommand::Row(ListStep::Next),
+    ),
+    on(
+        Scope::Peeks,
+        &["p"],
+        "Previous peek",
+        AppCommand::Row(ListStep::Previous),
+    ),
+    on(
         Scope::Sheet,
         &["escape", "?"],
         "Close keys",
@@ -411,6 +428,9 @@ fn part_label(part: &str) -> String {
         "right" => "\u{2192}".to_owned(),
         "up" => "\u{2191}".to_owned(),
         "down" => "\u{2193}".to_owned(),
+        // A bare mark in a key cap is too small to see.
+        "," => "Comma".to_owned(),
+        "." => "Period".to_owned(),
         key => key.to_uppercase(),
     }
 }
@@ -509,8 +529,8 @@ mod tests {
         assert_eq!(on(Screen::Deaths).as_deref(), Some("N"), "Deaths has N");
         assert_eq!(
             on(Screen::Peeks).as_deref(),
-            Some("J"),
-            "Peeks steps as any list"
+            Some("N"),
+            "Peeks steps as Review and Deaths do"
         );
         assert_eq!(on(Screen::Notes), None, "nothing steps through the notes");
         assert_eq!(with_key("Next", on(Screen::Review)), "Next (N)");

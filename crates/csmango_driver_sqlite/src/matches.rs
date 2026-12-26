@@ -7,13 +7,14 @@ use crate::failure::not_ours;
 
 const PUT: &str = "
     INSERT INTO matches (match_id, map, game_build, rounds, score_a, score_b, players, kills,
-                         manifest_digest, added_ms, analysis)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                         manifest_digest, added_ms, analysis, played_ms, file_name)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
     ON CONFLICT (match_id) DO UPDATE SET
         map = excluded.map, game_build = excluded.game_build, rounds = excluded.rounds,
         score_a = excluded.score_a, score_b = excluded.score_b, players = excluded.players,
         kills = excluded.kills, manifest_digest = excluded.manifest_digest,
-        analysis = excluded.analysis
+        analysis = excluded.analysis, played_ms = excluded.played_ms,
+        file_name = excluded.file_name
 ";
 
 const PUT_LINE: &str = "
@@ -24,9 +25,9 @@ const PUT_LINE: &str = "
 
 const ALL: &str = "
     SELECT match_id, map, game_build, rounds, score_a, score_b, players, kills,
-           manifest_digest, added_ms, analysis
+           manifest_digest, added_ms, analysis, played_ms, file_name
     FROM matches
-    ORDER BY added_ms DESC, match_id
+    ORDER BY coalesce(played_ms, added_ms) DESC, match_id
 ";
 
 const ALL_LINES: &str = "
@@ -52,6 +53,8 @@ pub(crate) fn put(connection: &Connection, row: &MatchRow) -> rusqlite::Result<(
             row.manifest_digest,
             added_ms,
             row.analysis,
+            row.played.map(|played| played.0.cast_signed()),
+            row.file_name,
         ],
     )?;
     put_lines(&writing, row)?;
@@ -152,6 +155,7 @@ fn team_from(number: u8) -> Option<Team> {
 fn match_row(row: &Row<'_>) -> rusqlite::Result<MatchRow> {
     let hex: String = row.get(0)?;
     let added_ms: i64 = row.get(9)?;
+    let played_ms: Option<i64> = row.get(11)?;
     Ok(MatchRow {
         match_id: MatchId::from_hex(&hex).ok_or_else(|| not_ours(0, "not a match id"))?,
         map: row.get(1)?,
@@ -167,5 +171,7 @@ fn match_row(row: &Row<'_>) -> rusqlite::Result<MatchRow> {
         manifest_digest: row.get(8)?,
         analysis: row.get(10)?,
         added: UnixMillis(added_ms.cast_unsigned()),
+        played: played_ms.map(|played| UnixMillis(played.cast_unsigned())),
+        file_name: row.get(12)?,
     })
 }

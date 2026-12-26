@@ -48,6 +48,29 @@ pub fn flag_key(flag: Flag) -> &'static str {
     flag.into()
 }
 
+/// The kind a verdict names a flag by. A rule that tells one event's kind
+/// by a threshold (how far the nearest teammate was, whether a flashed
+/// teammate died) raises it as one kind or the other, so a retune can move
+/// an event across and the verdict given on it goes along.
+pub fn judged_as(flag: Flag) -> Flag {
+    match flag {
+        Flag::UntradedDeathIsolated | Flag::UntradedDeathTeammateClose => {
+            Flag::UntradedDeathIsolated
+        }
+        Flag::TeamFlash | Flag::TeamFlashDeath => Flag::TeamFlash,
+        Flag::FlashNoEffect => Flag::FlashNoEffect,
+        Flag::HeNoEffect => Flag::HeNoEffect,
+        Flag::RepeatedDeathSpot => Flag::RepeatedDeathSpot,
+        Flag::ShotWhileMoving => Flag::ShotWhileMoving,
+        Flag::SprayDrift => Flag::SprayDrift,
+        Flag::CrosshairFar => Flag::CrosshairFar,
+        Flag::WhiffedDuel => Flag::WhiffedDuel,
+        Flag::DiedFlashed => Flag::DiedFlashed,
+        Flag::DiedWithUtility => Flag::DiedWithUtility,
+        Flag::DiedGrenadeOut => Flag::DiedGrenadeOut,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, EnumIter)]
 pub enum FlagTopic {
     Positioning,

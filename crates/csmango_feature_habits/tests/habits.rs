@@ -26,7 +26,9 @@ fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
     let open = opened();
     let kept = MemoryFile::default();
     let start = focus_started_on(open.findings[0].flag);
-    let habits = change_kept(&kept, |habits: &mut Habits| habits.change(start)).expect("kept");
+    let habits = change_kept(&kept, |habits: &mut Habits| habits.change(start))
+        .expect("kept")
+        .value;
     assert_eq!(
         read_kept::<Habits>(&kept),
         Ok(habits.clone()),
@@ -45,14 +47,15 @@ fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
         Some("Untraded, teammate close"),
         "the watched flag is named by its title in the words"
     );
+    let every_flag: Vec<usize> = (0..open.findings.len()).collect();
     assert_eq!(
-        slips_in(focus, &open, None),
+        slips_in(focus, &open, &every_flag),
         Some(1),
         "the match holds one flag of the watched kind"
     );
     assert_eq!(
-        slips_in(focus, &open, Some(open.findings[0].player)),
-        Some(1),
-        "and it is that player's"
+        slips_in(focus, &open, &[]),
+        Some(0),
+        "and none of it is counted when none of the flags is the user's"
     );
 }

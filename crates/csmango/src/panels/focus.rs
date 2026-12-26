@@ -37,6 +37,8 @@ pub(crate) struct FocusPanel {
     spot: Option<FocusSpot>,
     /// Words to put in the form the next time it is drawn.
     filling: Option<FocusPlan>,
+    /// Start focus was pressed with no goal written.
+    asked_without_goal: bool,
 }
 
 struct FocusInputs {
@@ -69,6 +71,7 @@ impl FocusPanel {
             flag: None,
             spot: None,
             filling: None,
+            asked_without_goal: false,
         }
     }
 
@@ -136,8 +139,11 @@ impl FocusPanel {
         };
         let habit = inputs.habit.read(cx).value().trim().to_owned();
         if habit.is_empty() {
+            self.asked_without_goal = true;
+            cx.notify();
             return;
         }
+        self.asked_without_goal = false;
         let cue = inputs.cue.read(cx).value().trim().to_owned();
         let plan = FocusPlan {
             habit,
@@ -268,8 +274,6 @@ impl FocusPanel {
 
     fn form(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let (habit, cue) = self.inputs(window, cx);
-        let start = style::main_button("start-focus", "Start focus")
-            .on_click(cx.listener(|panel, _, window, cx| panel.start(window, cx)));
         let replaces = self
             .user
             .read(cx)
@@ -302,7 +306,22 @@ impl FocusPanel {
             )
             .children(spot)
             .children(replaces)
-            .child(style::row().pt_2().child(start))
+            .child(self.start_row(&habit, cx))
+    }
+
+    /// Start focus, and why it did nothing if it was pressed with no goal.
+    fn start_row(&self, habit: &Entity<InputState>, cx: &Context<Self>) -> Div {
+        let start = style::main_button("start-focus", "Start focus")
+            .on_click(cx.listener(|panel, _, window, cx| panel.start(window, cx)));
+        let still_missing = self.asked_without_goal && habit.read(cx).value().trim().is_empty();
+        let goal_missing = still_missing
+            .then(|| style::note("Write a goal first.", cx).text_color(style::warn_color(cx)));
+        style::row()
+            .pt_2()
+            .gap_3()
+            .items_center()
+            .child(start)
+            .children(goal_missing)
     }
 
     fn history(&self, cx: &Context<Self>) -> Option<Div> {

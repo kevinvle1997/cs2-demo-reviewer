@@ -2,7 +2,8 @@ mod common;
 
 use common::store::MemoryStore;
 use csmango_engine::{
-    DemoPacking, DriverError, Failed, Problem, Reason, packing_of, unpacked_demo,
+    Archive, DemoPacking, DriverError, Failed, Problem, Reason, archive_of, packing_of,
+    unpacked_demo,
 };
 
 #[test]
@@ -48,4 +49,22 @@ fn a_packed_demo_that_does_not_unpack_is_a_problem_with_the_reason_kept_aside() 
         Failed::said(Problem::PackedDemoBroken, said),
         "the user is told the demo does not unpack, and the tool's own text rides along"
     );
+}
+
+#[test]
+fn an_archive_is_named_as_such_and_not_called_no_demo() {
+    let library = MemoryStore::default();
+    let archives: [(&[u8], Archive); 3] = [
+        (b"PK\x03\x04 valve.dem", Archive::Zip),
+        (b"Rar!\x1a\x07\x01\x00", Archive::Rar),
+        (&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0], Archive::SevenZip),
+    ];
+    for (file, archive) in archives {
+        assert_eq!(
+            unpacked_demo(file.to_vec(), &library),
+            Err(Problem::DemoInArchive { archive }.into()),
+            "{archive:?} is told to be unpacked first"
+        );
+    }
+    assert_eq!(archive_of(b"PBDEMS2\0"), None, "a demo is no archive");
 }

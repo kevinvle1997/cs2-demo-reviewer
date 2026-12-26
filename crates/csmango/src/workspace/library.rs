@@ -91,6 +91,7 @@ impl Library {
         self.user.update(cx, |user, cx| match data {
             UserData::Notes(notes) => user.show_notes(notes, cx),
             UserData::Habits(habits) => user.show_habits(habits, cx),
+            UserData::SettingsNotRead => user.show_settings_not_read(cx),
         });
     }
 

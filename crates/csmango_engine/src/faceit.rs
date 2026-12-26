@@ -171,6 +171,13 @@ fn not_answered(error: DriverError) -> Failed {
         | Reason::DiskNotFound
         | Reason::LibraryWriteFailed(_)
         | Reason::LibraryReadFailed(_)
+        | Reason::LibraryFull(_)
+        | Reason::LibraryNotAllowed(_)
+        | Reason::LibraryNotAFolder(_)
+        | Reason::StoredDemoMissing(_)
+        | Reason::IndexDamaged(_)
+        | Reason::UpdaterMissing
+        | Reason::FileNotOpened(_)
         | Reason::StoredMatchDamaged(_)
         | Reason::IndexFailed(_)
         | Reason::IndexIsNewer

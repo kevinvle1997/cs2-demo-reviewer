@@ -23,6 +23,8 @@ pub(crate) const YAW: &str = "yaw";
 pub(crate) const HEALTH: &str = "health";
 pub(crate) const ALIVE: &str = "is_alive";
 pub(crate) const TEAM: &str = "team_num";
+/// The team a coach coaches, and 0 for anyone who plays.
+pub(crate) const COACHING_TEAM: &str = "is_coach_team";
 pub(crate) const PITCH: &str = "pitch";
 pub(crate) const VELOCITY_X: &str = "velocity_X";
 pub(crate) const VELOCITY_Y: &str = "velocity_Y";
@@ -44,7 +46,7 @@ pub(crate) const KEYS: [&str; 8] = [
 ];
 /// The per-tick columns the parser can read in pieces, one thread per
 /// piece of the demo.
-const PIECEWISE_TICK_COLUMNS: [&str; 20] = [
+const PIECEWISE_TICK_COLUMNS: [&str; 21] = [
     X,
     Y,
     Z,
@@ -61,6 +63,7 @@ const PIECEWISE_TICK_COLUMNS: [&str; 20] = [
     PLACE,
     ALIVE,
     TEAM,
+    COACHING_TEAM,
     DUCK,
     AIRBORNE,
     WALKING,

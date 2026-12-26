@@ -3,7 +3,8 @@ use std::collections::BTreeSet;
 use csmango_engine::{
     Blinded, Death, DecodedDemo, Engagement, EvidenceKind, Flag, GrenadeEffect, GrenadeKind,
     Language, MatchModel, MetricKind, PlayerSlot, RULES, Rule, RuleInput, Shot, Side, Spot, Tick,
-    UNTUNED, evidence_key, flag_key, match_joins, metric_key, mistake_flags, rule_limits, words_in,
+    UNTUNED, evidence_key, flag_key, judged_as, match_joins, metric_key, mistake_flags,
+    rule_limits, words_in,
 };
 use strum::IntoEnumIterator;
 
@@ -455,6 +456,21 @@ fn every_flag_is_raised_by_exactly_one_rule() {
     for flag in Flag::iter() {
         let raisers = RULES.iter().filter(|rule| rule.spec().flag(flag).is_some());
         assert_eq!(raisers.count(), 1, "{flag:?} belongs to one rule");
+    }
+}
+
+#[test]
+fn a_verdict_names_a_flag_by_a_kind_of_the_same_rule() {
+    let rule_of = |flag: Flag| {
+        let raiser = RULES.iter().find(|rule| rule.spec().flag(flag).is_some());
+        raiser.map(|rule| rule.spec().key)
+    };
+    for flag in Flag::iter() {
+        assert_eq!(
+            rule_of(judged_as(flag)),
+            rule_of(flag),
+            "{flag:?} is judged as a kind its own rule raises"
+        );
     }
 }
 

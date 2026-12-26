@@ -1,6 +1,6 @@
-use crate::constants::{TEAM_SIZE_LIMIT, WORLD_LIMIT};
+use crate::constants::{ROSTER_LIMIT, TEAM_SIZE_LIMIT, WORLD_LIMIT};
 use crate::decoded::Presence;
-use crate::facts::{MatchFacts, RoundFact, RoundTicks};
+use crate::facts::{MatchFacts, PlayerFact, RoundFact, RoundTicks};
 use crate::types::Team;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,20 +42,27 @@ fn check_rounds(rounds: &[RoundFact]) -> Result<(), GateCheck> {
     Ok(())
 }
 
+/// A team may field more accounts over a match than it has places, with a
+/// substitute or a player back on another account, so a side is counted
+/// when each round goes live.
 fn check_roster(facts: &MatchFacts) -> Result<(), GateCheck> {
-    let size_of = |team: Team| {
-        facts
-            .players
-            .iter()
-            .filter(|player| player.team == team)
-            .count()
-    };
-    let fits = |size: usize| (1..=TEAM_SIZE_LIMIT).contains(&size);
-    if fits(size_of(Team::A)) && fits(size_of(Team::B)) {
+    let has_players = |team: Team| facts.players.iter().any(|player| player.team == team);
+    let fits_a_lineup = facts.players.len() <= ROSTER_LIMIT;
+    let sides_fit = facts.rounds.iter().all(|round| {
+        [Team::A, Team::B]
+            .into_iter()
+            .all(|team| playing_for(facts, round, team) <= TEAM_SIZE_LIMIT)
+    });
+    if has_players(Team::A) && has_players(Team::B) && fits_a_lineup && sides_fit {
         Ok(())
     } else {
         Err(GateCheck::RosterDoesNotFit)
     }
+}
+
+fn playing_for(facts: &MatchFacts, round: &RoundFact, team: Team) -> usize {
+    let plays = |player: &&PlayerFact| player.team == team && round.played(player.slot);
+    facts.players.iter().filter(plays).count()
 }
 
 fn check_round_ticks(round: &RoundTicks) -> Result<(), GateCheck> {

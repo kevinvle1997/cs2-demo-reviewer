@@ -26,6 +26,7 @@ Usage: csmango_worker parse <demo> [<demo> ...]
        csmango_worker catch-up [--lines] [--library <folder>] [--settings <file>] <match> [<match> ...]
        csmango_worker for-build <build> import|catch-up ...
        csmango_worker crash
+       csmango_worker --help
 
 parse   prints each demo's map, game build, rounds, players and timings.
 import  stores each demo and its tables in the library, reads them back,
@@ -99,8 +100,18 @@ fn run_command(arguments: &[String], console: &mut Console<'_>) -> io::Result<Ex
         "import" => import_command(rest, console),
         "catch-up" => catch_up_command(rest, console),
         "crash" => crash_on_purpose(),
-        _ => usage(console),
+        "help" | "--help" | "-h" => help(console),
+        "" => usage(console),
+        unknown => {
+            writeln!(console.err, "Unknown command: {unknown}")?;
+            usage(console)
+        }
     }
+}
+
+fn help(console: &mut Console<'_>) -> io::Result<ExitCode> {
+    writeln!(console.out, "{USAGE}")?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// A crash nothing else can cause on request. The build and the tests

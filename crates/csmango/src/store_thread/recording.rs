@@ -6,13 +6,13 @@ use std::time::Duration;
 
 use csmango_driver_download::open_download_driver;
 use csmango_driver_os::{
-    RecorderPlaces, full_screen, idle_time, open_folder_driver, open_recorder_driver,
-    open_settings_driver,
+    RecorderPlaces, clips_record_here, full_screen, idle_time, open_folder_driver,
+    open_recorder_driver, open_settings_driver,
 };
 use csmango_engine::{
-    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, MatchAsk, MatchId, PcNow, Problem,
-    RecorderFacts, Settings, SetupDrivers, auto_record, auto_record_line, change_kept, open_match,
-    read_kept, read_settings, set_up_recorder,
+    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, KeptRead, MatchAsk, MatchId, PcNow,
+    Problem, RecorderFacts, RecordingTools, Settings, SetupDrivers, auto_record, auto_record_line,
+    change_kept, open_match, read_kept_or_set_aside, read_settings, set_up_recorder,
 };
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
@@ -26,7 +26,7 @@ const SET_UP_DONE: &str = "Recording is ready.";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RecorderShown {
-    pub(crate) set_up: bool,
+    pub(crate) tools: RecordingTools,
     pub(crate) setting_up: bool,
     pub(crate) waiting: Option<String>,
 }
@@ -89,15 +89,23 @@ fn facts_at(places: RecorderPlaces, data_folder: &Path) -> RecorderFacts {
 
 impl Store {
     pub(super) fn read_the_clip_queue(&mut self) {
-        match read_kept(self.files.clip_queue.as_ref()) {
-            Ok(queue) => self.recorder.queue = queue,
-            Err(problem) => self.say(&problem),
-        }
+        let read = read_kept_or_set_aside(self.files.clip_queue.as_ref());
+        self.keep_the_clip_queue(read);
     }
 
     fn change_the_clip_queue(&mut self, change: impl FnOnce(&mut ClipQueue)) {
-        match change_kept(self.files.clip_queue.as_ref(), change) {
-            Ok(queue) => self.recorder.queue = queue,
+        let changed = change_kept(self.files.clip_queue.as_ref(), change);
+        self.keep_the_clip_queue(changed);
+    }
+
+    fn keep_the_clip_queue(&mut self, read: Result<KeptRead<ClipQueue>, Problem>) {
+        match read {
+            Ok(KeptRead { value, set_aside }) => {
+                self.recorder.queue = value;
+                if let Some(problem) = set_aside {
+                    self.say(&problem);
+                }
+            }
             Err(problem) => self.say(&problem),
         }
     }
@@ -119,6 +127,20 @@ impl Store {
                 &self.data_folder,
             ),
         }
+    }
+
+    fn recording_tools(&self, settings: &Settings) -> RecordingTools {
+        if !clips_record_here() {
+            return RecordingTools::NeedsWindows;
+        }
+        let facts = self.recorder_facts(settings);
+        if !facts.recorder_found {
+            return RecordingTools::NotDownloaded;
+        }
+        if !facts.game_found {
+            return RecordingTools::GameNotFound;
+        }
+        RecordingTools::Ready
     }
 
     /// What the PC is doing: the clock's last look at its programs, and
@@ -214,10 +236,9 @@ impl Store {
     }
 
     fn auto_record_now(&self, settings: &Settings) -> AutoRecord {
-        let facts = self.recorder_facts(settings);
         auto_record(&AutoRecordFacts {
             on: settings.clips.record_by_itself,
-            set_up: facts.recorder_found && facts.game_found,
+            tools: self.recording_tools(settings),
             me_known: settings.my_steam_id.is_some(),
             waiting: self.recorder.queue.to_record(),
             recording: self.recorder.recording,
@@ -234,7 +255,7 @@ impl Store {
         let state = self.auto_record_now(&settings);
         let waiting = self.recorder.queue.to_record();
         self.tell(StoreEvent::Recorder(RecorderShown {
-            set_up: self.recorder_facts(&settings).recorder_found,
+            tools: self.recording_tools(&settings),
             setting_up: self.recorder.setting_up,
             waiting: auto_record_line(state, waiting),
         }));

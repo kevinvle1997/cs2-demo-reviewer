@@ -73,6 +73,14 @@ impl LibraryDriver for MemoryStore {
         Ok(self.records.borrow().get(&id).cloned())
     }
 
+    fn remove_demo(&self, id: MatchId) -> Result<(), DriverError> {
+        self.demos.borrow_mut().retain(|kept| *kept != id);
+        self.records.borrow_mut().remove(&id);
+        Ok(())
+    }
+
+    fn remove_left_staging(&self) {}
+
     fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError> {
         let records = self.records.borrow();
         let demos = self.demos.borrow();
@@ -423,6 +431,11 @@ impl SettingsDriver for MemoryFile {
 
     fn write(&self, text: &str) -> Result<(), DriverError> {
         *self.0.borrow_mut() = Some(text.to_owned());
+        Ok(())
+    }
+
+    fn set_aside(&self) -> Result<(), DriverError> {
+        *self.0.borrow_mut() = None;
         Ok(())
     }
 }

@@ -31,6 +31,32 @@ const PROJECTIONS: &[(&str, MapProjection)] = &[
     ("de_vertigo", projection(-3168.0, 1762.0, 4.0)),
 ];
 
+/// A map with a floor under another: a player below `top` stands on the
+/// lower one, which the radar of the upper one draws over.
+struct LowerLevel {
+    map: &'static str,
+    top: f32,
+}
+
+/// The game's own split heights, as awpy's map data gives them. Train's
+/// lower radar has no height there yet.
+const LOWER_LEVELS: &[LowerLevel] = &[
+    LowerLevel {
+        map: "de_nuke",
+        top: -495.0,
+    },
+    LowerLevel {
+        map: "de_vertigo",
+        top: 11_700.0,
+    },
+];
+
+/// The height below which a player is on the map's lower floor.
+pub fn lower_level_top(map: &str) -> Option<f32> {
+    let level = LOWER_LEVELS.iter().find(|level| level.map == map)?;
+    Some(level.top)
+}
+
 const fn projection(left: f32, top: f32, units_per_pixel: f32) -> MapProjection {
     MapProjection {
         left,

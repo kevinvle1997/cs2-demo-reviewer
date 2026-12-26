@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{SettingsChange, WatchChange};
+use csmango_engine::{SettingsChange, WatchChange, watched_folders};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
-    App, Context, Div, Entity, IntoElement, ParentElement as _, PathPromptOptions, Render,
-    Styled as _, Window, px,
+    App, Context, Div, Entity, ExternalPaths, InteractiveElement as _, IntoElement,
+    ParentElement as _, PathPromptOptions, Render, Styled as _, Window, px,
 };
 
-use crate::store_thread::StoreHandle;
+use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
 
@@ -15,6 +15,7 @@ pub(crate) struct FoldersPanel {
     store: StoreHandle,
     user: Entity<UserState>,
     game_replays: Option<PathBuf>,
+    picker_failed: bool,
 }
 
 impl FoldersPanel {
@@ -24,6 +25,7 @@ impl FoldersPanel {
             store,
             user,
             game_replays: None,
+            picker_failed: false,
         }
     }
 
@@ -36,7 +38,7 @@ impl FoldersPanel {
 
     pub(crate) fn watched_count(&self, cx: &App) -> usize {
         let watch = &self.user.read(cx).settings().watch;
-        watch.folders.len() + usize::from(watch.game_replays)
+        watched_folders(watch, self.game_replays.clone()).len()
     }
 
     fn change(&mut self, change: WatchChange, cx: &mut Context<Self>) {
@@ -54,16 +56,37 @@ impl FoldersPanel {
             prompt: Some("Watch".into()),
         });
         cx.spawn(async move |panel, cx| {
-            let Ok(Ok(Some(folders))) = picked.await else {
-                return;
+            let folders = match picked.await {
+                Ok(Ok(None)) => return,
+                Ok(Ok(Some(folders))) => Ok(folders),
+                Ok(Err(_)) | Err(_) => Err(()),
             };
-            let _gone = panel.update(cx, |panel, cx| {
-                for folder in folders {
-                    panel.change(WatchChange::Add(folder), cx);
+            let _gone = panel.update(cx, |panel, cx| match folders {
+                Ok(folders) => panel.watch(folders, cx),
+                Err(()) => {
+                    panel.picker_failed = true;
+                    cx.notify();
                 }
             });
         })
         .detach();
+    }
+
+    /// A folder dropped on the list is watched, and a file is imported, as
+    /// it is when dropped anywhere else.
+    fn take_dropped(&mut self, dropped: &[PathBuf], cx: &mut Context<Self>) {
+        let (folders, demos): (Vec<PathBuf>, Vec<PathBuf>) =
+            dropped.iter().cloned().partition(|path| path.is_dir());
+        if !demos.is_empty() {
+            self.store.ask(StoreRequest::ImportDemos(demos));
+        }
+        self.watch(folders, cx);
+    }
+
+    fn watch(&mut self, folders: Vec<PathBuf>, cx: &mut Context<Self>) {
+        for folder in folders {
+            self.change(WatchChange::Add(folder), cx);
+        }
     }
 
     fn game_row(&self, cx: &Context<Self>) -> Div {
@@ -125,14 +148,17 @@ impl Render for FoldersPanel {
             "Add folder",
         )
         .on_click(cx.listener(|panel, _, _, cx| panel.add_folder(cx)));
+        let does = if self.picker_failed {
+            "Folder picker failed. Drop a folder here to watch it."
+        } else {
+            "Imports new demos (.dem, .zst, .gz, .bz2). Or drop a folder here."
+        };
         style::settings_group(cx)
+            .on_drop(cx.listener(|panel, dropped: &ExternalPaths, _, cx| {
+                panel.take_dropped(dropped.paths(), cx);
+            }))
             .child(self.game_row(cx))
-            .child(style::setting_row(
-                "Your own folders",
-                "Imports new demos (.dem, .zst, .gz, .bz2).".to_owned(),
-                add,
-                cx,
-            ))
+            .child(style::setting_row("Your own folders", does, add, cx))
             .children(folders)
     }
 }

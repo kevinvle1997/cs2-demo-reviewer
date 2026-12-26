@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -57,6 +58,12 @@ pub trait LibraryDriver {
     /// record holds cannot be worked out again, so it is written once.
     fn keep_demo_record(&self, id: MatchId, record: &str) -> Result<(), DriverError>;
     fn demo_record(&self, id: MatchId) -> Result<Option<String>, DriverError>;
+    /// Removes a stored demo and its record.
+    fn remove_demo(&self, id: MatchId) -> Result<(), DriverError>;
+    /// Removes what other processes left in staging and have not touched
+    /// for a minute. The app calls it when its worker has ended, so a
+    /// worker that was stopped midway does not hold the disk for long.
+    fn remove_left_staging(&self);
     fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError>;
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
@@ -180,6 +187,9 @@ pub trait MachineDriver {
 pub trait SettingsDriver {
     fn read(&self) -> Result<Option<String>, DriverError>;
     fn write(&self, settings: &str) -> Result<(), DriverError>;
+    /// Moves the file out of the way, kept whole beside where it was, so
+    /// that the next read finds none.
+    fn set_aside(&self) -> Result<(), DriverError>;
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -203,8 +213,19 @@ pub enum Reason {
     DiskNotFound,
     LibraryWriteFailed(String),
     LibraryReadFailed(String),
+    /// The disk holding the library has no room left.
+    LibraryFull(String),
+    /// The OS refused the library's folder: no permission, or a disk that
+    /// is read-only.
+    LibraryNotAllowed(String),
+    /// Where a folder of the library should be, there is a file.
+    LibraryNotAFolder(String),
+    /// The library's own copy of a demo is not where its match says.
+    StoredDemoMissing(String),
     StoredMatchDamaged(String),
     IndexFailed(String),
+    /// SQLite found the index file is not one, or has damaged pages.
+    IndexDamaged(String),
     IndexIsNewer,
     WorkerNotStarted(String),
     DownloadFailed(String),
@@ -222,7 +243,59 @@ pub enum Reason {
     RecorderTimedOut,
     PackedDemoBroken(String),
     UpdaterNotStarted(String),
+    /// No updater script sits beside the program, as in a copy built on
+    /// this PC.
+    UpdaterMissing,
+    /// The program that opens a file or folder didn't start.
+    FileNotOpened(String),
     Unclaimed(String),
+}
+
+/// What the OS's refusal to write a file of the library means. Every
+/// driver that keeps files there reads it the same way, so the user is
+/// sent to the fix that the cause asks for.
+pub fn library_write_reason(error: &io::Error, said: String) -> Reason {
+    let kind = error.kind();
+    if is_disk_full(kind) {
+        return Reason::LibraryFull(said);
+    }
+    if is_refused(kind) {
+        return Reason::LibraryNotAllowed(said);
+    }
+    // Making a folder where a file is fails with "already exists".
+    let is_a_file = matches!(
+        kind,
+        io::ErrorKind::NotADirectory | io::ErrorKind::AlreadyExists
+    );
+    if is_a_file {
+        return Reason::LibraryNotAFolder(said);
+    }
+    Reason::LibraryWriteFailed(said)
+}
+
+pub fn library_read_reason(error: &io::Error, said: String) -> Reason {
+    let kind = error.kind();
+    if is_refused(kind) {
+        return Reason::LibraryNotAllowed(said);
+    }
+    if kind == io::ErrorKind::NotADirectory {
+        return Reason::LibraryNotAFolder(said);
+    }
+    Reason::LibraryReadFailed(said)
+}
+
+fn is_disk_full(kind: io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded
+    )
+}
+
+fn is_refused(kind: io::ErrorKind) -> bool {
+    matches!(
+        kind,
+        io::ErrorKind::PermissionDenied | io::ErrorKind::ReadOnlyFilesystem
+    )
 }
 
 /// A problem with the system's own text beside it. The text is kept beside
@@ -276,8 +349,13 @@ impl From<DriverError> for Failed {
             Reason::DiskNotFound => Problem::DiskNotFound.into(),
             Reason::LibraryWriteFailed(text) => Self::said(Problem::LibraryWriteFailed, text),
             Reason::LibraryReadFailed(text) => Self::said(Problem::LibraryReadFailed, text),
+            Reason::LibraryFull(text) => Self::said(Problem::LibraryFull, text),
+            Reason::LibraryNotAllowed(text) => Self::said(Problem::LibraryNotAllowed, text),
+            Reason::LibraryNotAFolder(text) => Self::said(Problem::LibraryNotAFolder, text),
+            Reason::StoredDemoMissing(text) => Self::said(Problem::StoredDemoMissing, text),
             Reason::StoredMatchDamaged(text) => Self::said(Problem::StoredMatchDamaged, text),
             Reason::IndexFailed(text) => Self::said(Problem::IndexFailed, text),
+            Reason::IndexDamaged(text) => Self::said(Problem::IndexDamaged, text),
             Reason::IndexIsNewer => Problem::IndexIsNewer.into(),
             Reason::WorkerNotStarted(text) => Self::said(Problem::WorkerNotStarted, text),
             Reason::DownloadFailed(text) => Self::said(Problem::DownloadFailed, text),
@@ -293,6 +371,8 @@ impl From<DriverError> for Failed {
             Reason::RecorderTimedOut => Problem::RecordingTimedOut.into(),
             Reason::PackedDemoBroken(text) => Self::said(Problem::PackedDemoBroken, text),
             Reason::UpdaterNotStarted(text) => Self::said(Problem::UpdaterNotStarted, text),
+            Reason::UpdaterMissing => Problem::UpdaterMissing.into(),
+            Reason::FileNotOpened(text) => Self::said(Problem::FileNotOpened, text),
             Reason::Unclaimed(text) => Self::said(Problem::Unexpected, text),
         }
     }

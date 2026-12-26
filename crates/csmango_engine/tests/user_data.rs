@@ -4,10 +4,10 @@ use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
     ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange,
     HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId,
-    Moment, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
-    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UtcOffset, Verdict, change_kept,
-    change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept, read_settings,
-    save_kept, seconds_shown, settings_from_json, short_day,
+    Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
+    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UserFile, UtcOffset, Verdict,
+    change_kept, change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept,
+    read_settings, save_kept, seconds_shown, settings_from_json, short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -89,6 +89,28 @@ fn a_verdict_names_its_flag_by_the_tick_of_the_event_and_finds_it_after_another_
         judgments.judged.len(),
         1,
         "a verdict given after the decode takes the place of the one before it"
+    );
+}
+
+#[test]
+fn a_verdict_stays_with_its_event_when_a_retune_moves_it_to_another_kind_of_its_rule() {
+    let mut open = opened();
+    open.findings[0].flag = Flag::UntradedDeathIsolated;
+    let mut judgments = Judgments::default();
+    judgments.judge(&judged(&open, 0), Some(Verdict::Wrong));
+    let mut retuned = open.clone();
+    retuned.findings[0].flag = Flag::UntradedDeathTeammateClose;
+    assert_eq!(
+        judgments.verdict(&judged(&retuned, 0)),
+        Some(Verdict::Wrong),
+        "the death judged as alone keeps its verdict once a looser distance calls the teammate close"
+    );
+    let mut another_rule = open.clone();
+    another_rule.findings[0].flag = Flag::DiedWithUtility;
+    assert_eq!(
+        judgments.verdict(&judged(&another_rule, 0)),
+        None,
+        "a flag of another rule on the same death is another flag"
     );
 }
 
@@ -277,7 +299,7 @@ fn moment(match_id: MatchId, tick: i32, note: &str) -> Moment {
 }
 
 #[test]
-fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
+fn a_moment_is_marked_once_and_a_bare_mark_takes_the_words_given_it() {
     let open = opened();
     let id = open.match_id;
     let mut notes = Notes::default();
@@ -298,12 +320,13 @@ fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
     assert_eq!(
         ticks,
         [(300, "peeked too wide"), (900, "should have waited")],
-        "earliest first, one per moment, a bare mark keeps the words"
+        "earliest first, words fill a bare mark, and a bare mark keeps the words"
     );
-    notes.change(NoteChange::Remove {
+    notes.change(NoteChange::Remove(NoteAt {
         match_id: id,
         tick: Tick(300),
-    });
+        note: "peeked too wide".to_owned(),
+    }));
     assert_eq!(notes.of_match(id).len(), 1, "the removed moment is gone");
     let kept = MemoryFile::default();
     save_kept(&notes, &kept).expect("kept");
@@ -609,6 +632,42 @@ fn clip_lengths_start_at_three_and_two_seconds_and_are_kept_cut_to_the_most() {
 }
 
 #[test]
+fn clip_numbers_changed_by_hand_out_of_bounds_read_as_the_nearest_that_can_be_set() {
+    let by_hand = r#"{"clips": {"before_duel_millis": 4000000000, "after_death_millis": 99999999,
+        "frames_per_second": 0, "idle_minutes": 0}}"#;
+    let read = settings_from_json(by_hand).expect("the file reads");
+    assert_eq!(
+        (read.clips.before_duel_millis, read.clips.after_death_millis),
+        (
+            ClipLength::BeforeFight.most_millis(),
+            ClipLength::AfterDeath.most_millis()
+        ),
+        "lengths past the most are cut to it, as typing them is"
+    );
+    assert_eq!(
+        read.clips.frames_per_second, 30,
+        "no recording is asked of HLAE at 0 frames a second"
+    );
+    assert_eq!(
+        read.clips.idle_minutes, 1,
+        "recording by itself waits for the PC to idle a minute at least"
+    );
+    let too_many = r#"{"clips": {"frames_per_second": 60000, "idle_minutes": 60000}}"#;
+    let read = settings_from_json(too_many).expect("the file reads");
+    assert_eq!(
+        (read.clips.frames_per_second, read.clips.idle_minutes),
+        (240, 120),
+        "too many frames or idle minutes are cut to the most"
+    );
+    let as_set = settings_from_json("{}").expect("an empty file reads");
+    assert_eq!(
+        as_set,
+        Settings::default(),
+        "the numbers CsMango starts with are within bounds"
+    );
+}
+
+#[test]
 fn seconds_typed_read_to_a_tenth_and_anything_else_is_not_a_length() {
     let typed: Vec<Option<u32>> = ["3", " 2.5 ", "1,5", "0", "4.04", "10.96"]
         .into_iter()
@@ -699,6 +758,10 @@ impl SettingsDriver for ReadOnlyFile {
             reason: Reason::SettingsFailed("the disk is read-only".to_owned()),
         })
     }
+
+    fn set_aside(&self) -> Result<(), DriverError> {
+        self.write("")
+    }
 }
 
 #[test]
@@ -710,13 +773,47 @@ fn a_change_that_cannot_be_written_is_a_problem_the_user_is_told() {
     );
     assert_eq!(
         change_kept(&ReadOnlyFile, |notes: &mut Notes| notes.change(
-            NoteChange::Remove {
+            NoteChange::Remove(NoteAt {
                 match_id: MatchId([1; 32]),
                 tick: Tick(1),
-            }
-        )),
+                note: String::new(),
+            })
+        ))
+        .map(|changed| changed.value),
         Err(Problem::SettingsNotKept),
         "or anything else the user keeps"
+    );
+}
+
+#[test]
+fn a_notes_file_that_does_not_read_is_set_aside_and_the_change_is_kept_in_a_new_one() {
+    let kept = file_holding("[[[");
+    let mark = NoteChange::Mark(Moment {
+        match_id: MatchId([1; 32]),
+        round: 1,
+        tick: Tick(64),
+        note: "qa note one".to_owned(),
+    });
+    let changed = change_kept(&kept, |notes: &mut Notes| notes.change(mark))
+        .expect("a damaged file does not refuse the change");
+    assert_eq!(
+        changed.set_aside,
+        Some(Problem::UserFileSetAside {
+            file: UserFile::Notes
+        }),
+        "the user is told the file was set aside, and which"
+    );
+    assert_eq!(
+        read_kept::<Notes>(&kept),
+        Ok(changed.value),
+        "the note typed is what the new file holds"
+    );
+    assert_eq!(
+        read_kept::<Notes>(&file_holding("[[[")),
+        Err(Problem::UserFileNotRead {
+            file: UserFile::Notes
+        }),
+        "a read alone names the file and changes nothing"
     );
 }
 
@@ -726,13 +823,13 @@ fn settings_that_do_not_read_are_a_problem_and_a_change_leaves_the_file_alone() 
     let kept = MemoryFile(std::cell::RefCell::new(Some(broken.to_owned())));
     assert_eq!(
         read_settings(&kept),
-        Err(Problem::SettingsNotKept),
+        Err(Problem::SettingsNotRead),
         "a file that does not read is not the defaults"
     );
     assert_eq!(
         change_settings(&kept, SettingsChange::Me(None)),
-        Err(Problem::SettingsNotKept),
-        "so a change is refused"
+        Err(Problem::SettingsNotRead),
+        "so a change is refused, and the user is told the file does not read"
     );
     assert_eq!(
         kept.0.borrow().as_deref(),

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::io::{self, Write};
 use std::path::Path;
 
-use csmango_engine::{Problem, WorkerLine, worker_line_text};
+use csmango_engine::{ImportOutcome, Problem, WorkerLine, worker_line_text};
 
 use crate::Console;
 use crate::import::{Opened, import};
@@ -27,8 +27,13 @@ pub(crate) fn import_one(
     match outcome {
         Ok(summary) => {
             let match_id = summary.imported.match_id;
+            let already_there = summary.imported.outcome == ImportOutcome::AlreadyCurrent;
             import_report::write_log(console.err, &summary)?;
-            write_line(console.out, &WorkerLine::Imported { match_id })?;
+            let imported = WorkerLine::Imported {
+                match_id,
+                already_there,
+            };
+            write_line(console.out, &imported)?;
             Ok(true)
         }
         Err(rejection) => {

@@ -108,6 +108,8 @@ fn stored(id: u8, added: u64, players: &[SteamId]) -> MatchRow {
         manifest_digest: "m".to_owned(),
         analysis: "a".to_owned(),
         added: UnixMillis(added),
+        played: None,
+        file_name: None,
     }
 }
 

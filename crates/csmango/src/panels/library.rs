@@ -6,8 +6,8 @@ mod filters;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, JudgedCounts, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, map_title,
-    matches_shown, my_record, place_after, short_day, up_next,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId, UpNext,
+    map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
@@ -29,11 +29,14 @@ const SENTENCES_SHOWN: usize = 3;
 const PAGE_WIDTH: f32 = 1040.0;
 /// The table's columns after the map, which takes what is left. Room for
 /// "13 : 16" and for the longest numbers, so the columns line up.
-const RESULT_COLUMN_WIDTH: f32 = 130.0;
-const KD_COLUMN_WIDTH: f32 = 90.0;
+const RESULT_COLUMN_WIDTH: f32 = 100.0;
+const KD_COLUMN_WIDTH: f32 = 80.0;
 const ADR_COLUMN_WIDTH: f32 = 70.0;
 const FLAGS_COLUMN_WIDTH: f32 = 60.0;
-const REVIEWED_COLUMN_WIDTH: f32 = 130.0;
+const REVIEWED_COLUMN_WIDTH: f32 = 110.0;
+/// Room for "Mirage" on one line in the smallest window; a longer name or
+/// date is cut short there rather than wrapped a letter to a line.
+const MAP_COLUMN_LEAST_WIDTH: f32 = 90.0;
 const PROGRESS_BAR_WIDTH: f32 = 56.0;
 const END_CHIP_SIZE: f32 = 20.0;
 const ENDS_SHOWN: usize = 10;
@@ -290,7 +293,7 @@ impl LibraryPanel {
         let (label, left) = up_next_words(next, row);
         let result = match row.line_of(self.me(cx)) {
             Some(line) => result(row, line, cx),
-            None => style::score(row.score.team_a, row.score.team_b, cx),
+            None => match_score(row, cx),
         };
         let start = style::main_button("up-next-open", "Start review")
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
@@ -307,7 +310,7 @@ impl LibraryPanel {
                     .child(style::subtitle(map_title(&row.map), cx))
                     .child(result),
             )
-            .child(style::note(format!("{} · {left}", added_on(row)), cx));
+            .child(style::note(format!("{} · {left}", played_on(row)), cx));
         let card = style::surface(cx).w_full().p_4().flex().flex_row();
         Some(
             card.items_center()
@@ -353,11 +356,36 @@ impl LibraryPanel {
         cx.notify();
     }
 
+    /// A sentence said again is not shown twice: a line added above the
+    /// list moves the rows under the pointer.
     pub(crate) fn show_sentence(&mut self, said: String, cx: &mut Context<Self>) {
+        if self.said.contains(&said) {
+            return;
+        }
         self.said.push(said);
         let extra = self.said.len().saturating_sub(SENTENCES_SHOWN);
         self.said.drain(..extra);
         cx.notify();
+    }
+
+    fn dismiss_sentence(&mut self, place: usize, cx: &mut Context<Self>) {
+        if place < self.said.len() {
+            self.said.remove(place);
+        }
+        cx.notify();
+    }
+
+    fn said_lines(&self, cx: &Context<Self>) -> Vec<Div> {
+        let line = |(place, said): (usize, &String)| {
+            let close = style::small_icon_button(("dismiss-said", place), Ic::X, "Dismiss")
+                .on_click(cx.listener(move |panel, _, _, cx| panel.dismiss_sentence(place, cx)));
+            style::row()
+                .items_center()
+                .gap_2()
+                .child(style::said_note(said.clone(), cx).mx_0().flex_1())
+                .child(close)
+        };
+        self.said.iter().enumerate().map(line).collect()
     }
 
     fn drop_card(cx: &Context<Self>) -> Div {
@@ -389,11 +417,12 @@ impl LibraryPanel {
         };
         let name = style::column()
             .flex_1()
-            .min_w_0()
-            .child(style::fact_name(map_title(&row.map), cx))
+            .min_w(px(MAP_COLUMN_LEAST_WIDTH))
+            .child(style::fact_name(map_title(&row.map), cx).truncate())
             .child(
-                style::note(format!("{} · {}", added_on(row), row.map), cx)
-                    .text_size(style::CAPTION),
+                style::note(match_note(row), cx)
+                    .text_size(style::CAPTION)
+                    .truncate(),
             );
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
@@ -406,7 +435,7 @@ impl LibraryPanel {
 
     fn result_cells(&self, row: &MatchRow, cx: &Context<Self>) -> Vec<Div> {
         let Some(line) = row.line_of(self.me(cx)) else {
-            let score = style::score(row.score.team_a, row.score.team_b, cx);
+            let score = match_score(row, cx);
             return vec![
                 cell(RESULT_COLUMN_WIDTH).child(score),
                 cell(KD_COLUMN_WIDTH).child(dash(cx)),
@@ -432,19 +461,23 @@ impl LibraryPanel {
     }
 
     fn table_head(&self, cx: &Context<Self>) -> Div {
-        let head =
-            |column: SortColumn, width: f32| div().w(px(width)).child(self.sort_head(column, cx));
+        let head = |column: SortColumn, width: f32| cell(width).child(self.sort_head(column, cx));
         style::row()
             .w_full()
             .px_4()
             .py_2()
-            .gap_4()
+            .gap_3()
             .items_center()
             .border_b_1()
             .border_color(style::line_color(cx))
             .bg(style::background_color(cx))
             .child(div().w(px(THUMB_SIZE)).flex_none())
-            .child(div().flex_1().child(self.sort_head(SORT_MAP, cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(MAP_COLUMN_LEAST_WIDTH))
+                    .child(self.sort_head(SORT_MAP, cx)),
+            )
             .child(head(SORT_RESULT, RESULT_COLUMN_WIDTH))
             .child(head(SORT_KD, KD_COLUMN_WIDTH))
             .child(head(SORT_ADR, ADR_COLUMN_WIDTH))
@@ -547,12 +580,14 @@ impl LibraryPanel {
         if open.is_empty() {
             return None;
         }
-        let failed = open.iter().filter(|job| is_failed(&job.state)).count();
-        let text = imports_text(open.len(), failed);
-        let lead = if failed > 0 {
+        let counts = ImportCounts::of(open);
+        let text = counts.text();
+        let lead = if counts.failed > 0 {
             style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element()
-        } else {
+        } else if counts.going > 0 {
             style::spinner().into_any_element()
+        } else {
+            style::small_icon(Ic::Clock, style::quiet_color(cx)).into_any_element()
         };
         let open_activity = style::small(style::ghost_button("open-activity", "Open Activity"))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowActivity)));
@@ -607,23 +642,75 @@ fn caught_up_card(cx: &App) -> Div {
         .child(style::note("All caught up.", cx))
 }
 
-fn imports_text(open: usize, failed: usize) -> String {
-    let importing = open - failed;
-    let demos = |count: usize| style::plural(count, "demo", "demos");
-    match (importing, failed) {
-        (_, 0) => format!("Importing {}.", demos(importing)),
-        (0, _) => format!("{} could not be imported.", demos(failed)),
-        (_, _) => format!("Importing {}. {} failed.", demos(importing), demos(failed)),
+/// The open imports by what they wait for. One that waits for a newer
+/// build is not being imported, and nothing happens to it until then.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct ImportCounts {
+    going: usize,
+    for_update: usize,
+    failed: usize,
+}
+
+impl ImportCounts {
+    fn of(jobs: &[JobRow]) -> Self {
+        let count = |kind: ImportKind| {
+            jobs.iter()
+                .filter(|job| import_kind(&job.state) == kind)
+                .count()
+        };
+        Self {
+            going: count(ImportKind::Going),
+            for_update: count(ImportKind::ForUpdate),
+            failed: count(ImportKind::Failed),
+        }
+    }
+
+    fn text(self) -> String {
+        let demos = |count: usize| style::plural(count, "demo", "demos");
+        let going = (self.going > 0).then(|| format!("Importing {}.", demos(self.going)));
+        let for_update = match self.for_update {
+            0 => None,
+            1 => Some("1 demo waits for an update.".to_owned()),
+            count => Some(format!("{count} demos wait for an update.")),
+        };
+        let failed = match (self.failed, self.going + self.for_update) {
+            (0, _) => None,
+            (failed, 0) => Some(format!("{} could not be imported.", demos(failed))),
+            (failed, _) => Some(format!("{} failed.", demos(failed))),
+        };
+        let parts: Vec<String> = [going, for_update, failed].into_iter().flatten().collect();
+        parts.join(" ")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ImportKind {
+    Going,
+    ForUpdate,
+    Failed,
+}
+
+fn import_kind(state: &JobState) -> ImportKind {
+    match state {
+        JobState::Failed { .. } => ImportKind::Failed,
+        JobState::Waiting {
+            until: RetryWhen::NewerApp { .. },
+            ..
+        } => ImportKind::ForUpdate,
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Done { .. }
+        | JobState::Waiting {
+            until: RetryWhen::Time { .. },
+            ..
+        } => ImportKind::Going,
     }
 }
 
 impl Render for LibraryPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filters = self.filters(window, cx);
-        let said = self
-            .said
-            .iter()
-            .map(|said| style::said_note(said.clone(), cx).mx_0());
+        let said = self.said_lines(cx);
         let page = style::column()
             .w_full()
             .h_full()
@@ -693,9 +780,23 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     tile(head, "Won – lost".to_owned(), cx)
 }
 
-/// The day the match was added, on the user's own calendar.
-pub(crate) fn added_on(row: &MatchRow) -> String {
-    short_day(row.added, utc_offset_at(row.added))
+/// The day the match was played, or added when that is not known, on the
+/// user's own calendar.
+pub(crate) fn played_on(row: &MatchRow) -> String {
+    let at = row.listed_at();
+    short_day(at, utc_offset_at(at))
+}
+
+/// What tells one match from another in the list: its day, said as the
+/// day it was added when the demo's file time is not known, and the name
+/// of the file it came from.
+fn match_note(row: &MatchRow) -> String {
+    let day = match row.played {
+        Some(_) => played_on(row),
+        None => format!("Added {}", played_on(row)),
+    };
+    let from = row.file_name.as_deref().unwrap_or(&row.map);
+    format!("{day} · {from}")
 }
 
 fn cell(width: f32) -> Div {
@@ -750,11 +851,15 @@ pub(crate) fn end_chip(end: MatchEnd, cx: &App) -> Div {
         .child(letter)
 }
 
+/// The score of a match the user did not play in, or whose player is not
+/// known: winner first.
+pub(crate) fn match_score(row: &MatchRow, cx: &App) -> Div {
+    let (won, lost) = row.score_shown(None);
+    style::score(won, lost, cx)
+}
+
 pub(crate) fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
-    let (ours, theirs) = match line.team {
-        csmango_engine::Team::A => (row.score.team_a, row.score.team_b),
-        csmango_engine::Team::B => (row.score.team_b, row.score.team_a),
-    };
+    let (ours, theirs) = row.score_shown(Some(line.steam_id));
     style::row()
         .gap_2()
         .items_center()
@@ -825,19 +930,9 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .w_full()
         .px_4()
         .py_2p5()
-        .gap_4()
+        .gap_3()
         .items_center()
         .text_color(style::text_color(cx))
-}
-
-fn is_failed(state: &JobState) -> bool {
-    match state {
-        JobState::Failed { .. } => true,
-        JobState::Queued
-        | JobState::Running { .. }
-        | JobState::Done { .. }
-        | JobState::Waiting { .. } => false,
-    }
 }
 
 pub(super) fn stage_name(stage: ImportStage) -> &'static str {
@@ -847,5 +942,89 @@ pub(super) fn stage_name(stage: ImportStage) -> &'static str {
         ImportStage::Analyze => "Analyzing",
         ImportStage::Write => "Writing",
         ImportStage::Check => "Checking",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use csmango_engine::{
+        GameBuild, JobId, JobOrigin, JobRow, JobState, MatchId, MatchRow, Problem, RetryWhen,
+        Score, UnixMillis,
+    };
+
+    use super::{ImportCounts, match_note};
+
+    fn job(state: JobState) -> JobRow {
+        JobRow {
+            id: JobId(1),
+            demo: "a.dem".into(),
+            state,
+            origin: JobOrigin::Handed,
+        }
+    }
+
+    fn waiting_for_an_update() -> JobState {
+        JobState::Waiting {
+            problem: Problem::DemoNotDecoded,
+            tries: 1,
+            until: RetryWhen::NewerApp {
+                version: "this one".to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn a_demo_waiting_for_an_update_is_not_said_to_be_importing() {
+        let six = vec![job(waiting_for_an_update()); 6];
+        assert_eq!(
+            ImportCounts::of(&six).text(),
+            "6 demos wait for an update.",
+            "nothing is being imported, so no import is said to run"
+        );
+        let mut mixed = vec![job(JobState::Queued), job(waiting_for_an_update())];
+        mixed.push(job(JobState::Failed {
+            problem: Problem::NotADemo,
+        }));
+        assert_eq!(
+            ImportCounts::of(&mixed).text(),
+            "Importing 1 demo. 1 demo waits for an update. 1 demo failed.",
+            "each kind of open import is counted apart"
+        );
+    }
+
+    fn a_row(played: Option<UnixMillis>, file_name: Option<&str>) -> MatchRow {
+        MatchRow {
+            match_id: MatchId([1; 32]),
+            map: "de_mirage".to_owned(),
+            game_build: GameBuild(1),
+            rounds: 24,
+            score: Score::default(),
+            players: 10,
+            kills: 0,
+            lines: Vec::new(),
+            manifest_digest: String::new(),
+            analysis: String::new(),
+            added: UnixMillis(1_796_904_000_000),
+            played,
+            file_name: file_name.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_match_row_says_when_it_was_played_and_the_file_it_came_from() {
+        let played = a_row(
+            Some(UnixMillis(1_781_524_800_000)),
+            Some("faceit-de_mirage.dem"),
+        );
+        assert_eq!(
+            match_note(&played),
+            "Jun 15 · faceit-de_mirage.dem",
+            "the day played, not the day added, and where the demo came from"
+        );
+        assert_eq!(
+            match_note(&a_row(None, None)),
+            "Added Dec 10 · de_mirage",
+            "a demo with no file time says its day is the day it was added"
+        );
     }
 }

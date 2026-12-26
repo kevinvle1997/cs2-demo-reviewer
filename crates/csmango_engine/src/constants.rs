@@ -53,9 +53,13 @@ pub(crate) const TEST_SCENE_DOTS: usize = 10;
 /// coordinate beyond it is a decoding error and never a place.
 pub(crate) const WORLD_LIMIT: f32 = 32_768.0;
 
-/// Competitive CS2 is five a side. A sixth account on one team means the
-/// roster was read wrong.
+/// Competitive CS2 is five a side. A sixth player on one side when a round
+/// goes live means the roster was read wrong.
 pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
+
+/// A round's lineup and who spotted whom keep one bit per player in 16
+/// bits, so a match holds no more players than that.
+pub(crate) const ROSTER_LIMIT: usize = u16::BITS as usize;
 
 /// Raised with every added or changed column of a stored table. A match
 /// stored under another number is decoded again from its demo, and cannot
@@ -70,7 +74,7 @@ pub const SCHEMA_VERSION: u32 = 4;
 /// match of another number is then decoded again, in the background, and
 /// can be opened as it is until its turn comes. The pinned facts of the
 /// sample demo fail when this was forgotten.
-pub const DECODE_VERSION: u32 = 1;
+pub const DECODE_VERSION: u32 = 2;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of
@@ -220,6 +224,23 @@ pub(crate) const CLIP_MERGE_GAP_TICKS: i32 = 64;
 /// Clips are recorded at 120 frames a second, so that quarter speed still
 /// shows 30. A setting; this is what it starts at.
 pub(crate) const CLIP_FRAMES_PER_SECOND: u16 = 120;
+
+/// The fewest frames a second a clip is recorded at: the player reads
+/// clips back at 30, and HLAE can't record at 0.
+pub(crate) const CLIP_LEAST_FRAMES_PER_SECOND: u16 = 30;
+
+/// The most frames a second a clip is recorded at: twice the 120 it starts
+/// at. Each frame costs recording time and disk, so more makes a run last
+/// for hours for nothing an eye sees at a quarter of the speed.
+pub(crate) const CLIP_MOST_FRAMES_PER_SECOND: u16 = 240;
+
+/// Recording by itself waits for the PC to be left alone at least a
+/// minute: at 0 it would start CS2 under someone at the keyboard.
+pub(crate) const CLIP_LEAST_IDLE_MINUTES: u16 = 1;
+
+/// And at most two hours: a PC seldom idles longer while it is on, so more
+/// would never record.
+pub(crate) const CLIP_MOST_IDLE_MINUTES: u16 = 120;
 
 /// The recorder jumps to a second before a clip's first frame and lets
 /// the game play up to it, so that the jump itself is never in the clip.
