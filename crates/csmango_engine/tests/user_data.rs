@@ -4,7 +4,7 @@ use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
     ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange,
     HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId,
-    Moment, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
+    Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
     SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UtcOffset, Verdict, change_kept,
     change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept, read_settings,
     save_kept, seconds_shown, settings_from_json, short_day,
@@ -299,7 +299,7 @@ fn moment(match_id: MatchId, tick: i32, note: &str) -> Moment {
 }
 
 #[test]
-fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
+fn a_moment_is_marked_once_and_a_bare_mark_takes_the_words_given_it() {
     let open = opened();
     let id = open.match_id;
     let mut notes = Notes::default();
@@ -320,12 +320,13 @@ fn a_moment_is_marked_once_and_its_note_written_over_or_kept() {
     assert_eq!(
         ticks,
         [(300, "peeked too wide"), (900, "should have waited")],
-        "earliest first, one per moment, a bare mark keeps the words"
+        "earliest first, words fill a bare mark, and a bare mark keeps the words"
     );
-    notes.change(NoteChange::Remove {
+    notes.change(NoteChange::Remove(NoteAt {
         match_id: id,
         tick: Tick(300),
-    });
+        note: "peeked too wide".to_owned(),
+    }));
     assert_eq!(notes.of_match(id).len(), 1, "the removed moment is gone");
     let kept = MemoryFile::default();
     save_kept(&notes, &kept).expect("kept");
@@ -732,10 +733,11 @@ fn a_change_that_cannot_be_written_is_a_problem_the_user_is_told() {
     );
     assert_eq!(
         change_kept(&ReadOnlyFile, |notes: &mut Notes| notes.change(
-            NoteChange::Remove {
+            NoteChange::Remove(NoteAt {
                 match_id: MatchId([1; 32]),
                 tick: Tick(1),
-            }
+                note: String::new(),
+            })
         )),
         Err(Problem::SettingsNotKept),
         "or anything else the user keeps"

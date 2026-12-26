@@ -2,7 +2,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::{MatchId, NoteChange, PlaybackCommand, TICKS_PER_SECOND, Tick};
-use csmango_feature_notes::{MomentLine, ReplayPosition, mark_here, marked_ticks, moment_lines};
+use csmango_feature_notes::{
+    MomentLine, ReplayPosition, mark_here, marked_ticks, moment_lines, rewrite_note,
+};
 use csmango_feature_replay::Replay;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
@@ -26,6 +28,8 @@ pub(crate) struct NotesPanel {
     replay: Rc<RefCell<Option<Replay>>>,
     user: Entity<UserState>,
     input: Option<Entity<InputState>>,
+    /// The note the box holds to be written over, once Edit put it there.
+    editing: Option<MomentLine>,
     _entered: Option<Subscription>,
 }
 
@@ -52,11 +56,13 @@ impl NotesPanel {
             replay,
             user,
             input: None,
+            editing: None,
             _entered: None,
         }
     }
 
     fn show_match(&mut self, cx: &mut Context<Self>) {
+        self.editing = None;
         self.mark_timeline(cx);
         cx.notify();
     }
@@ -96,24 +102,56 @@ impl NotesPanel {
         }
     }
 
-    fn write_here(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn write_here(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(here), Some(input)) = (self.here(), &self.input) else {
             return;
         };
         let text = input.read(cx).value();
-        if text.trim().is_empty() {
-            return;
-        }
-        self.store.ask(StoreRequest::Note(mark_here(here, &text)));
+        let change = match self.editing.take() {
+            Some(line) => rewrite_note(&line, &text),
+            None if text.trim().is_empty() => return,
+            None => mark_here(here, &text),
+        };
+        self.store.ask(StoreRequest::Note(change));
         input.update(cx, |input, cx| input.set_value("", window, cx));
         window.blur(cx);
+        cx.notify();
     }
 
-    fn remove(&self, tick: Tick) {
-        if let Some(match_id) = self.match_id() {
-            self.store
-                .ask(StoreRequest::Note(NoteChange::Remove { match_id, tick }));
+    fn edit(&mut self, line: MomentLine, window: &mut Window, cx: &mut Context<Self>) {
+        let input = self.input(window, cx);
+        let text = line.kept.note.clone();
+        input.update(cx, |input, cx| {
+            input.set_value(text, window, cx);
+            input.focus(window, cx);
+        });
+        self.editing = Some(line);
+        cx.notify();
+    }
+
+    /// A box left with its note unchanged lets go of it, so the next
+    /// Enter adds a note again. One left with changes keeps them for Save
+    /// changes, since a click on that button leaves the box first.
+    fn leave_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(line), Some(input)) = (&self.editing, &self.input) else {
+            return;
+        };
+        if input.read(cx).value() == line.kept.note {
+            self.stop_editing(window, cx);
         }
+    }
+
+    fn stop_editing(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.editing = None;
+        if let Some(input) = &self.input {
+            input.update(cx, |input, cx| input.set_value("", window, cx));
+        }
+        cx.notify();
+    }
+
+    fn remove(&self, line: &MomentLine) {
+        self.store
+            .ask(StoreRequest::Note(NoteChange::Remove(line.kept.clone())));
     }
 
     fn go_to(&self, line: &MomentLine, cx: &mut Context<Self>) {
@@ -133,10 +171,10 @@ impl NotesPanel {
         let entered = cx.subscribe_in(
             &input,
             window,
-            |panel, _, event: &InputEvent, window, cx| {
-                if let InputEvent::PressEnter { .. } = event {
-                    panel.write_here(window, cx);
-                }
+            |panel, _, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => panel.write_here(window, cx),
+                InputEvent::Blur => panel.leave_box(window, cx),
+                InputEvent::Change | InputEvent::Focus => {}
             },
         );
         self.input = Some(input.clone());
@@ -145,13 +183,19 @@ impl NotesPanel {
     }
 
     fn moment_row(&self, index: usize, line: MomentLine, cx: &Context<Self>) -> impl IntoElement {
-        let tick = line.tick;
+        let (removed, edited) = (line.clone(), line.clone());
+        // The row under each button hears the same click, and a click on
+        // the row plays its note.
         let remove = style::small_icon_button("remove-note", Ic::Trash, "Remove").on_click(
             cx.listener(move |panel, _, _, cx| {
-                // The row under the button hears the same click, and a
-                // click on the row plays its note.
                 cx.stop_propagation();
-                panel.remove(tick);
+                panel.remove(&removed);
+            }),
+        );
+        let edit = style::small_icon_button("edit-note", Ic::NotebookPen, "Edit").on_click(
+            cx.listener(move |panel, _, window, cx| {
+                cx.stop_propagation();
+                panel.edit(edited.clone(), window, cx);
             }),
         );
         let text = style::column()
@@ -161,6 +205,7 @@ impl NotesPanel {
             .child(div().text_sm().child(line.note.clone()));
         style::list_row(("note", index), cx)
             .child(text)
+            .child(edit)
             .child(remove)
             .on_click(cx.listener(move |panel, _, _, cx| panel.go_to(&line, cx)))
     }
@@ -207,15 +252,30 @@ impl Render for NotesPanel {
             with_key("Bookmark", key_in(Scope::Match, AppCommand::Bookmark)),
         )
         .on_click(cx.listener(|panel, _, _, _| panel.bookmark_here()));
-        let save = style::small(style::ghost_button("save-note", "Save note"))
+        let save_label = if self.editing.is_some() {
+            "Save changes"
+        } else {
+            "Save note"
+        };
+        let save = style::small(style::ghost_button("save-note", save_label))
             .on_click(cx.listener(|panel, _, window, cx| panel.write_here(window, cx)));
+        let cancel = self.editing.is_some().then(|| {
+            style::small(style::ghost_button("cancel-edit", "Cancel"))
+                .on_click(cx.listener(|panel, _, window, cx| panel.stop_editing(window, cx)))
+        });
         style::column()
             .id("notes")
             .size_full()
             .gap_3()
             .overflow_y_scroll()
             .child(Input::new(&input))
-            .child(style::row().gap_2().child(bookmark).child(save))
+            .child(
+                style::row()
+                    .gap_2()
+                    .child(bookmark)
+                    .child(save)
+                    .children(cancel),
+            )
             .child(self.list(cx))
     }
 }

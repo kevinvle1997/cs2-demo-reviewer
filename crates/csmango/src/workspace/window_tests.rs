@@ -577,7 +577,7 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
     app.in_window(cx, |window, cx| window.click("remove-note", cx));
     let mut removed = 0;
     for ask in app.store.asked() {
-        if let StoreRequest::Note(NoteChange::Remove { .. }) = ask {
+        if let StoreRequest::Note(NoteChange::Remove(_)) = ask {
             removed += 1;
         }
     }
@@ -586,6 +586,47 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
         !is_playing(&app, cx),
         "the click that removed the note went on to its row and played it"
     );
+}
+
+#[gpui_kit::test]
+fn edit_puts_a_note_in_the_box_and_enter_writes_it_over(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    let opened = an_opened_match(1, 1);
+    let open = &opened.opened.open;
+    let noted = Moment {
+        match_id: open.match_id,
+        round: open.rounds[0].number,
+        tick: open.rounds[0].start,
+        note: "too wide".to_owned(),
+    };
+    let notes = Notes {
+        moments: vec![noted],
+    };
+    app.tell(StoreEvent::Opened(Box::new(opened)), cx);
+    app.tell(StoreEvent::UserData(UserData::Notes(notes)), cx);
+    app.press("6", cx);
+    app.in_window(cx, |window, cx| window.click("edit-note", cx));
+    assert_eq!(
+        app.in_window(cx, text_in_box(0)).as_deref(),
+        Some("too wide"),
+        "Edit puts the note in the box"
+    );
+    let _asked_so_far = app.store.asked();
+    for key in ["end", "!", "enter"] {
+        app.press(key, cx);
+    }
+    let rewritten: Vec<String> = app
+        .store
+        .asked()
+        .into_iter()
+        .filter_map(|ask| {
+            let StoreRequest::Note(NoteChange::Rewrite { was, note }) = ask else {
+                return None;
+            };
+            (was.note == "too wide").then_some(note)
+        })
+        .collect();
+    assert_eq!(rewritten, ["too wide!"], "Enter writes the note over");
 }
 
 /// The clip lengths asked of the store, in milliseconds, in order.

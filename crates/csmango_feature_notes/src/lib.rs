@@ -1,4 +1,4 @@
-use csmango_engine::{MatchId, Moment, NoteChange, Notes, OpenMatch, Tick, clock_text};
+use csmango_engine::{MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, Tick, clock_text};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplayPosition {
@@ -22,6 +22,8 @@ pub struct MomentLine {
     pub note: String,
     pub round: u16,
     pub tick: Tick,
+    /// The note as it is kept, which a change to it names.
+    pub kept: NoteAt,
 }
 
 pub fn moment_lines(notes: &Notes, open: &OpenMatch) -> Vec<MomentLine> {
@@ -37,16 +39,30 @@ pub fn moment_lines(notes: &Notes, open: &OpenMatch) -> Vec<MomentLine> {
             },
             round: moment.round,
             tick: moment.tick,
+            kept: NoteAt {
+                match_id: moment.match_id,
+                tick: moment.tick,
+                note: moment.note.clone(),
+            },
         })
         .collect()
 }
 
+pub fn rewrite_note(line: &MomentLine, note: &str) -> NoteChange {
+    NoteChange::Rewrite {
+        was: line.kept.clone(),
+        note: note.trim().to_owned(),
+    }
+}
+
 pub fn marked_ticks(notes: &Notes, match_id: MatchId) -> Vec<(u16, Tick)> {
-    notes
+    let mut ticks: Vec<(u16, Tick)> = notes
         .of_match(match_id)
         .into_iter()
         .map(|moment| (moment.round, moment.tick))
-        .collect()
+        .collect();
+    ticks.dedup();
+    ticks
 }
 
 fn round_clock(open: &OpenMatch, round: u16, tick: Tick) -> String {
