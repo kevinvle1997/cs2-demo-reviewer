@@ -72,26 +72,6 @@ pub(crate) struct HudLine {
 }
 
 pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
-    let round = style::row()
-        .gap_2()
-        .items_center()
-        .child(
-            div()
-                .text_size(style::CAPTION)
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(style::stage_quiet_color())
-                .child("Round"),
-        )
-        .child(
-            style::digits(line.round.to_string(), cx)
-                .text_color(style::stage_text_color())
-                .font_weight(FontWeight::MEDIUM),
-        )
-        .child(
-            style::digits(line.clock, cx)
-                .text_sm()
-                .text_color(style::stage_quiet_color()),
-        );
     let pips = style::row()
         .gap_1()
         .items_center()
@@ -111,9 +91,32 @@ pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
         .top_3()
         .left_4()
         .gap_2()
-        .child(round)
+        .child(round_and_clock(line.round, line.clock, cx))
         .child(pips)
         .children(floors)
+}
+
+fn round_and_clock(round: u16, clock: String, cx: &App) -> Div {
+    style::row()
+        .gap_2()
+        .items_center()
+        .child(
+            div()
+                .text_size(style::CAPTION)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(style::stage_quiet_color())
+                .child("Round"),
+        )
+        .child(
+            style::digits(round.to_string(), cx)
+                .text_color(style::stage_text_color())
+                .font_weight(FontWeight::MEDIUM),
+        )
+        .child(
+            style::digits(clock, cx)
+                .text_sm()
+                .text_color(style::stage_quiet_color()),
+        )
 }
 
 fn side_tag(side: Side, cx: &App) -> Div {

@@ -846,7 +846,7 @@ fn ends_a_period(rounds: &[RoundFact], place: usize) -> bool {
     let Some(overtime_half) = rounds_to_a_swap(rounds, regulation) else {
         return false;
     };
-    (played - regulation) % (2 * overtime_half) == 0
+    (played - regulation).is_multiple_of(2 * overtime_half)
 }
 
 /// How many rounds from `from` are played before the sides swap.

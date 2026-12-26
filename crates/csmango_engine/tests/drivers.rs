@@ -62,9 +62,9 @@ impl MachineDriver for FixedMachine {
     }
 }
 
-#[test]
-fn each_driver_failure_means_one_problem() {
-    let cases = [
+/// Every driver failure, with the Problem the user is told.
+fn failures_and_their_problems() -> Vec<(Reason, Problem)> {
+    vec![
         (Reason::NotADemo, Problem::NotADemo),
         (
             Reason::DemoTruncated { bytes_read: 512 },
@@ -98,8 +98,12 @@ fn each_driver_failure_means_one_problem() {
             Reason::Unclaimed("parser said no".to_owned()),
             Problem::Unexpected,
         ),
-    ];
-    for (reason, problem) in cases {
+    ]
+}
+
+#[test]
+fn each_driver_failure_means_one_problem() {
+    for (reason, problem) in failures_and_their_problems() {
         let driver = FailingDemoDriver {
             reason: reason.clone(),
         };
