@@ -3,7 +3,8 @@ use std::sync::Arc;
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
     SteamId, UpNext, Verdict, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
-    map_title, mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
+    last_matches_text, map_title, mistakes_by_kind, my_record, recurring_habits, up_next,
+    usual_rate, words_in,
 };
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
@@ -264,10 +265,7 @@ impl Workspace {
                         .justify_between()
                         .items_center()
                         .child(style::group_label("Your habits", cx))
-                        .child(
-                            style::note(format!("last {} matches", board.rates.len()), cx)
-                                .text_size(style::CAPTION),
-                        ),
+                        .children(over_last_matches(board, cx)),
                 )
                 .children(rows),
         )
@@ -322,13 +320,19 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
     let times = if count == 1 { "time" } else { "times" };
     style::note(
         format!(
-            "{}: your mistake {count} {times} in your last {} matches.",
+            "{}: your mistake {count} {times} in your {}.",
             flag_title(flag, &board.words),
-            board.rates.len()
+            last_matches_text(board.rates.len())
         ),
         cx,
     )
     .text_size(style::CAPTION)
+}
+
+/// How many of the user's matches a tile counts over, once there are any.
+fn over_last_matches(board: &Board<'_>, cx: &App) -> Option<Div> {
+    let counted = board.rates.len();
+    (counted > 0).then(|| style::note(last_matches_text(counted), cx).text_size(style::CAPTION))
 }
 
 fn tile_row() -> Div {
@@ -630,10 +634,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
         .justify_between()
         .items_center()
         .child(style::group_label("Your mistakes, by kind", cx))
-        .child(
-            style::note(format!("last {} matches", board.rates.len()), cx)
-                .text_size(style::CAPTION),
-        );
+        .children(over_last_matches(board, cx));
     let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
         let mine = AppCommand::Review(ReviewCommand::Judge(Verdict::Right));
         let marked = with_key("My mistake", key_on(Screen::Review, mine));

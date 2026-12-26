@@ -1,4 +1,6 @@
-use csmango_engine::{MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, Tick, clock_text};
+use csmango_engine::{
+    MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, TICKS_PER_SECOND, Tick, clock_text,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplayPosition {
@@ -65,8 +67,17 @@ pub fn marked_ticks(notes: &Notes, match_id: MatchId) -> Vec<(u16, Tick)> {
     ticks
 }
 
+/// The round clock reads 0:00 all through freeze time, so a moment there
+/// is told by the time since the round started instead.
 fn round_clock(open: &OpenMatch, round: u16, tick: Tick) -> String {
     let fact = open.rounds.iter().find(|fact| fact.number == round);
-    let clock = fact.map_or_else(|| clock_text(0), |fact| fact.clock_at(tick));
-    format!("Round {round}, {clock}")
+    let Some(fact) = fact.filter(|fact| tick < fact.freeze_end) else {
+        let clock = fact.map_or_else(|| clock_text(0), |fact| fact.clock_at(tick));
+        return format!("Round {round}, {clock}");
+    };
+    let since_start = f64::from((tick.0 - fact.start.0).max(0)) / TICKS_PER_SECOND;
+    format!(
+        "Round {round}, freeze time {}",
+        clock_text(since_start as u32)
+    )
 }

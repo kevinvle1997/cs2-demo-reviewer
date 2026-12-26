@@ -43,6 +43,8 @@ pub(crate) struct ReviewPanel {
     scroll: ScrollHandle,
     last_word: Option<LastWord>,
     select_when_judged: Option<usize>,
+    /// A verdict was asked for with no flag picked.
+    asked_without_flag: bool,
 }
 
 /// The last change of verdict, with what each flag held before it, so
@@ -123,6 +125,7 @@ impl ReviewPanel {
             scroll: ScrollHandle::new(),
             last_word: None,
             select_when_judged: None,
+            asked_without_flag: false,
         }
     }
 
@@ -245,6 +248,8 @@ impl ReviewPanel {
 
     fn judge(&mut self, verdict: Option<Verdict>, cx: &mut Context<Self>) {
         let Some(selected) = self.queue.as_ref().and_then(ReviewQueue::selected) else {
+            self.asked_without_flag = true;
+            cx.notify();
             return;
         };
         let before = self.said_before(&[selected], cx);
@@ -423,6 +428,9 @@ impl ReviewPanel {
     }
 
     fn go_to(&mut self, finding: Option<usize>, cx: &mut Context<Self>) {
+        if finding.is_some() {
+            self.asked_without_flag = false;
+        }
         if let Some(finding) = finding {
             self.replay_panel
                 .update(cx, |panel, cx| panel.go_to_flag(finding, cx));
@@ -850,6 +858,18 @@ impl ReviewPanel {
         )
     }
 
+    fn pick_a_flag_line(&self, cx: &Context<Self>) -> Option<Div> {
+        if !self.asked_without_flag {
+            return None;
+        }
+        let next = key_in(Scope::Review, AppCommand::Row(ListStep::Next));
+        let words = match next {
+            Some(key) => format!("Pick a flag first. {key} goes to the next one."),
+            None => "Pick a flag first.".to_owned(),
+        };
+        Some(style::note(words, cx).px_1())
+    }
+
     /// Before the first flag: how much there is, what the rules measured,
     /// and the way in.
     fn summary(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
@@ -1170,6 +1190,7 @@ impl Render for ReviewPanel {
         let body = body
             .children(self.focus_banner(open, cx))
             .child(self.filters(queue, open, cx))
+            .children(self.pick_a_flag_line(cx))
             .children(self.last_word_line(open, cx));
         let body = if self.one_at_a_time {
             body.child(self.walk(queue, open, cx))

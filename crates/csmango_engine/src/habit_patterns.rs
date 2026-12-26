@@ -11,7 +11,7 @@ use crate::index::MatchRow;
 use crate::judgment::{JudgedFlags, Judgments};
 use crate::maps::{map_title, place_title};
 use crate::types::{MatchId, Side, SteamId};
-use crate::words::{Message, Words, matches_text};
+use crate::words::{Message, Words, last_matches_text, matches_text, times_text};
 
 /// How many of the user's newest matches a habit is looked for in.
 const HABIT_MATCHES: usize = 20;
@@ -268,8 +268,9 @@ pub fn focus_plan_for(flag: Flag, spot: Option<FocusSpot>, words: &Words) -> Foc
     }
 }
 
-fn times_text(times: u32, matches: u16) -> String {
-    format!("{times} times in {}", matches_text(usize::from(matches)))
+fn times_in_matches(times: u32, matches: u16) -> String {
+    let matches = matches_text(usize::from(matches));
+    format!("{} in {matches}", times_text(times))
 }
 
 /// The kind of flag the user has most in their newest matches, with how
@@ -308,7 +309,7 @@ pub fn suggest_focus(flags: &MyFlags<'_>, words: &Words) -> Option<FocusSuggesti
             "{} at {}: {}.",
             flag_title(habit.flag, words),
             spot_title(&habit.spot),
-            times_text(habit.times, habit.matches)
+            times_in_matches(habit.times, habit.matches)
         );
         return Some(FocusSuggestion {
             plan: focus_plan_for(habit.flag, Some(habit.spot), words),
@@ -317,8 +318,10 @@ pub fn suggest_focus(flags: &MyFlags<'_>, words: &Words) -> Option<FocusSuggesti
     }
     let (flag, times, matches) = top_kind(flags, kept)?;
     let why = format!(
-        "{}: {times} times in your last {matches} matches.",
+        "{}: {} in your {}.",
         flag_title(flag, words),
+        times_text(times),
+        last_matches_text(matches),
     );
     Some(FocusSuggestion {
         plan: focus_plan_for(flag, None, words),

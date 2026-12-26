@@ -55,6 +55,33 @@ fn a_bookmark_and_a_note_are_kept_and_listed_with_their_time_since_freeze_time()
 }
 
 #[test]
+fn a_note_in_freeze_time_is_told_by_the_time_since_the_round_started() {
+    let open = with_freeze_time(opened());
+    let round = &open.rounds[0];
+    let at = |seconds: f64| ReplayPosition {
+        match_id: open.match_id,
+        round: round.number,
+        tick: Tick(round.start.0 + (seconds * TICKS_PER_SECOND) as i32),
+    };
+    let mut notes = Notes::default();
+    notes.change(mark_here(at(2.0), "buy"));
+    notes.change(mark_here(at(9.0), "plan"));
+    let when: Vec<String> = moment_lines(&notes, &open)
+        .into_iter()
+        .map(|line| line.when)
+        .collect();
+    let number = round.number;
+    assert_eq!(
+        when,
+        [
+            format!("Round {number}, freeze time 0:02"),
+            format!("Round {number}, freeze time 0:09")
+        ],
+        "two notes in freeze time can be told apart"
+    );
+}
+
+#[test]
 fn a_second_note_at_one_moment_is_kept_beside_the_first_and_either_can_be_edited() {
     let open = opened();
     let here = ReplayPosition {
