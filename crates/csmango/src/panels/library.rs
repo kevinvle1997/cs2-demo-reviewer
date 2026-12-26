@@ -6,8 +6,8 @@ mod filters;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, JudgedCounts, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, SettingsChange, SteamId, UpNext, map_title,
-    matches_shown, my_record, place_after, short_day, up_next,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId, UpNext,
+    map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
@@ -539,12 +539,14 @@ impl LibraryPanel {
         if open.is_empty() {
             return None;
         }
-        let failed = open.iter().filter(|job| is_failed(&job.state)).count();
-        let text = imports_text(open.len(), failed);
-        let lead = if failed > 0 {
+        let counts = ImportCounts::of(open);
+        let text = counts.text();
+        let lead = if counts.failed > 0 {
             style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element()
-        } else {
+        } else if counts.going > 0 {
             style::spinner().into_any_element()
+        } else {
+            style::small_icon(Ic::Clock, style::quiet_color(cx)).into_any_element()
         };
         let open_activity = style::small(style::ghost_button("open-activity", "Open Activity"))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowActivity)));
@@ -599,13 +601,68 @@ fn caught_up_card(cx: &App) -> Div {
         .child(style::note("All caught up.", cx))
 }
 
-fn imports_text(open: usize, failed: usize) -> String {
-    let importing = open - failed;
-    let demos = |count: usize| style::plural(count, "demo", "demos");
-    match (importing, failed) {
-        (_, 0) => format!("Importing {}.", demos(importing)),
-        (0, _) => format!("{} could not be imported.", demos(failed)),
-        (_, _) => format!("Importing {}. {} failed.", demos(importing), demos(failed)),
+/// The open imports by what they wait for. One that waits for a newer
+/// build is not being imported, and nothing happens to it until then.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct ImportCounts {
+    going: usize,
+    for_update: usize,
+    failed: usize,
+}
+
+impl ImportCounts {
+    fn of(jobs: &[JobRow]) -> Self {
+        let count = |kind: ImportKind| {
+            jobs.iter()
+                .filter(|job| import_kind(&job.state) == kind)
+                .count()
+        };
+        Self {
+            going: count(ImportKind::Going),
+            for_update: count(ImportKind::ForUpdate),
+            failed: count(ImportKind::Failed),
+        }
+    }
+
+    fn text(self) -> String {
+        let demos = |count: usize| style::plural(count, "demo", "demos");
+        let going = (self.going > 0).then(|| format!("Importing {}.", demos(self.going)));
+        let for_update = match self.for_update {
+            0 => None,
+            1 => Some("1 demo waits for an update.".to_owned()),
+            count => Some(format!("{count} demos wait for an update.")),
+        };
+        let failed = match (self.failed, self.going + self.for_update) {
+            (0, _) => None,
+            (failed, 0) => Some(format!("{} could not be imported.", demos(failed))),
+            (failed, _) => Some(format!("{} failed.", demos(failed))),
+        };
+        let parts: Vec<String> = [going, for_update, failed].into_iter().flatten().collect();
+        parts.join(" ")
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ImportKind {
+    Going,
+    ForUpdate,
+    Failed,
+}
+
+fn import_kind(state: &JobState) -> ImportKind {
+    match state {
+        JobState::Failed { .. } => ImportKind::Failed,
+        JobState::Waiting {
+            until: RetryWhen::NewerApp { .. },
+            ..
+        } => ImportKind::ForUpdate,
+        JobState::Queued
+        | JobState::Running { .. }
+        | JobState::Done { .. }
+        | JobState::Waiting {
+            until: RetryWhen::Time { .. },
+            ..
+        } => ImportKind::Going,
     }
 }
 
@@ -821,16 +878,6 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .text_color(style::text_color(cx))
 }
 
-fn is_failed(state: &JobState) -> bool {
-    match state {
-        JobState::Failed { .. } => true,
-        JobState::Queued
-        | JobState::Running { .. }
-        | JobState::Done { .. }
-        | JobState::Waiting { .. } => false,
-    }
-}
-
 pub(super) fn stage_name(stage: ImportStage) -> &'static str {
     match stage {
         ImportStage::Store => "Storing",
@@ -838,5 +885,50 @@ pub(super) fn stage_name(stage: ImportStage) -> &'static str {
         ImportStage::Analyze => "Analyzing",
         ImportStage::Write => "Writing",
         ImportStage::Check => "Checking",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use csmango_engine::{JobId, JobOrigin, JobRow, JobState, Problem, RetryWhen};
+
+    use super::ImportCounts;
+
+    fn job(state: JobState) -> JobRow {
+        JobRow {
+            id: JobId(1),
+            demo: "a.dem".into(),
+            state,
+            origin: JobOrigin::Handed,
+        }
+    }
+
+    fn waiting_for_an_update() -> JobState {
+        JobState::Waiting {
+            problem: Problem::DemoNotDecoded,
+            tries: 1,
+            until: RetryWhen::NewerApp {
+                version: "this one".to_owned(),
+            },
+        }
+    }
+
+    #[test]
+    fn a_demo_waiting_for_an_update_is_not_said_to_be_importing() {
+        let six = vec![job(waiting_for_an_update()); 6];
+        assert_eq!(
+            ImportCounts::of(&six).text(),
+            "6 demos wait for an update.",
+            "nothing is being imported, so no import is said to run"
+        );
+        let mut mixed = vec![job(JobState::Queued), job(waiting_for_an_update())];
+        mixed.push(job(JobState::Failed {
+            problem: Problem::NotADemo,
+        }));
+        assert_eq!(
+            ImportCounts::of(&mixed).text(),
+            "Importing 1 demo. 1 demo waits for an update. 1 demo failed.",
+            "each kind of open import is counted apart"
+        );
     }
 }
