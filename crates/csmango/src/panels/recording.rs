@@ -1,15 +1,24 @@
-use csmango_engine::{ClipSettings, ClipSwitch, SettingsChange};
+use csmango_engine::{
+    ClipLength, ClipSettings, ClipSwitch, SettingsChange, millis_typed, seconds_shown,
+};
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::input::{InputEvent, InputState, NumberInput};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
-    AnyElement, App, Context, Div, Entity, IntoElement, ParentElement as _, Render, Styled as _,
-    Window, div,
+    AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement,
+    ParentElement as _, Pixels, Render, Styled as _, Subscription, Window, div, px,
 };
 
 use crate::panels::ReplayPanel;
 use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
+
+/// The minus and plus beside a clip length move it by half a second.
+const LENGTH_STEP_SECONDS: f64 = 0.5;
+/// Wide enough for "12.5" between the minus and the plus.
+const LENGTH_BOX_WIDTH: Pixels = px(132.);
 
 pub(crate) struct RecordingPanel {
     store: StoreHandle,
@@ -24,6 +33,14 @@ pub(crate) struct RecordingPanel {
     /// A delete on a match's screen is said there.
     deleted: Option<String>,
     deleting: bool,
+    /// Made at the first draw, which has the window a text box needs.
+    lengths: Option<LengthBoxes>,
+}
+
+struct LengthBoxes {
+    before: Entity<InputState>,
+    after: Entity<InputState>,
+    _typed: [Subscription; 2],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,6 +67,7 @@ impl RecordingPanel {
             asking: None,
             deleted: None,
             deleting: false,
+            lengths: None,
         }
     }
 
@@ -208,6 +226,124 @@ impl RecordingPanel {
 }
 
 impl RecordingPanel {
+    fn length_box(
+        &self,
+        length: ClipLength,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Entity<InputState>, Subscription) {
+        let most = f64::from(length.most_millis()) / 1000.0;
+        let shown = seconds_shown(self.clips(cx).length(length));
+        let state = cx.new(|cx| {
+            let mut state = InputState::new(window, cx)
+                .step(LENGTH_STEP_SECONDS)
+                .min(0.0)
+                .max(most);
+            state.set_value(shown, window, cx);
+            state
+        });
+        let typed = cx.subscribe_in(
+            &state,
+            window,
+            move |panel, state, event: &InputEvent, _, cx| {
+                if let InputEvent::Change = event {
+                    let text = state.read(cx).value();
+                    panel.set_length(length, &text, cx);
+                }
+            },
+        );
+        (state, typed)
+    }
+
+    /// Keeps what is typed once it reads as seconds; until then the box
+    /// holds the text and the setting stays.
+    fn set_length(&mut self, length: ClipLength, text: &str, cx: &mut Context<Self>) {
+        let Some(millis) = millis_typed(text) else {
+            return;
+        };
+        let millis = millis.min(length.most_millis());
+        if millis == self.clips(cx).length(length) {
+            return;
+        }
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::ClipLength(length, millis), store, cx);
+        });
+    }
+
+    fn length_boxes(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> [Entity<InputState>; 2] {
+        if self.lengths.is_none() {
+            let (before, typed_before) = self.length_box(ClipLength::BeforeFight, window, cx);
+            let (after, typed_after) = self.length_box(ClipLength::AfterDeath, window, cx);
+            self.lengths = Some(LengthBoxes {
+                before,
+                after,
+                _typed: [typed_before, typed_after],
+            });
+        }
+        let boxes = self.lengths.as_ref().expect("made just above");
+        let boxes = [boxes.before.clone(), boxes.after.clone()];
+        for (state, length) in boxes
+            .iter()
+            .zip([ClipLength::BeforeFight, ClipLength::AfterDeath])
+        {
+            self.show_kept_length(state, length, window, cx);
+        }
+        boxes
+    }
+
+    /// A box nobody is typing into says what is kept, written the one way:
+    /// the setting as it reads after a restart, "4" for a stepped "4.0", or
+    /// the most after too much was typed.
+    fn show_kept_length(
+        &self,
+        state: &Entity<InputState>,
+        length: ClipLength,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kept = seconds_shown(self.clips(cx).length(length));
+        let typing = state.focus_handle(cx).is_focused(window);
+        if !typing && state.read(cx).value() != kept.as_str() {
+            state.update(cx, |state, cx| state.set_value(kept, window, cx));
+        }
+    }
+
+    fn length_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> [Div; 2] {
+        let [before, after] = self.length_boxes(window, cx);
+        let control = |state: &Entity<InputState>, name: &'static str| {
+            NumberInput::new(state)
+                .small()
+                .suffix(style::note("s", cx))
+                .accessibility_label(name)
+                .w(LENGTH_BOX_WIDTH)
+                .flex_none()
+        };
+        [
+            style::setting_row(
+                "Before the fight",
+                "Seconds kept before the fight starts. Clips start 4 to 12 s before the death.",
+                control(&before, "Before the fight, in seconds"),
+                cx,
+            ),
+            style::setting_row(
+                "After the death",
+                format!(
+                    "Seconds kept after the death, up to {}.",
+                    seconds_shown(ClipLength::AfterDeath.most_millis())
+                ),
+                control(&after, "After the death, in seconds"),
+                cx,
+            ),
+        ]
+    }
+}
+
+impl RecordingPanel {
     fn space_row(&self, cx: &Context<Self>) -> Div {
         if let Some(sweep) = self.asking {
             return self.sweep_question(sweep, cx);
@@ -290,7 +426,8 @@ impl RecordingPanel {
 }
 
 impl Render for RecordingPanel {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let [before, after] = self.length_rows(window, cx);
         let said = self
             .said
             .clone()
@@ -305,6 +442,8 @@ impl Render for RecordingPanel {
             .children(said)
             .child(self.by_itself_row(cx))
             .child(self.stretch_row(cx))
+            .child(before)
+            .child(after)
             .child(self.space_row(cx))
             .child(style::setting_row(
                 "Find your clips",

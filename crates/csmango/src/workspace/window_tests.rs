@@ -3,7 +3,7 @@
 //! say, and reads what the window asked for.
 
 use csmango_engine::{
-    GameBuild, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes, Score, Settings,
+    ClipLength, GameBuild, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes, Score, Settings,
     SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis,
 };
 use csmango_feature_replay::OpenMatchController;
@@ -218,8 +218,11 @@ fn type_into_every_box_of(screen: Screen, app: &Opened, cx: &mut TestAppContext)
     };
     go(app, cx);
     let boxes = app.in_window(cx, text_boxes);
-    for which in 0..boxes {
+    // Last box first: what is typed into Find a setting, the first box,
+    // hides the sections, and the boxes in them, that do not match it.
+    for which in (0..boxes).rev() {
         go(app, cx);
+        let was = app.in_window(cx, text_in_box(which)).unwrap_or_default();
         app.in_window(cx, click_text_box(which));
         for key in ["8", "r", "space"] {
             app.press(key, cx);
@@ -228,14 +231,25 @@ fn type_into_every_box_of(screen: Screen, app: &Opened, cx: &mut TestAppContext)
             app.screen(cx) == screen,
             "typing into text box {which} of {name} ran a shortcut that left the screen"
         );
-        let typed = app.in_window(cx, text_in_box(which));
-        assert_eq!(
-            typed.as_deref(),
-            Some("8r "),
-            "text box {which} of {name} holds what was typed"
-        );
+        let typed = app.in_window(cx, text_in_box(which)).unwrap_or_default();
+        holds_what_was_typed(&was, &typed, &format!("text box {which} of {name}"));
     }
     boxes
+}
+
+/// A box that starts empty takes all three keys as text. The only boxes
+/// that start with text are the clip lengths, which take the digit and
+/// swallow the letter and Space.
+fn holds_what_was_typed(was: &str, typed: &str, which: &str) {
+    if was.is_empty() {
+        assert_eq!(typed, "8r ", "{which} holds what was typed");
+        return;
+    }
+    let digit_only = typed.contains('8') && typed.chars().all(|key| key.is_ascii_digit());
+    assert!(
+        digit_only && typed.len() == was.len() + 1,
+        "{which}, a box for seconds, took the digit and nothing else: {was:?} became {typed:?}"
+    );
 }
 
 #[gpui_kit::test]
@@ -252,7 +266,7 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(
         boxes,
-        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 1)],
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 3)],
         "the screens with text boxes, and how many each has"
     );
     assert_eq!(
@@ -490,5 +504,53 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
     assert!(
         !is_playing(&app, cx),
         "the click that removed the note went on to its row and played it"
+    );
+}
+
+/// The clip lengths asked of the store, in milliseconds, in order.
+fn clip_lengths_asked(app: &Opened) -> Vec<(ClipLength, u32)> {
+    let asked = app.store.asked();
+    let lengths = asked.iter().filter_map(|ask| {
+        let StoreRequest::ChangeSettings(SettingsChange::ClipLength(length, millis)) = ask else {
+            return None;
+        };
+        Some((*length, *millis))
+    });
+    lengths.collect()
+}
+
+#[gpui_kit::test]
+fn seconds_typed_into_a_clip_length_are_kept_and_too_many_are_cut_to_the_most(
+    cx: &mut TestAppContext,
+) {
+    let app = open_the_window(cx);
+    app.press("ctrl-,", cx);
+    // Find a setting, then Before the fight, then After the death.
+    assert_eq!(app.in_window(cx, text_boxes), 3, "Settings has three boxes");
+    let _asked_so_far = app.store.asked();
+    app.in_window(cx, click_text_box(1));
+    for key in ["end", "backspace", "5", ".", "5"] {
+        app.press(key, cx);
+    }
+    app.in_window(cx, click_text_box(2));
+    for key in ["end", "backspace", "4", "0"] {
+        app.press(key, cx);
+    }
+    assert_eq!(
+        clip_lengths_asked(&app),
+        [
+            (ClipLength::BeforeFight, 5_000),
+            (ClipLength::BeforeFight, 5_500),
+            (ClipLength::AfterDeath, 4_000),
+            (ClipLength::AfterDeath, ClipLength::AfterDeath.most_millis()),
+        ],
+        "each length is kept once it reads as seconds; 40 after the death is cut to 10"
+    );
+    app.in_window(cx, click_text_box(0));
+    app.draw(cx);
+    assert_eq!(
+        app.in_window(cx, text_in_box(2)).as_deref(),
+        Some("10"),
+        "once left, the box says what is kept"
     );
 }

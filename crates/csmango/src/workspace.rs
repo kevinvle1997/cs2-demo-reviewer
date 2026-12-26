@@ -70,7 +70,7 @@ const SETTINGS_PARTS: [PartName; 8] = [
         id: "part-clips",
         icon: Ic::Video,
         label: "Clips",
-        words: "recording record hlae ffmpeg video fill 16:9 stretch idle",
+        words: "recording record hlae ffmpeg video fill 16:9 stretch idle length seconds before after fight death",
     },
     PartName {
         part: SettingsPart::Thresholds,

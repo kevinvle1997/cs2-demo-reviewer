@@ -199,6 +199,18 @@ pub(crate) const CLIP_BEFORE_DUEL_MILLIS: u32 = 3_000;
 /// did next. A setting; this is what it starts at.
 pub(crate) const CLIP_AFTER_DEATH_MILLIS: u32 = 2_000;
 
+/// The most "before the fight" a person can set. A clip never starts more
+/// than 12 seconds before the death, so more would change nothing.
+pub(crate) const CLIP_MOST_BEFORE_DUEL_MILLIS: u32 = 12_000;
+
+/// The most "after the death" a person can set: ten seconds shows the rest
+/// of a fight, and more fills the clip with spectating.
+pub(crate) const CLIP_MOST_AFTER_DEATH_MILLIS: u32 = 10_000;
+
+/// A clip length typed in seconds keeps a tenth of a second: finer than
+/// anyone can see in a clip, and short to write back in the box.
+pub(crate) const CLIP_LENGTH_GRAIN_MILLIS: u32 = 100;
+
 pub(crate) const CLIP_LEAST_BEFORE_TICKS: i32 = 256;
 
 pub(crate) const CLIP_MOST_BEFORE_TICKS: i32 = 768;

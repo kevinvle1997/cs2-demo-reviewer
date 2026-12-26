@@ -2,12 +2,12 @@ mod common;
 
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange, HabitChangeAt,
-    Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId, Moment,
-    NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange, SettingsDriver, Side,
-    SteamId, ThemeChoice, Tick, UnixMillis, UtcOffset, Verdict, change_kept, change_settings,
-    day_name, name_judgments_by_tick, read_kept, read_settings, save_kept, settings_from_json,
-    short_day,
+    ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange,
+    HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId,
+    Moment, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
+    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UtcOffset, Verdict, change_kept,
+    change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept, read_settings,
+    save_kept, seconds_shown, settings_from_json, short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -577,6 +577,71 @@ fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_al
     let off = SettingsChange::Clips(ClipSwitch::FillWide, false);
     let both = change_settings(&kept, off).expect("kept");
     assert!(!both.clips.fill_wide, "the second switch turns off too");
+}
+
+#[test]
+fn clip_lengths_start_at_three_and_two_seconds_and_are_kept_cut_to_the_most() {
+    let kept = MemoryFile::default();
+    let first = read_settings(&kept).expect("no file reads as the defaults");
+    assert_eq!(
+        (
+            first.clips.length(ClipLength::BeforeFight),
+            first.clips.length(ClipLength::AfterDeath)
+        ),
+        (3_000, 2_000),
+        "three seconds before the fight, two after the death"
+    );
+    let longer = SettingsChange::ClipLength(ClipLength::BeforeFight, 6_500);
+    change_settings(&kept, longer).expect("kept");
+    let too_long = SettingsChange::ClipLength(ClipLength::AfterDeath, 60_000);
+    let next = change_settings(&kept, too_long).expect("kept");
+    let read = read_settings(&kept).expect("the file reads back");
+    assert_eq!(read, next, "the next run reads what was set");
+    assert_eq!(
+        read.clips.before_duel_millis, 6_500,
+        "the time before the fight is kept"
+    );
+    assert_eq!(
+        read.clips.after_death_millis,
+        ClipLength::AfterDeath.most_millis(),
+        "more than the most after the death is cut to the most"
+    );
+}
+
+#[test]
+fn seconds_typed_read_to_a_tenth_and_anything_else_is_not_a_length() {
+    let typed: Vec<Option<u32>> = ["3", " 2.5 ", "1,5", "0", "4.04", "10.96"]
+        .into_iter()
+        .map(millis_typed)
+        .collect();
+    assert_eq!(
+        typed,
+        [
+            Some(3_000),
+            Some(2_500),
+            Some(1_500),
+            Some(0),
+            Some(4_000),
+            Some(11_000)
+        ],
+        "whole and part seconds, a comma for the point, to the tenth"
+    );
+    for not_seconds in ["", "abc", "-1", "NaN", "inf", "2s"] {
+        assert_eq!(
+            millis_typed(not_seconds),
+            None,
+            "{not_seconds:?} is not a length"
+        );
+    }
+    let shown: Vec<String> = [3_000, 2_500, 0, 12_000, 2_550]
+        .into_iter()
+        .map(seconds_shown)
+        .collect();
+    assert_eq!(
+        shown,
+        ["3", "2.5", "0", "12", "2.6"],
+        "seconds written back with a tenth only when there is one"
+    );
 }
 
 #[test]
