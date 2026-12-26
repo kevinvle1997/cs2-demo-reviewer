@@ -1,3 +1,4 @@
+mod share_code;
 mod types;
 mod video;
 
@@ -72,6 +73,9 @@ mod review;
 mod spotlight;
 mod tuning;
 
+mod game_coordinator;
+mod premier;
+
 mod clips;
 mod look;
 mod settings;
@@ -114,6 +118,7 @@ pub use facts::*;
 pub use finding::*;
 pub use flag_marks::*;
 pub use frames::*;
+pub use game_coordinator::*;
 pub use game_watch::*;
 pub use gear::*;
 pub use habit_patterns::*;
@@ -140,6 +145,7 @@ pub use packed::*;
 pub use peeks::*;
 pub use perf_report::*;
 pub use playback::*;
+pub use premier::*;
 pub use problem::*;
 pub use progress::*;
 pub use recorder_setup::*;
@@ -154,6 +160,7 @@ pub use run_transcript::*;
 pub use scene::*;
 pub use scoreboard::*;
 pub use settings::*;
+pub use share_code::*;
 pub use shots::*;
 pub use spotlight::*;
 pub use steam_account::*;

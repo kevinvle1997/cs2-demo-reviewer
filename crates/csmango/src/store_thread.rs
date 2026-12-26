@@ -1,6 +1,7 @@
 mod clips;
 mod imports;
 mod me;
+mod premier;
 mod radar;
 mod recording;
 #[cfg(test)]
@@ -9,6 +10,7 @@ mod tuning;
 mod user_data;
 mod watch;
 
+pub(crate) use premier::PremierShown;
 pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
@@ -86,6 +88,8 @@ pub(crate) enum StoreRequest {
     Note(NoteChange),
     Habit(HabitChange),
     SetUpRecorder,
+    SetUpPremier,
+    LookForPremierNow,
     TryAgain(JobId),
     /// Logs the times measured so far: the app is quitting.
     SumTimes,
@@ -125,7 +129,7 @@ pub(crate) enum StoreEvent {
         map: String,
         png: Vec<u8>,
     },
-    Settings(Settings),
+    Settings(Box<Settings>),
     Judgments(Judgments),
     /// Where each of the user's flags happened, in every match.
     Marks(Vec<FlagMark>),
@@ -143,6 +147,7 @@ pub(crate) enum StoreEvent {
     UserData(UserData),
     Recorder(RecorderShown),
     Activity(Box<ActivityShown>),
+    Premier(PremierShown),
 }
 
 pub(crate) enum UserData {
@@ -188,6 +193,8 @@ enum StoreMessage {
     CatchUpFinished(JobRow),
     RecorderSetUp(Result<(), Problem>),
     RecordingTick(Option<Box<recording::Looked>>),
+    PremierSetUp(Result<(), Failed>),
+    PremierLooked(Box<premier::PremierLookEnded>),
 }
 
 struct Recorded {
@@ -412,6 +419,7 @@ struct Activity {
     unlisted_said: Vec<String>,
     /// The imports that ended since the app started, newest first.
     recent: VecDeque<Ended>,
+    premier: premier::Premier,
 }
 
 #[derive(Default)]
@@ -451,6 +459,8 @@ impl StoreMessage {
             Self::CatchUpFinished(_) => "catch_up_finished",
             Self::RecorderSetUp(_) => "recorder_set_up",
             Self::RecordingTick(_) => "recording_tick",
+            Self::PremierSetUp(_) => "premier_set_up",
+            Self::PremierLooked(_) => "premier_looked",
         }
     }
 }
@@ -475,6 +485,8 @@ impl StoreRequest {
             Self::Note(_) => "note",
             Self::Habit(_) => "habit",
             Self::SetUpRecorder => "set_up_recorder",
+            Self::SetUpPremier => "set_up_premier",
+            Self::LookForPremierNow => "look_for_premier_now",
             Self::TryAgain(_) => "try_again",
             Self::SumTimes => "sum_times",
         }
@@ -596,6 +608,8 @@ impl Store {
             StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
             StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
             StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
+            StoreMessage::PremierSetUp(done) => self.premier_set_up(done),
+            StoreMessage::PremierLooked(ended) => self.premier_looked(*ended),
             StoreMessage::RecordingTick(looked) => {
                 self.looked_at_the_pc(looked);
                 self.recording_tick();
@@ -635,6 +649,8 @@ impl Store {
             StoreRequest::Note(change) => self.note(change),
             StoreRequest::Habit(change) => self.change_habit(change),
             StoreRequest::SetUpRecorder => self.set_up_recorder(),
+            StoreRequest::SetUpPremier => self.set_up_premier(),
+            StoreRequest::LookForPremierNow => self.look_for_premier_now(),
             StoreRequest::TryAgain(id) => self.try_again(id),
             StoreRequest::SumTimes => self.sum_times(),
             StoreRequest::ShowClip(file) => {

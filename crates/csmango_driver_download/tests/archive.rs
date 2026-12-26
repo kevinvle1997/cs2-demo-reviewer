@@ -120,6 +120,11 @@ fn a_refusal_and_a_file_that_is_gone_are_told_apart_from_a_server_that_may_answe
             "{gone} is an address with no file"
         );
     }
+    assert_eq!(
+        status_reason(412),
+        Reason::DownloadAskRefused,
+        "412 is the server refusing what was asked, as Steam does a share code not the player's"
+    );
     for later in [429, 500, 503] {
         assert_eq!(
             status_reason(later),
@@ -140,4 +145,70 @@ fn the_real_radar_archive_arrives_with_the_maps_of_the_pool() {
             "the archive has {map}"
         );
     }
+}
+
+/// A tar as npm packs one: a header block per file, the file padded to
+/// whole blocks, and two empty blocks at the end.
+fn tar_of(files: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut tar = Vec::new();
+    for (name, contents) in files {
+        let mut header = [0u8; 512];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        let size = format!("{:011o}\0", contents.len());
+        header[124..136].copy_from_slice(size.as_bytes());
+        header[156] = b'0';
+        header[257..263].copy_from_slice(b"ustar\0");
+        tar.extend_from_slice(&header);
+        tar.extend_from_slice(contents);
+        tar.resize(tar.len().div_ceil(512) * 512, 0);
+    }
+    tar.resize(tar.len() + 1024, 0);
+    tar
+}
+
+/// The tar inside a gzip file with the original name in its header, as
+/// npm's packer writes it.
+fn gzip_of(bytes: &[u8]) -> Vec<u8> {
+    let mut gzip = vec![0x1f, 0x8b, 8, 0b0000_1000, 0, 0, 0, 0, 0, 3];
+    gzip.extend_from_slice(b"package.tar\0");
+    gzip.extend(miniz_oxide::deflate::compress_to_vec(bytes, 6));
+    // The CRC and the size, which the reader does not need.
+    gzip.extend_from_slice(&[0; 8]);
+    gzip
+}
+
+#[test]
+fn a_gzip_tar_unpacks_to_its_files_as_a_zip_does() {
+    let package = gzip_of(&tar_of(&[
+        ("package/package.json", b"{}"),
+        ("package/dist/bin/win32-x64/boiler-writter.exe", &[7; 700]),
+    ]));
+    let files = unpack_archive(package, request(1024)).expect("a gzip tar unpacks");
+    let unpacked: Vec<(&str, usize)> = files
+        .iter()
+        .map(|file| (file.name.as_str(), file.contents.len()))
+        .collect();
+    assert_eq!(
+        unpacked,
+        [
+            ("package/package.json", 2),
+            ("package/dist/bin/win32-x64/boiler-writter.exe", 700)
+        ],
+        "every file, whole, under its name"
+    );
+}
+
+#[test]
+fn a_gzip_tar_holding_a_file_past_the_limit_is_refused() {
+    let package = gzip_of(&tar_of(&[("package/big.bin", &[1; 2048])]));
+    let refused = unpack_archive(package, request(1024));
+    assert!(
+        matches!(
+            refused,
+            Err(csmango_engine::DriverError {
+                reason: Reason::DownloadFailed(_)
+            })
+        ),
+        "a file over the limit is not unpacked: {refused:?}"
+    );
 }

@@ -4,6 +4,7 @@ use crate::clips::{ClipLength, ClipSettings, ClipSwitch};
 use crate::driver::SettingsDriver;
 use crate::kept::{read_with, save_kept};
 use crate::look::{FontChoice, Look, ThemeChoice};
+use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
 use crate::steam_account::MeGuess;
 use crate::tuning::{ThresholdOf, Tuning};
@@ -21,6 +22,7 @@ pub struct Settings {
     pub thresholds: Tuning,
     pub watch: WatchSettings,
     pub look: Look,
+    pub premier: PremierSettings,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -60,6 +62,7 @@ pub enum SettingsChange {
     Watch(WatchChange),
     Theme(ThemeChoice),
     Fonts(FontChoice),
+    Premier(PremierChange),
 }
 
 impl SettingsChange {
@@ -74,7 +77,8 @@ impl SettingsChange {
             | Self::ClipLength(..)
             | Self::Watch(_)
             | Self::Theme(_)
-            | Self::Fonts(_) => false,
+            | Self::Fonts(_)
+            | Self::Premier(_) => false,
         }
     }
 }
@@ -103,6 +107,7 @@ impl Settings {
             SettingsChange::ClipLength(length, millis) => self.clips.set_length(length, millis),
             SettingsChange::Theme(theme) => self.look.theme = theme,
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
+            SettingsChange::Premier(change) => self.premier.change(change),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }

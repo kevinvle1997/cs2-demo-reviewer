@@ -124,6 +124,7 @@ fn name_of(event: &StoreEvent) -> &'static str {
         StoreEvent::RoundNotRead(_) => "round not read",
         StoreEvent::Radar { .. } => "radar",
         StoreEvent::Settings(_) => "settings",
+        StoreEvent::Premier(_) => "premier",
         StoreEvent::Judgments(_) => "judgments",
         StoreEvent::Marks(_) => "marks",
         StoreEvent::Clips(_) => "clips",
@@ -417,7 +418,8 @@ fn a_setting_that_cannot_be_kept_is_said_and_the_kept_one_told_again() {
         ..Settings::default()
     };
     assert_eq!(
-        kept, &as_kept,
+        kept.as_ref(),
+        &as_kept,
         "the window, which showed the change at once, is told what is kept"
     );
 }

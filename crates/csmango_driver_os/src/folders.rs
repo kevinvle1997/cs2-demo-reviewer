@@ -1,6 +1,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
 use csmango_engine::{DriverError, FileSeen, FolderDriver, Reason};
@@ -10,6 +11,11 @@ use crate::recorder::found_game;
 /// `cs2.exe` is in `game\bin\win64`, and the game downloads matches into
 /// `game\csgo\replays`, going by how CS2 lays out its install.
 const REPLAYS_FROM_GAME: &str = "csgo/replays";
+/// Added to a file's name while it is written, so that a demo half
+/// downloaded never has a demo's name.
+const BEING_WRITTEN: &str = ".part";
+const RENAME_TRIES: u32 = 10;
+const BETWEEN_RENAME_TRIES: Duration = Duration::from_millis(100);
 
 /// `game` is the folder of `cs2.exe` or the program itself, when the user
 /// named it in Settings; otherwise CS2 is looked for through Steam.
@@ -43,6 +49,54 @@ impl FolderDriver for SystemFolders {
         };
         let replays = win64.parent()?.parent()?.join(REPLAYS_FROM_GAME);
         replays.is_dir().then_some(replays)
+    }
+
+    fn put_file(&self, file: &Path, contents: &[u8]) -> Result<(), DriverError> {
+        let mut being_written = file.as_os_str().to_owned();
+        being_written.push(BEING_WRITTEN);
+        let being_written = PathBuf::from(being_written);
+        let folder = file.parent().unwrap_or(Path::new("."));
+        let written = fs::create_dir_all(folder)
+            .and_then(|()| fs::write(&being_written, contents))
+            .and_then(|()| renamed(&being_written, file));
+        written.map_err(|error| {
+            let _ = fs::remove_file(&being_written);
+            not_written(file, &error)
+        })
+    }
+
+    fn remove_file(&self, file: &Path) -> Result<(), DriverError> {
+        let removed = fs::remove_file(file);
+        let gone_already = removed
+            .as_ref()
+            .is_err_and(|error| error.kind() == io::ErrorKind::NotFound);
+        if gone_already {
+            return Ok(());
+        }
+        removed.map_err(|error| not_written(file, &error))
+    }
+}
+
+/// On Windows a virus scanner opens a new file moments after it is
+/// written, and a file it has open cannot be renamed. It lets go well
+/// inside a second.
+fn renamed(from: &Path, to: &Path) -> io::Result<()> {
+    for _ in 1..RENAME_TRIES {
+        let renamed = fs::rename(from, to);
+        let held = renamed
+            .as_ref()
+            .is_err_and(|error| error.kind() == io::ErrorKind::PermissionDenied);
+        if !held {
+            return renamed;
+        }
+        thread::sleep(BETWEEN_RENAME_TRIES);
+    }
+    fs::rename(from, to)
+}
+
+fn not_written(file: &Path, error: &io::Error) -> DriverError {
+    DriverError {
+        reason: Reason::LibraryWriteFailed(format!("writing {}: {error}", file.display())),
     }
 }
 

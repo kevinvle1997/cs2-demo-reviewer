@@ -331,7 +331,7 @@ fn the_lists_of_a_match_hear_it_open_and_its_flags_change(cx: &mut TestAppContex
         my_steam_id: the_flagged_player(&flagged),
         ..Settings::default()
     };
-    app.tell(StoreEvent::Settings(settings), cx);
+    app.tell(StoreEvent::Settings(Box::new(settings)), cx);
     let opened = flagged.opened.open.match_id;
     app.tell(StoreEvent::Opened(Box::new(flagged)), cx);
     assert_eq!(

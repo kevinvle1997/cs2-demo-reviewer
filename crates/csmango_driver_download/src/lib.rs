@@ -10,20 +10,29 @@ pub use crate::failure::status_reason;
 use crate::unpack::unpacked;
 
 pub fn open_download_driver() -> Box<dyn DownloadDriver> {
+    Box::new(HttpsDownloads {
+        agent: agent(true),
+        plain_agent: agent(false),
+    })
+}
+
+fn agent(https_only: bool) -> Agent {
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
         .root_certs(RootCerts::PlatformVerifier)
         .build();
-    let agent = Agent::config_builder()
+    Agent::config_builder()
         .tls_config(tls)
-        .https_only(true)
+        .https_only(https_only)
         .build()
-        .into();
-    Box::new(HttpsDownloads { agent })
+        .into()
 }
 
 struct HttpsDownloads {
     agent: Agent,
+    /// For the one kind of server that has no https: Valve's replay
+    /// servers. The engine names the address.
+    plain_agent: Agent,
 }
 
 impl DownloadDriver for HttpsDownloads {
@@ -33,21 +42,28 @@ impl DownloadDriver for HttpsDownloads {
     }
 
     fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
-        let mut response = self
-            .agent
-            .get(request.url)
-            .config()
-            .timeout_global(Some(request.time_limit))
-            .build()
-            .call()
-            .map_err(|error| not_downloaded(&error))?;
-        response
-            .body_mut()
-            .with_config()
-            .limit(request.limit.0)
-            .read_to_vec()
-            .map_err(|error| not_downloaded(&error))
+        downloaded(&self.agent, request)
     }
+
+    fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        downloaded(&self.plain_agent, request)
+    }
+}
+
+fn downloaded(agent: &Agent, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+    let mut response = agent
+        .get(request.url)
+        .config()
+        .timeout_global(Some(request.time_limit))
+        .build()
+        .call()
+        .map_err(|error| not_downloaded(&error))?;
+    response
+        .body_mut()
+        .with_config()
+        .limit(request.limit.0)
+        .read_to_vec()
+        .map_err(|error| not_downloaded(&error))
 }
 
 /// Unpacks an archive that is already in memory, as a download would be.

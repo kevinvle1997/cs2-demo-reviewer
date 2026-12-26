@@ -12,11 +12,11 @@ use crate::panels::library::ShowActivity;
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
     ActivityPanel, AimPanel, ClipsPanel, FocusPanel, FoldersPanel, LibraryPanel, NotesPanel,
-    PeeksPanel, RecordingPanel, ReplayPanel, ReviewPanel, ThresholdsPanel,
+    PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel, ThresholdsPanel,
 };
 use crate::store_thread::{
-    ActivityShown, CatchUpShown, OpenedMatch, RecorderShown, RetunedFindings, StoreEvent,
-    StoreHandle, StoreRequest, UserData,
+    ActivityShown, CatchUpShown, OpenedMatch, PremierShown, RecorderShown, RetunedFindings,
+    StoreEvent, StoreHandle, StoreRequest, UserData,
 };
 use crate::style;
 use crate::user_state::{SettingsChanged, UserState};
@@ -36,6 +36,7 @@ pub(super) struct Library {
     pub(super) focus: Entity<FocusPanel>,
     pub(super) activity: Entity<ActivityPanel>,
     pub(super) folders: Entity<FoldersPanel>,
+    pub(super) premier: Entity<PremierPanel>,
 }
 
 impl Library {
@@ -122,6 +123,11 @@ impl Library {
     pub(super) fn show_settings(&self, settings: Settings, cx: &mut Context<Workspace>) {
         self.user
             .update(cx, |user, cx| user.show_settings(settings, cx));
+    }
+
+    pub(super) fn show_premier(&self, shown: PremierShown, cx: &mut Context<Workspace>) {
+        self.premier
+            .update(cx, |premier, cx| premier.show_premier(shown, cx));
     }
 
     pub(super) fn show_judgments(&self, judgments: Judgments, cx: &mut Context<Workspace>) {
@@ -257,6 +263,7 @@ fn open_library_panels(
         notes: cx.new(|cx| NotesPanel::new(replay.clone(), user.clone(), store.clone(), cx)),
         activity: cx.new(|_| ActivityPanel::new(store.clone())),
         folders: cx.new(|cx| FoldersPanel::new(user.clone(), store.clone(), cx)),
+        premier: cx.new(|cx| PremierPanel::new(user.clone(), store.clone(), cx)),
         replay,
         user,
         store,

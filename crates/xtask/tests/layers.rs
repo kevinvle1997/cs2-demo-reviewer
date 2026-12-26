@@ -97,6 +97,10 @@ const OWNED_LIBRARIES: &[OwnedLibrary] = &[
         owner: DOWNLOAD_DRIVER,
     },
     OwnedLibrary {
+        library: Library::Package("miniz_oxide"),
+        owner: DOWNLOAD_DRIVER,
+    },
+    OwnedLibrary {
         library: Library::Package("futures-channel"),
         owner: APP,
     },
