@@ -1,4 +1,4 @@
-use csmango_engine::{JobRow, JobState, JobWait, job_wait};
+use csmango_engine::{JobRow, JobState, JobWait, Problem, RetryWhen, job_wait};
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
     Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, px,
@@ -11,6 +11,8 @@ use crate::style::{self, Ic};
 const PAGE_WIDTH: f32 = 880.0;
 const IN_LINE_SHOWN: usize = 20;
 const MINUTE_MS: u64 = 60_000;
+/// A demo whose match the library held already, decoded by this build.
+const ALREADY_THERE: &str = "Already in your library";
 
 pub(crate) struct ActivityPanel {
     store: StoreHandle,
@@ -49,6 +51,9 @@ impl ActivityPanel {
     fn watching(&self, cx: &Context<Self>) -> Div {
         let folders = &self.shown.watched;
         let text = match folders.len() {
+            0 if self.shown.settings_not_read => {
+                "Can't read your settings file, so no folder is watched. See Settings.".to_owned()
+            }
             0 => "No folders watched. Add one in Settings > Library.".to_owned(),
             1 => format!(
                 "Watching 1 folder, checked every {} s.",
@@ -244,7 +249,17 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
 
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
     let (lead, note): (AnyElement, String) = match &ended.job.state {
-        JobState::Done { .. } => (
+        JobState::Done {
+            already_there: true,
+            ..
+        } => (
+            style::small_icon(Ic::Check, style::quiet_color(cx)).into_any_element(),
+            ALREADY_THERE.to_owned(),
+        ),
+        JobState::Done {
+            already_there: false,
+            ..
+        } => (
             style::small_icon(Ic::Check, style::good_color(cx)).into_any_element(),
             "Done".to_owned(),
         ),
@@ -252,9 +267,9 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element(),
             sentence(problem),
         ),
-        JobState::Waiting { problem, .. } => (
+        JobState::Waiting { problem, until, .. } => (
             style::small_icon(Ic::RotateCw, style::quiet_color(cx)).into_any_element(),
-            format!("{} Retrying.", sentence(problem)),
+            waiting_note(problem, until),
         ),
         JobState::Queued | JobState::Running { .. } => {
             (div().into_any_element(), import_state(&ended.job.state))
@@ -266,6 +281,14 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
         .child(style::note(ago(now_ms, ended.at.0), cx).text_size(style::CAPTION))
 }
 
+/// A sentence for a wait on an update already says when it's tried again.
+fn waiting_note(problem: &Problem, until: &RetryWhen) -> String {
+    match until {
+        RetryWhen::Time { .. } => format!("{} Retrying.", sentence(problem)),
+        RetryWhen::NewerApp { .. } => sentence(problem),
+    }
+}
+
 fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {
     match wait {
         JobWait::Running => import_state(&job.state),
@@ -274,7 +297,7 @@ fn wait_text(job: &JobRow, wait: &JobWait, now_ms: u64) -> String {
         JobWait::ForTime { at_ms } => {
             format!("Failed, retrying {}", from_now(now_ms, *at_ms))
         }
-        JobWait::ForUpdate => "Can't read yet. Retries after an update.".to_owned(),
+        JobWait::ForUpdate => "Waits for a CsMango update".to_owned(),
         JobWait::ForYou | JobWait::Done => import_state(&job.state),
     }
 }
@@ -302,7 +325,14 @@ fn import_state(state: &JobState) -> String {
         JobState::Queued => "Waiting".to_owned(),
         JobState::Running { stage: None } => "Starting".to_owned(),
         JobState::Running { stage: Some(stage) } => stage_name(*stage).to_owned(),
-        JobState::Done { .. } => "Done".to_owned(),
+        JobState::Done {
+            already_there: true,
+            ..
+        } => ALREADY_THERE.to_owned(),
+        JobState::Done {
+            already_there: false,
+            ..
+        } => "Done".to_owned(),
         JobState::Failed { problem } => sentence(problem),
         JobState::Waiting { .. } => "Failed, retrying".to_owned(),
     }

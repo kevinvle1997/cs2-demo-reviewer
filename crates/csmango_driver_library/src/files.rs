@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
 
-use crate::failure::{damaged, read_failed, write_failed};
+use crate::failure::{damaged, read_failed, stored_demo_unread, write_failed};
 
 /// Packing the demo is the largest share of an import's work, half of it
 /// at level 9, the spec's first pick. Level 6 does a third less of that
@@ -78,6 +78,14 @@ pub(crate) fn remove_folder(folder: &Path) -> Result<(), DriverError> {
     }
 }
 
+pub(crate) fn remove_file(file: &Path) -> Result<(), DriverError> {
+    match patiently(|| fs::remove_file(file)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(write_failed(file, &error)),
+    }
+}
+
 pub(crate) fn move_into_place(from: &Path, to: &Path) -> Result<(), DriverError> {
     if let Some(parent) = to.parent() {
         make_folder(parent)?;
@@ -144,7 +152,7 @@ pub(crate) fn unpack_demo(stored: &Path, to: &Path) -> Result<(), DriverError> {
     }
     let mut demo = File::open(stored)
         .and_then(zstd::stream::Decoder::new)
-        .map_err(|error| read_failed(stored, &error))?;
+        .map_err(|error| stored_demo_unread(stored, &error))?;
     let written = File::create(to).and_then(|mut out| io::copy(&mut demo, &mut out));
     written
         .map(|_| ())
@@ -154,7 +162,7 @@ pub(crate) fn unpack_demo(stored: &Path, to: &Path) -> Result<(), DriverError> {
 pub(crate) fn read_stored_demo(stored: &Path) -> Result<Vec<u8>, DriverError> {
     File::open(stored)
         .and_then(zstd::stream::decode_all)
-        .map_err(|error| read_failed(stored, &error))
+        .map_err(|error| stored_demo_unread(stored, &error))
 }
 
 pub(crate) fn check_stored_demo(file: &Path, id: MatchId) -> Result<(), DriverError> {

@@ -20,6 +20,9 @@ const BACKUPS_FOLDER: &str = "backups";
 /// old one, so that a crash mid-write leaves the old text and never half
 /// of the new one.
 const BEING_WRITTEN: &str = ".new";
+/// What a file that did not read is renamed with, beside where it was. The
+/// words that tell the user so name this ending.
+const SET_ASIDE: &str = ".damaged";
 
 /// On Windows a virus scanner or the search indexer opens a file moments
 /// after it is written, and a file it has open cannot be renamed over. It
@@ -165,6 +168,18 @@ impl SettingsDriver for KeptFile {
             .and_then(|()| write_to_disk(&being_written, settings))
             .and_then(|()| rename_patiently(&being_written, &self.file))
             .map_err(|error| failed(&error))
+    }
+
+    /// Only the latest file set aside is kept: one before it was set aside
+    /// at an earlier start, and the backups hold what it held.
+    fn set_aside(&self) -> Result<(), DriverError> {
+        let mut aside = self.file.clone().into_os_string();
+        aside.push(SET_ASIDE);
+        match rename_patiently(&self.file, Path::new(&aside)) {
+            Ok(()) => Ok(()),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
+            Err(error) => Err(failed(&error)),
+        }
     }
 }
 

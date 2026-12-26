@@ -67,10 +67,37 @@ fn is_flag(kind: MarkerKind) -> bool {
 pub(crate) struct HudLine {
     pub(crate) round: u16,
     pub(crate) clock: String,
+    /// The map has a floor under another, whose players are drawn as rings.
+    pub(crate) two_floors: bool,
 }
 
 pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
-    let round = style::row()
+    let pips = style::row()
+        .gap_1()
+        .items_center()
+        .child(side_tag(Side::T, cx))
+        .child(pips_of(Side::T, roster))
+        .child(div().w_3())
+        .child(pips_of(Side::Ct, roster))
+        .child(side_tag(Side::Ct, cx));
+    let floors = line.two_floors.then(|| {
+        div()
+            .text_size(style::CAPTION)
+            .text_color(style::stage_quiet_color())
+            .child("Rings are on the lower floor")
+    });
+    style::column()
+        .absolute()
+        .top_3()
+        .left_4()
+        .gap_2()
+        .child(round_and_clock(line.round, line.clock, cx))
+        .child(pips)
+        .children(floors)
+}
+
+fn round_and_clock(round: u16, clock: String, cx: &App) -> Div {
+    style::row()
         .gap_2()
         .items_center()
         .child(
@@ -81,30 +108,15 @@ pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
                 .child("Round"),
         )
         .child(
-            style::digits(line.round.to_string(), cx)
+            style::digits(round.to_string(), cx)
                 .text_color(style::stage_text_color())
                 .font_weight(FontWeight::MEDIUM),
         )
         .child(
-            style::digits(line.clock, cx)
+            style::digits(clock, cx)
                 .text_sm()
                 .text_color(style::stage_quiet_color()),
-        );
-    let pips = style::row()
-        .gap_1()
-        .items_center()
-        .child(side_tag(Side::T, cx))
-        .child(pips_of(Side::T, roster))
-        .child(div().w_3())
-        .child(pips_of(Side::Ct, roster))
-        .child(side_tag(Side::Ct, cx));
-    style::column()
-        .absolute()
-        .top_3()
-        .left_4()
-        .gap_2()
-        .child(round)
-        .child(pips)
+        )
 }
 
 fn side_tag(side: Side, cx: &App) -> Div {
@@ -271,10 +283,11 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
             .child(player_name(replay, slot))
     };
     let killer = kill.attacker.filter(|attacker| *attacker != kill.victim);
+    let weapon = replay.weapon_name(&kill.weapon);
     let how = if kill.headshot {
-        format!("{} · HS", kill.weapon)
+        format!("{weapon} · HS")
     } else {
-        kill.weapon.clone()
+        weapon
     };
     style::row()
         .gap_2()

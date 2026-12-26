@@ -172,6 +172,20 @@ fn a_moment_of_the_replay_has_its_roster_its_kill_feed_its_grenades_and_its_bomb
     replay.fill(&UNMOVED, &mut list);
     replay.fill_roster(&mut roster);
     assert_eq!(replay.kill_feed().len(), 1, "the kill at tick 120 is shown");
+    assert_eq!(
+        replay.weapon_name(&replay.kill_feed()[0].weapon),
+        "AK-47",
+        "the feed names the gun as the buy menu does"
+    );
+    let named: Vec<String> = ["usp_silencer", "knife_t", "inferno", "a_new_thing"]
+        .into_iter()
+        .map(|weapon| replay.weapon_name(weapon))
+        .collect();
+    assert_eq!(
+        named,
+        ["USP-S", "Knife", "Fire", "a new thing"],
+        "a gun, a knife, what is no gun, and a name no table knows"
+    );
     assert_eq!(roster.len(), 4, "the roster follows the moment");
     assert_eq!(
         list.bomb.map(|bomb| bomb.shown),

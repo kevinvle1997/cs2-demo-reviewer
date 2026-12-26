@@ -1,6 +1,6 @@
 mod common;
 
-use common::{end, event, facts_of, kill, round, sample_at, two_round_demo};
+use common::{end, event, eventful_demo, facts_of, kill, round, sample_at, two_round_demo};
 use csmango_engine::{
     DecodedDemo, Failed, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team,
     Tick, TickSample, TickSamples, score,
@@ -276,24 +276,100 @@ fn a_position_outside_any_map_fails_the_gate() {
     );
 }
 
-#[test]
-fn six_players_on_one_team_fail_the_gate() {
-    let mut demo = two_round_demo();
-    for steam_id in 10..=13_u64 {
-        demo.samples.tick.push(Tick(220));
-        demo.samples.steam_id.push(SteamId(steam_id));
-        demo.samples.x.push(0.0);
-        demo.samples.y.push(0.0);
-        demo.samples.z.push(0.0);
-        demo.samples.yaw.push(0.0);
-        demo.samples.health.push(100);
-        demo.samples.alive.push(true);
-        demo.samples.presence.push(Presence::T);
+/// The two-round demo with more players on T, each there over the ticks
+/// given beside them.
+fn with_more_on_t(demo: &mut DecodedDemo, more: &[(u64, std::ops::RangeInclusive<i32>)]) {
+    demo.samples = TickSamples::default();
+    for tick in 1..=220 {
+        for steam_id in 1..=4 {
+            demo.samples.push(&sample_at(tick, steam_id));
+        }
+        let there = more.iter().filter(|(_, ticks)| ticks.contains(&tick));
+        for (steam_id, _) in there {
+            demo.samples.push(&TickSample {
+                tick: Tick(tick),
+                steam_id: *steam_id,
+                position: [0.0, 0.0, 0.0],
+                health: 100,
+                alive: true,
+                presence: Presence::T,
+                ..TickSample::default()
+            });
+        }
     }
+}
+
+#[test]
+fn six_players_on_one_side_when_a_round_goes_live_fail_the_gate() {
+    let mut demo = two_round_demo();
+    let four_more = [10, 11, 12, 13].map(|steam_id| (steam_id, 1..=220));
+    with_more_on_t(&mut demo, &four_more);
     let said = "the gate's check failed: RosterDoesNotFit".to_owned();
     assert_eq!(
         facts_of(demo),
         Err(Failed::said(Problem::DemoFailedChecks, said)),
         "two starters and four more on T is six, and the failed check is kept beside the job"
+    );
+}
+
+#[test]
+fn a_substitute_is_a_sixth_account_on_a_team_and_plays_on() {
+    let mut demo = two_round_demo();
+    // Steam ID 13 takes over from 12 between the rounds: six accounts on
+    // team A, and never more than five of them in a round.
+    let with_a_substitute = [(10, 1..=220), (11, 1..=220), (12, 1..=149), (13, 150..=220)];
+    with_more_on_t(&mut demo, &with_a_substitute);
+    let facts = facts_of(demo).expect("a team that sends in a substitute is sound");
+    let team_a = facts.players.iter().filter(|player| player.team == Team::A);
+    assert_eq!(team_a.count(), 6, "the substitute is kept as a player");
+    let lineup_of = |round: usize| facts.rounds[round].lineup.count_ones();
+    assert_eq!(
+        (lineup_of(0), lineup_of(1)),
+        (7, 7),
+        "five on T and two on CT play each round"
+    );
+}
+
+#[test]
+fn a_death_or_a_hurt_in_freeze_time_is_the_servers_and_belongs_to_no_round() {
+    let mut demo = eventful_demo();
+    // A round restored from a backup starts by moving every player off
+    // their team and back, which the demo tells as deaths and hurts.
+    demo.kills.push(kill(150, 4));
+    let mut restart_hurt = demo.events.damages[0].clone();
+    restart_hurt.tick = Tick(150);
+    restart_hurt.attacker = None;
+    demo.events.damages.push(restart_hurt);
+    let facts = facts_of(demo).expect("the demo is sound");
+    let ticks = |of: &[i32]| of.to_vec();
+    let kill_ticks: Vec<i32> = facts.kills.iter().map(|kill| kill.tick.0).collect();
+    assert_eq!(
+        kill_ticks,
+        ticks(&[120, 170]),
+        "round 2's freeze time has no death"
+    );
+    let hurt_ticks: Vec<i32> = facts
+        .events
+        .damages
+        .iter()
+        .map(|hurt| hurt.tick.0)
+        .collect();
+    assert_eq!(hurt_ticks, ticks(&[120]), "and no hurt");
+}
+
+#[test]
+fn a_death_after_the_final_round_ended_is_left_out_and_one_after_an_earlier_round_kept() {
+    let mut demo = two_round_demo();
+    demo.kills = vec![kill(120, 3), kill(145, 4), kill(170, 1), kill(195, 2)];
+    let facts = facts_of(demo).expect("the demo is sound");
+    let kills: Vec<(u16, i32)> = facts
+        .kills
+        .iter()
+        .map(|kill| (kill.round, kill.tick.0))
+        .collect();
+    assert_eq!(
+        kills,
+        [(1, 120), (1, 145), (2, 170)],
+        "the match is over at tick 190: what dies after it is a player leaving"
     );
 }

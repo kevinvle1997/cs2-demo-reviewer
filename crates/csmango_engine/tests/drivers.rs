@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
+    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, Failed,
     MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_facts,
-    demo_header, demo_outline, read_machine,
+    demo_header, demo_outline, library_read_reason, library_write_reason, read_machine,
 };
 
 struct FailingDemoDriver {
@@ -62,9 +62,25 @@ impl MachineDriver for FixedMachine {
     }
 }
 
-#[test]
-fn each_driver_failure_means_one_problem() {
-    let cases = [
+/// A reason that carries what the system said.
+type WithWords = fn(String) -> Reason;
+
+/// Each reason a driver gives, and the problem it is to the user.
+fn reasons_and_problems() -> Vec<(Reason, Problem)> {
+    let with_the_systems_words: [(WithWords, Problem); 11] = [
+        (Reason::IndexFailed, Problem::IndexFailed),
+        (Reason::IndexDamaged, Problem::IndexDamaged),
+        (Reason::LibraryFull, Problem::LibraryFull),
+        (Reason::LibraryNotAllowed, Problem::LibraryNotAllowed),
+        (Reason::LibraryNotAFolder, Problem::LibraryNotAFolder),
+        (Reason::StoredDemoMissing, Problem::StoredDemoMissing),
+        (Reason::WorkerNotStarted, Problem::WorkerNotStarted),
+        (Reason::DownloadFailed, Problem::DownloadFailed),
+        (Reason::UpdaterNotStarted, Problem::UpdaterNotStarted),
+        (Reason::FileNotOpened, Problem::FileNotOpened),
+        (Reason::Unclaimed, Problem::DemoNotDecoded),
+    ];
+    let mut cases = vec![
         (Reason::NotADemo, Problem::NotADemo),
         (
             Reason::DemoTruncated { bytes_read: 512 },
@@ -72,29 +88,18 @@ fn each_driver_failure_means_one_problem() {
         ),
         (Reason::DataFolderMissing, Problem::DataFolderMissing),
         (Reason::DiskNotFound, Problem::DiskNotFound),
-        (
-            Reason::IndexFailed("disk full".to_owned()),
-            Problem::IndexFailed,
-        ),
         (Reason::IndexIsNewer, Problem::IndexIsNewer),
-        (
-            Reason::WorkerNotStarted("no such file".to_owned()),
-            Problem::WorkerNotStarted,
-        ),
-        (
-            Reason::DownloadFailed("no route to host".to_owned()),
-            Problem::DownloadFailed,
-        ),
-        (
-            Reason::UpdaterNotStarted("no such file".to_owned()),
-            Problem::UpdaterNotStarted,
-        ),
-        (
-            Reason::Unclaimed("parser said no".to_owned()),
-            Problem::Unexpected,
-        ),
+        (Reason::UpdaterMissing, Problem::UpdaterMissing),
     ];
-    for (reason, problem) in cases {
+    for (reason, problem) in with_the_systems_words {
+        cases.push((reason("what the system said".to_owned()), problem));
+    }
+    cases
+}
+
+#[test]
+fn each_driver_failure_means_one_problem() {
+    for (reason, problem) in reasons_and_problems() {
         let driver = FailingDemoDriver {
             reason: reason.clone(),
         };
@@ -128,11 +133,28 @@ fn a_decode_the_parser_cannot_finish_waits_for_an_update_and_keeps_the_parsers_w
 }
 
 #[test]
-fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
+fn a_header_or_outline_the_parser_cannot_read_is_the_demo_not_a_bug() {
     let driver = FailingDemoDriver {
         reason: Reason::Unclaimed("parser said no".to_owned()),
     };
-    let failed = demo_outline(b"demo", &driver).expect_err("the driver failed");
+    for failed in [
+        demo_header(b"demo", &driver).expect_err("the driver failed"),
+        demo_outline(b"demo", &driver).expect_err("the driver failed"),
+    ] {
+        assert_eq!(
+            failed.problem,
+            Problem::DemoNotDecoded,
+            "a damaged demo reads the same way in parse as in import"
+        );
+    }
+}
+
+#[test]
+fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
+    let error = DriverError {
+        reason: Reason::Unclaimed("parser said no".to_owned()),
+    };
+    let failed = Failed::from(error);
     assert_eq!(
         failed.problem,
         Problem::Unexpected,
@@ -142,6 +164,44 @@ fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
         failed.said.as_deref(),
         Some("parser said no"),
         "the library's own text rides along for a bug report"
+    );
+}
+
+#[test]
+fn a_refused_write_sends_the_user_to_the_fix_its_cause_asks_for() {
+    let cases = [
+        (std::io::ErrorKind::StorageFull, Problem::LibraryFull),
+        (
+            std::io::ErrorKind::PermissionDenied,
+            Problem::LibraryNotAllowed,
+        ),
+        (
+            std::io::ErrorKind::ReadOnlyFilesystem,
+            Problem::LibraryNotAllowed,
+        ),
+        (
+            std::io::ErrorKind::NotADirectory,
+            Problem::LibraryNotAFolder,
+        ),
+        (std::io::ErrorKind::Interrupted, Problem::LibraryWriteFailed),
+    ];
+    for (kind, problem) in cases {
+        let error = DriverError {
+            reason: library_write_reason(&kind.into(), String::new()),
+        };
+        assert_eq!(
+            Problem::from(error),
+            problem,
+            "a write refused with {kind:?} is not called a full disk unless it is one"
+        );
+    }
+    let unreadable = DriverError {
+        reason: library_read_reason(&std::io::ErrorKind::PermissionDenied.into(), String::new()),
+    };
+    assert_eq!(
+        Problem::from(unreadable),
+        Problem::LibraryNotAllowed,
+        "a read without permission is not a disconnected disk"
     );
 }
 

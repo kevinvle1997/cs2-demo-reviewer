@@ -1,10 +1,10 @@
-use csmango_driver_os::start_updater;
-use csmango_engine::Problem;
+use csmango_driver_os::{open_machine_driver, start_updater};
+use csmango_engine::Failed;
 use gpui_kit::component::button::Button;
-use gpui_kit::{Context, IntoElement, ParentElement as _, Render, Window, div};
+use gpui_kit::{AppContext as _, Context, IntoElement, ParentElement as _, Render, Window, div};
 
 use crate::build_identity::BUILD_COMMIT;
-use crate::store_thread::sentence;
+use crate::store_thread::{note_said, sentence};
 use crate::style::{self, Ic};
 
 const SHORT_COMMIT: usize = 7;
@@ -21,7 +21,12 @@ impl UpdatesPanel {
     fn update(&mut self, cx: &mut Context<Self>) {
         self.said = Some(match start_updater() {
             Ok(()) => "Updater opened in a new window.".to_owned(),
-            Err(error) => sentence(&Problem::from(error)),
+            Err(error) => {
+                let failed = Failed::from(error);
+                let said = sentence(&failed.problem);
+                note_on_disk(failed, cx);
+                said
+            }
         });
         cx.notify();
     }
@@ -35,6 +40,18 @@ impl UpdatesPanel {
         )
         .on_click(cx.listener(|panel, _, _, cx| panel.update(cx)))
     }
+}
+
+fn note_on_disk(failed: Failed, cx: &mut Context<UpdatesPanel>) {
+    cx.background_spawn(async move {
+        // With no data folder there is no log to write the line to.
+        let Ok(data_folder) = open_machine_driver().and_then(|machine| machine.data_folder())
+        else {
+            return;
+        };
+        note_said(&failed, &data_folder);
+    })
+    .detach();
 }
 
 pub(crate) fn this_build() -> String {

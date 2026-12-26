@@ -117,3 +117,18 @@ pub(crate) fn matches_text(count: usize) -> String {
     }
     format!("{count} matches")
 }
+
+/// "last 3 matches", and "last match" for one.
+pub fn last_matches_text(count: usize) -> String {
+    if count == 1 {
+        return "last match".to_owned();
+    }
+    format!("last {count} matches")
+}
+
+pub(crate) fn times_text(count: u32) -> String {
+    if count == 1 {
+        return "1 time".to_owned();
+    }
+    format!("{count} times")
+}

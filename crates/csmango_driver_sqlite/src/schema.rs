@@ -1,11 +1,14 @@
+use csmango_engine::DriverError;
 use rusqlite::Connection;
 
+use crate::failure::{damaged, failed};
+
 /// Raised with every change to the tables below. An index file of one of
-/// the two versions before is brought up in place, since the jobs, the
+/// the three versions before is brought up in place, since the jobs, the
 /// files taken from watched folders and the day each match was added are
 /// kept nowhere else. An older one is emptied and filled again from the
 /// library. One a newer build wrote is not opened at all.
-const INDEX_VERSION: i64 = 6;
+const INDEX_VERSION: i64 = 7;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -19,7 +22,9 @@ const TABLES: &str = "
         kills INTEGER NOT NULL,
         manifest_digest TEXT NOT NULL,
         added_ms INTEGER NOT NULL,
-        analysis TEXT NOT NULL
+        analysis TEXT NOT NULL,
+        played_ms INTEGER,
+        file_name TEXT
     ) STRICT;
     CREATE TABLE jobs (
         id INTEGER PRIMARY KEY,
@@ -90,6 +95,13 @@ const FROM_VERSION_4: &str = "
     DROP TABLE flag_marks;
 ";
 
+/// Version 7 added when each match was played and the name of its file,
+/// which the demo's record beside it in the library holds.
+const MATCH_SOURCE: &str = "
+    ALTER TABLE matches ADD COLUMN played_ms INTEGER;
+    ALTER TABLE matches ADD COLUMN file_name TEXT;
+";
+
 /// Lists every match as never indexed: the engine then reads each from
 /// the library again and fills the tables an older version did not have,
 /// and the row keeps the day it was added.
@@ -125,6 +137,21 @@ pub(crate) fn is_from_a_newer_build(connection: &Connection) -> rusqlite::Result
     Ok(version > INDEX_VERSION)
 }
 
+/// SQLite finds a damaged page only when a query reads it, which could be
+/// long after the start. The quick check reads every page once, in a few
+/// milliseconds for an index of hundreds of matches.
+pub(crate) fn check_whole(connection: &Connection) -> Result<(), DriverError> {
+    let found: String = connection
+        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+        .map_err(|error| failed("checking the index", &error))?;
+    if found != QUICK_CHECK_PASSED {
+        return Err(damaged(format!("checking the index: {found}")));
+    }
+    Ok(())
+}
+
+const QUICK_CHECK_PASSED: &str = "ok";
+
 pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
@@ -148,9 +175,11 @@ fn bring_tables_up_to_date(connection: &Connection) -> rusqlite::Result<()> {
             FROM_VERSION_4,
             FLAG_MARKS,
             MATCH_STATS,
+            MATCH_SOURCE,
             INDEX_EVERY_MATCH_AGAIN,
         ],
-        5 => &[MATCH_STATS, INDEX_EVERY_MATCH_AGAIN],
+        5 => &[MATCH_STATS, MATCH_SOURCE, INDEX_EVERY_MATCH_AGAIN],
+        6 => &[MATCH_SOURCE, INDEX_EVERY_MATCH_AGAIN],
         _ => &[DROP_TABLES, TABLES, FLAG_MARKS, MATCH_STATS],
     };
     for step in steps {

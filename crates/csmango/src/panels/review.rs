@@ -43,12 +43,23 @@ pub(crate) struct ReviewPanel {
     scroll: ScrollHandle,
     last_word: Option<LastWord>,
     select_when_judged: Option<usize>,
+    /// A verdict was asked for with no flag picked.
+    asked_without_flag: bool,
 }
 
+/// The last change of verdict, with what each flag held before it, so
+/// that undo gives that back.
 #[derive(Clone, Debug, PartialEq)]
 struct LastWord {
     findings: Vec<usize>,
-    verdict: Verdict,
+    verdict: Option<Verdict>,
+    before: Vec<SaidBefore>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SaidBefore {
+    verdict: Option<Verdict>,
+    reason: Option<NotOnMe>,
 }
 
 pub(crate) struct OpenThresholds;
@@ -114,6 +125,7 @@ impl ReviewPanel {
             scroll: ScrollHandle::new(),
             last_word: None,
             select_when_judged: None,
+            asked_without_flag: false,
         }
     }
 
@@ -192,14 +204,7 @@ impl ReviewPanel {
     pub(crate) fn judged_count(&self, cx: &App) -> Option<(usize, usize)> {
         let replay = self.replay.borrow();
         let open = replay.as_ref()?.open();
-        let everything = FindingFilter {
-            topic: None,
-            flag: None,
-            ..self.queue.as_ref()?.filter()
-        };
-        let on_show: Vec<usize> = (0..open.findings.len())
-            .filter(|finding| shows(&everything, &open.findings[*finding]))
-            .collect();
+        let on_show = findings_on_show(self.queue.as_ref()?, open);
         let judged = on_show
             .iter()
             .filter(|finding| verdict_of(self.user.read(cx).judgments(), open, **finding).is_some())
@@ -243,14 +248,33 @@ impl ReviewPanel {
 
     fn judge(&mut self, verdict: Option<Verdict>, cx: &mut Context<Self>) {
         let Some(selected) = self.queue.as_ref().and_then(ReviewQueue::selected) else {
+            self.asked_without_flag = true;
+            cx.notify();
             return;
         };
+        let before = self.said_before(&[selected], cx);
         self.give_word(&[selected], verdict);
-        self.last_word = verdict.map(|verdict| LastWord {
+        self.last_word = Some(LastWord {
             findings: vec![selected],
             verdict,
+            before,
         });
         cx.notify();
+    }
+
+    fn said_before(&self, findings: &[usize], cx: &App) -> Vec<SaidBefore> {
+        let replay = self.replay.borrow();
+        let Some(open) = replay.as_ref().map(Replay::open) else {
+            return Vec::new();
+        };
+        let judgments = self.user.read(cx).judgments();
+        findings
+            .iter()
+            .map(|finding| SaidBefore {
+                verdict: verdict_of(judgments, open, *finding),
+                reason: reason_of(judgments, open, *finding),
+            })
+            .collect()
     }
 
     fn give_word(&self, findings: &[usize], verdict: Option<Verdict>) {
@@ -260,6 +284,19 @@ impl ReviewPanel {
         };
         for finding in findings {
             if let Some(request) = judge_request(open, *finding, verdict) {
+                self.store.ask(StoreRequest::Judge(Box::new(request)));
+            }
+        }
+    }
+
+    fn give_back(&self, word: &LastWord) {
+        let replay = self.replay.borrow();
+        let Some(open) = replay.as_ref().map(Replay::open) else {
+            return;
+        };
+        for (finding, said) in word.findings.iter().zip(&word.before) {
+            if let Some(mut request) = judge_request(open, *finding, said.verdict) {
+                request.reason = said.reason;
                 self.store.ask(StoreRequest::Judge(Box::new(request)));
             }
         }
@@ -283,8 +320,13 @@ impl ReviewPanel {
         if findings.is_empty() {
             return;
         }
+        let before = self.said_before(&findings, cx);
         self.give_word(&findings, Some(verdict));
-        self.last_word = Some(LastWord { findings, verdict });
+        self.last_word = Some(LastWord {
+            findings,
+            verdict: Some(verdict),
+            before,
+        });
         cx.notify();
     }
 
@@ -292,7 +334,7 @@ impl ReviewPanel {
         let Some(word) = self.last_word.take() else {
             return;
         };
-        self.give_word(&word.findings, None);
+        self.give_back(&word);
         if word.findings.len() == 1 {
             self.select_when_judged = word.findings.first().copied();
         }
@@ -302,7 +344,8 @@ impl ReviewPanel {
     fn give_reason(&mut self, reason: NotOnMe, cx: &mut Context<Self>) {
         let Some(LastWord {
             findings,
-            verdict: Verdict::Wrong,
+            verdict: Some(Verdict::Wrong),
+            ..
         }) = &self.last_word
         else {
             return;
@@ -385,6 +428,9 @@ impl ReviewPanel {
     }
 
     fn go_to(&mut self, finding: Option<usize>, cx: &mut Context<Self>) {
+        if finding.is_some() {
+            self.asked_without_flag = false;
+        }
         if let Some(finding) = finding {
             self.replay_panel
                 .update(cx, |panel, cx| panel.go_to_flag(finding, cx));
@@ -794,7 +840,7 @@ impl ReviewPanel {
             .child(style::small_icon(Ic::Undo2, style::quiet_color(cx)))
             .child(style::note(what, cx).flex_1().min_w_0().truncate())
             .child(undo);
-        let single = word.findings.len() == 1 && word.verdict == Verdict::Wrong;
+        let single = word.findings.len() == 1 && word.verdict == Some(Verdict::Wrong);
         let reasons = single.then(|| self.reasons_row(open, word.findings[0], cx));
         let tune = single.then(|| self.tune_offer(first.flag, cx)).flatten();
         Some(
@@ -810,6 +856,18 @@ impl ReviewPanel {
                 .children(reasons)
                 .children(tune),
         )
+    }
+
+    fn pick_a_flag_line(&self, cx: &Context<Self>) -> Option<Div> {
+        if !self.asked_without_flag {
+            return None;
+        }
+        let next = key_in(Scope::Review, AppCommand::Row(ListStep::Next));
+        let words = match next {
+            Some(key) => format!("Pick a flag first. {key} goes to the next one."),
+            None => "Pick a flag first.".to_owned(),
+        };
+        Some(style::note(words, cx).px_1())
     }
 
     /// Before the first flag: how much there is, what the rules measured,
@@ -832,12 +890,17 @@ impl ReviewPanel {
             .child(style::note("Biggest mistakes first.", cx))
             .child(facts)
             .children(peek_table(&peeks, cx))
-            .child(style::note(judged_line(self.user.read(cx).judgments()), cx).pt_2())
+            .child(style::note(self.judged_line(queue, open, cx), cx).pt_2())
             .child(
                 div()
                     .pt_2()
                     .child(Self::next_button("start-review", "Start review", cx).w_full()),
             )
+    }
+
+    fn judged_line(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> String {
+        let on_show = findings_on_show(queue, open);
+        judged_line(self.user.read(cx).judgments(), open, &on_show)
     }
 
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
@@ -881,10 +944,12 @@ impl ReviewPanel {
 }
 
 impl ReviewPanel {
-    fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
+    fn focus_banner(&self, open: &OpenMatch, cx: &App) -> Option<Div> {
         let focus = self.user.read(cx).habits().current()?;
         let lines = focus_lines(focus, &self.words, &utc_offset_at);
-        let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
+        let mine = self.my_counted_flags(open, cx);
+        let slips = mine.and_then(|mine| slips_in(focus, open, &mine));
+        let slips = slips.zip(lines.watches);
         let slips = slips.map(|(count, flag)| format!("{flag}: {count}"));
         let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));
         Some(
@@ -901,6 +966,19 @@ impl ReviewPanel {
                 .children(cue.map(|cue| style::note(cue, cx)))
                 .children(slips.map(|slips| style::note(slips, cx))),
         )
+    }
+
+    /// The user's flags in the match that count, as the Focus screen
+    /// counts them: none marked not on me. `None` when the user is not in
+    /// the match, or not known.
+    fn my_counted_flags(&self, open: &OpenMatch, cx: &App) -> Option<Vec<usize>> {
+        let me = open.players.iter().find(|player| self.is_me(player, cx))?;
+        let judgments = self.user.read(cx).judgments();
+        let mine = (0..open.findings.len()).filter(|finding| {
+            open.findings[*finding].player == me.slot
+                && verdict_of(judgments, open, *finding) != Some(Verdict::Wrong)
+        });
+        Some(mine.collect())
     }
 
     fn set_aside_line(
@@ -970,14 +1048,28 @@ impl ReviewPanel {
 
 fn word_text(word: &LastWord, first: &csmango_engine::Finding, words: &Words) -> String {
     let said = match word.verdict {
-        Verdict::Right => "My mistake",
-        Verdict::Wrong => "Not on me",
+        Some(Verdict::Right) => "My mistake",
+        Some(Verdict::Wrong) => "Not on me",
+        None => "Verdict cleared",
     };
     let title = flag_title(first.flag, words);
     match word.findings.len() {
         1 => format!("{said}: {title}, R{}", first.round),
         count => format!("{said}: {count} × {title}"),
     }
+}
+
+/// The flags of the player on show, over every topic and kind: what
+/// "judged" is counted of.
+fn findings_on_show(queue: &ReviewQueue, open: &OpenMatch) -> Vec<usize> {
+    let everything = FindingFilter {
+        topic: None,
+        flag: None,
+        ..queue.filter()
+    };
+    (0..open.findings.len())
+        .filter(|finding| shows(&everything, &open.findings[*finding]))
+        .collect()
 }
 
 fn reason_name(reason: NotOnMe) -> &'static str {
@@ -1096,8 +1188,9 @@ impl Render for ReviewPanel {
         };
         let open = replay.open();
         let body = body
-            .children(self.focus_banner(queue, open, cx))
+            .children(self.focus_banner(open, cx))
             .child(self.filters(queue, open, cx))
+            .children(self.pick_a_flag_line(cx))
             .children(self.last_word_line(open, cx));
         let body = if self.one_at_a_time {
             body.child(self.walk(queue, open, cx))

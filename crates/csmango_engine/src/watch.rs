@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 /// packed. Anything else in a watched folder is passed over.
 const DEMO_ENDINGS: &[&str] = &[".dem", ".dem.zst", ".dem.gz", ".dem.bz2"];
 
+/// Archives a demo is often sent in. They are not opened: the user is told
+/// they are there, so a demo in one is not thought lost.
+const ARCHIVE_ENDINGS: &[&str] = &[".zip", ".rar", ".7z"];
+
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FileSeen {
     pub path: PathBuf,
@@ -31,11 +35,19 @@ impl Default for WatchSettings {
 }
 
 pub fn is_demo_name(path: &Path) -> bool {
+    ends_in(path, DEMO_ENDINGS)
+}
+
+pub fn is_archive_name(path: &Path) -> bool {
+    ends_in(path, ARCHIVE_ENDINGS)
+}
+
+fn ends_in(path: &Path, endings: &[&str]) -> bool {
     let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
     let name = name.to_lowercase();
-    DEMO_ENDINGS.iter().any(|ending| name.ends_with(ending))
+    endings.iter().any(|ending| name.ends_with(ending))
 }
 
 pub fn watched_folders(settings: &WatchSettings, game_replays: Option<PathBuf>) -> Vec<PathBuf> {

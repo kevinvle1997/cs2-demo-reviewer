@@ -70,6 +70,7 @@ fn replay_scene_builder(criterion: &mut Criterion) {
                 tick: f64::from(frame) * 0.27,
                 projection: &projection,
                 view: &view,
+                lower_level_top: None,
             };
             fill_replay_draw_list(black_box(&scene), &mut list);
         });

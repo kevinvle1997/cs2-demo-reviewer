@@ -9,6 +9,9 @@ pub(crate) struct UserState {
     judgments: Judgments,
     notes: Notes,
     habits: Habits,
+    /// The settings file does not read: the defaults are shown, and a
+    /// change is not shown before the store keeps it, since it won't.
+    settings_not_read: bool,
 }
 
 pub(crate) struct SettingsChanged {
@@ -40,7 +43,18 @@ impl UserState {
         &self.habits
     }
 
+    pub(crate) fn settings_not_read(&self) -> bool {
+        self.settings_not_read
+    }
+
+    pub(crate) fn show_settings_not_read(&mut self, cx: &mut Context<Self>) {
+        self.show_settings(Settings::default(), cx);
+        self.settings_not_read = true;
+    }
+
     pub(crate) fn show_settings(&mut self, settings: Settings, cx: &mut Context<Self>) {
+        self.settings_not_read = false;
+        cx.notify();
         if settings == self.settings {
             return;
         }
@@ -57,9 +71,11 @@ impl UserState {
         store: &StoreHandle,
         cx: &mut Context<Self>,
     ) {
-        let mut changed = self.settings.clone();
-        changed.change(change.clone());
-        self.show_settings(changed, cx);
+        if !self.settings_not_read {
+            let mut changed = self.settings.clone();
+            changed.change(change.clone());
+            self.show_settings(changed, cx);
+        }
         store.ask(StoreRequest::ChangeSettings(change));
     }
 

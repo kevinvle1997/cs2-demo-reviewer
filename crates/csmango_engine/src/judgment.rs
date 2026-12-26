@@ -4,10 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::SAME_MOMENT_TICKS;
 use crate::driver::{IndexDriver, SettingsDriver};
-use crate::finding::{Evidence, Finding, Flag, flag_named};
+use crate::finding::{Evidence, Finding, Flag, flag_named, judged_as};
 use crate::flag_marks::FlagMark;
-use crate::kept::save_kept;
+use crate::kept::{Kept, save_kept};
 use crate::problem::Problem;
+use crate::problem::UserFile;
 use crate::types::{MatchId, SteamId, Tick};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,7 +79,7 @@ impl Judgment {
     /// event, a tick cannot.
     fn ticks_from(&self, name: &FlagName) -> Option<u32> {
         let could_name = self.match_id == name.match_id
-            && self.flag == name.flag
+            && judged_as(self.flag) == judged_as(name.flag)
             && self.player == name.player
             && self.round == name.round;
         if !could_name {
@@ -105,6 +106,10 @@ pub struct Judgments {
     /// The one rewrite from places in a list to ticks has been done on
     /// this file. What it left named by a place stays so.
     named_by_tick: bool,
+}
+
+impl Kept for Judgments {
+    const FILE: UserFile = UserFile::Judgments;
 }
 
 /// The file as it is kept: every judgment as its build left it.
@@ -171,7 +176,7 @@ impl<'a> JudgedFlags<'a> {
         for judgment in &judgments.judged {
             let could_name = (
                 judgment.match_id,
-                judgment.flag,
+                judged_as(judgment.flag),
                 judgment.player,
                 judgment.round,
             );
@@ -183,7 +188,7 @@ impl<'a> JudgedFlags<'a> {
     /// The judgment that names a flag: of those close enough in time, the
     /// nearest.
     pub(crate) fn about(&self, name: &FlagName) -> Option<&'a Judgment> {
-        let could_name = (name.match_id, name.flag, name.player, name.round);
+        let could_name = (name.match_id, judged_as(name.flag), name.player, name.round);
         let near = self.0.get(&could_name)?.iter();
         near.filter_map(|judgment| Some((judgment.ticks_from(name)?, *judgment)))
             .min_by_key(|(apart, _)| *apart)
@@ -347,7 +352,9 @@ pub fn name_judgments_by_tick(files: JudgmentFiles<'_>) -> Result<Option<Judgmen
         return Ok(None);
     };
     let mut judgments: Judgments =
-        serde_json::from_str(&text).map_err(|_| Problem::SettingsNotKept)?;
+        serde_json::from_str(&text).map_err(|_| Problem::UserFileNotRead {
+            file: UserFile::Judgments,
+        })?;
     let players = judgments.players_to_name();
     if players.is_empty() {
         return Ok(None);

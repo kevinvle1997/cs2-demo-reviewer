@@ -1,5 +1,8 @@
 use gpui_kit::component::kbd::Kbd;
-use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
+use gpui_kit::{
+    App, Div, FontWeight, InteractiveElement as _, ParentElement as _,
+    StatefulInteractiveElement as _, Styled as _, div, px,
+};
 
 use crate::keys::{AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, key_in, key_label, scope_name};
 use crate::style;
@@ -38,10 +41,14 @@ fn column(scopes: &[Scope], cx: &App) -> Div {
     style::column().flex_1().min_w_0().gap_5().children(groups)
 }
 
+/// The sheet is as tall as its keys, and no taller than the room under the
+/// top of the overlay: past that its keys scroll.
 pub(crate) fn key_sheet(cx: &App) -> Div {
     let (left, right) = SHEET_SCOPES.split_at(LEFT_SCOPES);
     style::surface(cx)
         .w(px(SHEET_WIDTH))
+        .max_h_full()
+        .min_h_0()
         .p_6()
         .flex()
         .flex_col()
@@ -50,6 +57,7 @@ pub(crate) fn key_sheet(cx: &App) -> Div {
         .child(
             style::row()
                 .w_full()
+                .flex_none()
                 .items_center()
                 .gap_3()
                 .child(style::subtitle("Keys", cx))
@@ -60,7 +68,11 @@ pub(crate) fn key_sheet(cx: &App) -> Div {
         )
         .child(
             style::row()
+                .id("key-sheet-keys")
                 .w_full()
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
                 .gap_8()
                 .items_start()
                 .child(column(left, cx))

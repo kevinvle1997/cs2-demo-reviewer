@@ -30,6 +30,20 @@ pub struct MatchRow {
     pub manifest_digest: String,
     pub analysis: String,
     pub added: UnixMillis,
+    /// When the demo's file was last written, the nearest the library
+    /// knows to when the match was played. `None` when its record has no
+    /// file time, such as a demo stored before records were kept.
+    pub played: Option<UnixMillis>,
+    /// The name of the file the demo came from, which often says where.
+    pub file_name: Option<String>,
+}
+
+impl MatchRow {
+    /// The day a match is listed under: when it was played if known, else
+    /// when it was added.
+    pub fn listed_at(&self) -> UnixMillis {
+        self.played.unwrap_or(self.added)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -173,7 +187,7 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
     let open = open_stored_match(match_id, drivers.store)?;
     // A match the index lost is listed under the day it first arrived. The
     // index keeps the day a row already has.
-    let arrived = demo_record(match_id, library)?.map(|record| record.arrived);
+    let record = demo_record(match_id, library)?;
     let row = MatchRow {
         match_id: open.match_id,
         map: open.header.map.clone(),
@@ -185,7 +199,9 @@ pub fn index_match(request: IndexRequest, drivers: IndexDrivers<'_>) -> Result<M
         lines: player_lines(&open),
         manifest_digest: library.digest(manifest.as_bytes()),
         analysis,
-        added: arrived.unwrap_or(now),
+        added: record.as_ref().map_or(now, |record| record.arrived),
+        played: record.as_ref().and_then(|record| record.file_changed),
+        file_name: record.and_then(|record| record.file_name),
     };
     let index = drivers.index;
     index

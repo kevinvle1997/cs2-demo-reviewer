@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DRAW_BEHIND_THE_GAME_EVERY, DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw,
-    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text, round_share,
-    round_time,
+    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text,
+    lower_level_top, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -542,7 +542,9 @@ impl ReplayPanel {
     fn round_strip(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rounds = &replay.open().rounds;
         let now = replay.playback().round;
-        let strip = style::row().w_full().gap(px(ROUND_GAP));
+        // In a narrow replay the rounds go on in a second line rather than
+        // past its edge.
+        let strip = style::row().w_full().flex_wrap().gap(px(ROUND_GAP));
         rounds
             .iter()
             .enumerate()
@@ -554,7 +556,7 @@ impl ReplayPanel {
                     is_flagged: self.flagged_rounds.contains(&round.number),
                 };
                 let strip = strip.child(self.round_square(square, cx));
-                if sides_swap_after(rounds, place) {
+                if is_a_break_after(rounds, place) {
                     return strip.child(div().flex_none().w(px(HALF_TIME_GAP)));
                 }
                 strip
@@ -629,6 +631,7 @@ impl ReplayPanel {
         HudLine {
             round: playback.round,
             clock: clock_text(u32::try_from(into_round).unwrap_or(u32::MAX)),
+            two_floors: lower_level_top(&replay.open().header.map).is_some(),
         }
     }
 
@@ -813,18 +816,50 @@ pub(crate) fn speed_label(speed: Speed) -> &'static str {
     }
 }
 
-/// Whether the teams swap sides after the round at `place`: at half time,
-/// and at each half of overtime.
+/// Whether the strip leaves a gap after the round at `place`: at the end
+/// of each half, of regulation and of each overtime.
+fn is_a_break_after(rounds: &[RoundFact], place: usize) -> bool {
+    sides_swap_after(rounds, place) || ends_a_period(rounds, place)
+}
+
 fn sides_swap_after(rounds: &[RoundFact], place: usize) -> bool {
     let next = rounds.get(place + 1);
     next.is_some_and(|next| next.t_team != rounds[place].t_team)
+}
+
+/// The end of regulation or of an overtime, where the teams keep their
+/// sides, so no swap shows it. Each period is two of its halves, and a
+/// half is as long as the rounds before the first swap in it.
+fn ends_a_period(rounds: &[RoundFact], place: usize) -> bool {
+    let played = place + 1;
+    let is_last = played >= rounds.len();
+    let Some(half) = rounds_to_a_swap(rounds, 0) else {
+        return false;
+    };
+    let regulation = 2 * half;
+    if is_last || played < regulation {
+        return false;
+    }
+    if played == regulation {
+        return true;
+    }
+    let Some(overtime_half) = rounds_to_a_swap(rounds, regulation) else {
+        return false;
+    };
+    (played - regulation).is_multiple_of(2 * overtime_half)
+}
+
+/// How many rounds from `from` are played before the sides swap.
+fn rounds_to_a_swap(rounds: &[RoundFact], from: usize) -> Option<usize> {
+    let swap = (from..rounds.len()).find(|place| sides_swap_after(rounds, *place))?;
+    Some(swap + 1 - from)
 }
 
 #[cfg(test)]
 mod tests {
     use csmango_engine::{RoundFact, Side, Team, Tick};
 
-    use super::sides_swap_after;
+    use super::is_a_break_after;
 
     fn rounds_with_t(t_teams: &[Team]) -> Vec<RoundFact> {
         let round = |(place, t_team): (usize, &Team)| RoundFact {
@@ -846,14 +881,45 @@ mod tests {
         let first_half = [Team::A; 12];
         let second_half = [Team::B; 4];
         let rounds = rounds_with_t(&[first_half.as_slice(), &second_half].concat());
-        let gaps: Vec<u16> = (0..rounds.len())
-            .filter(|place| sides_swap_after(&rounds, *place))
-            .map(|place| rounds[place].number)
-            .collect();
         assert_eq!(
-            gaps,
+            gaps_after(&rounds),
             [12],
             "the one gap is where the sides swap, after round 12"
+        );
+    }
+
+    fn gaps_after(rounds: &[RoundFact]) -> Vec<u16> {
+        (0..rounds.len())
+            .filter(|place| is_a_break_after(rounds, *place))
+            .map(|place| rounds[place].number)
+            .collect()
+    }
+
+    #[test]
+    fn overtime_shows_the_end_of_regulation_and_each_half_and_end_of_overtime() {
+        let (a, b) = (Team::A, Team::B);
+        let (regulation_a, regulation_b) = ([a; 12], [b; 12]);
+        let (overtime_a, overtime_b) = ([a; 3], [b; 3]);
+        let halves = [
+            regulation_a.as_slice(),
+            &regulation_b,
+            // Overtime starts on the sides regulation ended on.
+            &overtime_b,
+            &overtime_a,
+            &overtime_a,
+            &overtime_b,
+        ];
+        let rounds = rounds_with_t(&halves.concat());
+        assert_eq!(
+            gaps_after(&rounds),
+            [12, 24, 27, 30, 33],
+            "a gap after half time, regulation, and each half of overtime, none after the last"
+        );
+        let one_overtime = rounds_with_t(&halves[..4].concat());
+        assert_eq!(
+            gaps_after(&one_overtime),
+            [12, 24, 27],
+            "a 30-round match breaks after 12, 24 and 27"
         );
     }
 }

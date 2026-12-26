@@ -115,11 +115,45 @@ pub fn import_demo(demo: &[u8], drivers: &ImportDrivers<'_>) -> Result<Imported,
 }
 
 fn bundle_is_whole(manifest: &Manifest, library: &dyn LibraryDriver) -> bool {
+    tables_are_whole(manifest, Tables::All, library)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tables {
+    All,
+    /// All but the flags, which a match that is behind does not read.
+    Facts,
+}
+
+fn tables_are_whole(manifest: &Manifest, which: Tables, library: &dyn LibraryDriver) -> bool {
     let folder = library.bundle_folder(manifest.match_id);
-    manifest.tables.iter().all(|table| {
-        let on_disk = library.file_facts(&folder.join(&table.file));
-        on_disk.is_ok_and(|file| file.bytes == table.bytes && file.digest == table.digest)
-    })
+    let flag_files = [&FINDINGS, &METRICS].map(|spec| flag_file(spec, manifest.flag_pass));
+    let checked = |file: &&String| match which {
+        Tables::All => true,
+        Tables::Facts => !flag_files.contains(file),
+    };
+    manifest
+        .tables
+        .iter()
+        .filter(|table| checked(&&table.file))
+        .all(|table| {
+            let on_disk = library.file_facts(&folder.join(&table.file));
+            on_disk.is_ok_and(|file| file.bytes == table.bytes && file.digest == table.digest)
+        })
+}
+
+/// A table that changed on the disk reads as other numbers, or fails a
+/// round at a time: it is caught when the match opens, once, for all.
+fn check_whole(
+    manifest: &Manifest,
+    which: Tables,
+    library: &dyn LibraryDriver,
+) -> Result<(), DriverError> {
+    if tables_are_whole(manifest, which, library) {
+        return Ok(());
+    }
+    let folder = library.bundle_folder(manifest.match_id);
+    Err(damaged(&folder, Damage("a table is not as it was stored")))
 }
 
 fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Failed> {
@@ -142,10 +176,21 @@ fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Fa
         (stored_demo, store, facts)
     });
     let stored_demo = stored_demo?;
-    keep_record(run, &stored_demo)?;
-    let facts = facts?;
-    let decode = laps.lap();
-    let committed = analyze_and_commit(run, &facts)?;
+    let made = keep_record(run, &stored_demo)
+        .map_err(Failed::from)
+        .and(facts)
+        .and_then(|facts| {
+            let decode = laps.lap();
+            let committed = analyze_and_commit(run, &facts)?;
+            Ok((facts, committed, decode))
+        });
+    // A demo this import stored and made no match of is not kept: the
+    // user could neither see it nor remove it, and the job that failed
+    // tries again from the user's own file.
+    if made.is_err() && !stored_demo.already_stored {
+        let _ = library.remove_demo(run.match_id);
+    }
+    let (facts, committed, decode) = made?;
     let before = BeforeAnalysis {
         demo: stored_demo,
         store,
@@ -371,10 +416,12 @@ pub fn open_match(ask: MatchAsk<'_>, drivers: StoreDrivers<'_>) -> Result<OpenMa
         let manifest = readable_manifest(match_id, drivers.library)?;
         let is_as_kept = standing(&manifest, &rule_stamps(RULES, tuning)) == Standing::Current;
         if is_as_kept {
+            check_whole(&manifest, Tables::All, drivers.library)?;
             return open_as_kept(match_id, &manifest, drivers);
         }
         // A match that is behind opens with today's flags over the facts it
         // has, until the catch-up comes to it.
+        check_whole(&manifest, Tables::Facts, drivers.library)?;
         let facts = kept_facts(match_id, &manifest, drivers)?;
         let found = run_rules(RULES, &facts, tuning);
         Ok(opened(match_id, facts, found))

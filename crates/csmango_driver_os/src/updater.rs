@@ -8,7 +8,9 @@ const UPDATE_SCRIPT: &str = "Update CsMango.ps1";
 pub fn start_updater() -> Result<(), DriverError> {
     let script = script_beside_the_app()?;
     if !script.is_file() {
-        return Err(not_started(&script, &"the file is not there"));
+        return Err(DriverError {
+            reason: Reason::UpdaterMissing,
+        });
     }
     let mut command = Command::new("powershell.exe");
     command.args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]);
