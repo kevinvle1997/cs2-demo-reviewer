@@ -286,7 +286,7 @@ impl LibraryPanel {
         let (label, left) = up_next_words(next, row);
         let result = match row.line_of(self.me(cx)) {
             Some(line) => result(row, line, cx),
-            None => style::score(row.score.team_a, row.score.team_b, cx),
+            None => match_score(row, cx),
         };
         let start = style::main_button("up-next-open", "Start review")
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
@@ -398,7 +398,7 @@ impl LibraryPanel {
 
     fn result_cells(&self, row: &MatchRow, cx: &Context<Self>) -> Vec<Div> {
         let Some(line) = row.line_of(self.me(cx)) else {
-            let score = style::score(row.score.team_a, row.score.team_b, cx);
+            let score = match_score(row, cx);
             return vec![
                 cell(RESULT_COLUMN_WIDTH).child(score),
                 cell(KD_COLUMN_WIDTH).child(dash(cx)),
@@ -741,11 +741,15 @@ fn end_chip(end: MatchEnd, cx: &App) -> Div {
         .child(letter)
 }
 
+/// The score of a match the user did not play in, or whose player is not
+/// known: winner first.
+pub(crate) fn match_score(row: &MatchRow, cx: &App) -> Div {
+    let (won, lost) = row.score_shown(None);
+    style::score(won, lost, cx)
+}
+
 pub(crate) fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
-    let (ours, theirs) = match line.team {
-        csmango_engine::Team::A => (row.score.team_a, row.score.team_b),
-        csmango_engine::Team::B => (row.score.team_b, row.score.team_a),
-    };
+    let (ours, theirs) = row.score_shown(Some(line.steam_id));
     style::row()
         .gap_2()
         .items_center()

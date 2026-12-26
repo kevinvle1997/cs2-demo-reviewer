@@ -15,7 +15,7 @@ use gpui_kit::{
 use super::{Library, Screen, Workspace};
 use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
 use crate::panels::focus::{habit_line, progress_words};
-use crate::panels::library::{added_on, result, reviewed};
+use crate::panels::library::{added_on, match_score, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -135,7 +135,7 @@ impl Workspace {
         let art = library.list.read(cx).map_art(&row.map);
         let result = match row.line_of(board.me) {
             Some(line) => result(row, line, cx),
-            None => style::score(row.score.team_a, row.score.team_b, cx),
+            None => match_score(row, cx),
         };
         let about = style::column()
             .w_full()
@@ -152,7 +152,7 @@ impl Workspace {
             )
             .child(style::note(up_next_words(next, row), cx))
             .child(self.up_next_actions(library, row.match_id, cx));
-        tile.child(map_stage(art, row, cx)).child(about)
+        tile.child(map_stage(art, row, board.me, cx)).child(about)
     }
 
     fn up_next_actions(&self, library: &Library, match_id: MatchId, cx: &Context<Self>) -> Div {
@@ -369,7 +369,7 @@ fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
             let judged = board.judged.in_match(row.match_id, line.steam_id);
             (result(row, line, cx), reviewed(judged, line.flags, cx))
         }
-        None => (style::score(row.score.team_a, row.score.team_b, cx), div()),
+        None => (match_score(row, cx), div()),
     };
     style::row()
         .flex_1()
@@ -388,7 +388,7 @@ fn tile(cx: &App) -> Div {
     style::surface(cx).flex().flex_col()
 }
 
-fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
+fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
     let map = match art {
         Some(art) => img(art)
             .size(px(MAP_SIZE))
@@ -408,10 +408,11 @@ fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
         .justify_center()
         .bg(style::stage_color())
         .child(map)
-        .child(stage_corner(row, cx))
+        .child(stage_corner(row, me, cx))
 }
 
-fn stage_corner(row: &MatchRow, cx: &App) -> Div {
+fn stage_corner(row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
+    let (ours, theirs) = row.score_shown(me);
     let chip = div()
         .px_1p5()
         .py_0p5()
@@ -437,8 +438,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
             ),
         )
         .child(
-            style::digits(format!("{} : {}", row.score.team_a, row.score.team_b), cx)
-                .text_color(style::stage_text_color()),
+            style::digits(format!("{ours} : {theirs}"), cx).text_color(style::stage_text_color()),
         )
 }
 

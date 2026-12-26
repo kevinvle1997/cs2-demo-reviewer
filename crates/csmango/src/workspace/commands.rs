@@ -459,9 +459,10 @@ fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntr
 
 fn match_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry> {
     let rows = library.list.read(cx).matches().iter();
+    let me = library.user.read(cx).settings().my_steam_id;
     rows.map(|row| {
-        let (map, score) = (map_title(&row.map), row.score);
-        let label = format!("Open {map} {} : {}", score.team_a, score.team_b);
+        let ((ours, theirs), map) = (row.score_shown(me), map_title(&row.map));
+        let label = format!("Open {map} {ours} : {theirs}");
         entry(label, AppCommand::OpenMatch(row.match_id))
     })
     .collect()
