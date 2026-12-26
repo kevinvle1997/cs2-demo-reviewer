@@ -245,6 +245,15 @@ impl Replay {
         kill_feed(self.round_events().kills, self.tick())
     }
 
+    /// What killed, as the game's buy menu names it: "USP-S", not
+    /// "usp_silencer".
+    pub fn weapon_name(&self, weapon: &str) -> String {
+        if let Some(gun) = self.guns.shown_name(weapon) {
+            return gun.to_owned();
+        }
+        not_a_gun_name(weapon)
+    }
+
     pub fn fill_roster(&self, out: &mut Vec<RosterLine>) {
         if self.missing_round().is_some() {
             out.clear();
@@ -366,4 +375,72 @@ impl Replay {
             spot_marks(spot, &out.dots, on)
         });
     }
+}
+
+struct NotAGun {
+    weapon: &'static str,
+    name: &'static str,
+}
+
+/// What kills and is no gun, as a kill names it. The weapon table holds
+/// guns alone, for the rules.
+const NOT_GUNS: &[NotAGun] = &[
+    NotAGun {
+        weapon: "hegrenade",
+        name: "HE grenade",
+    },
+    NotAGun {
+        weapon: "inferno",
+        name: "Fire",
+    },
+    NotAGun {
+        weapon: "molotov",
+        name: "Molotov",
+    },
+    NotAGun {
+        weapon: "incgrenade",
+        name: "Incendiary",
+    },
+    NotAGun {
+        weapon: "flashbang",
+        name: "Flashbang",
+    },
+    NotAGun {
+        weapon: "smokegrenade",
+        name: "Smoke",
+    },
+    NotAGun {
+        weapon: "decoy",
+        name: "Decoy",
+    },
+    NotAGun {
+        weapon: "taser",
+        name: "Zeus",
+    },
+    NotAGun {
+        weapon: "planted_c4",
+        name: "Bomb",
+    },
+    NotAGun {
+        weapon: "world",
+        name: "World",
+    },
+];
+
+/// Every knife kills as a name of its own ("knife_t", "bayonet",
+/// "knife_karambit").
+fn is_a_knife(weapon: &str) -> bool {
+    weapon.starts_with("knife") || weapon == "bayonet"
+}
+
+fn not_a_gun_name(weapon: &str) -> String {
+    let weapon = weapon.strip_prefix("weapon_").unwrap_or(weapon);
+    if is_a_knife(weapon) {
+        return "Knife".to_owned();
+    }
+    let known = NOT_GUNS.iter().find(|not_gun| not_gun.weapon == weapon);
+    known.map_or_else(
+        || weapon.replace('_', " "),
+        |not_gun| not_gun.name.to_owned(),
+    )
 }

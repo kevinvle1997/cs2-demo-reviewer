@@ -271,10 +271,11 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
             .child(player_name(replay, slot))
     };
     let killer = kill.attacker.filter(|attacker| *attacker != kill.victim);
+    let weapon = replay.weapon_name(&kill.weapon);
     let how = if kill.headshot {
-        format!("{} · HS", kill.weapon)
+        format!("{weapon} · HS")
     } else {
-        kill.weapon.clone()
+        weapon
     };
     style::row()
         .gap_2()
