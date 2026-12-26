@@ -340,6 +340,14 @@ fn keep_its_words(failed: &Failed, data_folder: &Path) {
     }
 }
 
+/// For a failure said outside the store: its line in the log, and its
+/// words in the failures file.
+pub(crate) fn note_said(failed: &Failed, data_folder: &Path) {
+    keep_its_words(failed, data_folder);
+    let problem = failed.problem.clone();
+    append_log(data_folder, &LogEvent::ProblemSaid { problem });
+}
+
 struct Store {
     data_folder: PathBuf,
     library_folder: PathBuf,

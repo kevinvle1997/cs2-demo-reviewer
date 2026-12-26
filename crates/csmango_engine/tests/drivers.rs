@@ -89,6 +89,11 @@ fn each_driver_failure_means_one_problem() {
             Reason::UpdaterNotStarted("no such file".to_owned()),
             Problem::UpdaterNotStarted,
         ),
+        (Reason::UpdaterMissing, Problem::UpdaterMissing),
+        (
+            Reason::FileNotOpened("no xdg-open".to_owned()),
+            Problem::FileNotOpened,
+        ),
         (
             Reason::Unclaimed("parser said no".to_owned()),
             Problem::Unexpected,

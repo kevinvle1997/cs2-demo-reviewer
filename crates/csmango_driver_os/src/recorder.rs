@@ -593,8 +593,7 @@ pub fn show_file(file: &Path) -> Result<(), DriverError> {
     };
     let mut command = Command::new(opener);
     command.arg(file);
-    command
-        .spawn()
-        .map(|_| ())
-        .map_err(|error| failed("opening a clip", &error))
+    command.spawn().map(|_| ()).map_err(|error| DriverError {
+        reason: Reason::FileNotOpened(format!("starting {opener}: {error}")),
+    })
 }
