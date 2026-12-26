@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use strum::EnumIter;
 
+use crate::packed::Archive;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, EnumIter)]
 #[serde(tag = "key", rename_all = "snake_case")]
 pub enum Problem {
@@ -63,6 +65,9 @@ pub enum Problem {
         file: UserFile,
     },
     StoredMatchBeingRemade,
+    DemoInArchive {
+        archive: Archive,
+    },
 }
 
 /// One of the user's files other than the settings, by what the user calls
@@ -116,7 +121,7 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         }
         Problem::WorkerOfAnotherBuild | Problem::DownloadNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryFull | Problem::LibraryNotAllowed => FailureClass::NeedsUser,
-        Problem::LibraryNotAFolder => FailureClass::NeedsUser,
+        Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
         Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,

@@ -22,13 +22,22 @@ struct SystemFolders {
 }
 
 impl FolderDriver for SystemFolders {
+    /// The files in the folder and in its subfolders one level down, as a
+    /// user who sorts demos into a folder per event or week keeps them. A
+    /// link is followed to what it names.
     fn files_in(&self, folder: &Path) -> Result<Vec<FileSeen>, DriverError> {
-        let listed: io::Result<Vec<Option<FileSeen>>> =
-            fs::read_dir(folder).and_then(|entries| entries.map(|entry| seen(&entry?)).collect());
-        let listed = listed.map_err(|error| DriverError {
+        let entries = listed(folder).map_err(|error| DriverError {
             reason: Reason::LibraryReadFailed(format!("listing {}: {error}", folder.display())),
         })?;
-        Ok(listed.into_iter().flatten().collect())
+        let mut files = Vec::new();
+        for entry in entries {
+            match entry {
+                Entry::File(file) => files.push(file),
+                // A subfolder that cannot be listed leaves the rest watched.
+                Entry::Folder(sub) => files.extend(files_of(listed(&sub).unwrap_or_default())),
+            }
+        }
+        Ok(files)
     }
 
     fn game_replays(&self) -> Option<PathBuf> {
@@ -46,8 +55,33 @@ impl FolderDriver for SystemFolders {
     }
 }
 
-fn seen(entry: &fs::DirEntry) -> io::Result<Option<FileSeen>> {
-    let facts = entry.metadata()?;
+enum Entry {
+    File(FileSeen),
+    Folder(PathBuf),
+}
+
+fn files_of(entries: Vec<Entry>) -> impl Iterator<Item = FileSeen> {
+    entries.into_iter().filter_map(|entry| match entry {
+        Entry::File(file) => Some(file),
+        Entry::Folder(_) => None,
+    })
+}
+
+fn listed(folder: &Path) -> io::Result<Vec<Entry>> {
+    let entries = fs::read_dir(folder)?;
+    let seen: io::Result<Vec<Option<Entry>>> = entries.map(|entry| seen(&entry?)).collect();
+    Ok(seen?.into_iter().flatten().collect())
+}
+
+fn seen(entry: &fs::DirEntry) -> io::Result<Option<Entry>> {
+    // `fs::metadata` follows a link, where the entry's own does not. A link
+    // that names nothing is passed over.
+    let Ok(facts) = fs::metadata(entry.path()) else {
+        return Ok(None);
+    };
+    if facts.is_dir() {
+        return Ok(Some(Entry::Folder(entry.path())));
+    }
     if !facts.is_file() {
         return Ok(None);
     }
@@ -56,9 +90,9 @@ fn seen(entry: &fs::DirEntry) -> io::Result<Option<FileSeen>> {
         .modified()?
         .duration_since(UNIX_EPOCH)
         .unwrap_or(Duration::ZERO);
-    Ok(Some(FileSeen {
+    Ok(Some(Entry::File(FileSeen {
         path: entry.path(),
         size: facts.len(),
         changed_ms: u64::try_from(changed.as_millis()).unwrap_or(u64::MAX),
-    }))
+    })))
 }

@@ -6,7 +6,7 @@ use crate::driver::{DemoDriver, DriverError, Failed, LibraryDriver, MachineDrive
 use crate::facts::MatchFacts;
 use crate::machine::MachineFacts;
 use crate::match_facts::match_facts;
-use crate::packed::{DemoPacking, packing_of};
+use crate::packed::{DemoPacking, archive_of, packing_of};
 use crate::problem::Problem;
 use crate::resources::{ResourcePlan, plan_resources};
 use crate::types::Bytes;
@@ -23,6 +23,9 @@ pub fn check_demo_size(size: Bytes) -> Result<(), Problem> {
 }
 
 pub fn unpacked_demo(file: Vec<u8>, library: &dyn LibraryDriver) -> Result<Vec<u8>, Failed> {
+    if let Some(archive) = archive_of(&file) {
+        return Err(Problem::DemoInArchive { archive }.into());
+    }
     if packing_of(&file) == DemoPacking::Plain {
         return Ok(file);
     }

@@ -213,6 +213,32 @@ fn a_watched_folder_that_cannot_be_listed_is_named_and_the_others_are_still_look
 }
 
 #[test]
+fn archives_in_a_watched_folder_are_not_taken_but_are_counted_aloud() {
+    let index = MemoryIndex::default();
+    let folders = Folders(vec![(
+        PathBuf::from("replays"),
+        vec![found("replays/hltv.zip", 10), found("replays/ESEA.RAR", 10)],
+    )]);
+    let controller = WatchController {
+        folders: &folders,
+        index: &index,
+    };
+    let watched = [PathBuf::from("replays")];
+    let first = controller.look(&watched, &[]).expect("the index is read");
+    let second = controller
+        .look(&watched, &first.value.listed)
+        .expect("the index is read");
+    assert!(second.value.queued.is_empty(), "an archive is not imported");
+    assert_eq!(
+        second.sentences,
+        [
+            "Archives in watched folders aren't opened (2 now). Unpack the .dem from one to import it."
+        ],
+        "but the user is told they are there"
+    );
+}
+
+#[test]
 fn a_found_job_waits_while_cs2_runs_and_one_the_user_dropped_does_not() {
     let index = MemoryIndex::default();
     let found_one = JobRow {
