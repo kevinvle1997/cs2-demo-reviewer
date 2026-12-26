@@ -7,8 +7,8 @@ use common::{NOT_A_DEMO, VALVE_FIXTURE, scratch_folder};
 use csmango_driver_library::open_library;
 use csmango_driver_os::{KeptOutput, open_worker_driver};
 use csmango_engine::{
-    ImportStage, JobId, JobOrigin, JobRow, JobState, Problem, Reason, Supervision, WorkerPlaces,
-    import_arguments, supervise, supervised,
+    ImportStage, JobId, JobOrigin, JobRow, JobState, Problem, Reason, Supervision, WorkerEvent,
+    WorkerPlaces, import_arguments, supervise, supervised,
 };
 
 const WORKER: &str = env!("CARGO_BIN_EXE_csmango_worker");
@@ -145,6 +145,34 @@ fn what_the_worker_says_of_a_failed_job_is_kept_its_log_line_in_the_log_and_its_
     assert!(
         !log.contains(demo.as_ref()),
         "the file's name stays out of the log, got: {log}"
+    );
+}
+
+#[test]
+fn a_worker_that_crashes_leaves_what_it_said_and_the_calls_that_led_to_the_crash() {
+    let folder = scratch_folder("supervised_crash");
+    let kept = KeptOutput {
+        log: folder.join("csmango.log"),
+        failures: folder.join("failures.txt"),
+    };
+    let mut worker = open_worker_driver(WORKER.as_ref(), Some(&kept))
+        .start(&["crash".into()])
+        .expect("the worker starts");
+    let started = Instant::now();
+    while worker.next_event(Duration::from_millis(100)) != WorkerEvent::Exited {
+        assert!(
+            started.elapsed() < Duration::from_secs(60),
+            "a worker that crashes ends by itself"
+        );
+    }
+    let words = read_once_written(&kept.failures);
+    assert!(
+        words.contains("csmango_worker was asked to crash"),
+        "what the crash said is kept, got: {words}"
+    );
+    assert!(
+        words.contains("csmango_worker::"),
+        "and so are the calls that led to it, by name, got: {words}"
     );
 }
 

@@ -101,6 +101,10 @@ mod tests {
             words.contains("panics.rs") && words.contains("the words of this test's panic"),
             "where it panicked and what it said are kept, got: {words}"
         );
+        assert!(
+            words.contains("csmango::panics::"),
+            "and so are the calls that led to it, by name, got: {words}"
+        );
         let log = read_log(&data_folder);
         assert!(
             log.contains("\"event\":\"panicked\",\"thread\":\"job\""),

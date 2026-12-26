@@ -102,9 +102,30 @@ jobs:
         run: |
           mkdir csmango-windows-x64
           cp target/release/csmango.exe target/release/csmango_worker.exe csmango-windows-x64/
+          # With its .pdb beside it, a program that crashes names the calls that led there.
+          cp target/release/csmango.pdb target/release/csmango_worker.pdb csmango-windows-x64/
           cp packaging/windows/* csmango-windows-x64/
           # What the update script compares against the newest build on GitHub.
           echo "$GITHUB_SHA" > csmango-windows-x64/build.txt
+          # What an update downloads, file by file.
+          ls -l csmango-windows-x64
+      # The .pdb files are shipped for one thing, so it is tried where they
+      # are shipped: the gathered worker is crashed from another folder and
+      # has to name its own code and a line of it. A copy with no .pdb
+      # beside it has to name nothing. If it did, the names would come from
+      # the build folder, and this step would say nothing about a user's PC.
+      - name: Crash the gathered worker and read what it leaves
+        run: |
+          crash() { RUST_BACKTRACE=1 "$1/csmango_worker.exe" crash 2>&1 || true; }
+          crash csmango-windows-x64 | tee "$RUNNER_TEMP/named.txt"
+          grep -A 1 'csmango_worker::' "$RUNNER_TEMP/named.txt" | grep -E '\.rs:[0-9]+'
+          mkdir "$RUNNER_TEMP/no-pdb"
+          cp csmango-windows-x64/csmango_worker.exe "$RUNNER_TEMP/no-pdb/"
+          crash "$RUNNER_TEMP/no-pdb" | tee "$RUNNER_TEMP/unnamed.txt"
+          if grep -q 'csmango_worker::' "$RUNNER_TEMP/unnamed.txt"; then
+            echo "The worker named its code with no .pdb beside it."
+            exit 1
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: csmango-windows-x64

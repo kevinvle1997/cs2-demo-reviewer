@@ -56,6 +56,8 @@ impl WorkerDriver for WorkerProgram {
         };
         command
             .args(arguments)
+            // A worker that panics then prints the calls that led there, not only where it ended.
+            .env("RUST_BACKTRACE", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(logged);
