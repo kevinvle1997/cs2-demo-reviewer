@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use csmango_driver_os::{
     HelperEnd, HelperSaid, helper_end, open_folder_driver, open_steam_match_driver, steam_id_in,
 };
-use csmango_engine::{DriverError, MatchCode, Reason, SteamId};
+use csmango_engine::{DriverError, Reason, SteamId};
 
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("csmango-steam-{name}-{}", std::process::id()));
@@ -107,7 +107,7 @@ fn the_helper_runs_in_its_folder_and_its_answer_is_read_back() {
         "the last eight are asked with no code"
     );
     let one = steam
-        .one_match(MatchCode {
+        .one_match(csmango_engine::MatchCode {
             match_id: 1,
             outcome_id: 2,
             token: 3,
