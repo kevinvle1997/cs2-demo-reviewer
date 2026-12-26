@@ -1,6 +1,6 @@
 counter_strafe v1 at 0.34,0.5 | shot_while_moving=4 accurate_speed_shots=126/264 | dd8e245378b6c0c9
 crosshair_far v1 at 45 | crosshair_far=19 | 18acc26b165555ba
-decode v1 | players=10 rounds=13 kills=78 ticks=13 shots=393 damages=209 blinds=17 grenades=63 grenade_path_points=6723 bomb_events=28 purchases=298 names=47 | 25a81746177b7ecb
+decode v2 | players=10 rounds=13 kills=78 ticks=13 shots=393 damages=209 blinds=17 grenades=63 grenade_path_points=6723 bomb_events=28 purchases=298 names=47 | 25a81746177b7ecb
 died_flashed v1 at 0.5 | died_flashed=4 | 6e726399a9634948
 model v1 at 80,0.75 | deaths=78 grenades=40 shots=264 fights=75 peeks=15 | 4aa6eddc0bf3d4eb
 no_effect_utility v1 at 1.1,1 | flash_no_effect=5 he_no_effect=11 | 9b3842ca9a1533d7

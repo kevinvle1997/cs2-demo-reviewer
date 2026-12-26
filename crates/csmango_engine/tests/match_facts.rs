@@ -276,24 +276,56 @@ fn a_position_outside_any_map_fails_the_gate() {
     );
 }
 
-#[test]
-fn six_players_on_one_team_fail_the_gate() {
-    let mut demo = two_round_demo();
-    for steam_id in 10..=13_u64 {
-        demo.samples.tick.push(Tick(220));
-        demo.samples.steam_id.push(SteamId(steam_id));
-        demo.samples.x.push(0.0);
-        demo.samples.y.push(0.0);
-        demo.samples.z.push(0.0);
-        demo.samples.yaw.push(0.0);
-        demo.samples.health.push(100);
-        demo.samples.alive.push(true);
-        demo.samples.presence.push(Presence::T);
+/// The two-round demo with more players on T, each there over the ticks
+/// given beside them.
+fn with_more_on_t(demo: &mut DecodedDemo, more: &[(u64, std::ops::RangeInclusive<i32>)]) {
+    demo.samples = TickSamples::default();
+    for tick in 1..=220 {
+        for steam_id in 1..=4 {
+            demo.samples.push(&sample_at(tick, steam_id));
+        }
+        let there = more.iter().filter(|(_, ticks)| ticks.contains(&tick));
+        for (steam_id, _) in there {
+            demo.samples.push(&TickSample {
+                tick: Tick(tick),
+                steam_id: *steam_id,
+                position: [0.0, 0.0, 0.0],
+                health: 100,
+                alive: true,
+                presence: Presence::T,
+                ..TickSample::default()
+            });
+        }
     }
+}
+
+#[test]
+fn six_players_on_one_side_when_a_round_goes_live_fail_the_gate() {
+    let mut demo = two_round_demo();
+    let four_more = [10, 11, 12, 13].map(|steam_id| (steam_id, 1..=220));
+    with_more_on_t(&mut demo, &four_more);
     let said = "the gate's check failed: RosterDoesNotFit".to_owned();
     assert_eq!(
         facts_of(demo),
         Err(Failed::said(Problem::DemoFailedChecks, said)),
         "two starters and four more on T is six, and the failed check is kept beside the job"
+    );
+}
+
+#[test]
+fn a_substitute_is_a_sixth_account_on_a_team_and_plays_on() {
+    let mut demo = two_round_demo();
+    // Steam ID 13 takes over from 12 between the rounds: six accounts on
+    // team A, and never more than five of them in a round.
+    let with_a_substitute = [(10, 1..=220), (11, 1..=220), (12, 1..=149), (13, 150..=220)];
+    with_more_on_t(&mut demo, &with_a_substitute);
+    let facts = facts_of(demo).expect("a team that sends in a substitute is sound");
+    let team_a = facts.players.iter().filter(|player| player.team == Team::A);
+    assert_eq!(team_a.count(), 6, "the substitute is kept as a player");
+    let lineup_of = |round: usize| facts.rounds[round].lineup.count_ones();
+    assert_eq!(
+        (lineup_of(0), lineup_of(1)),
+        (7, 7),
+        "five on T and two on CT play each round"
     );
 }
