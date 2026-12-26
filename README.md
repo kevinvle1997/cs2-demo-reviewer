@@ -10,8 +10,10 @@ It runs locally, targets Windows first, and is written in Rust on
 ## What it does
 
 - **Import**: drop `.dem` files on the window, or let it watch CS2's replays
-  folder. Each demo is parsed once and stored compressed, with every tick, so
-  a match opens without parsing it again.
+  folder, or switch on **Settings > Premier** and it downloads your new
+  Premier and Competitive demos from Valve by itself. Each demo is parsed
+  once and stored compressed, with every tick, so a match opens without
+  parsing it again.
 - **Review**: a fixed list of rules flags untraded deaths, team flashes,
   wasted utility, whiffed duels, spray drift and more. Each flag
   shows what was measured, and you mark it right or wrong. Your jiggle
@@ -94,5 +96,7 @@ was built.
 ## Licence
 
 [MIT](LICENSE). The vendored demoparser2 and the Phosphor icons in
-`crates/csmango/icons` keep their own MIT licences. CsMango isn't made by or
+`crates/csmango/icons` keep their own MIT licences, and so does
+[boiler-writter](https://github.com/akiver/boiler-writter), the Steam helper
+that Settings > Premier downloads. CsMango isn't made by or
 affiliated with Valve.

@@ -24,7 +24,7 @@ const PREMIER_FOLDER: &str = "downloads/premier";
 /// The helper asks through Steam, and with CS2 open the two would share
 /// one connection to the game coordinator.
 const PREMIER_NEEDS: [Need; 2] = [Need::GameClosed, Need::SteamOpen];
-const SET_UP_DONE: &str = "The Steam helper is ready.";
+const SET_UP_DONE: &str = "Steam helper downloaded. No look yet.";
 const WAITS_FOR_GAME: &str = "Looks once CS2 is closed.";
 const WAITS_FOR_STEAM: &str = "Looks once Steam is open.";
 
