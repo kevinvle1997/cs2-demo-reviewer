@@ -277,6 +277,28 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn esc_leaves_a_text_box_and_the_screen_keys_work_again(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(1, 1), cx);
+    app.press("6", cx);
+    app.in_window(cx, click_text_box(0));
+    app.press("7", cx);
+    assert!(app.screen(cx) == Screen::Notes, "7 is typed into the note");
+    app.press("escape", cx);
+    app.press("7", cx);
+    assert!(
+        app.screen(cx) == Screen::Focus,
+        "after Esc left the note box, 7 goes to Focus"
+    );
+    app.press("6", cx);
+    assert_eq!(
+        app.in_window(cx, text_in_box(0)).as_deref(),
+        Some("7"),
+        "only the 7 typed before Esc is in the box"
+    );
+}
+
+#[gpui_kit::test]
 fn a_second_match_replaces_the_first_in_the_cached_flag_list(cx: &mut TestAppContext) {
     let app = open_the_window(cx);
     // Seven flags: the list shows five and offers the rest.

@@ -104,11 +104,21 @@ impl Workspace {
         if self.library().is_none() {
             return;
         }
+        if run.0 == AppCommand::Close && holds_a_text_box(window) {
+            return self.leave_the_text_box(window, cx);
+        }
         // The key is text to a text box, or a letter over a menu: theirs.
         if typed_keys_are_taken(window) && !works_anywhere(run.0) {
             return cx.propagate();
         }
         self.run(run.0, window, cx);
+    }
+
+    /// The text box has had its Esc and let it go on: leaving the box is
+    /// what is left of it, so the screen's keys work again.
+    fn leave_the_text_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        cx.notify();
     }
 
     pub(super) fn run(&mut self, what: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
@@ -396,7 +406,8 @@ impl Workspace {
 
 /// The Kit's own names for its text box and its menu, on the path from
 /// the window to whatever holds the keyboard.
-const TAKES_TYPED_KEYS: [&str; 2] = ["Input", "PopupMenu"];
+const TEXT_BOX: &str = "Input";
+const TAKES_TYPED_KEYS: [&str; 2] = [TEXT_BOX, "PopupMenu"];
 
 /// Asked when a key arrives, of the tree the key is sent through, so it
 /// holds for every text box and menu there is and for the first key after
@@ -406,6 +417,11 @@ fn typed_keys_are_taken(window: &Window) -> bool {
     holding
         .iter()
         .any(|context| TAKES_TYPED_KEYS.iter().any(|taker| context.contains(taker)))
+}
+
+fn holds_a_text_box(window: &Window) -> bool {
+    let holding = window.context_stack();
+    holding.iter().any(|context| context.contains(TEXT_BOX))
 }
 
 fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {
