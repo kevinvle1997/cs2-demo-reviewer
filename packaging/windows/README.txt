@@ -155,6 +155,13 @@ csmango_worker.exe
     and stops it if it hangs, so keep it in the same folder as
     csmango.exe.
 
+csmango.pdb, csmango_worker.pdb
+    What a crash report needs to say which code led to the crash. Each
+    goes with the program of the same name and the same build, in the
+    same folder. Without them CsMango runs as before, and a crash is
+    still written to logs\failures.txt, but only with the place where
+    it ended.
+
 What the app writes, all under %LOCALAPPDATA%\CsMango:
     library\              stored demos and their tables, from the import
     index.sqlite          the list of matches and imports. If it is deleted,

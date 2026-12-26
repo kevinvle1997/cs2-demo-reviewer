@@ -25,6 +25,7 @@ Usage: csmango_worker parse <demo> [<demo> ...]
        csmango_worker import [--lines] [--library <folder>] [--settings <file>] <demo> [<demo> ...]
        csmango_worker catch-up [--lines] [--library <folder>] [--settings <file>] <match> [<match> ...]
        csmango_worker for-build <build> import|catch-up ...
+       csmango_worker crash
 
 parse   prints each demo's map, game build, rounds, players and timings.
 import  stores each demo and its tables in the library, reads them back,
@@ -40,7 +41,10 @@ catch-up  brings stored matches, named by their match IDs, up to this
         tables, or the stored demo is decoded again when this build would
         decode it differently. It takes the same flags as import.
 for-build  is how CsMango itself starts the worker. A worker of another
-        build than the one named does nothing and says so in one line.";
+        build than the one named does nothing and says so in one line.
+crash   ends in a crash on purpose, as a bug in the worker would. It is
+        there to show what a crash leaves behind: with csmango_worker.pdb
+        beside the worker on Windows, the code that led to it by name.";
 
 /// What tells this build from another, worked out as the app works out
 /// its own: the commit CI hands the compiler, or the package version.
@@ -94,8 +98,15 @@ fn run_command(arguments: &[String], console: &mut Console<'_>) -> io::Result<Ex
         "parse" => parse_command(rest, console),
         "import" => import_command(rest, console),
         "catch-up" => catch_up_command(rest, console),
+        "crash" => crash_on_purpose(),
         _ => usage(console),
     }
+}
+
+/// A crash nothing else can cause on request. The build and the tests
+/// run it to read what a crash leaves behind.
+fn crash_on_purpose() -> ! {
+    panic!("csmango_worker was asked to crash");
 }
 
 fn usage(console: &mut Console<'_>) -> io::Result<ExitCode> {
