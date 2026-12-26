@@ -5,9 +5,9 @@ mod common;
 
 use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, Metric, MetricKind, OpenMatch,
-    PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, TICKS_PER_SECOND, Tick, Verdict,
-    change_kept, read_kept, words_in,
+    FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, MatchId, Metric, MetricKind,
+    OpenMatch, PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, TICKS_PER_SECOND, Tick,
+    Verdict, change_kept, read_kept, words_in,
 };
 use csmango_feature_review::{
     EvidenceTile, MetricLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge,
@@ -189,9 +189,16 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     let next_run = read_kept::<Judgments>(&kept).expect("the judgments read");
     assert_eq!(next_run, judged, "the next run reads the same");
     assert_eq!(
-        judged_line(&next_run),
+        judged_line(&next_run, &open, &[0]),
         "1 my mistake, 0 not on me",
         "the count for under the queue"
+    );
+    let mut another_match = open.clone();
+    another_match.match_id = MatchId([9; 32]);
+    assert_eq!(
+        judged_line(&next_run, &another_match, &[0]),
+        "0 my mistake, 0 not on me",
+        "a verdict given in another match is not counted in this one"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
     let judged = change_kept(&kept, |judgments| judge(judgments, &taken_back))

@@ -17,6 +17,10 @@ impl Moment {
     fn is(&self, match_id: MatchId, tick: Tick) -> bool {
         self.match_id == match_id && self.tick == tick
     }
+
+    fn is_note(&self, of: &NoteAt) -> bool {
+        self.is(of.match_id, of.tick) && self.note == of.note
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,10 +33,20 @@ impl Kept for Notes {
     const FILE: UserFile = UserFile::Notes;
 }
 
+/// One note as it is listed: a moment can hold several, so its words
+/// tell them apart.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteAt {
+    pub match_id: MatchId,
+    pub tick: Tick,
+    pub note: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NoteChange {
     Mark(Moment),
-    Remove { match_id: MatchId, tick: Tick },
+    Rewrite { was: NoteAt, note: String },
+    Remove(NoteAt),
 }
 
 impl Notes {
@@ -49,21 +63,43 @@ impl Notes {
     pub fn change(&mut self, change: NoteChange) {
         match change {
             NoteChange::Mark(moment) => self.mark(moment),
-            NoteChange::Remove { match_id, tick } => {
-                self.moments.retain(|kept| !kept.is(match_id, tick));
+            NoteChange::Rewrite { was, note } => self.rewrite(&was, note),
+            NoteChange::Remove(note) => {
+                let place = self.moments.iter().position(|kept| kept.is_note(&note));
+                if let Some(place) = place {
+                    self.moments.remove(place);
+                }
             }
         }
     }
 
+    /// A bare mark where there is one already changes nothing, words fill
+    /// a bare mark, and words where there are words already are a second
+    /// note: they never write over the first.
     fn mark(&mut self, moment: Moment) {
-        let place = self
-            .moments
-            .iter_mut()
-            .find(|kept| kept.is(moment.match_id, moment.tick));
-        match place {
-            Some(kept) if moment.note.trim().is_empty() => kept.round = moment.round,
-            Some(kept) => *kept = moment,
+        let at = |kept: &&mut Moment| kept.is(moment.match_id, moment.tick);
+        let is_bare = moment.note.trim().is_empty();
+        let mut here = self.moments.iter_mut().filter(at);
+        if is_bare {
+            if let Some(kept) = here.next() {
+                kept.round = moment.round;
+                return;
+            }
+            return self.moments.push(moment);
+        }
+        let kept: Vec<&mut Moment> = here.collect();
+        if kept.iter().any(|kept| kept.note == moment.note) {
+            return;
+        }
+        match kept.into_iter().find(|kept| kept.note.is_empty()) {
+            Some(bare) => *bare = moment,
             None => self.moments.push(moment),
+        }
+    }
+
+    fn rewrite(&mut self, was: &NoteAt, note: String) {
+        if let Some(kept) = self.moments.iter_mut().find(|kept| kept.is_note(was)) {
+            kept.note = note.trim().to_owned();
         }
     }
 }

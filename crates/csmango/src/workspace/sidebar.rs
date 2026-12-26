@@ -229,6 +229,7 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> Option<SidebarGroup<SidebarMenu>> {
         let open = library.open_match_id(cx);
+        let me = library.user.read(cx).settings().my_steam_id;
         let rows: Vec<_> = library
             .list
             .read(cx)
@@ -238,14 +239,14 @@ impl Workspace {
             .take(RECENT_MATCHES)
             .map(|row| {
                 let (store, match_id) = (library.store.clone(), row.match_id);
-                let (won, lost, day) = (row.score.team_a, row.score.team_b, played_on(row));
+                let ((ours, theirs), day) = (row.score_shown(me), played_on(row));
                 SidebarMenuItem::new(map_title(&row.map))
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .suffix(move |_, cx| {
                         style::row()
                             .gap_2()
                             .items_center()
-                            .child(style::score(won, lost, cx).text_size(style::CAPTION))
+                            .child(style::score(ours, theirs, cx).text_size(style::CAPTION))
                             .child(style::note(day.clone(), cx).text_size(style::CAPTION))
                     })
             })

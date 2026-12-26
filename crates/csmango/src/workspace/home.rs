@@ -3,7 +3,8 @@ use std::sync::Arc;
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
     SteamId, UpNext, Verdict, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
-    map_title, mistakes_by_kind, my_record, recurring_habits, up_next, usual_rate, words_in,
+    last_matches_text, map_title, mistakes_by_kind, my_record, recurring_habits, up_next,
+    usual_rate, words_in,
 };
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
@@ -15,13 +16,13 @@ use gpui_kit::{
 use super::{Library, Screen, Workspace};
 use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
 use crate::panels::focus::{habit_line, progress_words};
-use crate::panels::library::{played_on, result, reviewed};
+use crate::panels::library::{match_score, played_on, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
 const PAGE_WIDTH: f32 = 1240.0;
 const RECENT_MATCHES: usize = 20;
-const LISTED_MATCHES: usize = 5;
+pub(super) const LISTED_MATCHES: usize = 5;
 const KINDS_SHOWN: usize = 6;
 const HABITS_SHOWN: usize = 3;
 const STAGE_HEIGHT: f32 = 300.0;
@@ -135,7 +136,7 @@ impl Workspace {
         let art = library.list.read(cx).map_art(&row.map);
         let result = match row.line_of(board.me) {
             Some(line) => result(row, line, cx),
-            None => style::score(row.score.team_a, row.score.team_b, cx),
+            None => match_score(row, cx),
         };
         let about = style::column()
             .w_full()
@@ -152,7 +153,7 @@ impl Workspace {
             )
             .child(style::note(up_next_words(next, row), cx))
             .child(self.up_next_actions(library, row.match_id, cx));
-        tile.child(map_stage(art, row, cx)).child(about)
+        tile.child(map_stage(art, row, board.me, cx)).child(about)
     }
 
     fn up_next_actions(&self, library: &Library, match_id: MatchId, cx: &Context<Self>) -> Div {
@@ -264,10 +265,7 @@ impl Workspace {
                         .justify_between()
                         .items_center()
                         .child(style::group_label("Your habits", cx))
-                        .child(
-                            style::note(format!("last {} matches", board.rates.len()), cx)
-                                .text_size(style::CAPTION),
-                        ),
+                        .children(over_last_matches(board, cx)),
                 )
                 .children(rows),
         )
@@ -282,7 +280,13 @@ impl Workspace {
             .map(|(place, row)| {
                 let store = library.store.clone();
                 let match_id = row.match_id;
-                recent_row(place, row, cx)
+                let row_line = recent_row(place, row, cx);
+                let row_line = if self.home_row == Some(place) {
+                    row_line.bg(style::tint_color(cx))
+                } else {
+                    row_line
+                };
+                row_line
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .child(how_it_went(row, board, cx))
             });
@@ -316,13 +320,19 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
     let times = if count == 1 { "time" } else { "times" };
     style::note(
         format!(
-            "{}: your mistake {count} {times} in your last {} matches.",
+            "{}: your mistake {count} {times} in your {}.",
             flag_title(flag, &board.words),
-            board.rates.len()
+            last_matches_text(board.rates.len())
         ),
         cx,
     )
     .text_size(style::CAPTION)
+}
+
+/// How many of the user's matches a tile counts over, once there are any.
+fn over_last_matches(board: &Board<'_>, cx: &App) -> Option<Div> {
+    let counted = board.rates.len();
+    (counted > 0).then(|| style::note(last_matches_text(counted), cx).text_size(style::CAPTION))
 }
 
 fn tile_row() -> Div {
@@ -369,7 +379,7 @@ fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
             let judged = board.judged.in_match(row.match_id, line.steam_id);
             (result(row, line, cx), reviewed(judged, line.flags, cx))
         }
-        None => (style::score(row.score.team_a, row.score.team_b, cx), div()),
+        None => (match_score(row, cx), div()),
     };
     style::row()
         .flex_1()
@@ -388,7 +398,7 @@ fn tile(cx: &App) -> Div {
     style::surface(cx).flex().flex_col()
 }
 
-fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
+fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
     let map = match art {
         Some(art) => img(art)
             .size(px(MAP_SIZE))
@@ -408,10 +418,11 @@ fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
         .justify_center()
         .bg(style::stage_color())
         .child(map)
-        .child(stage_corner(row, cx))
+        .child(stage_corner(row, me, cx))
 }
 
-fn stage_corner(row: &MatchRow, cx: &App) -> Div {
+fn stage_corner(row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
+    let (ours, theirs) = row.score_shown(me);
     let chip = div()
         .px_1p5()
         .py_0p5()
@@ -437,8 +448,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
             ),
         )
         .child(
-            style::digits(format!("{} : {}", row.score.team_a, row.score.team_b), cx)
-                .text_color(style::stage_text_color()),
+            style::digits(format!("{ours} : {theirs}"), cx).text_color(style::stage_text_color()),
         )
 }
 
@@ -624,10 +634,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
         .justify_between()
         .items_center()
         .child(style::group_label("Your mistakes, by kind", cx))
-        .child(
-            style::note(format!("last {} matches", board.rates.len()), cx)
-                .text_size(style::CAPTION),
-        );
+        .children(over_last_matches(board, cx));
     let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
         let mine = AppCommand::Review(ReviewCommand::Judge(Verdict::Right));
         let marked = with_key("My mistake", key_on(Screen::Review, mine));

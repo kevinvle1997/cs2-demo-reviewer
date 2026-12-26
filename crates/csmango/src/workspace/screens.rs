@@ -271,6 +271,7 @@ impl Workspace {
             .size_full()
             .items_center()
             .pt(OVERLAY_TOP)
+            .pb(OVERLAY_TOP)
             .bg(style::overlay_color(cx))
             .occlude()
             .on_mouse_down(
@@ -398,8 +399,8 @@ mod tests {
         assert_eq!(hinted(Screen::Deaths), with_n_and_p);
         assert_eq!(
             hinted(Screen::Peeks),
-            ["J next", "K back", "Space play", "? all keys"],
-            "N and P do nothing on Peeks: its list steps with the keys of any list"
+            with_n_and_p,
+            "Peeks steps with N and P, as the lists one click away do"
         );
         assert_eq!(
             hinted(Screen::Notes),

@@ -3,8 +3,9 @@
 //! say, and reads what the window asked for.
 
 use csmango_engine::{
-    ClipLength, GameBuild, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes, Score, Settings,
-    SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, WatchChange,
+    ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes,
+    Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
+    WatchChange,
 };
 use csmango_feature_replay::OpenMatchController;
 use gpui_kit::base::Root;
@@ -280,6 +281,63 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn esc_leaves_a_text_box_and_the_screen_keys_work_again(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(1, 1), cx);
+    app.press("6", cx);
+    app.in_window(cx, click_text_box(0));
+    app.press("7", cx);
+    assert!(app.screen(cx) == Screen::Notes, "7 is typed into the note");
+    app.press("escape", cx);
+    app.press("7", cx);
+    assert!(
+        app.screen(cx) == Screen::Focus,
+        "after Esc left the note box, 7 goes to Focus"
+    );
+    app.press("6", cx);
+    assert_eq!(
+        app.in_window(cx, text_in_box(0)).as_deref(),
+        Some("7"),
+        "only the 7 typed before Esc is in the box"
+    );
+}
+
+#[gpui_kit::test]
+fn j_and_k_step_through_homes_newest_matches_and_enter_opens_the_one_reached(
+    cx: &mut TestAppContext,
+) {
+    let app = open_the_window(cx);
+    app.tell(eight_matches(), cx);
+    assert!(app.screen(cx) == Screen::Home, "the app opens on Home");
+    for key in ["j", "down", "j", "k"] {
+        app.press(key, cx);
+    }
+    let _asked_so_far = app.store.asked();
+    app.press("enter", cx);
+    let second = cx.update(|cx| {
+        let workspace = app.workspace.read(cx);
+        let library = workspace.library().expect("the window shows the library");
+        library.list.read(cx).matches()[1].match_id
+    });
+    let opened: Vec<MatchId> = app
+        .store
+        .asked()
+        .into_iter()
+        .filter_map(|ask| {
+            let StoreRequest::OpenMatch(match_id) = ask else {
+                return None;
+            };
+            Some(match_id)
+        })
+        .collect();
+    assert_eq!(
+        opened,
+        [second],
+        "three rows down and one up, Enter opens the second newest match"
+    );
+}
+
+#[gpui_kit::test]
 fn a_second_match_replaces_the_first_in_the_cached_flag_list(cx: &mut TestAppContext) {
     let app = open_the_window(cx);
     // Seven flags: the list shows five and offers the rest.
@@ -451,6 +509,65 @@ fn verdicts_asked(app: &Opened) -> usize {
     verdicts.count()
 }
 
+/// Does what the store would with the verdicts asked since the last look,
+/// tells the window, and says what each asked for.
+fn judge_as_the_store(
+    app: &Opened,
+    judgments: &mut Judgments,
+    cx: &mut TestAppContext,
+) -> Vec<Option<Verdict>> {
+    let mut said = Vec::new();
+    for ask in app.store.asked() {
+        if let StoreRequest::Judge(request) = ask {
+            csmango_feature_review::judge(judgments, &request);
+            said.push(request.verdict);
+        }
+    }
+    app.tell(StoreEvent::Judgments(judgments.clone()), cx);
+    said
+}
+
+#[gpui_kit::test]
+fn undo_gives_back_the_verdict_a_change_replaced(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(7, 1), cx);
+    let mut judgments = Judgments::default();
+    app.press("n", cx);
+    app.press("r", cx);
+    judge_as_the_store(&app, &mut judgments, cx);
+    app.press("w", cx);
+    judge_as_the_store(&app, &mut judgments, cx);
+    app.press("ctrl-z", cx);
+    assert_eq!(
+        judge_as_the_store(&app, &mut judgments, cx),
+        [Some(Verdict::Right)],
+        "undo after My mistake then Not on me goes back to My mistake"
+    );
+    assert_eq!(judgments.judged.len(), 1, "the flag still holds a verdict");
+}
+
+#[gpui_kit::test]
+fn a_verdict_cleared_by_its_button_can_be_undone(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(7, 1), cx);
+    let mut judgments = Judgments::default();
+    app.press("n", cx);
+    app.in_window(cx, |window, cx| window.click("judge-right", cx));
+    judge_as_the_store(&app, &mut judgments, cx);
+    app.in_window(cx, |window, cx| window.click("judge-right", cx));
+    assert_eq!(
+        judge_as_the_store(&app, &mut judgments, cx),
+        [None],
+        "a second click on a lit verdict clears it"
+    );
+    app.press("ctrl-z", cx);
+    assert_eq!(
+        judge_as_the_store(&app, &mut judgments, cx),
+        [Some(Verdict::Right)],
+        "undo gives the cleared verdict back"
+    );
+}
+
 #[gpui_kit::test]
 fn no_app_key_runs_while_a_menu_is_open(cx: &mut TestAppContext) {
     let app = open_the_window(cx);
@@ -499,7 +616,7 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
     app.in_window(cx, |window, cx| window.click("remove-note", cx));
     let mut removed = 0;
     for ask in app.store.asked() {
-        if let StoreRequest::Note(NoteChange::Remove { .. }) = ask {
+        if let StoreRequest::Note(NoteChange::Remove(_)) = ask {
             removed += 1;
         }
     }
@@ -508,6 +625,47 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
         !is_playing(&app, cx),
         "the click that removed the note went on to its row and played it"
     );
+}
+
+#[gpui_kit::test]
+fn edit_puts_a_note_in_the_box_and_enter_writes_it_over(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    let opened = an_opened_match(1, 1);
+    let open = &opened.opened.open;
+    let noted = Moment {
+        match_id: open.match_id,
+        round: open.rounds[0].number,
+        tick: open.rounds[0].start,
+        note: "too wide".to_owned(),
+    };
+    let notes = Notes {
+        moments: vec![noted],
+    };
+    app.tell(StoreEvent::Opened(Box::new(opened)), cx);
+    app.tell(StoreEvent::UserData(UserData::Notes(notes)), cx);
+    app.press("6", cx);
+    app.in_window(cx, |window, cx| window.click("edit-note", cx));
+    assert_eq!(
+        app.in_window(cx, text_in_box(0)).as_deref(),
+        Some("too wide"),
+        "Edit puts the note in the box"
+    );
+    let _asked_so_far = app.store.asked();
+    for key in ["end", "!", "enter"] {
+        app.press(key, cx);
+    }
+    let rewritten: Vec<String> = app
+        .store
+        .asked()
+        .into_iter()
+        .filter_map(|ask| {
+            let StoreRequest::Note(NoteChange::Rewrite { was, note }) = ask else {
+                return None;
+            };
+            (was.note == "too wide").then_some(note)
+        })
+        .collect();
+    assert_eq!(rewritten, ["too wide!"], "Enter writes the note over");
 }
 
 /// The clip lengths asked of the store, in milliseconds, in order.

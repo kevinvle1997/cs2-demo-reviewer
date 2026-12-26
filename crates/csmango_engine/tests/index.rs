@@ -363,6 +363,25 @@ fn my_matches() -> [MatchRow; 4] {
     ]
 }
 
+#[test]
+fn a_score_is_shown_from_the_users_side_and_otherwise_winner_first() {
+    let [on_a, on_b, ..] = my_matches();
+    let me = Some(SteamId(7));
+    assert_eq!(on_a.score_shown(me), (13, 9), "my team A won 13 to 9");
+    assert_eq!(on_b.score_shown(me), (9, 13), "my team B lost 9 to 13");
+    let lost_by_a = played(5, (14, 16), my_line(Team::A, 0));
+    assert_eq!(
+        lost_by_a.score_shown(None),
+        (16, 14),
+        "with no one known as me, the winner comes first"
+    );
+    assert_eq!(
+        lost_by_a.score_shown(Some(SteamId(8))),
+        (16, 14),
+        "and so in a match I am not in"
+    );
+}
+
 fn my_mark(round: u16, tick: i32) -> FlagMark {
     FlagMark {
         match_id: MatchId([1; 32]),

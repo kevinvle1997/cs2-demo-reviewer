@@ -20,6 +20,18 @@ impl MatchRow {
         self.lines.iter().find(|line| line.steam_id == me)
     }
 
+    /// The score as every list shows it: the user's side first when they
+    /// played in the match, and the winner's first when not, as a score is
+    /// said.
+    pub fn score_shown(&self, me: Option<SteamId>) -> (u16, u16) {
+        let (a, b) = (self.score.team_a, self.score.team_b);
+        match self.line_of(me).map(|line| line.team) {
+            Some(Team::A) => (a, b),
+            Some(Team::B) => (b, a),
+            None => (a.max(b), a.min(b)),
+        }
+    }
+
     pub fn end_for(&self, team: Team) -> MatchEnd {
         let (ours, theirs) = match team {
             Team::A => (self.score.team_a, self.score.team_b),

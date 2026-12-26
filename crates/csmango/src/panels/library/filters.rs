@@ -1,9 +1,11 @@
 use csmango_engine::{MatchColumn, MatchEnd, MatchQuery, SortOrder, map_title, maps_in};
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::{
-    AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
+    App, AppContext as _, Context, Div, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window, div,
     px,
 };
@@ -13,6 +15,10 @@ use crate::style::{self, Ic};
 
 const SEARCH_WIDTH: f32 = 240.0;
 const FILTERS_FROM: usize = 8;
+/// A column head that can't sort yet, faded as a disabled button is.
+const UNUSABLE_OPACITY: f32 = 0.5;
+/// Why the result, flag and stat filters and sorts can't be used yet.
+const NEEDS_ME: &str = "Press This is me in Review first, so CsMango knows which player is you.";
 
 #[derive(Clone, Copy)]
 pub(super) struct SortColumn {
@@ -65,22 +71,38 @@ impl LibraryPanel {
         cx.notify();
     }
 
+    /// The query as the list asks it: before the user is known, without
+    /// what reads their own line.
+    pub(super) fn query_in_use(&self, cx: &App) -> MatchQuery {
+        self.query.for_me(self.me(cx))
+    }
+
+    fn knows_me(&self, cx: &App) -> bool {
+        self.me(cx).is_some()
+    }
+
     pub(super) fn sort_head(&self, sort: SortColumn, cx: &Context<Self>) -> impl IntoElement {
-        let sorted_here = self.query.column == sort.column && sort.column != MatchColumn::Added;
+        let query = self.query_in_use(cx);
+        let sorted_here = query.column == sort.column && sort.column != MatchColumn::Added;
         let arrow = sorted_here.then(|| {
-            let icon = match self.query.order {
+            let icon = match query.order {
                 SortOrder::Descending => Ic::ArrowDown,
                 SortOrder::Ascending => Ic::ArrowUp,
             };
             style::small_icon(icon, style::quiet_color(cx))
         });
-        style::row()
+        let head = style::row()
             .id(sort.id)
             .gap_1()
             .items_center()
-            .cursor_pointer()
             .child(style::group_label(sort.name, cx))
-            .children(arrow)
+            .children(arrow);
+        if sort.column.is_of_my_line() && !self.knows_me(cx) {
+            return head
+                .opacity(UNUSABLE_OPACITY)
+                .tooltip(|window, cx| Tooltip::new(NEEDS_ME).build(window, cx));
+        }
+        head.cursor_pointer()
             .on_click(cx.listener(move |panel, _, _, cx| {
                 let query = panel.query.clone().sorted_by(sort.column);
                 panel.change_query(query, cx);
@@ -117,12 +139,12 @@ impl LibraryPanel {
             return None;
         }
         let search = self.search_box(window, cx);
-        let shown = if self.query.narrows() {
+        let shown = if self.query_in_use(cx).narrows() {
             format!("{} of {count}", self.shown.len())
         } else {
             String::new()
         };
-        let clear = self.query.narrows().then(|| {
+        let clear = self.query_in_use(cx).narrows().then(|| {
             style::small(style::ghost_button("clear-filters", "Clear"))
                 .on_click(cx.listener(|panel, _, window, cx| panel.clear_filters(window, cx)))
         });
@@ -186,10 +208,17 @@ impl LibraryPanel {
         let menu = Menu {
             id: "end-filter",
             choices,
-            chosen: self.query.end,
+            chosen: self.query_in_use(cx).end,
             set: |query, end| MatchQuery { end, ..query },
         };
-        self.menu(menu, cx)
+        if !self.knows_me(cx) {
+            return style::small(style::ghost_button("end-filter", "Won or lost"))
+                .dropdown_caret(true)
+                .disabled(true)
+                .tooltip(NEEDS_ME)
+                .into_any_element();
+        }
+        self.menu(menu, cx).into_any_element()
     }
 
     fn menu<T>(&self, menu: Menu<T>, cx: &Context<Self>) -> impl IntoElement + use<T>
@@ -226,14 +255,17 @@ impl LibraryPanel {
     }
 
     fn flagged_switch(&self, cx: &Context<Self>) -> impl IntoElement + use<> {
-        let on = self.query.flagged_only;
-        style::small_button_with_icon(
+        let on = self.query_in_use(cx).flagged_only;
+        let switch = style::small_button_with_icon(
             style::ButtonKind::choice(on),
             "flagged-only",
             Ic::Flag,
             "Has flags",
-        )
-        .on_click(cx.listener(move |panel, _, _, cx| {
+        );
+        if !self.knows_me(cx) {
+            return switch.disabled(true).tooltip(NEEDS_ME);
+        }
+        switch.on_click(cx.listener(move |panel, _, _, cx| {
             let query = MatchQuery {
                 flagged_only: !on,
                 ..panel.query.clone()

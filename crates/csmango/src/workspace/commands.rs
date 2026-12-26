@@ -1,6 +1,7 @@
-use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title};
+use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title, place_after};
 use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 
+use super::home::LISTED_MATCHES;
 use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
 use crate::keys::{
     AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, Scope, context, scope_context,
@@ -11,9 +12,10 @@ use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel, SPEEDS, sp
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
-const PALETTE_SCOPES: [Scope; 6] = [
+const PALETTE_SCOPES: [Scope; 7] = [
     Scope::Review,
     Scope::Deaths,
+    Scope::Peeks,
     Scope::Match,
     Scope::List,
     Scope::Window,
@@ -104,11 +106,21 @@ impl Workspace {
         if self.library().is_none() {
             return;
         }
+        if run.0 == AppCommand::Close && holds_a_text_box(window) {
+            return self.leave_the_text_box(window, cx);
+        }
         // The key is text to a text box, or a letter over a menu: theirs.
         if typed_keys_are_taken(window) && !works_anywhere(run.0) {
             return cx.propagate();
         }
         self.run(run.0, window, cx);
+    }
+
+    /// The text box has had its Esc and let it go on: leaving the box is
+    /// what is left of it, so the screen's keys work again.
+    fn leave_the_text_box(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus.focus(window, cx);
+        cx.notify();
     }
 
     pub(super) fn run(&mut self, what: AppCommand, window: &mut Window, cx: &mut Context<Self>) {
@@ -227,7 +239,10 @@ impl Workspace {
             .ask(StoreRequest::OpenMatch(match_id));
     }
 
-    fn step_row(&self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
+    fn step_row(&mut self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
+        if self.screen == Screen::Home {
+            return self.step_home_row(step, cx);
+        }
         let library = self.shown_library();
         if self.screen == Screen::Deaths && library.replay.read(cx).full_clip_player(cx).is_some() {
             library
@@ -251,10 +266,22 @@ impl Workspace {
         }
     }
 
+    fn step_home_row(&mut self, step: ListStep, cx: &mut Context<Self>) {
+        let listed = self.shown_library().list.read(cx).matches().len();
+        self.home_row = place_after(self.home_row, step, listed.min(LISTED_MATCHES));
+        cx.notify();
+    }
+
     fn open_row(&self, cx: &mut Context<Self>) {
         let library = self.shown_library();
+        let home_row = self
+            .home_row
+            .and_then(|place| library.list.read(cx).matches().get(place));
         match self.screen {
-            Screen::Home => library.list.read(cx).open_up_next(cx),
+            Screen::Home => match home_row {
+                Some(row) => self.open_match(row.match_id),
+                None => library.list.read(cx).open_up_next(cx),
+            },
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),
@@ -375,7 +402,9 @@ impl Workspace {
                 ),
             ],
             Scope::Match => self.speed_entries(),
-            Scope::Anywhere | Scope::Window | Scope::List | Scope::Sheet => Vec::new(),
+            Scope::Anywhere | Scope::Window | Scope::List | Scope::Peeks | Scope::Sheet => {
+                Vec::new()
+            }
         }
     }
 
@@ -396,7 +425,8 @@ impl Workspace {
 
 /// The Kit's own names for its text box and its menu, on the path from
 /// the window to whatever holds the keyboard.
-const TAKES_TYPED_KEYS: [&str; 2] = ["Input", "PopupMenu"];
+const TEXT_BOX: &str = "Input";
+const TAKES_TYPED_KEYS: [&str; 2] = [TEXT_BOX, "PopupMenu"];
 
 /// Asked when a key arrives, of the tree the key is sent through, so it
 /// holds for every text box and menu there is and for the first key after
@@ -406,6 +436,11 @@ fn typed_keys_are_taken(window: &Window) -> bool {
     holding
         .iter()
         .any(|context| TAKES_TYPED_KEYS.iter().any(|taker| context.contains(taker)))
+}
+
+fn holds_a_text_box(window: &Window) -> bool {
+    let holding = window.context_stack();
+    holding.iter().any(|context| context.contains(TEXT_BOX))
 }
 
 fn topic_after(topic: Option<FlagTopic>) -> Option<FlagTopic> {
@@ -443,9 +478,10 @@ fn review_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntr
 
 fn match_entries(library: &Library, cx: &Context<Workspace>) -> Vec<PaletteEntry> {
     let rows = library.list.read(cx).matches().iter();
+    let me = library.user.read(cx).settings().my_steam_id;
     rows.map(|row| {
-        let (map, score) = (map_title(&row.map), row.score);
-        let label = format!("Open {map} {} : {}", score.team_a, score.team_b);
+        let ((ours, theirs), map) = (row.score_shown(me), map_title(&row.map));
+        let label = format!("Open {map} {ours} : {theirs}");
         entry(label, AppCommand::OpenMatch(row.match_id))
     })
     .collect()
