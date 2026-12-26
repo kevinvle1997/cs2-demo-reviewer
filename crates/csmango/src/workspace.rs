@@ -34,6 +34,7 @@ use sidebar::{SidebarView, TOPICS};
 pub(crate) enum SettingsPart {
     Account,
     Library,
+    Faceit,
     Clips,
     Thresholds,
     Appearance,
@@ -50,7 +51,7 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 8] = [
+const SETTINGS_PARTS: [PartName; 9] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
@@ -64,6 +65,13 @@ const SETTINGS_PARTS: [PartName; 8] = [
         icon: Ic::Library,
         label: "Library",
         words: "folders watch demos replays import add folder",
+    },
+    PartName {
+        part: SettingsPart::Faceit,
+        id: "part-faceit",
+        icon: Ic::Gamepad2,
+        label: "FACEIT",
+        words: "faceit api key matches demos downloads get demo",
     },
     PartName {
         part: SettingsPart::Clips,
@@ -202,6 +210,7 @@ impl Workspace {
             StoreEvent::Matches { matches, art } => library.show_matches(matches, art, cx),
             StoreEvent::Imports(imports) => library.show_imports(imports, cx),
             StoreEvent::Activity(shown) => library.show_activity(*shown, cx),
+            StoreEvent::Faceit(shown) => library.show_faceit(*shown, cx),
             StoreEvent::Said(said) => self.show_said(said, cx),
             StoreEvent::Stopped(stopped) => self.show_stopped(stopped, cx),
             StoreEvent::Opened(opened) => {

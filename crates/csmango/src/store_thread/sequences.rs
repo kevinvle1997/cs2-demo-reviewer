@@ -138,6 +138,7 @@ fn name_of(event: &StoreEvent) -> &'static str {
         StoreEvent::UserData(UserData::Habits(_)) => "habits",
         StoreEvent::Recorder(_) => "recorder",
         StoreEvent::Activity(_) => "activity",
+        StoreEvent::Faceit(_) => "faceit",
     }
 }
 

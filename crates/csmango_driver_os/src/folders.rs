@@ -46,6 +46,11 @@ impl FolderDriver for SystemFolders {
     }
 }
 
+/// Where the browser saves what the user downloads, as the system names it.
+pub fn downloads_folder() -> Option<PathBuf> {
+    dirs::download_dir()
+}
+
 fn seen(entry: &fs::DirEntry) -> io::Result<Option<FileSeen>> {
     let facts = entry.metadata()?;
     if !facts.is_file() {

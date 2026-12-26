@@ -11,7 +11,9 @@ It runs locally, targets Windows first, and is written in Rust on
 
 - **Import**: drop `.dem` files on the window, or let it watch CS2's replays
   folder. Each demo is parsed once and stored compressed, with every tick, so
-  a match opens without parsing it again.
+  a match opens without parsing it again. With a free FACEIT API key, Matches
+  lists your FACEIT matches that aren't imported yet: Get demo opens the
+  match room, and the file you download there imports from Downloads.
 - **Review**: a fixed list of rules flags untraded deaths, team flashes,
   wasted utility, whiffed duels, spray drift and more. Each flag
   shows what was measured, and you mark it right or wrong. Your jiggle
@@ -23,7 +25,9 @@ It runs locally, targets Windows first, and is written in Rust on
 - **Clips**: records your deaths in CS2 through HLAE, from your view and the
   killer's, when the game is closed and the PC is idle.
 
-Nothing leaves the PC. Logs hold numbers, never names or paths.
+Your demos and stats never leave the PC. The one thing sent anywhere is
+your Steam ID, to FACEIT, when you give a FACEIT key. Logs hold numbers,
+never names or paths.
 
 ## Building
 

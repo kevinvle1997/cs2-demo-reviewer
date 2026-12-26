@@ -8,7 +8,7 @@ use csmango_engine::{
 };
 use csmango_feature_replay::OpenMatchController;
 use gpui_kit::base::Root;
-use gpui_kit::test::{TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
+use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
     App, AppContext as _, Entity, MouseButton, Role, TestAppContext, Window, WindowHandle, px, size,
 };
@@ -156,14 +156,30 @@ fn eight_matches() -> StoreEvent {
     }
 }
 
+/// The text boxes a click can reach, top to bottom, then the boxes for a
+/// key, which hide what they hold. A box of a long page drawn past the
+/// window's edge waits for the page to be scrolled.
+fn boxes_in_sight(window: &Window) -> Vec<ElementSnapshot> {
+    let bottom = window.viewport_size().height;
+    let mut boxes = window.find_all_by_role(Role::TextInput);
+    boxes.extend(window.find_all_by_role(Role::PasswordInput));
+    boxes
+        .into_iter()
+        .filter(|text_box| {
+            let middle = text_box.bounds().center().y;
+            middle > px(0.) && middle < bottom
+        })
+        .collect()
+}
+
 fn text_boxes(window: &mut Window, _: &mut App) -> usize {
-    window.find_all_by_role(Role::TextInput).len()
+    boxes_in_sight(window).len()
 }
 
 /// Clicks in the middle of one of the text boxes on screen.
 fn click_text_box(which: usize) -> impl FnOnce(&mut Window, &mut App) {
     move |window, cx| {
-        let boxes = window.find_all_by_role(Role::TextInput);
+        let boxes = boxes_in_sight(window);
         let middle = boxes[which].bounds().center();
         window.pointer_down(middle, MouseButton::Left, cx);
         window.pointer_up(middle, MouseButton::Left, cx);
@@ -172,7 +188,7 @@ fn click_text_box(which: usize) -> impl FnOnce(&mut Window, &mut App) {
 
 fn text_in_box(which: usize) -> impl FnOnce(&mut Window, &mut App) -> Option<String> {
     move |window, _| {
-        let boxes = window.find_all_by_role(Role::TextInput);
+        let boxes = boxes_in_sight(window);
         boxes.get(which)?.value().map(str::to_owned)
     }
 }
@@ -231,8 +247,10 @@ fn type_into_every_box_of(screen: Screen, app: &Opened, cx: &mut TestAppContext)
             app.screen(cx) == screen,
             "typing into text box {which} of {name} ran a shortcut that left the screen"
         );
-        let typed = app.in_window(cx, text_in_box(which)).unwrap_or_default();
-        holds_what_was_typed(&was, &typed, &format!("text box {which} of {name}"));
+        // A box for a key shows none of what it holds.
+        if let Some(typed) = app.in_window(cx, text_in_box(which)) {
+            holds_what_was_typed(&was, &typed, &format!("text box {which} of {name}"));
+        }
     }
     boxes
 }
@@ -266,7 +284,7 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(
         boxes,
-        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 3)],
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 2)],
         "the screens with text boxes, and how many each has"
     );
     assert_eq!(
@@ -507,6 +525,58 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
     );
 }
 
+fn go_to_settings(part: SettingsPart, app: &Opened, cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        app.workspace
+            .update(cx, |workspace, cx| workspace.show_settings(Some(part), cx));
+    });
+    app.draw(cx);
+}
+
+/// The FACEIT keys asked of the store, in order.
+fn faceit_keys_asked(app: &Opened) -> Vec<String> {
+    let asked = app.store.asked();
+    let keys = asked.iter().filter_map(|ask| {
+        let StoreRequest::ChangeSettings(SettingsChange::FaceitKey(key)) = ask else {
+            return None;
+        };
+        Some(key.clone())
+    });
+    keys.collect()
+}
+
+#[gpui_kit::test]
+fn a_faceit_key_is_kept_once_typed_and_not_with_every_letter(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    go_to_settings(SettingsPart::Faceit, &app, cx);
+    let _asked_so_far = app.store.asked();
+    // The key's box is the one that hides what it holds, listed last.
+    let key_box = app.in_window(cx, text_boxes) - 1;
+    assert_eq!(
+        app.in_window(cx, text_in_box(key_box)),
+        None,
+        "the key's box hides the key"
+    );
+    app.in_window(cx, click_text_box(key_box));
+    for key in ["a", "b", "1", "-", "2"] {
+        app.press(key, cx);
+    }
+    assert!(
+        faceit_keys_asked(&app).is_empty(),
+        "FACEIT is not asked with a key half typed"
+    );
+    app.press("enter", cx);
+    assert_eq!(
+        faceit_keys_asked(&app),
+        ["ab1-2"],
+        "Enter keeps the key as typed"
+    );
+    assert!(
+        app.screen(cx) == Screen::Settings,
+        "the digits typed into the key ran no shortcut"
+    );
+}
+
 /// The clip lengths asked of the store, in milliseconds, in order.
 fn clip_lengths_asked(app: &Opened) -> Vec<(ClipLength, u32)> {
     let asked = app.store.asked();
@@ -524,9 +594,13 @@ fn seconds_typed_into_a_clip_length_are_kept_and_too_many_are_cut_to_the_most(
     cx: &mut TestAppContext,
 ) {
     let app = open_the_window(cx);
-    app.press("ctrl-,", cx);
+    go_to_settings(SettingsPart::Clips, &app, cx);
     // Find a setting, then Before the fight, then After the death.
-    assert_eq!(app.in_window(cx, text_boxes), 3, "Settings has three boxes");
+    assert_eq!(
+        app.in_window(cx, text_boxes),
+        3,
+        "Settings scrolled to Clips shows three boxes"
+    );
     let _asked_so_far = app.store.asked();
     app.in_window(cx, click_text_box(1));
     for key in ["end", "backspace", "5", ".", "5"] {

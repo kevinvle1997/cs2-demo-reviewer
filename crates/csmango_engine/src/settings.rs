@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clips::{ClipLength, ClipSettings, ClipSwitch};
 use crate::driver::SettingsDriver;
+use crate::faceit::FaceitSettings;
 use crate::kept::{read_with, save_kept};
 use crate::look::{FontChoice, Look, ThemeChoice};
 use crate::problem::Problem;
@@ -21,6 +22,7 @@ pub struct Settings {
     pub thresholds: Tuning,
     pub watch: WatchSettings,
     pub look: Look,
+    pub faceit: FaceitSettings,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -60,6 +62,8 @@ pub enum SettingsChange {
     Watch(WatchChange),
     Theme(ThemeChoice),
     Fonts(FontChoice),
+    /// The FACEIT API key as typed; an empty one forgets the key.
+    FaceitKey(String),
 }
 
 impl SettingsChange {
@@ -74,7 +78,8 @@ impl SettingsChange {
             | Self::ClipLength(..)
             | Self::Watch(_)
             | Self::Theme(_)
-            | Self::Fonts(_) => false,
+            | Self::Fonts(_)
+            | Self::FaceitKey(_) => false,
         }
     }
 }
@@ -103,6 +108,7 @@ impl Settings {
             SettingsChange::ClipLength(length, millis) => self.clips.set_length(length, millis),
             SettingsChange::Theme(theme) => self.look.theme = theme,
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
+            SettingsChange::FaceitKey(typed) => self.faceit.set_key(&typed),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }

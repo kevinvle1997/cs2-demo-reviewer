@@ -1,0 +1,337 @@
+//! The user's FACEIT matches that are not in the library yet, on Matches,
+//! and the API key they are found with, in Settings.
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+
+use csmango_driver_os::utc_offset_at;
+use csmango_engine::{
+    FaceitMatch, FaceitMatchId, FaceitResult, MatchEnd, SettingsChange, UnixMillis, WatchChange,
+    short_day,
+};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::{
+    App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement as _, Render,
+    SharedString, Styled as _, Subscription, Window, div,
+};
+
+use super::library::end_chip;
+use crate::log_file::now;
+use crate::store_thread::{FaceitShown, StoreHandle, StoreRequest};
+use crate::style::{self, Ic};
+use crate::user_state::UserState;
+
+/// Enough to see what is new at a glance; the rest are listed as a count.
+const MATCHES_SHOWN: usize = 5;
+const MILLIS_A_MINUTE: u64 = 60_000;
+const MINUTES_AN_HOUR: u64 = 60;
+const KEY_PAGE: &str = "https://developers.faceit.com";
+
+pub(crate) struct FaceitPanel {
+    store: StoreHandle,
+    user: Entity<UserState>,
+    shown: FaceitShown,
+    /// Matches whose room was opened from here this run.
+    opened: HashSet<FaceitMatchId>,
+}
+
+impl FaceitPanel {
+    pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        Self {
+            store,
+            user,
+            shown: FaceitShown::default(),
+            opened: HashSet::new(),
+        }
+    }
+
+    pub(crate) fn show(&mut self, shown: FaceitShown, cx: &mut Context<Self>) {
+        if self.shown != shown {
+            self.shown = shown;
+            cx.notify();
+        }
+    }
+
+    /// Opens the match room, where Watch Demo saves the file, and watches
+    /// the folder it is saved in.
+    fn get_demo(&mut self, faceit: &FaceitMatch, cx: &mut Context<Self>) {
+        cx.open_url(&faceit.room_url());
+        self.opened.insert(faceit.match_id.clone());
+        if let Some(downloads) = self.unwatched_downloads(cx) {
+            let store = &self.store;
+            self.user.update(cx, |user, cx| {
+                let watch = SettingsChange::Watch(WatchChange::Add(downloads));
+                user.change_settings(watch, store, cx);
+            });
+        }
+        cx.notify();
+    }
+
+    fn unwatched_downloads(&self, cx: &App) -> Option<PathBuf> {
+        let downloads = self.shown.downloads.clone()?;
+        let watched = &self.user.read(cx).settings().watch.folders;
+        (!watched.contains(&downloads)).then_some(downloads)
+    }
+
+    fn head(&self, cx: &Context<Self>) -> Div {
+        let new = self.shown.new.len();
+        let check = if self.shown.looking {
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(style::spinner())
+                .child(style::note("Checking…", cx))
+                .into_any_element()
+        } else {
+            style::small_button_with_icon(
+                style::ButtonKind::Ghost,
+                "faceit-check-now",
+                Ic::RotateCw,
+                "Check now",
+            )
+            .on_click(cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::CheckFaceit)))
+            .into_any_element()
+        };
+        let checked = self
+            .shown
+            .looked_at
+            .filter(|_| !self.shown.looking)
+            .map(|at| style::note(checked_words(at), cx).text_size(style::CAPTION));
+        style::row()
+            .w_full()
+            .gap_3()
+            .items_center()
+            .child(style::subtitle("New on FACEIT", cx))
+            .children((new > 0).then(|| style::count(new, cx)))
+            .child(div().flex_1())
+            .children(checked)
+            .child(check)
+    }
+
+    fn match_line(&self, place: usize, faceit: &FaceitMatch, cx: &Context<Self>) -> Div {
+        let chip = match faceit.result {
+            FaceitResult::Won => Some(end_chip(MatchEnd::Won, cx)),
+            FaceitResult::Lost => Some(end_chip(MatchEnd::Lost, cx)),
+            FaceitResult::NotKnown => None,
+        };
+        let opponents = match faceit.opponents.as_str() {
+            "" => "FACEIT match".to_owned(),
+            name => format!("vs {name}"),
+        };
+        let when = short_day(faceit.finished, utc_offset_at(faceit.finished));
+        let about = [faceit.competition.as_str(), when.as_str()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · ");
+        let opened = self.opened.contains(&faceit.match_id);
+        let (kind, label) = if opened {
+            (style::ButtonKind::Ghost, "Open again")
+        } else {
+            (style::ButtonKind::Quiet, "Get demo")
+        };
+        let to_open = faceit.clone();
+        let get =
+            style::small_button_with_icon(kind, ("faceit-get", place), Ic::ExternalLink, label)
+                .on_click(cx.listener(move |panel, _, _, cx| panel.get_demo(&to_open, cx)));
+        let waiting = opened.then(|| style::pill("Waiting for the file", style::this_color(cx)));
+        style::group_row(cx)
+            .min_h(gpui_kit::px(48.))
+            .gap_3()
+            .children(chip)
+            .child(
+                style::column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_0p5()
+                    .child(style::fact_name(opponents, cx).truncate())
+                    .child(style::note(about, cx).text_size(style::CAPTION)),
+            )
+            .children(waiting)
+            .child(get)
+    }
+
+    fn foot(&self, cx: &Context<Self>) -> Div {
+        let left = self.shown.new.len().saturating_sub(MATCHES_SHOWN);
+        let how = match self.unwatched_downloads(cx) {
+            Some(_) => {
+                "Get demo opens the match room. Press Watch Demo there. CsMango then watches your Downloads folder and imports the file."
+            }
+            None => {
+                "Get demo opens the match room. Press Watch Demo there, and the file imports from Downloads by itself."
+            }
+        };
+        let more = (left > 0).then(|| {
+            format!(
+                "{} more. ",
+                style::plural(left, "older match", "older matches")
+            )
+        });
+        let words = format!("{}{how}", more.unwrap_or_default());
+        style::group_row(cx).child(style::note(words, cx).text_size(style::CAPTION))
+    }
+
+    fn all_imported(&self, cx: &Context<Self>) -> Div {
+        let words = match self.shown.found {
+            0 => "No FACEIT matches in the last month.".to_owned(),
+            found => format!(
+                "All {} from the last month are imported.",
+                style::plural(found, "FACEIT match", "FACEIT matches")
+            ),
+        };
+        style::group_row(cx)
+            .gap_2()
+            .child(style::small_icon(Ic::Check, style::good_color(cx)))
+            .child(style::note(words, cx))
+    }
+
+    fn body(&self, cx: &Context<Self>) -> Vec<Div> {
+        let mut lines = Vec::new();
+        if let Some(said) = &self.shown.said {
+            lines.push(
+                style::group_row(cx)
+                    .gap_2()
+                    .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
+                    .child(style::note(said.clone(), cx)),
+            );
+        }
+        if self.shown.looked_at.is_none() {
+            return lines;
+        }
+        if self.shown.new.is_empty() {
+            lines.push(self.all_imported(cx));
+            return lines;
+        }
+        let shown = self.shown.new.iter().take(MATCHES_SHOWN).enumerate();
+        lines.extend(shown.map(|(place, faceit)| self.match_line(place, faceit, cx)));
+        lines.push(self.foot(cx));
+        lines
+    }
+}
+
+impl Render for FaceitPanel {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let settings = self.user.read(cx).settings();
+        if settings.faceit.api_key.is_none() {
+            return div();
+        }
+        if settings.my_steam_id.is_none() {
+            return style::settings_group(cx).child(style::group_row(cx).child(style::note(
+                "Press This is me in Review, so CsMango can find your FACEIT matches.",
+                cx,
+            )));
+        }
+        let head = style::group_row(cx).border_t_0().child(self.head(cx));
+        style::settings_group(cx)
+            .child(head)
+            .children(self.body(cx))
+    }
+}
+
+fn checked_words(at: UnixMillis) -> String {
+    let minutes = now().0.saturating_sub(at.0) / MILLIS_A_MINUTE;
+    match minutes {
+        0 => "Checked just now".to_owned(),
+        1..MINUTES_AN_HOUR => format!("Checked {minutes} min ago"),
+        _ => format!(
+            "Checked {} ago",
+            style::plural(
+                usize::try_from(minutes / MINUTES_AN_HOUR).unwrap_or(usize::MAX),
+                "hour",
+                "hours"
+            )
+        ),
+    }
+}
+
+/// The API key box in Settings. What is typed is kept when the box is left
+/// or Enter is pressed, so FACEIT is not asked with every half-typed key.
+pub(crate) struct FaceitKeyPanel {
+    store: StoreHandle,
+    user: Entity<UserState>,
+    key_box: Option<(Entity<InputState>, Subscription)>,
+}
+
+impl FaceitKeyPanel {
+    pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
+        cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        Self {
+            store,
+            user,
+            key_box: None,
+        }
+    }
+
+    fn key_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<InputState> {
+        if let Some((state, _)) = &self.key_box {
+            return state.clone();
+        }
+        let kept = self.kept_key(cx);
+        let state = cx.new(|cx| {
+            let mut state = InputState::new(window, cx)
+                .placeholder("Paste your FACEIT API key")
+                .masked(true);
+            state.set_value(kept, window, cx);
+            state
+        });
+        let typed = cx.subscribe_in(&state, window, |panel, state, event: &InputEvent, _, cx| {
+            let is_done = matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur);
+            if is_done {
+                let typed = state.read(cx).value().to_string();
+                panel.keep_key(&typed, cx);
+            }
+        });
+        self.key_box = Some((state.clone(), typed));
+        state
+    }
+
+    fn kept_key(&self, cx: &App) -> SharedString {
+        let kept = self.user.read(cx).settings().faceit.api_key.clone();
+        kept.unwrap_or_default().into()
+    }
+
+    fn keep_key(&mut self, typed: &str, cx: &mut Context<Self>) {
+        if typed.trim() == self.kept_key(cx).as_ref() {
+            return;
+        }
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::FaceitKey(typed.to_owned()), store, cx);
+        });
+    }
+}
+
+impl Render for FaceitKeyPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.key_box(window, cx);
+        let has_key = self.user.read(cx).settings().faceit.api_key.is_some();
+        let key = Input::new(&state)
+            .small()
+            .mask_toggle()
+            .w(gpui_kit::px(340.))
+            .flex_none();
+        let state_pill = has_key.then(|| style::pill("Listing on Matches", style::good_color(cx)));
+        let get_key = style::small_button_with_icon(
+            style::ButtonKind::Ghost,
+            "faceit-get-key",
+            Ic::ExternalLink,
+            "Get a free key",
+        )
+        .on_click(|_, _, cx| cx.open_url(KEY_PAGE));
+        style::settings_group(cx)
+            .child(style::setting_row(
+                "API key",
+                "Lists your new FACEIT matches on Matches, so you can fetch each demo in two clicks. Make an app at FACEIT's developer site and copy its client-side API key.",
+                style::row().gap_3().items_center().children(state_pill).child(key),
+                cx,
+            ))
+            .child(style::setting_row(
+                "No key yet?",
+                "Free. Sign in with your FACEIT account, make an app, then open API keys.",
+                get_key,
+                cx,
+            ))
+    }
+}

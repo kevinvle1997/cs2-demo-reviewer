@@ -42,6 +42,10 @@ worker_of_another_build = "The demo reader is from another CsMango build. Run Up
 clips_not_made = "The recording made no clips."
 download_not_allowed = "The server refused the download. Try again later."
 download_gone = "That file is no longer there to download."
+faceit_key_refused = "FACEIT refused the API key. Check it in Settings > FACEIT."
+faceit_player_not_found = "No FACEIT account uses your Steam account."
+faceit_not_reached = "Couldn't reach FACEIT. Tries again in a few minutes."
+faceit_answer_unread = "FACEIT answered in a way CsMango can't read. Try again after an update."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

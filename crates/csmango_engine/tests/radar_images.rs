@@ -1,8 +1,8 @@
 use std::cell::RefCell;
 
 use csmango_engine::{
-    ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Failed, Problem, RadarImage, Reason,
-    fetch_radar_images, map_title, place_title, radar_file_name,
+    ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, Failed, Problem,
+    RadarImage, Reason, fetch_radar_images, map_title, place_title, radar_file_name,
 };
 
 const PNG_START: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
@@ -44,6 +44,12 @@ impl DownloadDriver for Archive {
     }
 
     fn file(&self, _request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        Err(DriverError {
+            reason: Reason::DownloadFailed("the maps are an archive".to_owned()),
+        })
+    }
+
+    fn api_text(&self, _request: ApiRequest<'_>) -> Result<String, DriverError> {
         Err(DriverError {
             reason: Reason::DownloadFailed("the maps are an archive".to_owned()),
         })

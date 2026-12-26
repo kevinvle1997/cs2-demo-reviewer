@@ -51,6 +51,10 @@ pub enum Problem {
     ClipsNotMade,
     DownloadNotAllowed,
     DownloadGone,
+    FaceitKeyRefused,
+    FaceitPlayerNotFound,
+    FaceitNotReached,
+    FaceitAnswerUnread,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,6 +89,9 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::SettingsNotRead | Problem::IndexIsNewer => FailureClass::NeedsUser,
         Problem::WorkerOfAnotherBuild | Problem::DownloadNotAllowed => FailureClass::NeedsUser,
         Problem::DownloadGone => FailureClass::Expired,
+        Problem::FaceitNotReached => FailureClass::Transient,
+        Problem::FaceitKeyRefused | Problem::FaceitPlayerNotFound => FailureClass::NeedsUser,
+        Problem::FaceitAnswerUnread => FailureClass::Unsupported,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,
         Problem::WorkerNotStarted | Problem::WorkerStopped => FailureClass::Bug,

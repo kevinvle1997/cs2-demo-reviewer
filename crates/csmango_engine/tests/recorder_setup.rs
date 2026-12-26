@@ -3,9 +3,10 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use csmango_engine::{
-    ArchiveFile, ArchiveRequest, ClipOutcome, DownloadDriver, DriverError, FFMPEG_ARCHIVE_URL,
-    FFMPEG_IN_HLAE, HLAE_RELEASE_URL, Problem, Reason, RecorderDriver, RecorderFacts, RecordingJob,
-    SetupDrivers, WatchRequest, ffmpeg_file, hlae_archive_url, hlae_files, set_up_recorder,
+    ApiRequest, ArchiveFile, ArchiveRequest, ClipOutcome, DownloadDriver, DriverError,
+    FFMPEG_ARCHIVE_URL, FFMPEG_IN_HLAE, HLAE_RELEASE_URL, Problem, Reason, RecorderDriver,
+    RecorderFacts, RecordingJob, SetupDrivers, WatchRequest, ffmpeg_file, hlae_archive_url,
+    hlae_files, set_up_recorder,
 };
 
 const HLAE_ZIP: &str = "https://example.org/hlae_2_190_0.zip";
@@ -143,6 +144,12 @@ impl DownloadDriver for Downloads {
     fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
         self.note(request)?;
         Ok(RELEASE.as_bytes().to_vec())
+    }
+
+    fn api_text(&self, _request: ApiRequest<'_>) -> Result<String, DriverError> {
+        Err(DriverError {
+            reason: Reason::DownloadGone,
+        })
     }
 }
 

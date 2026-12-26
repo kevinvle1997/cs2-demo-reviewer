@@ -740,3 +740,19 @@ fn settings_that_do_not_read_are_a_problem_and_a_change_leaves_the_file_alone() 
         "and what the user had is still there"
     );
 }
+
+#[test]
+fn a_faceit_key_is_kept_without_the_spaces_pasted_round_it_and_an_empty_one_forgets_it() {
+    let kept = MemoryFile::default();
+    let pasted = SettingsChange::FaceitKey("  0c4b1e9e-3f2a \n".to_owned());
+    change_settings(&kept, pasted).expect("kept");
+    let read = read_settings(&kept).expect("the file reads back");
+    assert_eq!(
+        read.faceit.api_key.as_deref(),
+        Some("0c4b1e9e-3f2a"),
+        "the key is kept as pasted, less the spaces round it"
+    );
+    change_settings(&kept, SettingsChange::FaceitKey("   ".to_owned())).expect("kept");
+    let read = read_settings(&kept).expect("the file reads back");
+    assert_eq!(read.faceit.api_key, None, "an emptied box forgets the key");
+}

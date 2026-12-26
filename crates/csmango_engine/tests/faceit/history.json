@@ -1,0 +1,584 @@
+{
+  "items": [
+    {
+      "match_id": "1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d01",
+      "game_id": "cs2",
+      "region": "EU",
+      "match_type": "",
+      "game_mode": "5v5",
+      "max_players": 10,
+      "teams_size": 5,
+      "teams": {
+        "faction1": {
+          "team_id": "t-team_me",
+          "nickname": "team_me",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "5ea07280-2399-4c7e-88ab-f2f7db0c449f",
+              "nickname": "player1",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000001",
+              "game_player_name": "player1",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player1"
+            },
+            {
+              "player_id": "00000002-aaaa-bbbb-cccc-000000000002",
+              "nickname": "player2",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000002",
+              "game_player_name": "player2",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player2"
+            },
+            {
+              "player_id": "00000003-aaaa-bbbb-cccc-000000000003",
+              "nickname": "player3",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000003",
+              "game_player_name": "player3",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player3"
+            },
+            {
+              "player_id": "00000004-aaaa-bbbb-cccc-000000000004",
+              "nickname": "player4",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000004",
+              "game_player_name": "player4",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player4"
+            },
+            {
+              "player_id": "00000005-aaaa-bbbb-cccc-000000000005",
+              "nickname": "player5",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000005",
+              "game_player_name": "player5",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player5"
+            }
+          ]
+        },
+        "faction2": {
+          "team_id": "t-team_rival",
+          "nickname": "team_rival",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "00000006-aaaa-bbbb-cccc-000000000006",
+              "nickname": "player6",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000006",
+              "game_player_name": "player6",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player6"
+            },
+            {
+              "player_id": "00000007-aaaa-bbbb-cccc-000000000007",
+              "nickname": "player7",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000007",
+              "game_player_name": "player7",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player7"
+            },
+            {
+              "player_id": "00000008-aaaa-bbbb-cccc-000000000008",
+              "nickname": "player8",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000008",
+              "game_player_name": "player8",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player8"
+            },
+            {
+              "player_id": "00000009-aaaa-bbbb-cccc-000000000009",
+              "nickname": "player9",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000009",
+              "game_player_name": "player9",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player9"
+            },
+            {
+              "player_id": "000000010-aaaa-bbbb-cccc-0000000000010",
+              "nickname": "player10",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000010",
+              "game_player_name": "player10",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player10"
+            }
+          ]
+        }
+      },
+      "playing_players": [
+        "76561198000000001",
+        "76561198000000002",
+        "76561198000000003",
+        "76561198000000004",
+        "76561198000000005",
+        "76561198000000006",
+        "76561198000000007",
+        "76561198000000008",
+        "76561198000000009",
+        "76561198000000010"
+      ],
+      "competition_id": "c-1",
+      "competition_name": "5v5 RANKED",
+      "competition_type": "matchmaking",
+      "organizer_id": "faceit",
+      "status": "FINISHED",
+      "started_at": 1766700000,
+      "finished_at": 1766702400,
+      "results": {
+        "winner": "faction2",
+        "score": {
+          "faction1": 0,
+          "faction2": 1
+        }
+      },
+      "faceit_url": "https://www.faceit.com/{lang}/cs2/room/1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d01"
+    },
+    {
+      "match_id": "1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d02",
+      "game_id": "cs2",
+      "region": "EU",
+      "match_type": "",
+      "game_mode": "5v5",
+      "max_players": 10,
+      "teams_size": 5,
+      "teams": {
+        "faction1": {
+          "team_id": "t-team_rival",
+          "nickname": "team_rival",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "00000001-aaaa-bbbb-cccc-000000000001",
+              "nickname": "player1",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000006",
+              "game_player_name": "player1",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player1"
+            },
+            {
+              "player_id": "00000002-aaaa-bbbb-cccc-000000000002",
+              "nickname": "player2",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000007",
+              "game_player_name": "player2",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player2"
+            },
+            {
+              "player_id": "00000003-aaaa-bbbb-cccc-000000000003",
+              "nickname": "player3",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000008",
+              "game_player_name": "player3",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player3"
+            },
+            {
+              "player_id": "00000004-aaaa-bbbb-cccc-000000000004",
+              "nickname": "player4",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000009",
+              "game_player_name": "player4",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player4"
+            },
+            {
+              "player_id": "00000005-aaaa-bbbb-cccc-000000000005",
+              "nickname": "player5",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000010",
+              "game_player_name": "player5",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player5"
+            }
+          ]
+        },
+        "faction2": {
+          "team_id": "t-team_me",
+          "nickname": "team_me",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "5ea07280-2399-4c7e-88ab-f2f7db0c449f",
+              "nickname": "player6",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000001",
+              "game_player_name": "player6",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player6"
+            },
+            {
+              "player_id": "00000007-aaaa-bbbb-cccc-000000000007",
+              "nickname": "player7",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000002",
+              "game_player_name": "player7",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player7"
+            },
+            {
+              "player_id": "00000008-aaaa-bbbb-cccc-000000000008",
+              "nickname": "player8",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000003",
+              "game_player_name": "player8",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player8"
+            },
+            {
+              "player_id": "00000009-aaaa-bbbb-cccc-000000000009",
+              "nickname": "player9",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000004",
+              "game_player_name": "player9",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player9"
+            },
+            {
+              "player_id": "000000010-aaaa-bbbb-cccc-0000000000010",
+              "nickname": "player10",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000005",
+              "game_player_name": "player10",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player10"
+            }
+          ]
+        }
+      },
+      "playing_players": [
+        "76561198000000006",
+        "76561198000000007",
+        "76561198000000008",
+        "76561198000000009",
+        "76561198000000010",
+        "76561198000000001",
+        "76561198000000002",
+        "76561198000000003",
+        "76561198000000004",
+        "76561198000000005"
+      ],
+      "competition_id": "c-1",
+      "competition_name": "5v5 RANKED",
+      "competition_type": "matchmaking",
+      "organizer_id": "faceit",
+      "status": "FINISHED",
+      "started_at": 1766790000,
+      "finished_at": 1766792700,
+      "results": {
+        "winner": "faction2",
+        "score": {
+          "faction1": 0,
+          "faction2": 1
+        }
+      },
+      "faceit_url": "https://www.faceit.com/{lang}/cs2/room/1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d02"
+    },
+    {
+      "match_id": "1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d03",
+      "game_id": "cs2",
+      "region": "EU",
+      "match_type": "",
+      "game_mode": "5v5",
+      "max_players": 10,
+      "teams_size": 5,
+      "teams": {
+        "faction1": {
+          "team_id": "t-team_me",
+          "nickname": "team_me",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "5ea07280-2399-4c7e-88ab-f2f7db0c449f",
+              "nickname": "player1",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000001",
+              "game_player_name": "player1",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player1"
+            },
+            {
+              "player_id": "00000002-aaaa-bbbb-cccc-000000000002",
+              "nickname": "player2",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000002",
+              "game_player_name": "player2",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player2"
+            },
+            {
+              "player_id": "00000003-aaaa-bbbb-cccc-000000000003",
+              "nickname": "player3",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000003",
+              "game_player_name": "player3",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player3"
+            },
+            {
+              "player_id": "00000004-aaaa-bbbb-cccc-000000000004",
+              "nickname": "player4",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000004",
+              "game_player_name": "player4",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player4"
+            },
+            {
+              "player_id": "00000005-aaaa-bbbb-cccc-000000000005",
+              "nickname": "player5",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000005",
+              "game_player_name": "player5",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player5"
+            }
+          ]
+        },
+        "faction2": {
+          "team_id": "t-team_other",
+          "nickname": "team_other",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "00000006-aaaa-bbbb-cccc-000000000006",
+              "nickname": "player6",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000101",
+              "game_player_name": "player6",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player6"
+            },
+            {
+              "player_id": "00000007-aaaa-bbbb-cccc-000000000007",
+              "nickname": "player7",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000102",
+              "game_player_name": "player7",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player7"
+            },
+            {
+              "player_id": "00000008-aaaa-bbbb-cccc-000000000008",
+              "nickname": "player8",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000103",
+              "game_player_name": "player8",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player8"
+            },
+            {
+              "player_id": "00000009-aaaa-bbbb-cccc-000000000009",
+              "nickname": "player9",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000104",
+              "game_player_name": "player9",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player9"
+            },
+            {
+              "player_id": "000000010-aaaa-bbbb-cccc-0000000000010",
+              "nickname": "player10",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000105",
+              "game_player_name": "player10",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player10"
+            }
+          ]
+        }
+      },
+      "playing_players": [
+        "76561198000000001",
+        "76561198000000002",
+        "76561198000000003",
+        "76561198000000004",
+        "76561198000000005",
+        "76561198000000101",
+        "76561198000000102",
+        "76561198000000103",
+        "76561198000000104",
+        "76561198000000105"
+      ],
+      "competition_id": "c-1",
+      "competition_name": "5v5 RANKED",
+      "competition_type": "matchmaking",
+      "organizer_id": "faceit",
+      "status": "CANCELLED",
+      "started_at": 1766795000,
+      "finished_at": 1766795300,
+      "results": {
+        "winner": null,
+        "score": {
+          "faction1": 0,
+          "faction2": 0
+        }
+      },
+      "faceit_url": "https://www.faceit.com/{lang}/cs2/room/1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d03"
+    },
+    {
+      "match_id": "1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d04",
+      "game_id": "cs2",
+      "region": "EU",
+      "match_type": "",
+      "game_mode": "5v5",
+      "max_players": 10,
+      "teams_size": 5,
+      "teams": {
+        "faction1": {
+          "team_id": "t-team_me",
+          "nickname": "team_me",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "5ea07280-2399-4c7e-88ab-f2f7db0c449f",
+              "nickname": "player1",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000001",
+              "game_player_name": "player1",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player1"
+            },
+            {
+              "player_id": "00000002-aaaa-bbbb-cccc-000000000002",
+              "nickname": "player2",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000002",
+              "game_player_name": "player2",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player2"
+            },
+            {
+              "player_id": "00000003-aaaa-bbbb-cccc-000000000003",
+              "nickname": "player3",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000003",
+              "game_player_name": "player3",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player3"
+            },
+            {
+              "player_id": "00000004-aaaa-bbbb-cccc-000000000004",
+              "nickname": "player4",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000004",
+              "game_player_name": "player4",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player4"
+            },
+            {
+              "player_id": "00000005-aaaa-bbbb-cccc-000000000005",
+              "nickname": "player5",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000005",
+              "game_player_name": "player5",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player5"
+            }
+          ]
+        },
+        "faction2": {
+          "team_id": "t-team_other",
+          "nickname": "team_other",
+          "avatar": "",
+          "type": "",
+          "players": [
+            {
+              "player_id": "00000006-aaaa-bbbb-cccc-000000000006",
+              "nickname": "player6",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000101",
+              "game_player_name": "player6",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player6"
+            },
+            {
+              "player_id": "00000007-aaaa-bbbb-cccc-000000000007",
+              "nickname": "player7",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000102",
+              "game_player_name": "player7",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player7"
+            },
+            {
+              "player_id": "00000008-aaaa-bbbb-cccc-000000000008",
+              "nickname": "player8",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000103",
+              "game_player_name": "player8",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player8"
+            },
+            {
+              "player_id": "00000009-aaaa-bbbb-cccc-000000000009",
+              "nickname": "player9",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000104",
+              "game_player_name": "player9",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player9"
+            },
+            {
+              "player_id": "000000010-aaaa-bbbb-cccc-0000000000010",
+              "nickname": "player10",
+              "avatar": "",
+              "skill_level": 8,
+              "game_player_id": "76561198000000105",
+              "game_player_name": "player10",
+              "faceit_url": "https://www.faceit.com/{lang}/players/player10"
+            }
+          ]
+        }
+      },
+      "playing_players": [
+        "76561198000000001",
+        "76561198000000002",
+        "76561198000000003",
+        "76561198000000004",
+        "76561198000000005",
+        "76561198000000101",
+        "76561198000000102",
+        "76561198000000103",
+        "76561198000000104",
+        "76561198000000105"
+      ],
+      "competition_id": "c-1",
+      "competition_name": "Hub Scrims",
+      "competition_type": "matchmaking",
+      "organizer_id": "faceit",
+      "status": "FINISHED",
+      "started_at": 1766600000,
+      "finished_at": 1766602000,
+      "results": {
+        "winner": "faction1",
+        "score": {
+          "faction1": 1,
+          "faction2": 0
+        }
+      },
+      "faceit_url": "https://www.faceit.com/{lang}/cs2/room/1-2b1f0e2c-7a4d-4c63-9d3e-0f5a6b7c8d04"
+    }
+  ],
+  "start": 0,
+  "end": 4,
+  "from": 1764100000,
+  "to": 1766800000
+}

@@ -1,4 +1,5 @@
 mod clips;
+mod faceit;
 mod imports;
 mod me;
 mod radar;
@@ -9,6 +10,7 @@ mod tuning;
 mod user_data;
 mod watch;
 
+pub(crate) use faceit::FaceitShown;
 pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
@@ -87,6 +89,8 @@ pub(crate) enum StoreRequest {
     Habit(HabitChange),
     SetUpRecorder,
     TryAgain(JobId),
+    /// Looks at the user's FACEIT matches now, not at the next look.
+    CheckFaceit,
     /// Logs the times measured so far: the app is quitting.
     SumTimes,
 }
@@ -143,6 +147,7 @@ pub(crate) enum StoreEvent {
     UserData(UserData),
     Recorder(RecorderShown),
     Activity(Box<ActivityShown>),
+    Faceit(Box<FaceitShown>),
 }
 
 pub(crate) enum UserData {
@@ -188,6 +193,7 @@ enum StoreMessage {
     CatchUpFinished(JobRow),
     RecorderSetUp(Result<(), Problem>),
     RecordingTick(Option<Box<recording::Looked>>),
+    FaceitLooked(Box<faceit::FaceitLook>),
 }
 
 struct Recorded {
@@ -365,6 +371,7 @@ struct Store {
     /// Whether this run has yet to look for stored demos with no record.
     demo_records_to_keep: bool,
     catch_up: CatchUp,
+    faceit: faceit::Faceit,
     times: StoreTimes,
     work: Sender<StoreMessage>,
     told: UnboundedSender<StoreEvent>,
@@ -437,6 +444,15 @@ struct StoreTimes {
     since: Instant,
 }
 
+impl StoreTimes {
+    fn from_now() -> Self {
+        Self {
+            tally: TimeTally::default(),
+            since: Instant::now(),
+        }
+    }
+}
+
 impl StoreMessage {
     /// The work's name on a log line.
     fn log_name(&self) -> &'static str {
@@ -451,6 +467,7 @@ impl StoreMessage {
             Self::CatchUpFinished(_) => "catch_up_finished",
             Self::RecorderSetUp(_) => "recorder_set_up",
             Self::RecordingTick(_) => "recording_tick",
+            Self::FaceitLooked(_) => "faceit_looked",
         }
     }
 }
@@ -476,6 +493,7 @@ impl StoreRequest {
             Self::Habit(_) => "habit",
             Self::SetUpRecorder => "set_up_recorder",
             Self::TryAgain(_) => "try_again",
+            Self::CheckFaceit => "check_faceit",
             Self::SumTimes => "sum_times",
         }
     }
@@ -525,10 +543,8 @@ impl Store {
             judgments_to_name: false,
             demo_records_to_keep: true,
             catch_up: CatchUp::default(),
-            times: StoreTimes {
-                tally: TimeTally::default(),
-                since: Instant::now(),
-            },
+            faceit: faceit::Faceit::default(),
+            times: StoreTimes::from_now(),
             work,
             told,
             instance,
@@ -596,6 +612,7 @@ impl Store {
             StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
             StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
             StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
+            StoreMessage::FaceitLooked(look) => self.faceit_looked(*look),
             StoreMessage::RecordingTick(looked) => {
                 self.looked_at_the_pc(looked);
                 self.recording_tick();
@@ -636,6 +653,7 @@ impl Store {
             StoreRequest::Habit(change) => self.change_habit(change),
             StoreRequest::SetUpRecorder => self.set_up_recorder(),
             StoreRequest::TryAgain(id) => self.try_again(id),
+            StoreRequest::CheckFaceit => self.check_faceit_now(),
             StoreRequest::SumTimes => self.sum_times(),
             StoreRequest::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
@@ -756,6 +774,7 @@ impl Store {
     fn tell_matches(&mut self, matches: Vec<MatchRow>) {
         self.guess_me(&matches);
         let art = self.new_map_art(&matches);
+        self.tell_faceit_when_listed(&matches);
         self.tell(StoreEvent::Matches { matches, art });
         self.tell_marks();
     }

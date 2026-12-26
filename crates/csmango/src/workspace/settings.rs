@@ -211,6 +211,7 @@ impl Workspace {
         let body: AnyElement = match part {
             SettingsPart::Account => self.account_group(library, cx).into_any_element(),
             SettingsPart::Library => library.folders.clone().into_any_element(),
+            SettingsPart::Faceit => library.faceit_key.clone().into_any_element(),
             SettingsPart::Clips => library.recording.clone().into_any_element(),
             SettingsPart::Thresholds => library.thresholds.clone().into_any_element(),
             SettingsPart::Appearance => self.appearance(cx).into_any_element(),

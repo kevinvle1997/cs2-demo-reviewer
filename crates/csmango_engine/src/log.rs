@@ -79,6 +79,13 @@ pub enum LogEvent {
         took_ms: u32,
         problem: Option<Problem>,
     },
+    /// A look at the user's recent FACEIT matches.
+    FaceitLooked {
+        matches: u16,
+        not_imported: u16,
+        took_ms: u32,
+        problem: Option<Problem>,
+    },
     MatchOpened {
         rounds: u16,
         players: u8,
@@ -230,18 +237,10 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::MatchAnalyzedAgain { .. } => Outcome::Noted,
         LogEvent::MatchAlreadyCurrent => Outcome::Skipped,
         LogEvent::CatchUpChangedNothing => Outcome::Failed,
-        LogEvent::CatchUpEnded { problem, .. } => match problem {
-            Some(_) => Outcome::Failed,
-            None => Outcome::Noted,
-        },
-        LogEvent::ImportJobEnded { problem, .. } => match problem {
-            Some(_) => Outcome::Failed,
-            None => Outcome::Noted,
-        },
-        LogEvent::RadarImagesFetched { problem, .. } => match problem {
-            Some(_) => Outcome::Failed,
-            None => Outcome::Noted,
-        },
+        LogEvent::CatchUpEnded { problem, .. } => outcome_of(problem.as_ref()),
+        LogEvent::ImportJobEnded { problem, .. } => outcome_of(problem.as_ref()),
+        LogEvent::RadarImagesFetched { problem, .. } => outcome_of(problem.as_ref()),
+        LogEvent::FaceitLooked { problem, .. } => outcome_of(problem.as_ref()),
         LogEvent::MatchOpened { .. } => Outcome::Noted,
         LogEvent::FramesMeasured { .. } => Outcome::Noted,
         LogEvent::AppStarted { .. } => Outcome::Noted,
@@ -253,10 +252,7 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::Panicked { .. } => Outcome::Failed,
         LogEvent::ProblemSaid { .. } => Outcome::Failed,
         LogEvent::StoreStopped { .. } => Outcome::Failed,
-        LogEvent::ClipsRecorded { problem, .. } => match problem {
-            Some(_) => Outcome::Failed,
-            None => Outcome::Noted,
-        },
+        LogEvent::ClipsRecorded { problem, .. } => outcome_of(problem.as_ref()),
         LogEvent::JudgmentsNamed { .. } => Outcome::Noted,
         LogEvent::DemoRecordsKept { .. } => Outcome::Noted,
     }
@@ -272,18 +268,10 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::MatchAnalyzedAgain { .. } => Level::Info,
         LogEvent::MatchAlreadyCurrent => Level::Info,
         LogEvent::CatchUpChangedNothing => Level::Warn,
-        LogEvent::CatchUpEnded { problem, .. } => match problem {
-            Some(_) => Level::Warn,
-            None => Level::Info,
-        },
-        LogEvent::ImportJobEnded { problem, .. } => match problem {
-            Some(_) => Level::Warn,
-            None => Level::Info,
-        },
-        LogEvent::RadarImagesFetched { problem, .. } => match problem {
-            Some(_) => Level::Warn,
-            None => Level::Info,
-        },
+        LogEvent::CatchUpEnded { problem, .. } => level_of(problem.as_ref()),
+        LogEvent::ImportJobEnded { problem, .. } => level_of(problem.as_ref()),
+        LogEvent::RadarImagesFetched { problem, .. } => level_of(problem.as_ref()),
+        LogEvent::FaceitLooked { problem, .. } => level_of(problem.as_ref()),
         LogEvent::MatchOpened { .. } => Level::Info,
         LogEvent::FramesMeasured { .. } => Level::Info,
         LogEvent::AppStarted { .. } => Level::Info,
@@ -295,12 +283,23 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::Panicked { .. } => Level::Error,
         LogEvent::ProblemSaid { .. } => Level::Warn,
         LogEvent::StoreStopped { .. } => Level::Error,
-        LogEvent::ClipsRecorded { problem, .. } => match problem {
-            Some(_) => Level::Warn,
-            None => Level::Info,
-        },
+        LogEvent::ClipsRecorded { problem, .. } => level_of(problem.as_ref()),
         LogEvent::JudgmentsNamed { .. } => Level::Info,
         LogEvent::DemoRecordsKept { .. } => Level::Info,
+    }
+}
+
+fn outcome_of(problem: Option<&Problem>) -> Outcome {
+    match problem {
+        Some(_) => Outcome::Failed,
+        None => Outcome::Noted,
+    }
+}
+
+fn level_of(problem: Option<&Problem>) -> Level {
+    match problem {
+        Some(_) => Level::Warn,
+        None => Level::Info,
     }
 }
 

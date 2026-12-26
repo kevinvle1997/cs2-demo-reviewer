@@ -100,6 +100,7 @@ impl Store {
         self.tuning.clone_from(&settings.thresholds);
         let me_changed = self.me != settings.my_steam_id;
         self.me = settings.my_steam_id;
+        self.faceit_tick(&settings);
         self.tell(StoreEvent::Settings(settings));
         if me_changed {
             self.tell_marks();
