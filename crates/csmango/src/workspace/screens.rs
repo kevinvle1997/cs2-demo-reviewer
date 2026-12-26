@@ -271,6 +271,7 @@ impl Workspace {
             .size_full()
             .items_center()
             .pt(OVERLAY_TOP)
+            .pb(OVERLAY_TOP)
             .bg(style::overlay_color(cx))
             .occlude()
             .on_mouse_down(
