@@ -7,6 +7,7 @@ use crate::bundle::{
     standing,
 };
 use crate::demo::DemoHeader;
+use crate::demo_record::{DemoRecord, demo_record_json};
 use crate::driver::{
     DemoDriver, DriverError, Failed, FileFacts, Groups, LibraryDriver, Reason, StoredDemo,
     TableDriver, TableRead, TableWrite,
@@ -43,6 +44,9 @@ pub struct ImportDrivers<'a> {
     pub now: &'a dyn Fn() -> Duration,
     pub stage: &'a dyn Fn(ImportStage),
     pub tuning: &'a Tuning,
+    /// What to keep beside the demo if this import is the one that stores
+    /// it. `None` when the demo is read from the library itself.
+    pub record: Option<&'a DemoRecord>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -138,6 +142,7 @@ fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Fa
         (stored_demo, store, facts)
     });
     let stored_demo = stored_demo?;
+    keep_record(run, &stored_demo)?;
     let facts = facts?;
     let decode = laps.lap();
     let committed = analyze_and_commit(run, &facts)?;
@@ -147,6 +152,16 @@ fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Fa
         decode,
     };
     Ok(import_report(&facts, &committed, before))
+}
+
+/// A demo the library already held keeps the record it has, or gets one
+/// from the index: this import does not know when it first arrived.
+fn keep_record(run: &ImportRun<'_>, stored: &StoredDemo) -> Result<(), DriverError> {
+    let Some(record) = run.drivers.record.filter(|_| !stored.already_stored) else {
+        return Ok(());
+    };
+    let library = run.drivers.store.library;
+    library.keep_demo_record(run.match_id, &demo_record_json(record))
 }
 
 struct BeforeAnalysis {

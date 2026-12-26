@@ -219,7 +219,7 @@ impl ClipsPanel {
             .map(|clip| clip.file)
             .collect();
         self.replay_panel.update(cx, |panel, cx| {
-            panel.read_clips_early(&files, &shown.tools, cx)
+            panel.read_clips_early(&files, &shown.video, cx)
         });
     }
 
@@ -314,12 +314,14 @@ impl ClipsPanel {
             (self.asking_to_delete && recorded > 0).then(|| self.delete_question(shown, cx));
         let said = self.said.clone().map(|said| style::said_note(said, cx));
         let waiting = self.recorder.waiting.clone();
+        let gave_up = shown.gave_up.as_deref().map(gave_up_text);
         style::column()
             .w_full()
             .flex_none()
             .gap_2()
             .child(line)
             .children(asking)
+            .children(gave_up.map(|gave_up| style::note(gave_up, cx).px_4()))
             .children(waiting.map(|waiting| style::note(waiting, cx).px_4()))
             .children(said)
     }
@@ -470,7 +472,7 @@ impl ClipsPanel {
         let play = ClipsToPlay {
             title: line.title.clone().into(),
             clips,
-            tools: shown.tools.clone(),
+            video: shown.video.clone(),
             next_clip,
             list,
         };
@@ -700,6 +702,12 @@ fn count_text(deaths: usize, recorded: usize, planned: usize) -> String {
         return format!("{deaths} \u{b7} no clips yet");
     }
     format!("{deaths} \u{b7} {recorded} of {planned} clips")
+}
+
+/// Shown until the match is recorded by hand, which takes it out of the
+/// queue.
+fn gave_up_text(why: &str) -> String {
+    format!("Couldn't record this match by itself. {why}")
 }
 
 fn deaths_in(lines: &[ClipLine]) -> usize {

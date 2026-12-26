@@ -37,6 +37,11 @@ settings_not_read = "Can't read your settings file, so it isn't in use. CsMango 
 instance_not_locked = "This disk can't lock files, so CsMango won't notice if a second copy opens. Keep one open."
 already_recording = "Another match is recording. Record this one when it's done."
 index_is_newer = "A newer CsMango has used this library. Update CsMango to open it."
+demo_not_decoded = "Couldn't read this demo. Retried after an update."
+worker_of_another_build = "The demo reader is from another CsMango build. Run Update CsMango again."
+clips_not_made = "The recording made no clips."
+download_not_allowed = "The server refused the download. Try again later."
+download_gone = "That file is no longer there to download."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

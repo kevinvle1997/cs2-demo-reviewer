@@ -32,3 +32,38 @@ pub fn idle_time() -> Option<Duration> {
 pub fn idle_time() -> Option<Duration> {
     None
 }
+
+/// Whether a program fills the screen: a game, a film or a presentation.
+/// Someone watching one has no hand on the keyboard or the mouse, which
+/// `idle_time` alone reads as nobody being there. A locked PC or a screen
+/// saver does not count: nobody is watching those.
+#[cfg(windows)]
+#[allow(
+    unsafe_code,
+    reason = "SHQueryUserNotificationState is a plain Win32 call with no safe wrapper"
+)]
+pub fn full_screen() -> bool {
+    use windows_sys::Win32::UI::Shell::{
+        QUNS_BUSY, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN,
+        SHQueryUserNotificationState,
+    };
+
+    let mut state = 0;
+    // SAFETY: `state` is the one number the call writes to, and lives until
+    // the call returns.
+    let answered = unsafe { SHQueryUserNotificationState(&raw mut state) };
+    // A system that does not say is taken as nothing in the way, as before
+    // this was asked.
+    answered == 0
+        && [
+            QUNS_BUSY,
+            QUNS_RUNNING_D3D_FULL_SCREEN,
+            QUNS_PRESENTATION_MODE,
+        ]
+        .contains(&state)
+}
+
+#[cfg(not(windows))]
+pub fn full_screen() -> bool {
+    false
+}

@@ -1,5 +1,5 @@
 use std::cell::RefCell;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -22,6 +22,7 @@ use gpui_kit::{
 
 use crate::frame_loop::FrameLoop;
 use crate::keys::{AppCommand, Scope, key_in, with_key};
+use crate::panels::clip_frames::Video;
 use crate::panels::clip_player::{
     ClipPlayer, ClipPlayerEvent, ClipsReadEarly, ClipsToPlay, side_by_side_size,
 };
@@ -245,14 +246,14 @@ impl ReplayPanel {
 
     /// Starts reading a death's clips before Play here, unless a player
     /// already shows them or is full screen, where N reads ahead itself.
-    pub(crate) fn read_clips_early(&mut self, files: &[PathBuf], tools: &Path, cx: &App) {
+    pub(crate) fn read_clips_early(&mut self, files: &[PathBuf], video: &Video, cx: &App) {
         let player = self.clip_player.as_ref().map(|(player, _)| player.read(cx));
         let needless = player.is_some_and(|player| player.is_full() || player.plays(files));
         if needless {
             return;
         }
         self.clips_read_early
-            .read(files, tools, side_by_side_size(cx));
+            .read(files, video, side_by_side_size(cx));
     }
 
     /// Closes the player and stops reading early where they hold any of

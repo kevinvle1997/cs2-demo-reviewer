@@ -3,13 +3,16 @@ use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use csmango_driver_os::{KeptOutput, open_worker_driver, settings_file};
-use csmango_engine::{JobRow, JobState, LogEvent, Problem, WorkerPlaces};
+use csmango_engine::{
+    JobRow, JobState, LogEvent, MatchRow, Problem, WorkerPlaces, keep_missing_demo_records,
+};
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, record_job, run_import_job,
     start_next_job,
 };
 
-use crate::log_file::{append_log, failures_file_of, log_file_of};
+use crate::build_identity::APP_VERSION;
+use crate::log_file::{append_log, failures_file_of, log_file_of, now};
 
 use super::{Store, StoreEvent, StoreMessage, WORKER_PROGRAM};
 
@@ -32,6 +35,23 @@ impl Store {
         match controller.clear() {
             Ok(reply) => self.tell(StoreEvent::Imports(reply.value)),
             Err(problem) => self.say(&problem),
+        }
+    }
+
+    /// A build from before records were kept stored its demos without
+    /// one. They get theirs at the first list of a run, while the index
+    /// still knows the day each match was added.
+    pub(super) fn keep_missing_demo_records(&mut self, rows: &[MatchRow]) {
+        if !std::mem::take(&mut self.demo_records_to_keep) {
+            return;
+        }
+        match keep_missing_demo_records(rows, now(), self.library.as_ref()) {
+            Ok(0) => {}
+            Ok(kept) => {
+                let kept = u32::try_from(kept).unwrap_or(u32::MAX);
+                append_log(&self.data_folder, &LogEvent::DemoRecordsKept { kept });
+            }
+            Err(error) => self.say_failed(error),
         }
     }
 
@@ -119,6 +139,7 @@ impl PlacesForWorker {
         WorkerPlaces {
             library: &self.library,
             settings: &self.settings,
+            app_build: APP_VERSION,
         }
     }
 }

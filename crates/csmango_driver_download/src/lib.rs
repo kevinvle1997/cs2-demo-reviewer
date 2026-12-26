@@ -5,7 +5,8 @@ use csmango_engine::{ArchiveFile, ArchiveRequest, DownloadDriver, DriverError};
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
-use crate::failure::failed;
+use crate::failure::not_downloaded;
+pub use crate::failure::status_reason;
 use crate::unpack::unpacked;
 
 pub fn open_download_driver() -> Box<dyn DownloadDriver> {
@@ -39,13 +40,13 @@ impl DownloadDriver for HttpsDownloads {
             .timeout_global(Some(request.time_limit))
             .build()
             .call()
-            .map_err(|error| failed("asking for the file", &error))?;
+            .map_err(|error| not_downloaded(&error))?;
         response
             .body_mut()
             .with_config()
             .limit(request.limit.0)
             .read_to_vec()
-            .map_err(|error| failed("receiving the file", &error))
+            .map_err(|error| not_downloaded(&error))
     }
 }
 

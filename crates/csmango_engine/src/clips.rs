@@ -88,13 +88,15 @@ impl Default for ClipSettings {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ClipView {
     Own,
     Killer,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ClipAnchor {
     Kill(u16),
     Event(u16),
@@ -102,7 +104,7 @@ pub enum ClipAnchor {
     Peek(u16),
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ClipRequest {
     pub round: u16,
     pub anchor: ClipAnchor,
@@ -112,6 +114,9 @@ pub struct ClipRequest {
     pub first: Tick,
     pub last: Tick,
     pub moment: Tick,
+    /// Why the clip was asked for. A recorder does not read it, so a run
+    /// written down does not hold it.
+    #[serde(skip)]
     pub triggers: Vec<&'static str>,
 }
 

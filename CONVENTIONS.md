@@ -170,6 +170,11 @@ More:
 - One map of records, not parallel maps with the same keys.
 - Related state is one small struct per concern, not a row of fields.
 - A type kept on disk is saved and loaded beside its definition.
+- **A bundle is made from the demo, the decode and the rules, and from
+  nothing else**, so it can be made again at any time. What else is known
+  of a match (the day it arrived, the file it came from) is kept beside the
+  demo in its demo record, which is written once and never made again. The
+  index is a copy of both, so emptying it loses neither.
 - **A stored table is declared once**: a `TableSpec` naming its file and
   each column's name, kind and packing, with the two functions that turn
   rows into columns and back right under it. The table driver builds the
@@ -339,6 +344,18 @@ A new pattern worth following gets a row here.
 - **A driver that cannot run in CI gets a recorded double.** Steam, CS2 and
   FACEIT are not there, so the driver's real replies are recorded once and
   replayed behind the same trait.
+  The recorder shows how. All it asks of the PC goes through one private
+  trait (`Pc` in `csmango_driver_os`): each program it runs, each file it
+  reads or moves, each wait. A run on a real PC is written down beside the
+  log as a run transcript, and `replay_recorder_driver` takes the same code
+  through such a file, with the job from its first line. The replay fails
+  at the first line where the code no longer asks what it asked then, so a
+  changed script says that its text has not met the game. The transcripts
+  in `csmango_driver_os/tests/transcripts` were written by a person and say
+  so in their first line. A `recorder-run-*.jsonl` from a real run goes
+  beside them and is replayed the same way, and it also holds what the
+  real programs answer. What a transcript's first line and names hold is
+  the engine's (`run_transcript.rs`), since JSON is.
 - A test that needs a real demo reads a fixture, is marked `#[ignore]` with
   the command that downloads it, and runs in CI.
 - Tests use public names only.
@@ -403,6 +420,7 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | fixture demo | | A public demo that tests read, downloaded and never committed |
 | match ID | | The BLAKE3 hash of a demo's bytes, which names the match everywhere |
 | library | library | The folder that holds every stored demo and its bundle |
+| demo record | | What is known of a stored demo that the demo does not hold: the day it arrived and the file it came from. Written once beside the demo |
 | bundle | | One match's table files and their manifest, in a folder of its own |
 | manifest | | The file that lists a bundle's tables and what decoded them. Writing it is the commit |
 | staging | | Where a demo or a bundle is written before it is moved into place |
@@ -464,6 +482,8 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | pass | | One run forwards through a demo by the recorder. Two clips of the same ticks need two |
 | take | | One clip of a run as it came out: recorded, missing or skipped |
 | recorder | | The driver that starts the game and records a plan's clips in it |
+| run transcript | | A recorder's run written down beside the log: the job, then one line for each thing asked of the PC with its answer. Folders are names in it and players are slots |
+| need | | One thing the PC must be doing before work starts by itself: CS2 closed, Steam open, idle for a while, nothing in full screen. Asked before a run, so an unmet need spends no try |
 | screen | | What the window shows beside the sidebar, one at a time: Home, Matches, Review, Deaths, Peeks, Scoreboard, Notes, Focus, Activity or Settings |
 | table of screens | | Every screen, with its name in the log, where the sidebar shows it and the scopes of its keys. The sidebar, the keys of a screen and the log's name for it are read from it |
 | sidebar | | The way around the app at the left: the library, the open match's own screens with their counts, and Settings. It folds down to its icons |

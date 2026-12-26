@@ -14,7 +14,8 @@ use csmango_driver_library::open_library;
 use csmango_driver_os::{open_kept_file, open_machine_driver};
 use csmango_driver_parquet::open_table_driver;
 use csmango_engine::{
-    DriverError, Failed, Language, Problem, Tuning, problem_message, read_settings, words_in,
+    DriverError, FOR_BUILD, Failed, Language, Problem, Tuning, WorkerLine, problem_message,
+    read_settings, words_in,
 };
 
 use crate::import::Opened;
@@ -23,6 +24,7 @@ const USAGE: &str = "\
 Usage: csmango_worker parse <demo> [<demo> ...]
        csmango_worker import [--lines] [--library <folder>] [--settings <file>] <demo> [<demo> ...]
        csmango_worker catch-up [--lines] [--library <folder>] [--settings <file>] <match> [<match> ...]
+       csmango_worker for-build <build> import|catch-up ...
 
 parse   prints each demo's map, game build, rounds, players and timings.
 import  stores each demo and its tables in the library, reads them back,
@@ -36,7 +38,16 @@ import  stores each demo and its tables in the library, reads them back,
 catch-up  brings stored matches, named by their match IDs, up to this
         build and those thresholds: the rules run again over the stored
         tables, or the stored demo is decoded again when this build would
-        decode it differently. It takes the same flags as import.";
+        decode it differently. It takes the same flags as import.
+for-build  is how CsMango itself starts the worker. A worker of another
+        build than the one named does nothing and says so in one line.";
+
+/// What tells this build from another, worked out as the app works out
+/// its own: the commit CI hands the compiler, or the package version.
+pub const BUILD: &str = match option_env!("CSMANGO_BUILD_COMMIT") {
+    Some(commit) => commit,
+    None => env!("CARGO_PKG_VERSION"),
+};
 
 const LIBRARY_FOLDER: &str = "library";
 
@@ -46,18 +57,45 @@ pub struct Console<'a> {
 }
 
 pub fn run(arguments: &[String], console: &mut Console<'_>) -> ExitCode {
+    let outcome = match arguments {
+        [first, app_build, rest @ ..] if first == FOR_BUILD => {
+            run_for_build(app_build, rest, console)
+        }
+        _ => run_command(arguments, console),
+    };
+    // A console that cannot be written to, such as a closed pipe, is a failed run.
+    outcome.unwrap_or(ExitCode::FAILURE)
+}
+
+/// The app's two programs are replaced together. Where an update ended
+/// midway they are not of one build, and this one would store matches the
+/// other reads differently.
+fn run_for_build(
+    app_build: &str,
+    arguments: &[String],
+    console: &mut Console<'_>,
+) -> io::Result<ExitCode> {
+    if app_build != BUILD {
+        let problem = Problem::WorkerOfAnotherBuild;
+        lines::write_failed(console.out, &problem)?;
+        report::write_problem(console.err, &problem)?;
+        return Ok(ExitCode::FAILURE);
+    }
+    lines::write_line(console.out, &WorkerLine::Ready)?;
+    run_command(arguments, console)
+}
+
+fn run_command(arguments: &[String], console: &mut Console<'_>) -> io::Result<ExitCode> {
     let (command, rest) = match arguments.split_first() {
         Some((command, rest)) => (command.as_str(), rest),
         None => ("", arguments),
     };
-    let outcome = match command {
+    match command {
         "parse" => parse_command(rest, console),
         "import" => import_command(rest, console),
         "catch-up" => catch_up_command(rest, console),
         _ => usage(console),
-    };
-    // A console that cannot be written to, such as a closed pipe, is a failed run.
-    outcome.unwrap_or(ExitCode::FAILURE)
+    }
 }
 
 fn usage(console: &mut Console<'_>) -> io::Result<ExitCode> {

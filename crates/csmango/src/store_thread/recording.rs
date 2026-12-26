@@ -6,16 +6,17 @@ use std::time::Duration;
 
 use csmango_driver_download::open_download_driver;
 use csmango_driver_os::{
-    RecorderPlaces, idle_time, open_folder_driver, open_recorder_driver, open_settings_driver,
+    RecorderPlaces, full_screen, idle_time, open_folder_driver, open_recorder_driver,
+    open_settings_driver,
 };
 use csmango_engine::{
-    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, MatchAsk, MatchId, Problem,
+    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, MatchAsk, MatchId, PcNow, Problem,
     RecorderFacts, Settings, SetupDrivers, auto_record, auto_record_line, change_kept, open_match,
     read_kept, read_settings, set_up_recorder,
 };
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
-use super::{Store, StoreEvent, StoreMessage, TOOLS_FOLDER, recorder_places, sentence};
+use super::{Store, StoreEvent, StoreMessage, TOOLS_FOLDER, recorder_places};
 use crate::panics::JOB_THREADS;
 
 /// How often the queue looks whether it may record. Each look asks the
@@ -82,6 +83,7 @@ fn facts_at(places: RecorderPlaces, data_folder: &Path) -> RecorderFacts {
         game_found: false,
         recorder_found: data_folder.join(TOOLS_FOLDER).join(HLAE_PROGRAM).is_file(),
         game_running: false,
+        steam_running: false,
     })
 }
 
@@ -116,6 +118,18 @@ impl Store {
                 recorder_places(settings, &self.data_folder),
                 &self.data_folder,
             ),
+        }
+    }
+
+    /// What the PC is doing: the clock's last look at its programs, and
+    /// the two things the system answers at once.
+    pub(super) fn pc_now(&self, settings: &Settings) -> PcNow {
+        let facts = self.recorder_facts(settings);
+        PcNow {
+            game_running: facts.game_running,
+            steam_running: facts.steam_running,
+            idle: idle_time(),
+            full_screen: full_screen(),
         }
     }
 
@@ -189,33 +203,40 @@ impl Store {
         self.tell_recorder();
     }
 
-    fn auto_record_now(&self, settings: &Settings) -> (AutoRecord, Duration) {
+    /// Keeps a failed try with its match, which stays in the queue: it
+    /// waits or is given up as an import that failed the same way would be.
+    pub(super) fn clip_try_failed(&mut self, match_id: MatchId, problem: &Problem) {
+        if !self.recorder.queue.matches.contains(&match_id) {
+            return;
+        }
+        let when = self.run_conditions();
+        self.change_the_clip_queue(|queue| queue.failed((match_id, problem.clone()), &when));
+    }
+
+    fn auto_record_now(&self, settings: &Settings) -> AutoRecord {
         let facts = self.recorder_facts(settings);
-        let idle_needed = Duration::from_secs(u64::from(settings.clips.idle_minutes) * 60);
-        let state = auto_record(&AutoRecordFacts {
+        auto_record(&AutoRecordFacts {
             on: settings.clips.record_by_itself,
             set_up: facts.recorder_found && facts.game_found,
             me_known: settings.my_steam_id.is_some(),
-            waiting: self.recorder.queue.matches.len(),
+            waiting: self.recorder.queue.to_record(),
             recording: self.recorder.recording,
             paused: self.recorder.paused,
-            game_running: facts.game_running,
-            idle: idle_time(),
-            idle_needed,
-        });
-        (state, idle_needed)
+            pc: self.pc_now(settings),
+            idle_needed: Duration::from_secs(u64::from(settings.clips.idle_minutes) * 60),
+        })
     }
 
     pub(super) fn tell_recorder(&mut self) {
         let Some(settings) = self.settings_or_say() else {
             return;
         };
-        let (state, idle_needed) = self.auto_record_now(&settings);
-        let waiting = self.recorder.queue.matches.len();
+        let state = self.auto_record_now(&settings);
+        let waiting = self.recorder.queue.to_record();
         self.tell(StoreEvent::Recorder(RecorderShown {
             set_up: self.recorder_facts(&settings).recorder_found,
             setting_up: self.recorder.setting_up,
-            waiting: auto_record_line(state, waiting, idle_needed),
+            waiting: auto_record_line(state, waiting),
         }));
     }
 
@@ -223,7 +244,7 @@ impl Store {
         let Some(settings) = self.settings_or_say() else {
             return;
         };
-        let (state, _) = self.auto_record_now(&settings);
+        let state = self.auto_record_now(&settings);
         if state == AutoRecord::Start {
             self.record_the_next(&settings);
         }
@@ -231,7 +252,7 @@ impl Store {
     }
 
     fn record_the_next(&mut self, settings: &Settings) {
-        let Some(match_id) = self.recorder.queue.next() else {
+        let Some(match_id) = self.recorder.queue.next(&self.run_conditions()) else {
             return;
         };
         let ask = MatchAsk {
@@ -251,9 +272,11 @@ impl Store {
         match planned {
             Ok(reply) if !reply.value.plan.clips.is_empty() => self.record_clips(reply.value),
             Ok(_) => self.clips_done_for(match_id),
+            // The game was not started, so the recorder is not in doubt:
+            // the queue goes on to its next match.
             Err(problem) => {
-                self.clips_done_for(match_id);
-                self.tell(StoreEvent::ClipsSaid(sentence(&problem)));
+                self.clip_try_failed(match_id, &problem);
+                self.say_of_clips(&problem);
             }
         }
     }

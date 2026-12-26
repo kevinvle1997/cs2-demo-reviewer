@@ -56,6 +56,7 @@ fn importing_a_demo_stores_it_once_and_importing_it_again_does_nothing() {
     );
     assert_summary_and_log(&ran);
     assert_one_demo_and_one_bundle(&library);
+    assert_the_record_names(&library, Path::new(VALVE_FIXTURE));
     let again = run_worker(&import);
     assert_eq!(again.exit, ExitCode::SUCCESS, "a second import succeeds");
     assert!(
@@ -123,8 +124,25 @@ fn assert_one_demo_and_one_bundle(library: &PathBuf) {
     }
     assert_eq!(
         stored.len(),
-        16,
-        "fifteen bundle files and the stored demo, with nothing left in staging: {stored:?}"
+        17,
+        "fifteen bundle files, the stored demo and its record, with nothing left in staging: \
+         {stored:?}"
+    );
+}
+
+fn assert_the_record_names(library: &PathBuf, read_from: &Path) {
+    let is_record = |file: &&PathBuf| {
+        let beside_a_demo = file.parent().and_then(|shard| shard.parent());
+        beside_a_demo.is_some_and(|folder| folder.ends_with("demos"))
+            && file.extension().is_some_and(|ending| ending == "json")
+    };
+    let files = files_under(library);
+    let record = files.iter().find(is_record).expect("a record is kept");
+    let kept = fs::read_to_string(record).expect("the record reads");
+    let name = read_from.file_name().expect("a file name");
+    assert!(
+        kept.contains(&*name.to_string_lossy()) && kept.contains(r#""file_changed":"#),
+        "the record names the file the demo was read from and when it changed, got {kept}"
     );
 }
 
@@ -210,6 +228,7 @@ fn a_packed_demo_is_unpacked_and_stored_as_the_same_match() {
         "the packed file names the match its demo names"
     );
     assert_one_demo_and_one_bundle(&second);
+    assert_the_record_names(&second, &packed);
 }
 
 fn import_with_settings(test: &str, settings: &Path) -> Ran {

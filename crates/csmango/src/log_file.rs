@@ -23,6 +23,11 @@ pub(crate) fn failures_file_of(data_folder: &Path) -> PathBuf {
     data_folder.join(LOG_FOLDER).join(FAILURES_FILE)
 }
 
+/// Where the recorder writes down what each run asked of the PC.
+pub(crate) fn log_folder_of(data_folder: &Path) -> PathBuf {
+    data_folder.join(LOG_FOLDER)
+}
+
 pub(crate) fn append_log(data_folder: &Path, event: &LogEvent) {
     let folder = data_folder.join(LOG_FOLDER);
     start_over_when_full(&folder);

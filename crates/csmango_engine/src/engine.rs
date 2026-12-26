@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use crate::constants::DEMO_SIZE_CAP;
 use crate::demo::{DemoHeader, DemoOutline};
-use crate::driver::{DemoDriver, Failed, LibraryDriver, MachineDriver};
+use crate::driver::{DemoDriver, DriverError, Failed, LibraryDriver, MachineDriver, Reason};
 use crate::facts::MatchFacts;
 use crate::machine::MachineFacts;
 use crate::match_facts::match_facts;
@@ -43,11 +43,22 @@ pub fn demo_outline(demo: &[u8], driver: &dyn DemoDriver) -> Result<DemoOutline,
 
 pub fn demo_facts(demo: &[u8], driver: &dyn DemoDriver) -> Result<MatchFacts, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    let decoded = driver.decode(demo)?;
+    let decoded = driver.decode(demo).map_err(not_decoded)?;
     match_facts(decoded).map_err(|check| {
         let said = format!("the gate's check failed: {check:?}");
         Failed::said(Problem::DemoFailedChecks, said)
     })
+}
+
+/// A decode the parser could not finish, with no reason of its own. A file
+/// that is no demo or is cut off has one. What is left is most often a
+/// parser older than the game the demo was played on, so the demo waits
+/// for a newer build and is not given up on as a bug of this one.
+fn not_decoded(error: DriverError) -> Failed {
+    if let Reason::Unclaimed(said) = error.reason {
+        return Failed::said(Problem::DemoNotDecoded, said);
+    }
+    Failed::from(error)
 }
 
 #[derive(Clone, Debug, PartialEq)]

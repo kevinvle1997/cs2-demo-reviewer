@@ -1,7 +1,7 @@
 use std::io::{Cursor, Write};
 use std::time::Duration;
 
-use csmango_driver_download::{open_download_driver, unpack_archive};
+use csmango_driver_download::{open_download_driver, status_reason, unpack_archive};
 use csmango_engine::{ArchiveRequest, Bytes, Reason, fetch_radar_images};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
@@ -95,10 +95,38 @@ fn an_address_that_is_not_https_is_refused_before_anything_is_sent() {
     let failure = open_download_driver()
         .archive(plain)
         .expect_err("plain HTTP is not used");
+    let Reason::DownloadFailed(said) = failure.reason else {
+        panic!("a download failure, and it was: {failure:?}");
+    };
     assert!(
-        matches!(failure.reason, Reason::DownloadFailed(_)),
-        "a download failure: {failure:?}"
+        !said.contains("example.invalid"),
+        "what a failure says is written down, so it never holds the address: {said}"
     );
+}
+
+#[test]
+fn a_refusal_and_a_file_that_is_gone_are_told_apart_from_a_server_that_may_answer_later() {
+    for refused in [401, 403] {
+        assert_eq!(
+            status_reason(refused),
+            Reason::DownloadNotAllowed,
+            "{refused} is the server saying no, which trying again does not change"
+        );
+    }
+    for gone in [404, 410] {
+        assert_eq!(
+            status_reason(gone),
+            Reason::DownloadGone,
+            "{gone} is an address with no file"
+        );
+    }
+    for later in [429, 500, 503] {
+        assert_eq!(
+            status_reason(later),
+            Reason::DownloadFailed(format!("the server answered {later}")),
+            "{later} may pass, so it stays a failure that is tried again"
+        );
+    }
 }
 
 #[test]

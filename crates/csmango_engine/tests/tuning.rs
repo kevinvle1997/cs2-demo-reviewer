@@ -57,6 +57,7 @@ fn try_catch_up(store: &MemoryStore, tuning: &Tuning) -> Result<CatchUpOutcome, 
         now: &|| Duration::ZERO,
         stage: &|_| {},
         tuning,
+        record: None,
     };
     catch_up_match(match_id(store), &drivers)
 }

@@ -3,14 +3,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
 
 use csmango_engine::{
-    DriverError, FrameFormat, FramePixels, FrameStream, ReadFor, VideoAsk, VideoDriver, VideoFrame,
+    DriverError, FrameFormat, FramePixels, FrameStream, ReadFor, Reason, VideoAsk, VideoDriver,
+    VideoFrame,
 };
 
+use crate::job::ends_with_the_app;
 use crate::recorder::failed;
 use crate::worker::{in_the_background, without_a_console_window};
 
-const FFMPEG_IN_TOOLS: &str = "ffmpeg/bin/ffmpeg.exe";
-const FFMPEG_ON_PATH: &str = "ffmpeg";
+pub(crate) const FFMPEG_IN_TOOLS: &str = "ffmpeg/bin/ffmpeg.exe";
+pub(crate) const FFMPEG_ON_PATH: &str = "ffmpeg";
 
 pub fn open_video_driver(tools: &Path) -> Box<dyn VideoDriver> {
     Box::new(Ffmpeg {
@@ -18,7 +20,7 @@ pub fn open_video_driver(tools: &Path) -> Box<dyn VideoDriver> {
     })
 }
 
-pub(crate) fn ffmpeg_in(tools: &Path) -> PathBuf {
+fn ffmpeg_in(tools: &Path) -> PathBuf {
     let set_up = tools.join(FFMPEG_IN_TOOLS);
     if set_up.is_file() {
         set_up
@@ -58,9 +60,8 @@ impl VideoDriver for Ffmpeg {
             ReadFor::Now => without_a_console_window(&mut command),
             ReadFor::Later => in_the_background(&mut command),
         }
-        let mut child = command
-            .spawn()
-            .map_err(|error| failed("starting FFmpeg", &error))?;
+        let mut child = command.spawn().map_err(|error| not_started(&error))?;
+        ends_with_the_app(&child);
         let output = child
             .stdout
             .take()
@@ -73,6 +74,17 @@ impl VideoDriver for Ffmpeg {
             format: ask.format,
         }))
     }
+}
+
+/// No FFmpeg where the setup puts it and none on the path means recording
+/// was never set up, which the player says in those words.
+fn not_started(error: &std::io::Error) -> DriverError {
+    if error.kind() == std::io::ErrorKind::NotFound {
+        return DriverError {
+            reason: Reason::RecorderNotFound,
+        };
+    }
+    failed("starting FFmpeg", error)
 }
 
 fn output_options(format: FrameFormat) -> Vec<String> {

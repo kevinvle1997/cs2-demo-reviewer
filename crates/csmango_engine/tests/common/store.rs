@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, Column, DecodedDemo, DemoPacking, DriverError, FileFacts, FileSeen, FlagMark, Groups,
-    ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver, Manifest, MatchAsk,
-    MatchId, MatchRow, MatchStats, OpenMatch, Problem, Reason, RowGroup, SettingsDriver, StatTotal,
-    SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead, TableWrite, Tuning, UNTUNED,
-    import_demo, manifest_from_json, manifest_json, open_match, packing_of,
+    Bytes, Column, DecodedDemo, DemoPacking, DemoRecord, DriverError, FileFacts, FileSeen,
+    FlagMark, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
+    Manifest, MatchAsk, MatchId, MatchRow, MatchStats, OpenMatch, Problem, Reason, RowGroup,
+    SettingsDriver, StatTotal, SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead,
+    TableWrite, Tuning, UNTUNED, import_demo, manifest_from_json, manifest_json, open_match,
+    packing_of,
 };
 
 use super::{Scripted, eventful_demo};
@@ -16,6 +17,9 @@ use super::{Scripted, eventful_demo};
 #[derive(Default)]
 pub(crate) struct MemoryStore {
     pub(crate) demos: RefCell<Vec<MatchId>>,
+    pub(crate) records: RefCell<BTreeMap<MatchId, String>>,
+    /// What an import is told to keep beside the demo it stores.
+    pub(crate) arriving: RefCell<Option<DemoRecord>>,
     pub(crate) manifests: RefCell<BTreeMap<MatchId, String>>,
     pub(crate) files: RefCell<BTreeMap<PathBuf, Vec<RowGroup>>>,
     pub(crate) misreads: bool,
@@ -57,6 +61,23 @@ impl LibraryDriver for MemoryStore {
             size: Bytes(demo.len() as u64),
             already_stored,
         })
+    }
+
+    fn keep_demo_record(&self, id: MatchId, record: &str) -> Result<(), DriverError> {
+        let mut records = self.records.borrow_mut();
+        records.entry(id).or_insert_with(|| record.to_owned());
+        Ok(())
+    }
+
+    fn demo_record(&self, id: MatchId) -> Result<Option<String>, DriverError> {
+        Ok(self.records.borrow().get(&id).cloned())
+    }
+
+    fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError> {
+        let records = self.records.borrow();
+        let demos = self.demos.borrow();
+        let without = demos.iter().filter(|id| !records.contains_key(id));
+        Ok(without.copied().collect())
     }
 
     fn unpack_demo(&self, _: MatchId, to: &Path) -> Result<(), DriverError> {
@@ -206,12 +227,14 @@ pub(crate) fn import_of(
     driver_version: &'static str,
 ) -> Result<ImportOutcome, Problem> {
     let driver = Scripted(demo, driver_version);
+    let arriving = store.arriving.borrow().clone();
     let drivers = ImportDrivers {
         demo: &driver,
         store: drivers_of(store),
         now: &|| Duration::ZERO,
         stage: &|_| {},
         tuning: &UNTUNED,
+        record: arriving.as_ref(),
     };
     import_demo(DEMO, &drivers)
         .map(|imported| imported.outcome)

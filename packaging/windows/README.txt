@@ -58,8 +58,8 @@ csmango.exe
     picked yourself in Review and pressed "This is me". Click a death to
     play the replay of it. "Watch in CS2" opens the game on that moment,
     and "Record clips" makes two videos of each death, one from your
-    eyes and one from the killer's. Both need CS2 closed, FACEIT's
-    anti-cheat closed, and HLAE installed
+    eyes and one from the killer's. Both need Steam open, CS2 closed,
+    FACEIT's anti-cheat closed, and HLAE installed
     (github.com/advancedfx/advancedfx/releases). Recording has not been
     tried on a real PC yet: docs/history/slice-8.md in the repository
     says what to try and in which order. Clips are kept in the clips
@@ -121,12 +121,23 @@ Update CsMango.cmd
     CsMango, swaps the files and opens CsMango again. Settings, Updates
     in the app has a button that does the same, and shows which build
     this copy is. Nothing under %LOCALAPPDATA%\CsMango is touched.
+    The new build is copied and checked beside the old one first, and
+    if a file cannot be swapped the old build is put back whole. The
+    build it replaces is kept in the previous-build folder here until
+    the next update.
     GitHub only hands out builds to a signed-in account, so the first
     run needs to sign in: it uses the GitHub CLI (gh) if it is signed
     in, and otherwise asks once for a fine-grained token (Actions and Contents
     read-only on this repository), opens the page that makes one, and
     keeps it encrypted for your Windows account in
     %LOCALAPPDATA%\CsMango\github-token.txt.
+
+Go back one build.cmd
+    Puts back the build that the last update replaced, for when a new
+    build is worse than the one before. Run it again to return to the
+    newer one. If the older build then says that a newer CsMango has
+    used this library, the newer build changed how the list of matches
+    is kept: return to the newer one. Nothing is lost either way.
 
 Parse a demo.cmd
     Drag one or more .dem files onto it. The worker prints each demo's map,
@@ -146,8 +157,11 @@ csmango_worker.exe
 
 What the app writes, all under %LOCALAPPDATA%\CsMango:
     library\              stored demos and their tables, from the import
-    index.sqlite          the list of matches and imports; safe to delete,
-                          it is rebuilt from the library
+    index.sqlite          the list of matches and imports. If it is deleted,
+                          every match comes back from the library with the
+                          day it was added, and the folders the app watches
+                          are looked through again. An import that was
+                          still waiting has to be added again
     maps\                 radar images, one per map
     settings.json         which player you are, and how clips are cut
     judgments.json        the flags you said were right or wrong
@@ -158,4 +172,12 @@ What the app writes, all under %LOCALAPPDATA%\CsMango:
                           one window uses the library at a time
     logs\csmango.log      numbers only: this PC's size, frame times,
                           how long imports and opening a match took
+    logs\failures.txt     what went wrong, in words: a crash, or what the
+                          worker said as it failed
+    logs\recorder-run-*   the last five recordings, step by step: what the
+                          app asked of Windows, Steam, HLAE and FFmpeg, and
+                          what each answered. Folders are written as names
+                          (<data>, <steam>) and players as numbers, to keep
+                          your name out of it. recorder-try-* are the runs
+                          that ended before the game was started
     spike-a-report.txt    the last frame-time report

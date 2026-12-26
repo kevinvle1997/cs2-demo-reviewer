@@ -1,12 +1,15 @@
 mod common;
 
-use common::store::{MemoryIndex, MemoryStore, drivers_of, import, match_id, open_imported};
+use common::store::{
+    MemoryIndex, MemoryStore, change_manifest, drivers_of, import, match_id, open_imported,
+};
 use csmango_engine::{
-    Flag, FlagMark, IndexDriver, IndexDrivers, IndexPlan, IndexRequest, JudgedCounts, Judgment,
-    Judgments, MatchEnd, MatchId, MatchRow, MeasuredOver, Metric, MetricKind, OpenMatch,
-    PlayerLine, RULES, RuleMade, Score, ScoreFacts, ScoreLine, Side, StatTotal, SteamId, Team,
-    ThresholdOf, Tick, Tuning, UNTUNED, UnixMillis, Verdict, demos_without_a_match, flag_rates,
-    give_up_on_demo, index_match, measured_today, mistakes_by_kind, my_record, plan_index,
+    DemoRecord, Flag, FlagMark, ImportOutcome, IndexDriver, IndexDrivers, IndexPlan, IndexRequest,
+    JudgedCounts, Judgment, Judgments, MatchEnd, MatchId, MatchRow, MeasuredOver, Metric,
+    MetricKind, OpenMatch, PlayerLine, RULES, RuleMade, Score, ScoreFacts, ScoreLine, Side,
+    StatTotal, SteamId, Team, ThresholdOf, Tick, Tuning, UNTUNED, UnixMillis, Verdict, demo_record,
+    demo_record_json, demos_without_a_match, flag_rates, give_up_on_demo, index_match,
+    keep_missing_demo_records, measured_today, mistakes_by_kind, my_record, plan_index,
     refresh_index, rules_made_today, scoreboard, stale_in_index, threshold_rows, todays_analysis,
     up_next, usual_rate,
 };
@@ -118,6 +121,128 @@ fn an_index_that_was_thrown_away_is_built_again_from_the_library() {
         "the stored match is listed and the row without a match is gone"
     );
     assert_eq!(refresh.left_out, [], "every stored match could be read");
+}
+
+fn arrived(at: u64) -> DemoRecord {
+    DemoRecord {
+        arrived: UnixMillis(at),
+        file_name: Some("match730_003.dem".to_owned()),
+        file_changed: Some(UnixMillis(at - 100)),
+    }
+}
+
+fn store_told(record: DemoRecord) -> MemoryStore {
+    let store = MemoryStore::default();
+    store.arriving.replace(Some(record));
+    store
+}
+
+#[test]
+fn an_import_keeps_a_record_of_its_demo_and_a_later_import_leaves_it() {
+    let store = store_told(arrived(700));
+    import(&store, "1").expect("the demo is sound");
+    let id = match_id(&store);
+    assert_eq!(
+        demo_record(id, &store),
+        Ok(Some(arrived(700))),
+        "when the demo arrived and the file it was read from"
+    );
+    store.arriving.replace(Some(arrived(900)));
+    change_manifest(&store, |manifest| manifest.decode.version = 0);
+    let again = import(&store, "1").expect("the demo is sound");
+    assert_ne!(
+        again,
+        ImportOutcome::AlreadyCurrent,
+        "the demo is decoded again"
+    );
+    assert_eq!(
+        demo_record(id, &store),
+        Ok(Some(arrived(700))),
+        "and still says when it first arrived"
+    );
+}
+
+#[test]
+fn a_match_listed_again_in_an_emptied_index_keeps_the_day_it_arrived() {
+    let store = store_told(arrived(700));
+    import(&store, "1").expect("the demo is sound");
+    let added_in = |index: &MemoryIndex, now: u64| {
+        let refresh = refresh_index(UnixMillis(now), drivers(&store, index));
+        let rows = refresh.expect("the library can be read").rows;
+        rows.first().map(|row| row.added)
+    };
+    assert_eq!(
+        added_in(&MemoryIndex::default(), 5_000),
+        Some(UnixMillis(700)),
+        "the day in the record, not the day the match was listed"
+    );
+    assert_eq!(
+        added_in(&MemoryIndex::default(), 9_000),
+        Some(UnixMillis(700)),
+        "an index that was thrown away loses no day"
+    );
+}
+
+#[test]
+fn a_demo_stored_before_records_were_kept_gets_one_from_the_day_the_index_holds() {
+    let (store, index) = (MemoryStore::default(), MemoryIndex::default());
+    import(&store, "1").expect("the demo is sound");
+    let id = match_id(&store);
+    assert_eq!(demo_record(id, &store), Ok(None), "nothing told it to");
+    let listed = refresh_index(UnixMillis(5_000), drivers(&store, &index));
+    let rows = listed.expect("the library can be read").rows;
+    let today = UnixMillis(9_000);
+    assert_eq!(keep_missing_demo_records(&rows, today, &store), Ok(1));
+    let from_the_index = DemoRecord {
+        arrived: UnixMillis(5_000),
+        file_name: None,
+        file_changed: None,
+    };
+    assert_eq!(
+        demo_record(id, &store),
+        Ok(Some(from_the_index)),
+        "the day the index holds, and no file: that was not kept"
+    );
+    assert_eq!(
+        keep_missing_demo_records(&rows, today, &store),
+        Ok(0),
+        "a demo with a record is left alone"
+    );
+    let unlisted = MemoryStore::default();
+    import(&unlisted, "1").expect("the demo is sound");
+    keep_missing_demo_records(&[], today, &unlisted).expect("the record is kept");
+    let arrived = demo_record(id, &unlisted).map(|record| record.map(|record| record.arrived));
+    assert_eq!(
+        arrived,
+        Ok(Some(today)),
+        "a demo no row lists arrives today"
+    );
+}
+
+#[test]
+fn a_demo_record_is_kept_as_three_fields_and_reads_with_only_the_first() {
+    assert_eq!(
+        demo_record_json(&arrived(700)),
+        r#"{"arrived":700,"file_name":"match730_003.dem","file_changed":600}"#,
+        "a record is never made again, so its shape is never changed, only added to"
+    );
+    let store = MemoryStore::default();
+    let id = MatchId([7; 32]);
+    let kept_as = |text: &str| {
+        store.records.borrow_mut().insert(id, text.to_owned());
+        demo_record(id, &store).expect("the memory store reads")
+    };
+    let from_the_index = DemoRecord {
+        arrived: UnixMillis(5),
+        file_name: None,
+        file_changed: None,
+    };
+    assert_eq!(kept_as(r#"{"arrived":5}"#), Some(from_the_index));
+    assert_eq!(
+        kept_as("not a record"),
+        None,
+        "a record that does not read is as good as none: the match is listed as new"
+    );
 }
 
 #[test]

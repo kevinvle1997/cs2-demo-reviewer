@@ -53,6 +53,11 @@ pub trait LibraryDriver {
     /// Every demo the library keeps, whether or not a match was made of it.
     fn stored_demos(&self) -> Result<Vec<MatchId>, DriverError>;
     fn store_demo(&self, id: MatchId, demo: &[u8]) -> Result<StoredDemo, DriverError>;
+    /// Keeps a record beside a stored demo, unless it has one: what a
+    /// record holds cannot be worked out again, so it is written once.
+    fn keep_demo_record(&self, id: MatchId, record: &str) -> Result<(), DriverError>;
+    fn demo_record(&self, id: MatchId) -> Result<Option<String>, DriverError>;
+    fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError>;
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;
     fn unpacked(&self, file: &[u8], limit: Bytes) -> Result<Vec<u8>, DriverError>;
@@ -172,7 +177,9 @@ pub struct DriverError {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Reason {
     NotADemo,
-    DemoTruncated { bytes_read: u64 },
+    DemoTruncated {
+        bytes_read: u64,
+    },
     DataFolderMissing,
     DiskNotFound,
     LibraryWriteFailed(String),
@@ -182,6 +189,10 @@ pub enum Reason {
     IndexIsNewer,
     WorkerNotStarted(String),
     DownloadFailed(String),
+    /// The server refused: 401 or 403.
+    DownloadNotAllowed,
+    /// The address has no file: 404 or 410.
+    DownloadGone,
     SettingsFailed(String),
     AlreadyRunning,
     ClipsNeedWindows,
@@ -251,6 +262,8 @@ impl From<DriverError> for Failed {
             Reason::IndexIsNewer => Problem::IndexIsNewer.into(),
             Reason::WorkerNotStarted(text) => Self::said(Problem::WorkerNotStarted, text),
             Reason::DownloadFailed(text) => Self::said(Problem::DownloadFailed, text),
+            Reason::DownloadNotAllowed => Problem::DownloadNotAllowed.into(),
+            Reason::DownloadGone => Problem::DownloadGone.into(),
             Reason::SettingsFailed(text) => Self::said(Problem::SettingsNotKept, text),
             Reason::AlreadyRunning => Problem::AlreadyRunning.into(),
             Reason::ClipsNeedWindows => Problem::ClipsNeedWindows.into(),

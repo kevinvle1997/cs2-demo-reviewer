@@ -9,17 +9,18 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::settings_file;
 use csmango_engine::{
-    ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES, Settings, SettingsChange,
-    SteamId, ThresholdOf, UNTUNED, Verdict, catch_up_job, import_demo, radar_file_name, read_kept,
-    threshold_rows,
+    ClipOutcome, ClipQueue, ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES,
+    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, UNTUNED, Verdict,
+    catch_up_job, demo_record, import_demo, radar_file_name, read_kept, threshold_rows, tries_of,
 };
+use csmango_feature_clips::MatchClips;
 use csmango_feature_review::JudgeRequest;
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 
 use super::radar::PNG_END;
 use super::{
-    CLIPS_FOLDER, MAPS_FOLDER, Store, StoreEvent, StoreMessage, StorePlaces, StoreRequest,
-    UserData, sentence,
+    CLIPS_FOLDER, MAPS_FOLDER, Recorded, Store, StoreEvent, StoreMessage, StorePlaces,
+    StoreRequest, UserData, sentence,
 };
 use crate::engine_doubles::store::opened;
 use crate::engine_doubles::{Scripted, eventful_demo};
@@ -150,6 +151,7 @@ fn store_a_match(started: &mut Started) -> MatchId {
         now: &|| Duration::ZERO,
         stage: &|_| {},
         tuning: &started.store.tuning,
+        record: None,
     };
     let imported = import_demo(b"a demo", &drivers).expect("the demo is sound");
     // A match opened with no picture of its map has one fetched from the
@@ -338,6 +340,28 @@ fn a_limit_moved_while_a_match_caught_up_has_it_wait_its_turn_again() {
 }
 
 #[test]
+fn a_demo_stored_with_no_record_gets_one_at_the_first_list_of_a_run() {
+    let mut started = a_store("demo-records");
+    // The import is told of no record, as one by a build from before
+    // records were kept, and the match is then listed.
+    let match_id = store_a_match(&mut started);
+    let rows = started.store.index.matches().expect("the index reads");
+    let added = rows.first().map(|row| row.added);
+    assert!(added.is_some(), "the match is listed");
+    let kept = demo_record(match_id, started.store.library.as_ref());
+    let arrived = kept
+        .expect("the library reads")
+        .map(|record| record.arrived);
+    assert_eq!(arrived, added, "the record holds the day the index holds");
+    let log = std::fs::read_to_string(log_file_of(&started.folder.0));
+    assert!(
+        log.expect("the store keeps a log")
+            .contains(r#""event":"demo_records_kept","kept":1"#),
+        "and the log has how many demos got one"
+    );
+}
+
+#[test]
 fn a_verdict_is_told_back_and_is_in_its_file() {
     let mut started = a_store("verdict");
     let flagged = opened();
@@ -423,6 +447,121 @@ fn no_clip_is_deleted_while_a_recording_runs() {
         "what was freed is said, then how much the clips take now"
     );
     assert!(!clip.exists(), "the clip is still there after its delete");
+}
+
+/// What a recording of this match hands the store when it ends.
+fn a_run_of(match_id: MatchId, takes: Result<Vec<ClipOutcome>, Problem>) -> StoreMessage {
+    let clips = MatchClips {
+        match_id,
+        subject: None,
+        players: Vec::new(),
+        rounds: Vec::new(),
+        plan: RecordingPlan::default(),
+        peeks: Vec::new(),
+    };
+    StoreMessage::ClipsRecorded(Box::new(Recorded {
+        clips,
+        takes: takes.map(Reply::of),
+        ran: Duration::ZERO,
+    }))
+}
+
+/// A store with two matches waiting to be recorded by themselves.
+fn a_store_with_two_to_record(name: &str) -> (Started, [MatchId; 2]) {
+    let mut started = a_store(name);
+    let waiting = [MatchId([1; 32]), MatchId([2; 32])];
+    for match_id in waiting {
+        started.store.queue_clips_of(match_id);
+    }
+    started.told();
+    (started, waiting)
+}
+
+fn queue_kept(started: &Started) -> ClipQueue {
+    read_kept(started.store.files.clip_queue.as_ref()).expect("the queue file is read")
+}
+
+/// Why recording by itself gave the match up, as its clips screen was
+/// last told.
+fn gave_up_told(told: &[StoreEvent]) -> Option<String> {
+    let clips = |event: &StoreEvent| {
+        if let StoreEvent::Clips(shown) = event {
+            return Some(shown.gave_up.clone());
+        }
+        None
+    };
+    let last = told.iter().rev().find_map(clips);
+    last.expect("the clips screen is told after a run")
+}
+
+#[test]
+fn a_run_that_made_no_clip_keeps_its_match_and_the_queue_waits_for_the_user() {
+    let (mut started, [first, second]) = a_store_with_two_to_record("no-clips");
+
+    started
+        .store
+        .handle(a_run_of(first, Ok(vec![ClipOutcome::Missing])));
+
+    assert!(
+        started.store.recorder.paused,
+        "the game is not started again for the next match by itself"
+    );
+    let queue = queue_kept(&started);
+    assert_eq!(queue.matches, [first, second], "the match keeps its place");
+    assert_eq!(tries_of(queue.state_of(first)), 1, "with its one try noted");
+    assert_eq!(
+        gave_up_told(&started.told()),
+        None,
+        "it has a second try, so its clips screen does not call it given up"
+    );
+}
+
+#[test]
+fn a_run_the_pc_was_not_ready_for_leaves_the_queue_going() {
+    let (mut started, [first, _]) = a_store_with_two_to_record("not-ready");
+
+    started
+        .store
+        .handle(a_run_of(first, Err(Problem::SteamNotRunning)));
+
+    assert!(
+        !started.store.recorder.paused,
+        "a closed Steam says nothing about the recorder"
+    );
+    assert_eq!(
+        tries_of(queue_kept(&started).state_of(first)),
+        1,
+        "the match waits its minute, as an import the PC was not ready for"
+    );
+}
+
+#[test]
+fn a_match_given_up_says_why_on_its_clips_screen_until_it_is_recorded() {
+    let (mut started, [first, second]) = a_store_with_two_to_record("gave-up");
+    for _ in 0..2 {
+        started
+            .store
+            .handle(a_run_of(first, Err(Problem::RecordingTimedOut)));
+    }
+
+    assert_eq!(
+        gave_up_told(&started.told()),
+        Some(sentence(&Problem::RecordingTimedOut)),
+        "after the second failed run the reason stays with the match"
+    );
+    assert_eq!(queue_kept(&started).to_record(), 1, "one is left to record");
+
+    let recorded = ClipOutcome::Recorded { bytes: 1 };
+    started.store.handle(a_run_of(first, Ok(vec![recorded])));
+
+    assert_eq!(
+        gave_up_told(&started.told()),
+        None,
+        "recorded, it says so no more"
+    );
+    let queue = queue_kept(&started);
+    assert_eq!(queue.matches, [second], "and has left the queue");
+    assert_eq!(queue.tried, [], "with its state");
 }
 
 /// The jobs as the window was last told them.

@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -17,6 +18,8 @@ const BUNDLES: &str = "bundles";
 const STAGING: &str = "staging";
 const MANIFEST: &str = "manifest.json";
 const DEMO_ENDING: &str = ".dem.zst";
+/// The ending of the record beside a stored demo.
+const RECORD_ENDING: &str = ".json";
 /// The ending of a bundle folder's name while a newer bundle takes its
 /// place. A match ID has no dot, so the folder is not listed as a match.
 const SET_ASIDE: &str = "old";
@@ -78,9 +81,31 @@ impl FolderLibrary {
         self.shard(DEMOS, id).join(demo_name(id))
     }
 
+    fn record_file(&self, id: MatchId) -> PathBuf {
+        self.shard(DEMOS, id).join(record_name(id))
+    }
+
     fn staged(&self, name: &str) -> PathBuf {
         self.staging.join(name)
     }
+}
+
+fn record_name(id: MatchId) -> String {
+    format!("{}{RECORD_ENDING}", id.hex())
+}
+
+/// The demos of one shard that have no record beside them.
+fn without_a_record(names: &[String]) -> Vec<MatchId> {
+    let ids_ending =
+        |ending: &'static str| names.iter().filter_map(move |name| id_of(name, ending));
+    let recorded: HashSet<MatchId> = ids_ending(RECORD_ENDING).collect();
+    ids_ending(DEMO_ENDING)
+        .filter(|id| !recorded.contains(id))
+        .collect()
+}
+
+fn id_of(name: &str, ending: &str) -> Option<MatchId> {
+    name.strip_suffix(ending).and_then(MatchId::from_hex)
 }
 
 fn demo_name(id: MatchId) -> String {
@@ -151,10 +176,8 @@ impl LibraryDriver for FolderLibrary {
     fn stored_demos(&self) -> Result<Vec<MatchId>, DriverError> {
         let mut demos = Vec::new();
         for shard in folders_in(&self.root.join(DEMOS))? {
-            for name in names_in(&shard)? {
-                let id = name.strip_suffix(DEMO_ENDING).and_then(MatchId::from_hex);
-                demos.extend(id);
-            }
+            let names = names_in(&shard)?;
+            demos.extend(names.iter().filter_map(|name| id_of(name, DEMO_ENDING)));
         }
         demos.sort_unstable();
         Ok(demos)
@@ -183,6 +206,32 @@ impl LibraryDriver for FolderLibrary {
             size,
             already_stored: false,
         })
+    }
+
+    fn keep_demo_record(&self, id: MatchId, record: &str) -> Result<(), DriverError> {
+        let kept = self.record_file(id);
+        if size_if_present(&kept)?.is_some() {
+            return Ok(());
+        }
+        // Written whole in staging and renamed into place, so a record is
+        // never found half written.
+        let arriving = self.staged(&record_name(id));
+        make_folder(&self.staging)?;
+        write_file(&arriving, record.as_bytes())?;
+        move_into_place(&arriving, &kept)
+    }
+
+    fn demo_record(&self, id: MatchId) -> Result<Option<String>, DriverError> {
+        text_if_present(&self.record_file(id))
+    }
+
+    fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError> {
+        let mut demos = Vec::new();
+        for shard in folders_in(&self.root.join(DEMOS))? {
+            demos.extend(without_a_record(&names_in(&shard)?));
+        }
+        demos.sort_unstable();
+        Ok(demos)
     }
 
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError> {

@@ -10,6 +10,7 @@ use std::time::Duration;
 use csmango_engine::{DriverError, Reason, RunningWorker, WorkerDriver, WorkerEvent};
 
 use crate::failures::write_failure_down;
+use crate::job::ends_with_the_app;
 
 /// How a log line the worker writes begins: `write_log_line` puts the time
 /// first. Anything else it prints, such as a panic's text, may hold a path
@@ -60,6 +61,7 @@ impl WorkerDriver for WorkerProgram {
             .stderr(logged);
         in_the_background(&mut command);
         let mut child = command.spawn().map_err(|error| not_started(self, &error))?;
+        ends_with_the_app(&child);
         let said = child.stdout.take().expect("the worker's output is piped");
         let (send, lines) = channel();
         thread::spawn(move || pass_lines_on(said, &send));

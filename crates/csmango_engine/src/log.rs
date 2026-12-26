@@ -160,6 +160,10 @@ pub enum LogEvent {
         named: u32,
         left: u32,
     },
+    /// Stored demos that had no record beside them were given one.
+    DemoRecordsKept {
+        kept: u32,
+    },
 }
 
 /// Why GPUI's hang monitor counted a stretch of window-thread work as a hang.
@@ -254,6 +258,7 @@ pub fn outcome(event: &LogEvent) -> Outcome {
             None => Outcome::Noted,
         },
         LogEvent::JudgmentsNamed { .. } => Outcome::Noted,
+        LogEvent::DemoRecordsKept { .. } => Outcome::Noted,
     }
 }
 
@@ -295,6 +300,7 @@ pub fn level(event: &LogEvent) -> Level {
             None => Level::Info,
         },
         LogEvent::JudgmentsNamed { .. } => Level::Info,
+        LogEvent::DemoRecordsKept { .. } => Level::Info,
     }
 }
 

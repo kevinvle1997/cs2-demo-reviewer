@@ -1,13 +1,15 @@
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use csmango_driver_os::{
     Crop, HlaePlaces, ScriptFile, crop_in, fill_filter, frame_size_in, game_listed_in,
-    hlae_arguments, hlae_script, hlae_watch_script, steam_environment, steam_folder_in,
-    steam_libraries_in, steam_listed_in,
+    hlae_arguments, hlae_script, hlae_watch_script, replay_recorder_driver, steam_environment,
+    steam_folder_in, steam_libraries_in, steam_listed_in,
 };
 use csmango_engine::{
-    ClipAnchor, ClipRequest, ClipSettings, ClipView, MatchId, PlayerFact, PlayerSlot, RecordingJob,
-    RecordingPlan, SteamId, Team, Tick, WatchRequest,
+    ClipAnchor, ClipOutcome, ClipRequest, ClipSettings, ClipView, MatchId, PlayerFact, PlayerSlot,
+    Reason, RecordingJob, RecordingPlan, RunAnswer, RunJob, RunLine, RunTranscript, SteamId, Team,
+    Tick, WatchRequest,
 };
 
 fn player(slot: u8, name: &str) -> PlayerFact {
@@ -281,6 +283,184 @@ fn hlae_gets_what_steam_sets_when_it_starts_cs2_so_the_game_finds_the_steam_clie
     );
 }
 
+// The transcripts in `transcripts/` were written by a person: no PC has
+// given these answers. They test the run's own steps. One made by a real
+// run (it is written beside the log, as `recorder-run-*.jsonl`) can take
+// their place, and then also says what the real programs answer.
+const START: &str = include_str!("transcripts/start.jsonl");
+const CLOSED: &str = include_str!("transcripts/closed.jsonl");
+const TIMED_OUT: &str = include_str!("transcripts/timed-out.jsonl");
+const NEVER_STARTED: &str = include_str!("transcripts/never-started.jsonl");
+/// A whole run, in the letters a Windows PC writes: it joins paths with
+/// a backslash.
+const NO_STEAM: &str = include_str!("transcripts/no-steam.jsonl");
+
+fn whole(ending: &str) -> String {
+    format!("{START}{ending}")
+}
+
+/// A run replayed from a transcript, with the job in its first line.
+fn replayed(transcript: &str) -> Result<Vec<ClipOutcome>, Reason> {
+    let recorder = replay_recorder_driver(transcript).expect("this is of a recorder's run");
+    let head = RunTranscript::read(transcript).map(|run| run.head);
+    let head = head.expect("the engine reads what the driver replays");
+    let limit = Duration::from_millis(head.limit_ms);
+    let recorded = head.job.given(|job| recorder.record(job, limit));
+    recorded.map_err(|error| error.reason)
+}
+
+fn said_of(failed: &Result<Vec<ClipOutcome>, Reason>) -> &str {
+    if let Err(Reason::RecorderFailed(said)) = failed {
+        return said;
+    }
+    ""
+}
+
+#[test]
+fn a_run_goes_on_past_one_look_that_misses_the_game_and_gathers_once_it_has_closed() {
+    let takes = replayed(&whole(CLOSED));
+    assert_eq!(
+        takes,
+        Ok(vec![
+            ClipOutcome::Recorded { bytes: 4_200_000 },
+            ClipOutcome::Missing
+        ]),
+        "the game is missed once and one look gets no answer while it runs; the run still \
+         waits for it to close, then moves and fills the take that left a clip"
+    );
+}
+
+#[test]
+fn a_game_still_open_at_the_runs_limit_is_stopped_by_its_own_process() {
+    assert_eq!(
+        replayed(&whole(TIMED_OUT)),
+        Err(Reason::RecorderTimedOut),
+        "a run that reached its limit with no clip says that it timed out"
+    );
+    let by_process = r#""taskkill","/PID","4321","/FI","IMAGENAME eq cs2.exe","/F""#;
+    assert!(
+        TIMED_OUT.contains(by_process) && !TIMED_OUT.contains("/IM"),
+        "the run asked for every line of its transcript, which stops the process the task \
+         list named, and only while it is still the game: one the user started since is \
+         not this run's to stop"
+    );
+}
+
+#[test]
+fn a_game_that_never_appears_is_told_with_how_hlae_ended() {
+    let failed = replayed(&whole(NEVER_STARTED));
+    let said = said_of(&failed);
+    assert!(
+        said.contains("cs2.exe never appeared") && said.contains("HLAE ended with code 1"),
+        "a minute without the game ends the run, and HLAE's own end is part of why: {failed:?}"
+    );
+}
+
+#[test]
+fn a_run_with_hlae_from_its_own_installer_and_no_steam_open_ends_before_it_starts_anything() {
+    assert_eq!(
+        replayed(NO_STEAM),
+        Err(Reason::SteamNotRunning),
+        "HLAE is found where its installer puts it, a folder the transcript has a name for \
+         only once the run has asked for it, and CS2 stops at once without Steam"
+    );
+}
+
+/// The run with a backslash wherever a path is joined, which is how a
+/// Windows PC writes one down.
+fn as_windows_writes(run: RunTranscript) -> RunTranscript {
+    let joined = |word: &String| match word.strip_prefix('<') {
+        Some(path) => format!("<{}", path.replace('/', "\\")),
+        None => word.clone(),
+    };
+    let line = |line: &RunLine| RunLine {
+        call: line.call.clone(),
+        with: line.with.iter().map(joined).collect(),
+        answer: match &line.answer {
+            RunAnswer::Answer(words) => RunAnswer::Answer(words.iter().map(joined).collect()),
+            RunAnswer::Failed(why) => RunAnswer::Failed(why.clone()),
+        },
+    };
+    RunTranscript {
+        lines: run.lines.iter().map(line).collect(),
+        head: run.head,
+    }
+}
+
+#[test]
+fn a_run_written_down_on_windows_is_replayed_the_same_on_any_system() {
+    let run = RunTranscript::read(&whole(CLOSED)).expect("this is of a recorder's run");
+    let on_windows = as_windows_writes(run).text();
+    assert!(
+        on_windows.contains(r"take0000\\video.mp4"),
+        "the files the PC lists are spelled its way: {on_windows}"
+    );
+    assert_eq!(
+        replayed(&on_windows),
+        Ok(vec![
+            ClipOutcome::Recorded { bytes: 4_200_000 },
+            ClipOutcome::Missing
+        ]),
+        "the take's clip is found and moved whichever slash its path has"
+    );
+}
+
+#[test]
+fn a_run_that_asks_another_thing_than_its_transcript_holds_fails_at_that_line() {
+    let looks_for_ffmpeg =
+        |line: &&str| line.starts_with(r#"{"call":"SizeOf","with":["<hlae>/ffmpeg"#);
+    let lines: Vec<&str> = CLOSED
+        .lines()
+        .filter(|line| !looks_for_ffmpeg(line))
+        .collect();
+    let failed = replayed(&whole(&lines.join("\n")));
+    let said = said_of(&failed);
+    assert!(
+        said.contains(r#"the run asked SizeOf "<hlae>/ffmpeg/bin/ffmpeg.exe""#)
+            && said.contains(r#"the transcript holds Ffmpeg "300000""#),
+        "this transcript has lost the line where the run looks for FFmpeg: {failed:?}"
+    );
+}
+
+#[test]
+fn a_script_that_is_no_longer_the_transcripts_fails_at_its_first_other_line() {
+    let of_an_older_script = whole(CLOSED).replace("record fps 120", "record fps 60");
+    let failed = replayed(&of_an_older_script);
+    let said = said_of(&failed);
+    assert!(
+        said.contains(r#"the run asked Write "mirv_streams record fps 120""#)
+            && said.contains(r#"the transcript holds Write "mirv_streams record fps 60""#),
+        "the game met another script when this transcript was made, and the line that \
+         is not the same is shown, not the whole file: {failed:?}"
+    );
+}
+
+#[test]
+fn a_run_given_another_job_than_its_transcript_holds_is_not_that_run() {
+    let transcript = whole(CLOSED);
+    let recorder = replay_recorder_driver(&transcript).expect("this is of a recorder's run");
+    let head = RunTranscript::read(&transcript).map(|run| run.head);
+    let job = RunJob {
+        frames_per_second: 60,
+        ..head.expect("the engine reads what the driver replays").job
+    };
+    let failed = job.given(|job| recorder.record(job, Duration::from_secs(600)));
+    let failed = failed.map_err(|error| error.reason);
+    assert!(
+        said_of(&failed).contains("line 1"),
+        "the first line holds the job, and a run of another job is another run: {failed:?}"
+    );
+}
+
+#[test]
+fn a_file_that_is_no_transcript_is_not_replayed() {
+    let refused = replay_recorder_driver("{\"at_ms\":1,\"event\":\"started\"}\n");
+    assert!(
+        refused.is_err(),
+        "a line of the log is not the first line of a recorder's run"
+    );
+}
+
 #[cfg(not(windows))]
 #[test]
 fn off_windows_the_recorder_says_that_clips_need_windows() {
@@ -308,7 +488,7 @@ fn on_windows_the_recorder_looks_and_finds_nothing_in_an_empty_folder() {
     let recorder = open_recorder_driver(RecorderPlaces {
         hlae: Some(empty.clone()),
         game: Some(empty.clone()),
-        tools: None,
+        ..RecorderPlaces::default()
     });
     let facts = recorder.facts().expect("on Windows the recorder can look");
     assert!(
@@ -316,6 +496,70 @@ fn on_windows_the_recorder_looks_and_finds_nothing_in_an_empty_folder() {
         "an empty folder holds neither the game nor its recorder"
     );
     let _ = std::fs::remove_dir_all(&empty);
+}
+
+/// Seven runs with no HLAE to find, written down under `data`. Each ends
+/// before anything is started.
+#[cfg(windows)]
+fn seven_runs_written_down(data: &Path) -> Vec<PathBuf> {
+    use csmango_driver_os::{RecorderPlaces, RunNotes, open_recorder_driver};
+
+    let notes = RunNotes {
+        folder: data.join("logs"),
+        data: data.to_owned(),
+    };
+    let recorder = open_recorder_driver(RecorderPlaces {
+        hlae: Some(data.join("no-hlae-here")),
+        notes: Some(notes.clone()),
+        ..RecorderPlaces::default()
+    });
+    let run = RunTranscript::read(START).expect("the start of a run is a transcript");
+    // The clips would go under the data folder, as the app has them.
+    let job = RunJob {
+        clips_folder: data.join("clips").to_string_lossy().into_owned(),
+        ..run.head.job
+    };
+    for _ in 0..7 {
+        let refused = job.given(|job| recorder.record(job, Duration::from_secs(600)));
+        assert_eq!(
+            refused.map_err(|error| error.reason),
+            Err(Reason::RecorderNotFound),
+            "a folder with no HLAE in it ends the run"
+        );
+        // A run's file is named by the millisecond it ended in.
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let written = std::fs::read_dir(&notes.folder).expect("the runs were written down");
+    written.flatten().map(|entry| entry.path()).collect()
+}
+
+#[cfg(windows)]
+#[test]
+fn on_windows_a_run_is_written_down_without_its_folders_and_the_newest_five_are_kept() {
+    let data = std::env::temp_dir().join(format!("csmango-run-notes-{}", std::process::id()));
+    let written = seven_runs_written_down(&data);
+    assert_eq!(written.len(), 5, "seven tries leave the newest five");
+    let text = written
+        .first()
+        .and_then(|file| std::fs::read_to_string(file).ok());
+    let text = text.unwrap_or_default().to_lowercase();
+    let folder = data.to_string_lossy().to_lowercase();
+    // The job reaches the recorder with forward slashes (`RunJob::given`),
+    // and Windows joins `HLAE.exe` on with a backslash.
+    assert!(
+        text.contains(r"<hlae>\\hlae.exe") && text.contains("<data>/clips"),
+        "the folder asked for HLAE and the data folder are written by name: {text}"
+    );
+    let spelled = [
+        folder.replace('\\', r"\\"),
+        folder.replace('\\', "/"),
+        folder,
+    ];
+    assert!(
+        !spelled.iter().any(|path| text.contains(path)),
+        "the temp folder's path holds the user's name, and no spelling of it is written: {text}"
+    );
+    let _ = std::fs::remove_dir_all(&data);
 }
 
 #[cfg(windows)]

@@ -1,0 +1,9 @@
+{"transcript":"a recorder's run","made":"by hand: a person wrote these answers, and no PC has given them","asked":{"hlae":null,"game":null,"tools":"<data>\\hlae"},"job":{"match_id":"abababababababababababababababababababababababababababababababab","demo":"<data>\\recording\\abababababababab.dem","clips_folder":"<data>\\clips","players":[{"slot":0,"name":"<player 0>"},{"slot":7,"name":"<player 7>"}],"clips":[{"round":3,"anchor":{"kill":4},"subject":0,"view":"own","viewer":0,"first":4000,"last":4400,"moment":4272},{"round":3,"anchor":{"kill":4},"subject":0,"view":"killer","viewer":7,"first":4000,"last":4400,"moment":4272}],"frames_per_second":120,"fill_wide":true},"limit_ms":600000}
+{"call":"SizeOf","with":["<data>\\hlae\\HLAE.exe"],"failed":"The system cannot find the path specified. (os error 3)"}
+{"call":"SizeOf","with":["<data>\\hlae"],"failed":"The system cannot find the path specified. (os error 3)"}
+{"call":"SizeOf","with":["<hlae>\\HLAE.exe"],"answer":["2607104"]}
+{"call":"Said","with":["reg","query","HKCU\\Software\\Valve\\Steam","/v","SteamPath"],"answer":["\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamPath    REG_SZ    <steam>\r\n\r\n"]}
+{"call":"LinesOf","with":["<steam>\\steamapps/libraryfolders.vdf","\"path\""],"answer":["\t\t\"path\"\t\t\"<steam>\""]}
+{"call":"SizeOf","with":["<steam>\\steamapps/common/Counter-Strike Global Offensive/game/bin/win64\\cs2.exe"],"answer":["2000000"]}
+{"call":"Said","with":["reg","query","HKCU\\Software\\Valve\\Steam","/v","SteamPath"],"answer":["\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamPath    REG_SZ    <steam>\r\n\r\n"]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq steam.exe","/NH"],"answer":["INFO: No tasks are running which match the specified criteria.\r\n"]}

@@ -38,6 +38,11 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "already_recording",
     "instance_not_locked",
     "index_is_newer",
+    "demo_not_decoded",
+    "worker_of_another_build",
+    "clips_not_made",
+    "download_not_allowed",
+    "download_gone",
 ];
 
 #[test]

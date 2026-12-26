@@ -8,6 +8,7 @@ use crate::constants::{
     BUG_RETRY_AFTER, NOT_READY_RETRY_AFTER, NOT_READY_TRIES, RETRY_AFTER, WORKER_QUIET_LIMIT,
 };
 use crate::driver::WorkerEvent;
+use crate::needs::{FOUND_IMPORT_NEEDS, PcNow, unmet_need};
 use crate::problem::{FailureClass, Problem, failure_class};
 use crate::types::MatchId;
 
@@ -72,7 +73,7 @@ pub enum RetryWhen {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RunConditions<'a> {
-    pub game_running: bool,
+    pub pc: PcNow,
     pub now_ms: u64,
     pub app_version: &'a str,
 }
@@ -136,13 +137,23 @@ pub fn next_job<'a>(jobs: &'a [JobRow], when: &RunConditions<'_>) -> Option<&'a 
 }
 
 pub fn may_run(job: &JobRow, when: &RunConditions<'_>) -> bool {
-    let free = job.origin == JobOrigin::Handed || !when.game_running;
-    let due = match &job.state {
+    !is_held(job, when) && is_due(&job.state, when)
+}
+
+/// A demo the user handed over is imported whatever the PC is doing. One
+/// that was found by itself waits for what its kind of work needs.
+fn is_held(job: &JobRow, when: &RunConditions<'_>) -> bool {
+    job.origin == JobOrigin::Found && unmet_need(&FOUND_IMPORT_NEEDS, &when.pc).is_some()
+}
+
+/// Whether work in this state has a try to make now: one not tried yet,
+/// or one whose wait is over.
+pub fn is_due(state: &JobState, when: &RunConditions<'_>) -> bool {
+    match state {
         JobState::Queued => true,
         JobState::Waiting { until, .. } => may_run_by_time(until, when),
         JobState::Running { .. } | JobState::Done { .. } | JobState::Failed { .. } => false,
-    };
-    free && due
+    }
 }
 
 pub fn tries_of(state: &JobState) -> u32 {
@@ -164,10 +175,12 @@ pub fn after_failure(failure: Failure<'_>) -> JobState {
         FailureClass::Transient => RETRY_AFTER.get(tries as usize - 1).copied().map(at),
         FailureClass::NotReady => (tries <= NOT_READY_TRIES).then(|| at(NOT_READY_RETRY_AFTER)),
         FailureClass::Bug => (tries == 1).then(|| at(BUG_RETRY_AFTER)),
-        FailureClass::Unsupported => (tries == 1).then(|| RetryWhen::NewerApp {
+        // Each newer build tries once: the build that reads the demo may
+        // be many updates on from the one that first could not.
+        FailureClass::Unsupported => Some(RetryWhen::NewerApp {
             version: failure.app_version.to_owned(),
         }),
-        FailureClass::NeedsUser | FailureClass::Corrupt => None,
+        FailureClass::NeedsUser | FailureClass::Corrupt | FailureClass::Expired => None,
     };
     match until {
         Some(until) => JobState::Waiting {
@@ -187,7 +200,10 @@ pub fn after_failure(failure: Failure<'_>) -> JobState {
 pub fn may_fare_better(problem: &Problem) -> bool {
     match failure_class(problem) {
         FailureClass::Transient | FailureClass::NotReady | FailureClass::NeedsUser => true,
-        FailureClass::Unsupported | FailureClass::Corrupt | FailureClass::Bug => false,
+        FailureClass::Unsupported
+        | FailureClass::Corrupt
+        | FailureClass::Expired
+        | FailureClass::Bug => false,
     }
 }
 
@@ -203,7 +219,7 @@ pub enum JobWait {
 }
 
 pub fn job_wait(job: &JobRow, when: &RunConditions<'_>) -> JobWait {
-    let held = job.origin == JobOrigin::Found && when.game_running;
+    let held = is_held(job, when);
     match &job.state {
         JobState::Running { .. } => JobWait::Running,
         JobState::Done { .. } => JobWait::Done,
@@ -252,7 +268,15 @@ pub fn tried_again(job: &JobRow) -> Option<JobRow> {
 pub struct WorkerPlaces<'a> {
     pub library: &'a Path,
     pub settings: &'a Path,
+    /// What tells the app's build from another. A worker of another build
+    /// refuses the job: an update that ended midway can leave such a pair.
+    pub app_build: &'a str,
 }
+
+/// The first word to a worker that is told the build of the app that
+/// started it. A worker from before this word takes it for a command it
+/// does not know and does nothing.
+pub const FOR_BUILD: &str = "for-build";
 
 pub fn import_arguments(job: &JobRow, places: WorkerPlaces<'_>) -> Vec<OsString> {
     worker_arguments("import", job.demo.clone().into(), places)
@@ -264,6 +288,8 @@ pub fn catch_up_arguments(match_id: MatchId, places: WorkerPlaces<'_>) -> Vec<Os
 
 fn worker_arguments(command: &str, target: OsString, places: WorkerPlaces<'_>) -> Vec<OsString> {
     vec![
+        FOR_BUILD.into(),
+        places.app_build.into(),
         command.into(),
         "--lines".into(),
         "--library".into(),
@@ -286,9 +312,17 @@ pub fn catch_up_job(match_id: MatchId) -> JobRow {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "line", rename_all = "snake_case")]
 pub enum WorkerLine {
-    Stage { stage: ImportStage },
-    Imported { match_id: MatchId },
-    Failed { problem: Problem },
+    /// The worker is of the build it was told and has begun.
+    Ready,
+    Stage {
+        stage: ImportStage,
+    },
+    Imported {
+        match_id: MatchId,
+    },
+    Failed {
+        problem: Problem,
+    },
 }
 
 pub fn worker_line_text(line: &WorkerLine) -> String {
@@ -303,6 +337,7 @@ pub fn worker_line_from(text: &str) -> Option<WorkerLine> {
 pub struct Supervised {
     pub job: JobRow,
     last_heard: Duration,
+    ready: bool,
     verdict: Option<JobState>,
     killed: bool,
 }
@@ -322,6 +357,7 @@ pub fn supervised(job: JobRow, now: Duration) -> Supervised {
             ..job
         },
         last_heard: now,
+        ready: false,
         verdict: None,
         killed: false,
     }
@@ -351,6 +387,10 @@ fn heard(watch: &mut Supervised, line: Option<WorkerLine>, now: Duration) -> Sup
     };
     watch.last_heard = now;
     match line {
+        WorkerLine::Ready => {
+            watch.ready = true;
+            Supervision::Wait
+        }
         WorkerLine::Stage { stage } => {
             watch.job.state = JobState::Running { stage: Some(stage) };
             Supervision::Progressed
@@ -372,7 +412,13 @@ fn final_state(watch: &Supervised) -> JobState {
             problem: Problem::WorkerTimedOut,
         };
     }
-    watch.verdict.clone().unwrap_or(JobState::Failed {
-        problem: Problem::WorkerStopped,
-    })
+    // A worker that ends before it says it is ready is not one this build
+    // can talk to: one from before `FOR_BUILD` prints how it is used and ends.
+    let stopped = if watch.ready {
+        Problem::WorkerStopped
+    } else {
+        Problem::WorkerOfAnotherBuild
+    };
+    let verdict = watch.verdict.clone();
+    verdict.unwrap_or(JobState::Failed { problem: stopped })
 }

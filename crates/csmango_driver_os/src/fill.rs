@@ -1,11 +1,10 @@
-use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use csmango_engine::DriverError;
 
+use crate::pc::{Pc, ThisPc, text};
 use crate::recorder::failed;
-use crate::worker::without_a_console_window;
 
 const LEAST_BAR_SHARE: f64 = 0.02;
 /// 16:9, and how far below it a picture counts as narrower.
@@ -89,46 +88,68 @@ pub fn fill_filter(frame: (u32, u32), crop: Option<Crop>) -> Option<String> {
     Some(steps.join(","))
 }
 
+/// How long one FFmpeg run over a clip may take. A clip is seconds long
+/// and is read faster than it plays, so one still running after this
+/// never ends.
+const RUN_LIMIT: Duration = Duration::from_secs(300);
+
 pub fn fill_clip(ffmpeg: &Path, clip: &Path) -> Result<u64, DriverError> {
-    let mut looking = Command::new(ffmpeg);
-    looking
-        .args(["-hide_banner", "-nostdin", "-i"])
-        .arg(clip)
-        .args(["-an", "-vf"])
-        .arg(format!("cropdetect=limit={BLACK_AT}:round=2:reset=0"))
-        .args(["-f", "null", "-"])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null());
-    without_a_console_window(&mut looking);
-    let looked = looking
-        .output()
-        .map_err(|error| failed("starting FFmpeg", &error))?;
-    let said = String::from_utf8_lossy(&looked.stderr);
+    fill_clip_on(&ThisPc::open(), ffmpeg, clip)
+}
+
+fn look_arguments(clip: &Path) -> Vec<String> {
+    let detect = format!("cropdetect=limit={BLACK_AT}:round=2:reset=0");
+    let words = [
+        "-hide_banner",
+        "-nostdin",
+        "-i",
+        &text(clip),
+        "-an",
+        "-vf",
+        &detect,
+        "-f",
+        "null",
+        "-",
+    ];
+    words.map(str::to_owned).to_vec()
+}
+
+fn make_arguments(clip: &Path, filter: &str, filled: &Path) -> Vec<String> {
+    let before = [
+        "-v",
+        "error",
+        "-nostdin",
+        "-y",
+        "-i",
+        &text(clip),
+        "-an",
+        "-vf",
+        filter,
+    ];
+    let words = before.into_iter().chain(ENCODER);
+    words.map(str::to_owned).chain([text(filled)]).collect()
+}
+
+pub(crate) fn fill_clip_on(pc: &dyn Pc, ffmpeg: &Path, clip: &Path) -> Result<u64, DriverError> {
+    let looked = pc
+        .ffmpeg((ffmpeg, &look_arguments(clip)), RUN_LIMIT)
+        .map_err(|error| failed("running FFmpeg", &error))?;
+    let said = looked.said;
     let frame = frame_size_in(&said).ok_or_else(|| failed("reading a clip", &"no video in it"))?;
-    let size = |file: &Path| fs::metadata(file).map(|meta| meta.len()).unwrap_or(0);
+    let size = |file: &Path| pc.size_of(file).unwrap_or(0);
     let Some(filter) = fill_filter(frame, crop_in(&said)) else {
         return Ok(size(clip));
     };
     let filled = filled_beside(clip);
-    let mut making = Command::new(ffmpeg);
-    making
-        .args(["-v", "error", "-nostdin", "-y", "-i"])
-        .arg(clip)
-        .args(["-an", "-vf", &filter])
-        .args(ENCODER)
-        .arg(&filled)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    without_a_console_window(&mut making);
-    let made = making
-        .status()
-        .map_err(|error| failed("starting FFmpeg", &error))?;
-    if !made.success() || size(&filled) == 0 {
-        let _ = fs::remove_file(&filled);
-        return Err(failed("filling a clip", &made));
+    let made = pc.ffmpeg((ffmpeg, &make_arguments(clip, &filter, &filled)), RUN_LIMIT);
+    let whole = made.as_ref().is_ok_and(|made| made.success) && size(&filled) > 0;
+    if !whole {
+        pc.remove(&filled);
+        let why = made.map_or_else(|why| why, |made| made.said);
+        return Err(failed("filling a clip", &why));
     }
-    fs::rename(&filled, clip).map_err(|error| failed("keeping a filled clip", &error))?;
+    pc.rename(&filled, clip)
+        .map_err(|error| failed("keeping a filled clip", &error))?;
     Ok(size(clip))
 }
 

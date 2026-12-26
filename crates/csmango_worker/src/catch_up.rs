@@ -75,6 +75,7 @@ fn caught_up_with_stages(
             }
         },
         tuning: &opened.tuning,
+        record: None,
     };
     let caught_up = catch_up_match(match_id, &drivers);
     written.into_inner().1?;

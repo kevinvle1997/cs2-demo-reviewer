@@ -1,0 +1,16 @@
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["\r\ncs2.exe                       4321 Console                    1  2,345,678 K\r\n"]}
+{"call":"Waited","with":[],"answer":["2000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["\r\ncs2.exe                       4321 Console                    1  2,345,678 K\r\n"]}
+{"call":"Waited","with":[],"answer":["400000"]}
+{"call":"Wait","with":["2000"],"answer":[]}
+{"call":"Said","with":["tasklist","/FI","IMAGENAME eq cs2.exe","/NH"],"answer":["\r\ncs2.exe                       4321 Console                    1  2,345,678 K\r\n"]}
+{"call":"Waited","with":[],"answer":["700000"]}
+{"call":"Said","with":["taskkill","/PID","4321","/FI","IMAGENAME eq cs2.exe","/F"],"answer":["SUCCESS: The process with PID 4321 has been terminated.\r\n"]}
+{"call":"Started","with":[],"answer":["0"]}
+{"call":"FilesUnder","with":["<data>/clips/abababababababab_p0_r03_k4_own"],"answer":[]}
+{"call":"Remove","with":["<data>/clips/abababababababab_p0_r03_k4_own"],"answer":[]}
+{"call":"FilesUnder","with":["<data>/clips/abababababababab_p0_r03_k4_killer"],"answer":[]}
+{"call":"Remove","with":["<data>/clips/abababababababab_p0_r03_k4_killer"],"answer":[]}
+{"call":"SizeOf","with":["<hlae>/ffmpeg/bin/ffmpeg.exe"],"answer":["140000000"]}
+{"call":"Remove","with":["<library 2>/steamapps/common/Counter-Strike Global Offensive/game/bin/win64/../../csgo/cfg/csmango"],"answer":[]}

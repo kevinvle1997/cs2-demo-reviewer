@@ -103,13 +103,19 @@ fn ffmpeg_is_taken_alone_and_put_where_hlae_looks() {
 
 struct Downloads {
     failing: Option<&'static str>,
+    reason: Reason,
     asked: RefCell<Vec<String>>,
 }
 
 impl Downloads {
     fn serving() -> Self {
+        Self::failing_with(None, Reason::DownloadFailed("timed out".to_owned()))
+    }
+
+    fn failing_with(failing: Option<&'static str>, reason: Reason) -> Self {
         Self {
-            failing: None,
+            failing,
+            reason,
             asked: RefCell::new(Vec::new()),
         }
     }
@@ -118,7 +124,7 @@ impl Downloads {
         self.asked.borrow_mut().push(request.url.to_owned());
         if self.failing == Some(request.url) {
             return Err(DriverError {
-                reason: Reason::DownloadFailed("timed out".to_owned()),
+                reason: self.reason.clone(),
             });
         }
         Ok(())
@@ -152,6 +158,7 @@ impl RecorderDriver for Recorder {
             game_found: true,
             recorder_found: false,
             game_running: false,
+            steam_running: false,
         })
     }
 
@@ -201,10 +208,8 @@ fn setting_up_downloads_both_and_installs_them_together() {
 
 #[test]
 fn a_failed_download_installs_nothing_and_says_why() {
-    let download = Downloads {
-        failing: Some(FFMPEG_ARCHIVE_URL),
-        asked: RefCell::new(Vec::new()),
-    };
+    let timed_out = Reason::DownloadFailed("timed out".to_owned());
+    let download = Downloads::failing_with(Some(FFMPEG_ARCHIVE_URL), timed_out);
     let recorder = Recorder::default();
     let drivers = SetupDrivers {
         download: &download,
@@ -225,6 +230,36 @@ fn a_failed_download_installs_nothing_and_says_why() {
     assert!(
         failed.said.is_some_and(|said| said.contains("timed out")),
         "the download's own reason rides along"
+    );
+}
+
+fn problem_when_the_release_fails_with(reason: Reason) -> Problem {
+    let download = Downloads::failing_with(Some(HLAE_RELEASE_URL), reason);
+    let recorder = Recorder::default();
+    let drivers = SetupDrivers {
+        download: &download,
+        recorder: &recorder,
+    };
+    let failed = set_up_recorder(drivers).expect_err("the first download failed");
+    failed.problem
+}
+
+#[test]
+fn a_refused_or_missing_download_is_not_blamed_on_the_internet() {
+    assert_eq!(
+        problem_when_the_release_fails_with(Reason::DownloadNotAllowed),
+        Problem::DownloadNotAllowed,
+        "a server that answers and refuses is said as that, as when GitHub limits a PC's asks"
+    );
+    assert_eq!(
+        problem_when_the_release_fails_with(Reason::DownloadGone),
+        Problem::RecorderDownloadUnexpected,
+        "an address with no file is one this build knows wrongly, which an update mends"
+    );
+    assert_eq!(
+        problem_when_the_release_fails_with(Reason::DownloadFailed("no answer".to_owned())),
+        Problem::RecorderSetupFailed,
+        "no answer is still a reason to check the internet"
     );
 }
 

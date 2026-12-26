@@ -10,11 +10,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::store::MemoryIndex;
-use common::{FREE, job};
+use common::{FREE, PLAYING, job};
 use csmango_engine::{
     DriverError, FileSeen, FolderDriver, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
-    JobState, MatchId, Problem, Reason, RunConditions, RunningWorker, WorkerDriver, WorkerEvent,
-    WorkerLine, WorkerPlaces, worker_line_text,
+    JobState, MatchId, Problem, Reason, RunningWorker, WorkerDriver, WorkerEvent, WorkerLine,
+    WorkerPlaces, worker_line_text,
 };
 use csmango_feature_import::{
     ClearFailedImportsController, ImportDemosController, JobRun, StartedJob, TryAgainController,
@@ -221,18 +221,14 @@ fn a_found_job_waits_while_cs2_runs_and_one_the_user_dropped_does_not() {
     };
     index.put_job(&found_one).expect("written");
     index.put_job(&job(2, JobState::Queued)).expect("written");
-    let playing = RunConditions {
-        game_running: true,
-        ..FREE
-    };
-    let started = start_next_job(&index, &playing).expect("the index is read");
+    let started = start_next_job(&index, &PLAYING).expect("the index is read");
     assert_eq!(
         started.map(|started| started.job.id),
         Some(JobId(2)),
         "the dropped demo runs at once, though job 1 is older"
     );
     assert_eq!(
-        start_next_job(&index, &playing).expect("the index is read"),
+        start_next_job(&index, &PLAYING).expect("the index is read"),
         None,
         "the found one waits for CS2 to close"
     );
@@ -265,6 +261,7 @@ fn a_job_runs_in_the_worker_and_ends_as_the_worker_says() {
         places: WorkerPlaces {
             library: "the-library".as_ref(),
             settings: "settings.json".as_ref(),
+            app_build: "this build",
         },
         now: &|| Duration::ZERO,
     };
@@ -321,6 +318,7 @@ fn a_worker_that_cannot_start_fails_the_job() {
         places: WorkerPlaces {
             library: "the-library".as_ref(),
             settings: "settings.json".as_ref(),
+            app_build: "this build",
         },
         now: &|| Duration::ZERO,
     };
