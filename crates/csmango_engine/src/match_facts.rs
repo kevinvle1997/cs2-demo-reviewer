@@ -253,12 +253,23 @@ fn spotted_by_slots(spotted_by: u32, spotters: &[Option<PlayerSlot>]) -> u16 {
         .fold(0, |slots, bit| slots | bit)
 }
 
+/// Whether a death once the final round has ended counts. The match is
+/// won by then, and what dies is a player leaving the server: csstats and
+/// FACEIT leave it out, awpy counts it.
+const DEATHS_AFTER_THE_MATCH_COUNT: bool = false;
+
 fn kill_facts(kills: &[DecodedKill], shaping: &Shaping<'_>) -> Vec<KillFact> {
+    let match_over = shaping
+        .rounds
+        .last()
+        .map_or(Tick(i32::MAX), |last| last.end);
+    let counts = |kill: &&DecodedKill| DEATHS_AFTER_THE_MATCH_COUNT || kill.tick <= match_over;
     kills
         .iter()
+        .filter(counts)
         .filter_map(|kill| {
             Some(KillFact {
-                round: shaping.round_at(kill.tick)?.number,
+                round: shaping.fought_round_at(kill.tick)?.number,
                 tick: kill.tick,
                 victim: shaping.slot(kill.victim)?,
                 attacker: shaping.slot_of(kill.attacker),

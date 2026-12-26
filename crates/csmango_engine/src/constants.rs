@@ -53,9 +53,13 @@ pub(crate) const TEST_SCENE_DOTS: usize = 10;
 /// coordinate beyond it is a decoding error and never a place.
 pub(crate) const WORLD_LIMIT: f32 = 32_768.0;
 
-/// Competitive CS2 is five a side. A sixth account on one team means the
-/// roster was read wrong.
+/// Competitive CS2 is five a side. A sixth player on one side when a round
+/// goes live means the roster was read wrong.
 pub(crate) const TEAM_SIZE_LIMIT: usize = 5;
+
+/// A round's lineup and who spotted whom keep one bit per player in 16
+/// bits, so a match holds no more players than that.
+pub(crate) const ROSTER_LIMIT: usize = u16::BITS as usize;
 
 /// Raised with every added or changed column of a stored table. A match
 /// stored under another number is decoded again from its demo, and cannot
@@ -70,7 +74,7 @@ pub const SCHEMA_VERSION: u32 = 4;
 /// match of another number is then decoded again, in the background, and
 /// can be opened as it is until its turn comes. The pinned facts of the
 /// sample demo fail when this was forgotten.
-pub const DECODE_VERSION: u32 = 1;
+pub const DECODE_VERSION: u32 = 2;
 
 /// A worker that prints nothing for this long is stopped. The slowest stage
 /// of the largest demo measured took 13 s on four cores, so five minutes of

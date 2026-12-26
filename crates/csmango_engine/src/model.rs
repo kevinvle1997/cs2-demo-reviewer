@@ -79,13 +79,16 @@ impl MatchModel {
             let died = usize::from(engagement.died?);
             let loser = engagement.fighters.get(died)?;
             let winner = engagement.fighters.get(1 - died)?;
-            let is_theirs =
-                |death: &&Death| death.round == engagement.round && death.victim == loser.player;
+            let ended_it = |death: &&Death| {
+                death.round == engagement.round
+                    && death.victim == loser.player
+                    && (engagement.first..=engagement.last).contains(&death.tick)
+            };
             Some(LostDuel {
                 engagement,
                 loser,
                 winner,
-                death: self.deaths.iter().find(is_theirs)?,
+                death: self.deaths.iter().find(ended_it)?,
             })
         })
     }

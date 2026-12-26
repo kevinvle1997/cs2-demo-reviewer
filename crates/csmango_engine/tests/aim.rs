@@ -191,3 +191,20 @@ fn a_fight_runs_from_its_first_bullet_to_the_death_that_ends_it() {
     let at_winner = model.bullets_at(fight, PlayerSlot(0)).count();
     assert_eq!(at_winner, 3, "the loser's bullets at the winner");
 }
+
+#[test]
+fn a_lost_duel_is_joined_to_the_death_that_ended_it_not_an_earlier_one() {
+    let mut model = model();
+    let earlier = csmango_engine::Death {
+        tick: Tick(SEEN_FROM - 30),
+        order: 0,
+        ..model.deaths[0].clone()
+    };
+    model.deaths.insert(0, earlier);
+    let lost: Vec<_> = model.lost_duels().collect();
+    assert_eq!(
+        lost.iter().map(|duel| duel.death.tick).collect::<Vec<_>>(),
+        [Tick(DEATH)],
+        "the death inside the fight, though the loser died before it too"
+    );
+}

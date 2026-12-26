@@ -75,7 +75,7 @@ fn importing_a_demo_stores_it_once_and_importing_it_again_does_nothing() {
 fn assert_summary_and_log(ran: &Ran) {
     for expected in [
         "Map         de_mirage",
-        "Stored      13 rounds, 10 players, 78 kills, 413470 tick rows",
+        "Stored      13 rounds, 10 players, 73 kills, 413470 tick rows",
         "Demo        80.3 MB, kept as ",
         "Tables      ",
         "Timings     read ",

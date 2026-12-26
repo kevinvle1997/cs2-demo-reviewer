@@ -5,9 +5,9 @@ use parser::second_pass::variants::{StrDict, VarVec};
 
 use crate::failure::unclaimed;
 use crate::request::{
-    AIRBORNE, ALIVE, ARMOR, DEFUSER, DUCK, FLASH_SECONDS, HEALTH, HELMET, KEYS, MONEY, PITCH,
-    PLACE, SCOPED, SPOTTED_BY, TEAM, VELOCITY_X, VELOCITY_Y, VELOCITY_Z, WALKING, WEAPON, X, Y,
-    YAW, Z,
+    AIRBORNE, ALIVE, ARMOR, COACHING_TEAM, DEFUSER, DUCK, FLASH_SECONDS, HEALTH, HELMET, KEYS,
+    MONEY, PITCH, PLACE, SCOPED, SPOTTED_BY, TEAM, VELOCITY_X, VELOCITY_Y, VELOCITY_Z, WALKING,
+    WEAPON, X, Y, YAW, Z,
 };
 
 /// demoparser2 adds these two to every tick pass, under these names.
@@ -16,6 +16,7 @@ pub(crate) const STEAM_ID: &str = "steamid";
 
 const T_TEAM: u32 = 2;
 const CT_TEAM: u32 = 3;
+const NOT_COACHING: i32 = 0;
 
 /// The two tick passes: the columns the parser read in pieces, and the
 /// ones it read in order.
@@ -52,6 +53,7 @@ struct Columns<'a> {
     place: NameColumn<'a>,
     alive: &'a [Option<bool>],
     team: &'a [Option<u32>],
+    coaching_team: &'a [Option<i32>],
     duck: &'a [Option<f32>],
     airborne: &'a [Option<bool>],
     walking: &'a [Option<bool>],
@@ -103,6 +105,7 @@ impl<'a> Columns<'a> {
             place: named.names(PLACE, samples)?,
             alive: named.flags(ALIVE)?,
             team: named.counts(TEAM)?,
+            coaching_team: named.whole_numbers(COACHING_TEAM)?,
             duck: named.floats(DUCK)?,
             airborne: named.flags(AIRBORNE)?,
             walking: named.flags(WALKING)?,
@@ -127,6 +130,16 @@ impl<'a> Columns<'a> {
         bits.fold(0, |keys, bit| keys | bit)
     }
 
+    /// A coach is put on the team they coach and given a pawn, but never
+    /// plays, so they are on no side.
+    fn team_played_for(&self, row: usize) -> Option<u32> {
+        let coaches = at(self.coaching_team, row).is_some_and(|team| team != NOT_COACHING);
+        if coaches {
+            return None;
+        }
+        at(self.team, row)
+    }
+
     fn sample(&self, row: usize) -> Option<TickSample> {
         let position = self.position.map(|axis| at(axis, row));
         Some(TickSample {
@@ -146,7 +159,7 @@ impl<'a> Columns<'a> {
             scoped: at(self.scoped, row).unwrap_or(false),
             place: self.place.at(row),
             alive: at(self.alive, row).unwrap_or(false),
-            presence: presence(at(self.team, row), &position),
+            presence: presence(self.team_played_for(row), &position),
             duck: duck(at(self.duck, row)),
             airborne: at(self.airborne, row).unwrap_or(false),
             walking: at(self.walking, row).unwrap_or(false),
