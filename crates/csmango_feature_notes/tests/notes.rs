@@ -13,6 +13,11 @@ fn with_freeze_time(mut open: OpenMatch) -> OpenMatch {
     open
 }
 
+fn notes_after(kept: &MemoryFile, change: NoteChange) -> Notes {
+    let changed = change_kept(kept, |notes: &mut Notes| notes.change(change));
+    changed.expect("kept").value
+}
+
 #[test]
 fn a_bookmark_and_a_note_are_kept_and_listed_with_their_time_since_freeze_time() {
     let open = with_freeze_time(opened());
@@ -23,9 +28,7 @@ fn a_bookmark_and_a_note_are_kept_and_listed_with_their_time_since_freeze_time()
         tick: Tick(round.freeze_end.0 + (seconds * TICKS_PER_SECOND) as i32),
     };
     let kept = MemoryFile::default();
-    let change = |change: NoteChange| {
-        change_kept(&kept, |notes: &mut Notes| notes.change(change)).expect("kept")
-    };
+    let change = |change: NoteChange| notes_after(&kept, change);
     change(mark_here(here(75.0), ""));
     let notes = change(mark_here(here(3.0), "  wide peek  "));
     let lines = moment_lines(&notes, &open);

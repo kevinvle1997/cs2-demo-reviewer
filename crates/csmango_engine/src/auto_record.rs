@@ -3,7 +3,9 @@ use std::time::Duration;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::jobs::{Failure, JobState, RunConditions, after_failure, is_due, tries_of};
+use crate::kept::Kept;
 use crate::needs::{Need, PcNow, recording_needs, unmet_need};
+use crate::problem::UserFile;
 use crate::problem::{FailureClass, Problem, failure_class};
 use crate::recording::ClipOutcome;
 use crate::types::MatchId;
@@ -21,6 +23,10 @@ pub struct ClipQueue {
         deserialize_with = "states_this_build_reads"
     )]
     pub tried: Vec<TriedMatch>,
+}
+
+impl Kept for ClipQueue {
+    const FILE: UserFile = UserFile::ClipQueue;
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

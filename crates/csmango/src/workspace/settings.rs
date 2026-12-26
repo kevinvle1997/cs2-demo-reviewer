@@ -12,6 +12,7 @@ use gpui_kit::{
 use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::panels::this_build;
+use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
 const NAV_ITEM_HEIGHT: Pixels = px(34.);
@@ -121,6 +122,11 @@ impl Workspace {
             .trim()
             .is_empty()
             .then(|| self.overview_tiles(library, cx));
+        let not_read = library
+            .user
+            .read(cx)
+            .settings_not_read()
+            .then(|| settings_not_read_banner(library, cx));
         let sections = shown.iter().map(|part| self.section(library, *part, cx));
         let nothing = shown.is_empty().then(|| {
             style::note("No setting has that name.", cx)
@@ -138,6 +144,7 @@ impl Workspace {
             .px_10()
             .pt_8()
             .pb_10()
+            .children(not_read)
             .children(tiles)
             .children(sections)
             .children(nothing)
@@ -169,7 +176,7 @@ impl Workspace {
             .gap_1()
             .pb_5()
             .child(style::title("Settings", cx))
-            .child(style::note("Saved as you go.", cx));
+            .child(style::note(self.saved_note(cx), cx));
         style::column()
             .w(PANEL_WIDTH)
             .h_full()
@@ -183,6 +190,16 @@ impl Workspace {
             .child(head)
             .children(search.map(|search| div().pb_3().child(search)))
             .children(items)
+    }
+
+    fn saved_note(&self, cx: &App) -> &'static str {
+        let not_read = self
+            .library()
+            .is_some_and(|library| library.user.read(cx).settings_not_read());
+        if not_read {
+            return "Not saved: the file can't be read.";
+        }
+        "Saved as you go."
     }
 
     fn overview_tiles(&self, library: &Library, cx: &Context<Self>) -> Div {
@@ -568,4 +585,37 @@ fn card_foot(name: impl Into<SharedString>, chosen: bool, cx: &App) -> Div {
         .items_center()
         .child(style::fact_name(name, cx))
         .children(mark)
+}
+
+/// While the settings file does not read, the page shows the defaults and
+/// keeps no change, so it says so where the user looks, with the two ways
+/// out.
+fn settings_not_read_banner(library: &Library, cx: &Context<Workspace>) -> Div {
+    let open_store = library.store.clone();
+    let open = style::small(style::ghost_button("open-settings-file", "Open the file"))
+        .on_click(move |_, _, _| open_store.ask(StoreRequest::ShowSettingsFile));
+    let over_store = library.store.clone();
+    let start_over = style::small(style::ghost_button("start-settings-over", "Start over"))
+        .on_click(move |_, _, _| over_store.ask(StoreRequest::StartSettingsOver));
+    style::surface(cx)
+        .w_full()
+        .max_w(SECTION_WIDTH)
+        .mb_6()
+        .p_4()
+        .gap_3()
+        .flex()
+        .flex_col()
+        .child(
+            style::row()
+                .gap_2()
+                .items_center()
+                .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
+                .child(style::fact_name("Your settings file can't be read", cx)),
+        )
+        .child(style::note(
+            "CsMango uses the defaults and keeps no change made here. Fix the file and restart, \
+             or start over: the file is kept beside, ending in .damaged.",
+            cx,
+        ))
+        .child(style::row().gap_2().child(open).child(start_over))
 }

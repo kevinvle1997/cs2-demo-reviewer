@@ -271,7 +271,7 @@ fn a_settings_file_that_does_not_read_fails_the_import_and_never_uses_the_defaul
             "a file that {what} fails the run"
         );
         assert_eq!(
-            ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"settings_not_kept\"}}\n",
+            ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"settings_not_read\"}}\n",
             "a file that {what} is the settings problem, before any demo is read"
         );
         assert!(

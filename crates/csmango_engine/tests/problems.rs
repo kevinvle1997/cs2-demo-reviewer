@@ -48,6 +48,8 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "library_not_a_folder",
     "stored_demo_missing",
     "index_damaged",
+    "user_file_not_read",
+    "user_file_set_aside",
 ];
 
 #[test]

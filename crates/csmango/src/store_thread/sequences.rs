@@ -93,11 +93,11 @@ fn a_store_after(name: &str, before: impl FnOnce(&std::path::Path)) -> Started {
     let folder = std::env::temp_dir().join(format!("csmango-store-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("the temp folder is writable");
-    before(&folder);
     // Told not to guess who the user is, the store does not read who is
     // signed in to Steam on the PC that runs the test.
     let no_guess = r#"{"me_guess_off":true}"#;
     std::fs::write(settings_file(&folder), no_guess).expect("the temp folder is writable");
+    before(&folder);
     let (work, from_jobs) = channel();
     let (tell, told) = unbounded();
     let places = StorePlaces {
@@ -142,6 +142,7 @@ fn name_of(event: &StoreEvent) -> &'static str {
         StoreEvent::CatchUp(_) => "catch-up",
         StoreEvent::UserData(UserData::Notes(_)) => "notes",
         StoreEvent::UserData(UserData::Habits(_)) => "habits",
+        StoreEvent::UserData(UserData::SettingsNotRead) => "settings not read",
         StoreEvent::Recorder(_) => "recorder",
         StoreEvent::Activity(_) => "activity",
     }
@@ -244,6 +245,49 @@ fn a_damaged_index_is_set_aside_and_the_store_starts_and_says_so() {
         matches.iter().any(|row| row.match_id == id)
     });
     assert!(listed, "the new index is filled from the library");
+}
+
+#[test]
+fn settings_that_do_not_read_are_told_kept_from_and_started_over_only_when_asked() {
+    let broken = r#"{"me_guess_off": true, "watch": {"folders": ["#;
+    let mut started = a_store_after("settings-not-read", |folder| {
+        std::fs::write(settings_file(folder), broken).expect("the folder is writable");
+    });
+    let told_at_start = started.at_start.clone();
+    assert!(
+        told_at_start.contains(&"settings not read"),
+        "the window is told the settings do not read, got {told_at_start:?}"
+    );
+    started.ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
+        SteamId(7),
+    ))));
+    let told = names(&started.told());
+    assert_eq!(
+        told,
+        ["said", "settings not read"],
+        "a change is refused, and the window shows the defaults again"
+    );
+    let file = settings_file(&started.folder.0);
+    assert_eq!(
+        std::fs::read_to_string(&file).ok().as_deref(),
+        Some(broken),
+        "the file is not written over"
+    );
+    started.ask(StoreRequest::StartSettingsOver);
+    let told = started.told();
+    assert!(
+        told.iter().any(
+            |event| matches!(event, StoreEvent::Settings(kept) if *kept == Settings::default())
+        ),
+        "starting over tells the defaults, now read from no file"
+    );
+    let mut aside = file.into_os_string();
+    aside.push(".damaged");
+    assert_eq!(
+        std::fs::read_to_string(aside).ok().as_deref(),
+        Some(broken),
+        "the file that did not read is kept beside"
+    );
 }
 
 #[test]

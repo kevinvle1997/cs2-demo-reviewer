@@ -178,7 +178,9 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
     let open = opened();
     let kept = MemoryFile::default();
     let right = judge_request(&open, 0, Some(Verdict::Right)).expect("the demo has a finding");
-    let judged = change_kept(&kept, |judgments| judge(judgments, &right)).expect("kept");
+    let judged = change_kept(&kept, |judgments| judge(judgments, &right))
+        .expect("kept")
+        .value;
     assert_eq!(
         verdict_of(&judged, &open, 0),
         Some(Verdict::Right),
@@ -192,7 +194,9 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
         "the count for under the queue"
     );
     let taken_back = judge_request(&open, 0, None).expect("the demo has a finding");
-    let judged = change_kept(&kept, |judgments| judge(judgments, &taken_back)).expect("kept");
+    let judged = change_kept(&kept, |judgments| judge(judgments, &taken_back))
+        .expect("kept")
+        .value;
     assert_eq!(judged, Judgments::default(), "nothing is judged again");
     assert_eq!(
         judge_request(&open, 7, Some(Verdict::Wrong)),

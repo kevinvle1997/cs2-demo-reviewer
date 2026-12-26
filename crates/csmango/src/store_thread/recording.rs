@@ -10,9 +10,9 @@ use csmango_driver_os::{
     open_settings_driver,
 };
 use csmango_engine::{
-    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, MatchAsk, MatchId, PcNow, Problem,
-    RecorderFacts, Settings, SetupDrivers, auto_record, auto_record_line, change_kept, open_match,
-    read_kept, read_settings, set_up_recorder,
+    AutoRecord, AutoRecordFacts, ClipQueue, HLAE_PROGRAM, KeptRead, MatchAsk, MatchId, PcNow,
+    Problem, RecorderFacts, Settings, SetupDrivers, auto_record, auto_record_line, change_kept,
+    open_match, read_kept_or_set_aside, read_settings, set_up_recorder,
 };
 use csmango_feature_clips::{PlanClipsController, plan_request};
 
@@ -89,15 +89,23 @@ fn facts_at(places: RecorderPlaces, data_folder: &Path) -> RecorderFacts {
 
 impl Store {
     pub(super) fn read_the_clip_queue(&mut self) {
-        match read_kept(self.files.clip_queue.as_ref()) {
-            Ok(queue) => self.recorder.queue = queue,
-            Err(problem) => self.say(&problem),
-        }
+        let read = read_kept_or_set_aside(self.files.clip_queue.as_ref());
+        self.keep_the_clip_queue(read);
     }
 
     fn change_the_clip_queue(&mut self, change: impl FnOnce(&mut ClipQueue)) {
-        match change_kept(self.files.clip_queue.as_ref(), change) {
-            Ok(queue) => self.recorder.queue = queue,
+        let changed = change_kept(self.files.clip_queue.as_ref(), change);
+        self.keep_the_clip_queue(changed);
+    }
+
+    fn keep_the_clip_queue(&mut self, read: Result<KeptRead<ClipQueue>, Problem>) {
+        match read {
+            Ok(KeptRead { value, set_aside }) => {
+                self.recorder.queue = value;
+                if let Some(problem) = set_aside {
+                    self.say(&problem);
+                }
+            }
             Err(problem) => self.say(&problem),
         }
     }

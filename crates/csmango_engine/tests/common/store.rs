@@ -425,4 +425,9 @@ impl SettingsDriver for MemoryFile {
         *self.0.borrow_mut() = Some(text.to_owned());
         Ok(())
     }
+
+    fn set_aside(&self) -> Result<(), DriverError> {
+        *self.0.borrow_mut() = None;
+        Ok(())
+    }
 }

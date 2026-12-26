@@ -5,9 +5,9 @@ use csmango_engine::{
     ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange,
     HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId,
     Moment, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
-    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UtcOffset, Verdict, change_kept,
-    change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept, read_settings,
-    save_kept, seconds_shown, settings_from_json, short_day,
+    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UserFile, UtcOffset, Verdict,
+    change_kept, change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept,
+    read_settings, save_kept, seconds_shown, settings_from_json, short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -699,6 +699,10 @@ impl SettingsDriver for ReadOnlyFile {
             reason: Reason::SettingsFailed("the disk is read-only".to_owned()),
         })
     }
+
+    fn set_aside(&self) -> Result<(), DriverError> {
+        self.write("")
+    }
 }
 
 #[test]
@@ -714,9 +718,42 @@ fn a_change_that_cannot_be_written_is_a_problem_the_user_is_told() {
                 match_id: MatchId([1; 32]),
                 tick: Tick(1),
             }
-        )),
+        ))
+        .map(|changed| changed.value),
         Err(Problem::SettingsNotKept),
         "or anything else the user keeps"
+    );
+}
+
+#[test]
+fn a_notes_file_that_does_not_read_is_set_aside_and_the_change_is_kept_in_a_new_one() {
+    let kept = file_holding("[[[");
+    let mark = NoteChange::Mark(Moment {
+        match_id: MatchId([1; 32]),
+        round: 1,
+        tick: Tick(64),
+        note: "qa note one".to_owned(),
+    });
+    let changed = change_kept(&kept, |notes: &mut Notes| notes.change(mark))
+        .expect("a damaged file does not refuse the change");
+    assert_eq!(
+        changed.set_aside,
+        Some(Problem::UserFileSetAside {
+            file: UserFile::Notes
+        }),
+        "the user is told the file was set aside, and which"
+    );
+    assert_eq!(
+        read_kept::<Notes>(&kept),
+        Ok(changed.value),
+        "the note typed is what the new file holds"
+    );
+    assert_eq!(
+        read_kept::<Notes>(&file_holding("[[[")),
+        Err(Problem::UserFileNotRead {
+            file: UserFile::Notes
+        }),
+        "a read alone names the file and changes nothing"
     );
 }
 
@@ -726,13 +763,13 @@ fn settings_that_do_not_read_are_a_problem_and_a_change_leaves_the_file_alone() 
     let kept = MemoryFile(std::cell::RefCell::new(Some(broken.to_owned())));
     assert_eq!(
         read_settings(&kept),
-        Err(Problem::SettingsNotKept),
+        Err(Problem::SettingsNotRead),
         "a file that does not read is not the defaults"
     );
     assert_eq!(
         change_settings(&kept, SettingsChange::Me(None)),
-        Err(Problem::SettingsNotKept),
-        "so a change is refused"
+        Err(Problem::SettingsNotRead),
+        "so a change is refused, and the user is told the file does not read"
     );
     assert_eq!(
         kept.0.borrow().as_deref(),

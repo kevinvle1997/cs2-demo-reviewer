@@ -62,9 +62,24 @@ impl MachineDriver for FixedMachine {
     }
 }
 
-#[test]
-fn each_driver_failure_means_one_problem() {
-    let cases = [
+/// A reason that carries what the system said.
+type WithWords = fn(String) -> Reason;
+
+/// Each reason a driver gives, and the problem it is to the user.
+fn reasons_and_problems() -> Vec<(Reason, Problem)> {
+    let with_the_systems_words: [(WithWords, Problem); 10] = [
+        (Reason::IndexFailed, Problem::IndexFailed),
+        (Reason::IndexDamaged, Problem::IndexDamaged),
+        (Reason::LibraryFull, Problem::LibraryFull),
+        (Reason::LibraryNotAllowed, Problem::LibraryNotAllowed),
+        (Reason::LibraryNotAFolder, Problem::LibraryNotAFolder),
+        (Reason::StoredDemoMissing, Problem::StoredDemoMissing),
+        (Reason::WorkerNotStarted, Problem::WorkerNotStarted),
+        (Reason::DownloadFailed, Problem::DownloadFailed),
+        (Reason::UpdaterNotStarted, Problem::UpdaterNotStarted),
+        (Reason::Unclaimed, Problem::DemoNotDecoded),
+    ];
+    let mut cases = vec![
         (Reason::NotADemo, Problem::NotADemo),
         (
             Reason::DemoTruncated { bytes_read: 512 },
@@ -72,49 +87,17 @@ fn each_driver_failure_means_one_problem() {
         ),
         (Reason::DataFolderMissing, Problem::DataFolderMissing),
         (Reason::DiskNotFound, Problem::DiskNotFound),
-        (
-            Reason::IndexFailed("disk full".to_owned()),
-            Problem::IndexFailed,
-        ),
         (Reason::IndexIsNewer, Problem::IndexIsNewer),
-        (
-            Reason::IndexDamaged("file is not a database".to_owned()),
-            Problem::IndexDamaged,
-        ),
-        (
-            Reason::LibraryFull("no room".to_owned()),
-            Problem::LibraryFull,
-        ),
-        (
-            Reason::LibraryNotAllowed("permission denied".to_owned()),
-            Problem::LibraryNotAllowed,
-        ),
-        (
-            Reason::LibraryNotAFolder("not a directory".to_owned()),
-            Problem::LibraryNotAFolder,
-        ),
-        (
-            Reason::StoredDemoMissing("no such file".to_owned()),
-            Problem::StoredDemoMissing,
-        ),
-        (
-            Reason::WorkerNotStarted("no such file".to_owned()),
-            Problem::WorkerNotStarted,
-        ),
-        (
-            Reason::DownloadFailed("no route to host".to_owned()),
-            Problem::DownloadFailed,
-        ),
-        (
-            Reason::UpdaterNotStarted("no such file".to_owned()),
-            Problem::UpdaterNotStarted,
-        ),
-        (
-            Reason::Unclaimed("parser said no".to_owned()),
-            Problem::DemoNotDecoded,
-        ),
     ];
-    for (reason, problem) in cases {
+    for (reason, problem) in with_the_systems_words {
+        cases.push((reason("what the system said".to_owned()), problem));
+    }
+    cases
+}
+
+#[test]
+fn each_driver_failure_means_one_problem() {
+    for (reason, problem) in reasons_and_problems() {
         let driver = FailingDemoDriver {
             reason: reason.clone(),
         };

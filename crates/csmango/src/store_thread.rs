@@ -24,7 +24,8 @@ use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, RunNotes, hold_instance_lock, open_clip_queue_driver,
     open_habits_driver, open_judgments_before_ticks_driver, open_judgments_driver,
-    open_machine_driver, open_notes_driver, open_settings_driver, show_file, write_failure_down,
+    open_machine_driver, open_notes_driver, open_settings_driver, settings_file, show_file,
+    write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::{open_index, set_aside_index};
@@ -89,6 +90,9 @@ pub(crate) enum StoreRequest {
     TryAgain(JobId),
     /// Logs the times measured so far: the app is quitting.
     SumTimes,
+    ShowSettingsFile,
+    /// Sets aside a settings file that does not read, for the defaults.
+    StartSettingsOver,
 }
 
 pub(crate) struct WatchMoment {
@@ -148,6 +152,9 @@ pub(crate) enum StoreEvent {
 pub(crate) enum UserData {
     Notes(Notes),
     Habits(Habits),
+    /// The settings file is there but does not read, so the defaults are
+    /// in use and no change is kept.
+    SettingsNotRead,
 }
 
 pub(crate) struct Stopped {
@@ -458,6 +465,15 @@ struct StoreTimes {
     since: Instant,
 }
 
+impl StoreTimes {
+    fn from_now() -> Self {
+        Self {
+            tally: TimeTally::default(),
+            since: Instant::now(),
+        }
+    }
+}
+
 impl StoreMessage {
     /// The work's name on a log line.
     fn log_name(&self) -> &'static str {
@@ -498,6 +514,8 @@ impl StoreRequest {
             Self::SetUpRecorder => "set_up_recorder",
             Self::TryAgain(_) => "try_again",
             Self::SumTimes => "sum_times",
+            Self::ShowSettingsFile => "show_settings_file",
+            Self::StartSettingsOver => "start_settings_over",
         }
     }
 }
@@ -547,10 +565,7 @@ impl Store {
             judgments_to_name: false,
             demo_records_to_keep: true,
             catch_up: CatchUp::default(),
-            times: StoreTimes {
-                tally: TimeTally::default(),
-                since: Instant::now(),
-            },
+            times: StoreTimes::from_now(),
             work,
             told,
             instance,
@@ -662,6 +677,12 @@ impl Store {
             StoreRequest::SetUpRecorder => self.set_up_recorder(),
             StoreRequest::TryAgain(id) => self.try_again(id),
             StoreRequest::SumTimes => self.sum_times(),
+            StoreRequest::ShowSettingsFile => {
+                if let Err(error) = show_file(&settings_file(&self.data_folder)) {
+                    self.say_failed(error);
+                }
+            }
+            StoreRequest::StartSettingsOver => self.start_settings_over(),
             StoreRequest::ShowClip(file) => {
                 if let Err(error) = show_file(&file) {
                     self.say_failed(error);

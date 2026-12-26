@@ -4,7 +4,7 @@
 
 use csmango_engine::{
     ClipLength, GameBuild, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes, Score, Settings,
-    SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis,
+    SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, WatchChange,
 };
 use csmango_feature_replay::OpenMatchController;
 use gpui_kit::base::Root;
@@ -590,5 +590,62 @@ fn settings_counts_the_folders_activity_watches(cx: &mut TestAppContext) {
         folders_counted(&app, cx),
         1,
         "CS2's replays folder is watched once CS2 is found"
+    );
+}
+
+/// Changes a setting as a switch on the Settings page does.
+fn change_settings(app: &Opened, change: SettingsChange, cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        app.workspace.update(cx, |workspace, cx| {
+            let library = workspace.library().expect("the library is open");
+            let store = library.store.clone();
+            library
+                .user
+                .update(cx, |user, cx| user.change_settings(change, &store, cx));
+        });
+    });
+}
+
+#[gpui_kit::test]
+fn with_settings_that_do_not_read_a_change_is_asked_but_not_shown(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(StoreEvent::UserData(UserData::SettingsNotRead), cx);
+    let game_replays = |cx: &mut TestAppContext| {
+        cx.update(|cx| {
+            let library = app
+                .workspace
+                .read(cx)
+                .library()
+                .expect("the library is open");
+            library.user.read(cx).settings().watch.game_replays
+        })
+    };
+    let before = game_replays(cx);
+    change_settings(
+        &app,
+        SettingsChange::Watch(WatchChange::GameReplays(!before)),
+        cx,
+    );
+    assert_eq!(
+        game_replays(cx),
+        before,
+        "a switch does not move for a change that will not be kept"
+    );
+    let asked = app
+        .store
+        .asked()
+        .into_iter()
+        .any(|ask| matches!(ask, StoreRequest::ChangeSettings(_)));
+    assert!(
+        asked,
+        "the store is still asked, and says why it is not kept"
+    );
+    app.press("ctrl-,", cx);
+    let banner = app.in_window(cx, |window, _| {
+        !window.find_all("start-settings-over").is_empty()
+    });
+    assert!(
+        banner,
+        "Settings offers to start over while the file does not read"
     );
 }

@@ -8,7 +8,8 @@ use common::{close, facts_of};
 use csmango_engine::{
     AimAnswer, AimAsk, AimRound, AimView, Evidence, EvidenceKind, FightEnd, Finding, Flag, Judged,
     Judgments, Keys, MatchFacts, MatchId, Measure, Playback, PlaybackCommand, PlayerSlot, Problem,
-    Speed, SteamId, Team, Tick, Verdict, aim_view, apply, read_kept, save_kept, weapon_table,
+    Speed, SteamId, Team, Tick, UserFile, Verdict, aim_view, apply, read_kept, save_kept,
+    weapon_table,
 };
 
 fn facts() -> MatchFacts {
@@ -292,7 +293,9 @@ fn a_judgments_file_that_cannot_be_read_is_never_taken_for_an_empty_one() {
     let kept = MemoryFile(RefCell::new(Some("not judgments".to_owned())));
     assert_eq!(
         read_kept::<Judgments>(&kept),
-        Err(Problem::SettingsNotKept),
+        Err(Problem::UserFileNotRead {
+            file: UserFile::Judgments
+        }),
         "so that the next save cannot write over what the user said"
     );
 }

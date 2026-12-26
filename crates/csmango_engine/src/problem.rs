@@ -56,6 +56,27 @@ pub enum Problem {
     LibraryNotAFolder,
     StoredDemoMissing,
     IndexDamaged,
+    UserFileNotRead {
+        file: UserFile,
+    },
+    UserFileSetAside {
+        file: UserFile,
+    },
+}
+
+/// One of the user's files other than the settings, by what the user calls
+/// what it holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UserFile {
+    #[default]
+    #[serde(rename = "notes")]
+    Notes,
+    #[serde(rename = "verdicts")]
+    Judgments,
+    #[serde(rename = "focus")]
+    Habits,
+    #[serde(rename = "recording list")]
+    ClipQueue,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,6 +109,9 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::GameNotFound | Problem::RecorderNotFound => FailureClass::NeedsUser,
         Problem::UpdaterNotStarted | Problem::RecorderNotInstalled => FailureClass::NeedsUser,
         Problem::SettingsNotRead | Problem::IndexIsNewer => FailureClass::NeedsUser,
+        Problem::UserFileNotRead { .. } | Problem::UserFileSetAside { .. } => {
+            FailureClass::NeedsUser
+        }
         Problem::WorkerOfAnotherBuild | Problem::DownloadNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryFull | Problem::LibraryNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryNotAFolder => FailureClass::NeedsUser,

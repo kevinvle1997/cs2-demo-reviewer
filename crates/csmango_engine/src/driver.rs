@@ -162,6 +162,9 @@ pub trait MachineDriver {
 pub trait SettingsDriver {
     fn read(&self) -> Result<Option<String>, DriverError>;
     fn write(&self, settings: &str) -> Result<(), DriverError>;
+    /// Moves the file out of the way, kept whole beside where it was, so
+    /// that the next read finds none.
+    fn set_aside(&self) -> Result<(), DriverError>;
 }
 
 #[derive(Clone, Debug, PartialEq)]

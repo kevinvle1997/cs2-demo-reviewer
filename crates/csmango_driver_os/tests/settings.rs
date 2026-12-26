@@ -3,8 +3,8 @@ use std::path::PathBuf;
 
 use csmango_driver_os::{back_up_user_data, open_notes_driver, open_settings_driver};
 use csmango_engine::{
-    MatchId, Moment, NoteChange, Notes, Settings, SteamId, Tick, is_kept_text, read_settings,
-    save_kept,
+    MatchId, Moment, NoteChange, Notes, Problem, Settings, SteamId, Tick, UserFile, change_kept,
+    is_kept_text, read_kept, read_settings, save_kept,
 };
 
 #[test]
@@ -151,4 +151,38 @@ fn a_file_that_no_longer_reads_is_not_copied_over_the_last_copy_that_did() {
             "the copy of {day} holds the settings as they last read"
         );
     }
+}
+
+#[test]
+fn a_notes_file_that_does_not_read_is_set_aside_whole_and_the_new_note_is_kept() {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("notes_set_aside");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).expect("the folder is made");
+    let notes = folder.join("notes.json");
+    fs::write(&notes, "[[[").expect("the damaged notes are written");
+    let driver = open_notes_driver(&folder);
+    let note = NoteChange::Mark(Moment {
+        match_id: MatchId([1; 32]),
+        round: 1,
+        tick: Tick(64),
+        note: "qa note one".to_owned(),
+    });
+    let changed = change_kept(driver.as_ref(), |kept: &mut Notes| kept.change(note))
+        .expect("a damaged file does not stop the change");
+    assert_eq!(
+        changed.set_aside,
+        Some(Problem::UserFileSetAside {
+            file: UserFile::Notes
+        }),
+        "the user is told the file was set aside"
+    );
+    assert_eq!(
+        fs::read_to_string(folder.join("notes.json.damaged"))
+            .ok()
+            .as_deref(),
+        Some("[[["),
+        "what the damaged file held is kept beside, as it was"
+    );
+    let read = read_kept::<Notes>(driver.as_ref()).expect("the new file reads");
+    assert_eq!(read, changed.value, "the note typed is kept");
 }

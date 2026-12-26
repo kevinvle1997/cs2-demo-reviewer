@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::kept::Kept;
+use crate::problem::UserFile;
 use crate::types::{MatchId, Tick};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +23,10 @@ impl Moment {
 pub struct Notes {
     #[serde(default)]
     pub moments: Vec<Moment>,
+}
+
+impl Kept for Notes {
+    const FILE: UserFile = UserFile::Notes;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

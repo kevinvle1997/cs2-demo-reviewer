@@ -23,6 +23,8 @@ pub(crate) struct ActivityShown {
     pub(crate) pc: PcNow,
     pub(crate) watched: Vec<PathBuf>,
     pub(crate) game_replays: Option<PathBuf>,
+    /// The settings file does not read, so what it names is not watched.
+    pub(crate) settings_not_read: bool,
     /// Imports that ended since the app started, newest first.
     pub(crate) recent: Vec<Ended>,
     /// When this was said, in milliseconds since 1970.
@@ -42,7 +44,9 @@ impl ActivityShown {
 impl Store {
     pub(super) fn watch_tick(&mut self) {
         let Some(settings) = self.settings_or_say() else {
-            return;
+            // The watched folders are in the settings, so none is watched.
+            self.activity.watched.clear();
+            return self.tell_activity();
         };
         self.activity.pc = self.pc_now(&settings);
         self.look_in_watched_folders(&settings);
@@ -89,6 +93,7 @@ impl Store {
             pc: self.activity.pc,
             watched: self.activity.watched.clone(),
             game_replays: self.activity.game_replays.clone(),
+            settings_not_read: self.settings_unread_said,
             recent: self.activity.recent.iter().cloned().collect(),
             now_ms: now().0,
         })));

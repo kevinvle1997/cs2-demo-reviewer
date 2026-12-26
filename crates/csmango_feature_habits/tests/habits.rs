@@ -26,7 +26,9 @@ fn a_focus_is_kept_in_words_and_counts_the_flags_of_its_kind() {
     let open = opened();
     let kept = MemoryFile::default();
     let start = focus_started_on(open.findings[0].flag);
-    let habits = change_kept(&kept, |habits: &mut Habits| habits.change(start)).expect("kept");
+    let habits = change_kept(&kept, |habits: &mut Habits| habits.change(start))
+        .expect("kept")
+        .value;
     assert_eq!(
         read_kept::<Habits>(&kept),
         Ok(habits.clone()),

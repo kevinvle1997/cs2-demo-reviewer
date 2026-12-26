@@ -11,7 +11,7 @@ use csmango_feature_import::{JobRun, run_catch_up};
 use csmango_feature_library::list_match;
 
 use super::imports::{PlacesForWorker, failed_unexpectedly, failure_of};
-use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, now};
+use super::{CatchUpShown, RetunedFindings, Store, StoreEvent, StoreMessage, UserData, now};
 use crate::build_identity::APP_VERSION;
 use crate::log_file::append_log;
 
@@ -114,8 +114,21 @@ impl Store {
         self.settings_unread_said = read.is_err();
         if newly_unread {
             self.say(&Problem::SettingsNotRead);
+            self.tell(StoreEvent::UserData(UserData::SettingsNotRead));
         }
         read.ok()
+    }
+
+    /// The user chose the defaults over a file that does not read. It is
+    /// kept beside, whole, in case they want what it held.
+    pub(super) fn start_settings_over(&mut self) {
+        if let Err(error) = self.files.settings.set_aside() {
+            return self.say_failed(error);
+        }
+        if let Some(settings) = self.settings_or_say() {
+            self.settings_changed(settings);
+        }
+        self.watch_tick();
     }
 
     pub(super) fn change_settings(&mut self, change: SettingsChange) {
@@ -136,8 +149,9 @@ impl Store {
     /// The window showed the change before it asked for it. Told what is
     /// kept instead, it shows that again.
     fn tell_kept_settings(&self) {
-        if let Ok(kept) = read_settings(self.files.settings.as_ref()) {
-            self.tell(StoreEvent::Settings(kept));
+        match read_settings(self.files.settings.as_ref()) {
+            Ok(kept) => self.tell(StoreEvent::Settings(kept)),
+            Err(_) => self.tell(StoreEvent::UserData(UserData::SettingsNotRead)),
         }
     }
 
