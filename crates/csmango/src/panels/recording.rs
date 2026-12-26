@@ -1,5 +1,6 @@
 use csmango_engine::{
-    ClipLength, ClipSettings, ClipSwitch, SettingsChange, millis_typed, seconds_shown,
+    ClipLength, ClipSettings, ClipSwitch, RecordingTools, SettingsChange, millis_typed,
+    seconds_shown,
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::Sizable as _;
@@ -126,8 +127,8 @@ impl RecordingPanel {
         cx.notify();
     }
 
-    pub(crate) fn tools_ready(&self) -> bool {
-        self.recorder.set_up
+    pub(crate) fn tools(&self) -> RecordingTools {
+        self.recorder.tools
     }
 
     pub(crate) fn waiting(&self) -> Option<&str> {
@@ -155,13 +156,23 @@ impl RecordingPanel {
         });
     }
 
-    fn tools(&self, cx: &Context<Self>) -> AnyElement {
+    fn tools_state(&self, cx: &Context<Self>) -> AnyElement {
         if self.recorder.setting_up {
             return style::pill("Downloading tools", style::warn_color(cx)).into_any_element();
         }
-        if self.recorder.set_up {
-            return style::pill("Ready", style::good_color(cx)).into_any_element();
+        match self.recorder.tools {
+            RecordingTools::NeedsWindows => {
+                style::pill("Clips need Windows", style::warn_color(cx)).into_any_element()
+            }
+            RecordingTools::NotDownloaded => self.set_up_button(cx),
+            RecordingTools::GameNotFound => {
+                style::pill("CS2 not found", style::warn_color(cx)).into_any_element()
+            }
+            RecordingTools::Ready => style::pill("Ready", style::good_color(cx)).into_any_element(),
         }
+    }
+
+    fn set_up_button(&self, cx: &Context<Self>) -> AnyElement {
         style::small_button_with_icon(
             style::ButtonKind::Main,
             "settings-set-up-recording",
@@ -196,7 +207,7 @@ impl RecordingPanel {
         // a sentence about setting them up, said under the switch.
         let waiting = self.recorder.waiting.clone();
         let (pill, line) = match waiting {
-            Some(waiting) if self.recorder.set_up => {
+            Some(waiting) if self.recorder.tools == RecordingTools::Ready => {
                 (Some(style::pill(waiting, style::this_color(cx))), None)
             }
             Some(waiting) => (None, Some(waiting)),
@@ -440,7 +451,7 @@ impl Render for RecordingPanel {
             .child(style::setting_row(
                 "Recording tools",
                 "HLAE and FFmpeg record clips in CS2.".to_owned(),
-                self.tools(cx),
+                self.tools_state(cx),
                 cx,
             ))
             .children(said)

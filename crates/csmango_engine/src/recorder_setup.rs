@@ -83,6 +83,9 @@ pub struct SetupDrivers<'a> {
 }
 
 pub fn set_up_recorder(drivers: SetupDrivers<'_>) -> Result<(), Failed> {
+    // A PC that can't record is told so before 1 GB of Windows programs
+    // is downloaded for it.
+    drivers.recorder.facts()?;
     let release = drivers
         .download
         .file(request(HLAE_RELEASE_URL, RELEASE_LIMIT, RELEASE_TIME))

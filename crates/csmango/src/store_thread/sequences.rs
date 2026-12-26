@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 use csmango_driver_os::settings_file;
 use csmango_engine::{
     ClipOutcome, ClipQueue, ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES,
-    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick, UNTUNED, Verdict,
-    catch_up_job, demo_record, import_demo, radar_file_name, read_kept, threshold_rows, tries_of,
+    RecordingPlan, RecordingTools, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick,
+    UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name, read_kept,
+    threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
 use csmango_feature_review::JudgeRequest;
@@ -447,6 +448,35 @@ fn no_clip_is_deleted_while_a_recording_runs() {
         "what was freed is said, then how much the clips take now"
     );
     assert!(!clip.exists(), "the clip is still there after its delete");
+}
+
+/// Off Windows the setup would fetch HLAE and FFmpeg for Windows, 1 GB.
+#[cfg(not(windows))]
+#[test]
+fn off_windows_setting_up_recording_says_clips_need_windows_and_downloads_nothing() {
+    let mut started = a_store("setup");
+    started.ask(StoreRequest::SetUpRecorder);
+    let told = started.told();
+    let shown = told.iter().find_map(|event| {
+        let StoreEvent::Recorder(shown) = event else {
+            return None;
+        };
+        Some(shown.tools)
+    });
+    assert_eq!(
+        shown,
+        Some(RecordingTools::NeedsWindows),
+        "Settings says what recording needs here, not that it can be set up"
+    );
+    let sent = started.from_jobs.recv_timeout(SOON);
+    let StoreMessage::RecorderSetUp(done) = sent.expect("the setup ends") else {
+        panic!("the setup's thread sends what it did");
+    };
+    assert_eq!(
+        done,
+        Err(Problem::ClipsNeedWindows),
+        "the setup stops before any download"
+    );
 }
 
 #[test]

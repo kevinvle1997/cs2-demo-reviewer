@@ -95,6 +95,11 @@ struct ReplayedRecorder {
     transcript: RunTranscript,
 }
 
+/// HLAE and CS2 run on Windows alone.
+pub fn clips_record_here() -> bool {
+    cfg!(windows)
+}
+
 pub(crate) fn failed(what: &str, error: &dyn std::fmt::Display) -> DriverError {
     DriverError {
         reason: Reason::RecorderFailed(format!("{what}: {error}")),
@@ -464,7 +469,7 @@ fn asked_in(head: &RunHead) -> RecorderPlaces {
 
 impl RecorderDriver for HlaeRecorder {
     fn facts(&self) -> Result<RecorderFacts, DriverError> {
-        if !cfg!(windows) {
+        if !clips_record_here() {
             return Err(reason(Reason::ClipsNeedWindows));
         }
         let pc = ThisPc::open();
@@ -481,7 +486,7 @@ impl RecorderDriver for HlaeRecorder {
         job: &RecordingJob<'_>,
         limit: Duration,
     ) -> Result<Vec<ClipOutcome>, DriverError> {
-        if !cfg!(windows) {
+        if !clips_record_here() {
             return Err(reason(Reason::ClipsNeedWindows));
         }
         let Some(notes) = &self.asked.notes else {
@@ -508,7 +513,7 @@ impl RecorderDriver for HlaeRecorder {
     }
 
     fn watch(&self, watch: &WatchRequest<'_>) -> Result<(), DriverError> {
-        if !cfg!(windows) {
+        if !clips_record_here() {
             return Err(reason(Reason::ClipsNeedWindows));
         }
         let pc = ThisPc::open();
