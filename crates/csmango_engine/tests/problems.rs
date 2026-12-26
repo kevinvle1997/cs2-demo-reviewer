@@ -43,6 +43,11 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "clips_not_made",
     "download_not_allowed",
     "download_gone",
+    "library_full",
+    "library_not_allowed",
+    "library_not_a_folder",
+    "stored_demo_missing",
+    "index_damaged",
 ];
 
 #[test]

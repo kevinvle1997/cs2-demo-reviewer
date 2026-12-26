@@ -85,9 +85,15 @@ impl Started {
 /// A store started in an empty folder, with no worker program where it
 /// was told one is.
 fn a_store(name: &str) -> Started {
+    a_store_after(name, |_| {})
+}
+
+/// A store started in a folder that held what `before` left in it.
+fn a_store_after(name: &str, before: impl FnOnce(&std::path::Path)) -> Started {
     let folder = std::env::temp_dir().join(format!("csmango-store-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("the temp folder is writable");
+    before(&folder);
     // Told not to guess who the user is, the store does not read who is
     // signed in to Steam on the PC that runs the test.
     let no_guess = r#"{"me_guess_off":true}"#;
@@ -210,6 +216,34 @@ fn a_store_says_what_the_window_shows_before_it_is_asked_anything() {
         !started.store.job.running,
         "nothing waits in an empty folder, so no job runs"
     );
+}
+
+#[test]
+fn a_damaged_index_is_set_aside_and_the_store_starts_and_says_so() {
+    let junk = "this is not a database, it is a sentence that is long enough";
+    let mut started = a_store_after("damaged-index", |folder| {
+        std::fs::write(folder.join(super::INDEX_FILE), junk).expect("the folder is writable");
+    });
+    assert_eq!(
+        started.at_start.first(),
+        Some(&"said"),
+        "the store starts, and first says why the match list is made again"
+    );
+    let kept_aside = started.folder.0.join("index.sqlite.damaged");
+    assert_eq!(
+        std::fs::read_to_string(kept_aside).ok().as_deref(),
+        Some(junk),
+        "the damaged index is kept beside, as it was"
+    );
+    let id = store_a_match(&mut started);
+    let told = started.told();
+    let listed = told.iter().any(|event| {
+        let StoreEvent::Matches { matches, .. } = event else {
+            return false;
+        };
+        matches.iter().any(|row| row.match_id == id)
+    });
+    assert!(listed, "the new index is filled from the library");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use csmango_driver_sqlite::open_index;
+use csmango_driver_sqlite::{open_index, set_aside_index};
 use csmango_engine::{
     FileSeen, Flag, FlagMark, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
     JobState, MatchId, MatchRow, MatchStats, MetricKind, PlayerLine, PlayerStat, Problem, Reason,
@@ -205,8 +205,43 @@ fn a_file_that_is_not_an_index_is_reported_with_sqlites_own_text() {
         panic!("a text file is not an index");
     };
     assert!(
-        matches!(&error.reason, Reason::IndexFailed(text) if text.contains("file is not a database")),
+        matches!(&error.reason, Reason::IndexDamaged(text) if text.contains("file is not a database")),
         "the failure is the index's and carries SQLite's own text, got {error:?}"
+    );
+}
+
+#[test]
+fn a_damaged_index_is_found_at_the_start_and_set_aside_for_an_empty_one() {
+    let file = index_file("damaged_pages");
+    let index = open(&file);
+    for id in 1..=40 {
+        index
+            .put_match(&row(id, u64::from(id)))
+            .expect("the match is indexed");
+    }
+    drop(index);
+    let mut bytes = std::fs::read(&file).expect("the index is on disk");
+    let page = 4096;
+    assert!(bytes.len() > 3 * page, "the index has pages past its first");
+    bytes[page..3 * page].fill(0xA5);
+    std::fs::write(&file, &bytes).expect("the damage is written");
+    let Err(error) = open_index(&file) else {
+        panic!("an index with damaged pages opened as if whole");
+    };
+    assert!(
+        matches!(error.reason, Reason::IndexDamaged(_)),
+        "damage in the middle is found when the index opens, got {error:?}"
+    );
+    set_aside_index(&file).expect("the damaged index is moved aside");
+    assert!(
+        PathBuf::from(format!("{}.damaged", file.display())).exists(),
+        "the damaged index is kept beside, for a look later"
+    );
+    let fresh = open(&file);
+    assert_eq!(
+        fresh.matches().expect("the new index lists").len(),
+        0,
+        "the index starts empty, to be filled again from the library"
     );
 }
 

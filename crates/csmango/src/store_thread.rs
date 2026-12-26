@@ -27,14 +27,14 @@ use csmango_driver_os::{
     open_machine_driver, open_notes_driver, open_settings_driver, show_file, write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
-use csmango_driver_sqlite::open_index;
+use csmango_driver_sqlite::{open_index, set_aside_index};
 use csmango_engine::{
     ClipOutcome, ClipQueue, DriverError, Failed, FileSeen, Finding, FlagMark, HabitChange, Habits,
     ImportStage, IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver,
     LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, PcNow, Problem,
-    RadarImage, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId,
-    StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, VideoDriver, change_kept,
-    problem_message, stored_round, times_measured, words_in,
+    RadarImage, Reason, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver,
+    SteamId, StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, VideoDriver,
+    change_kept, problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_import::jobs_at_start;
@@ -319,6 +319,25 @@ fn start_job(
 }
 
 /// Returns the failures file, where there is a data folder to hold one.
+/// The index is a copy of what the library holds, so one SQLite finds
+/// damaged is set aside and made again, and the app starts. What it said of
+/// the damage is kept, for the store to say once it runs.
+fn open_or_set_aside_index(
+    file: &Path,
+) -> Result<(Box<dyn IndexDriver>, Option<Failed>), DriverError> {
+    match open_index(file) {
+        Ok(index) => Ok((index, None)),
+        Err(DriverError {
+            reason: Reason::IndexDamaged(said),
+        }) => {
+            set_aside_index(file)?;
+            let index = open_index(file)?;
+            Ok((index, Some(Failed::said(Problem::IndexDamaged, said))))
+        }
+        Err(other) => Err(other),
+    }
+}
+
 fn write_stopped_down(failed: &Failed) -> Option<PathBuf> {
     let machine = open_machine_driver().ok()?;
     let data_folder = machine.data_folder().ok()?;
@@ -359,6 +378,8 @@ struct Store {
     /// The settings did not read and the user was told: the clock's ticks
     /// skip their work without saying it every 30 seconds.
     settings_unread_said: bool,
+    /// What SQLite said of an index set aside at the start, until said.
+    index_set_aside: Option<Failed>,
     /// A judgment read at the start names its flag by a place in a list,
     /// as builds before ticks wrote it.
     judgments_to_name: bool,
@@ -500,7 +521,7 @@ impl Store {
         let instance = hold_instance_lock(&data_folder)?;
         let library_folder = data_folder.join(LIBRARY_FOLDER);
         let library = open_library(&library_folder)?;
-        let index = open_index(&data_folder.join(INDEX_FILE))?;
+        let (index, index_set_aside) = open_or_set_aside_index(&data_folder.join(INDEX_FILE))?;
         Ok(Self {
             files: UserFiles::open(&data_folder),
             data_folder,
@@ -522,6 +543,7 @@ impl Store {
             tuning: Tuning::default(),
             me: None,
             settings_unread_said: false,
+            index_set_aside,
             judgments_to_name: false,
             demo_records_to_keep: true,
             catch_up: CatchUp::default(),
@@ -565,6 +587,9 @@ impl Store {
         let _ = std::fs::remove_dir_all(self.data_folder.join(RECORDING_FOLDER));
         if !self.instance.is_held() {
             self.say(&Problem::InstanceNotLocked);
+        }
+        if let Some(damage) = self.index_set_aside.take() {
+            self.say_failed(damage);
         }
         // The list shows what the index holds at once; the window's ask
         // to list the matches then brings the index in line with the

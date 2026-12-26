@@ -5,7 +5,7 @@ mod matches;
 mod schema;
 mod stats;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use csmango_engine::{
     DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, MatchStats,
@@ -13,7 +13,7 @@ use csmango_engine::{
 };
 use rusqlite::Connection;
 
-use crate::failure::failed;
+use crate::failure::{failed, not_set_aside};
 
 pub fn open_index(file: &Path) -> Result<Box<dyn IndexDriver>, DriverError> {
     let connection = Connection::open(file).map_err(|error| failed("opening the index", &error))?;
@@ -25,7 +25,28 @@ pub fn open_index(file: &Path) -> Result<Box<dyn IndexDriver>, DriverError> {
         });
     }
     schema::prepare(&connection).map_err(|error| failed("preparing the index", &error))?;
+    schema::check_whole(&connection)?;
     Ok(Box::new(SqliteIndex { connection }))
+}
+
+/// The suffix a damaged index is kept under, beside where it was, for a
+/// look later. Only the latest one is kept.
+const SET_ASIDE: &str = "damaged";
+
+/// Moves a damaged index out of the way, with the journal files SQLite
+/// keeps beside it, so the next open starts an empty one. The index is a
+/// copy of what the library holds, and is filled again from it.
+pub fn set_aside_index(file: &Path) -> Result<(), DriverError> {
+    for suffix in ["", "-wal", "-shm"] {
+        let from = PathBuf::from(format!("{}{suffix}", file.display()));
+        let to = PathBuf::from(format!("{}.{SET_ASIDE}{suffix}", file.display()));
+        match std::fs::rename(&from, &to) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(not_set_aside(&from, &error)),
+        }
+    }
+    Ok(())
 }
 
 struct SqliteIndex {

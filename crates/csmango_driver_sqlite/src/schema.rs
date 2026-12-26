@@ -1,4 +1,7 @@
+use csmango_engine::DriverError;
 use rusqlite::Connection;
+
+use crate::failure::{damaged, failed};
 
 /// Raised with every change to the tables below. An index file of one of
 /// the two versions before is brought up in place, since the jobs, the
@@ -124,6 +127,21 @@ pub(crate) fn is_from_a_newer_build(connection: &Connection) -> rusqlite::Result
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     Ok(version > INDEX_VERSION)
 }
+
+/// SQLite finds a damaged page only when a query reads it, which could be
+/// long after the start. The quick check reads every page once, in a few
+/// milliseconds for an index of hundreds of matches.
+pub(crate) fn check_whole(connection: &Connection) -> Result<(), DriverError> {
+    let found: String = connection
+        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+        .map_err(|error| failed("checking the index", &error))?;
+    if found != QUICK_CHECK_PASSED {
+        return Err(damaged(format!("checking the index: {found}")));
+    }
+    Ok(())
+}
+
+const QUICK_CHECK_PASSED: &str = "ok";
 
 pub(crate) fn prepare(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "journal_mode", "WAL")?;

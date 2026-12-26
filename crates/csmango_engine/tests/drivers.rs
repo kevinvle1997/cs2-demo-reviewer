@@ -4,7 +4,7 @@ use std::time::Duration;
 use csmango_engine::{
     Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, Failed,
     MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_facts,
-    demo_header, demo_outline, read_machine,
+    demo_header, demo_outline, library_read_reason, library_write_reason, read_machine,
 };
 
 struct FailingDemoDriver {
@@ -77,6 +77,26 @@ fn each_driver_failure_means_one_problem() {
             Problem::IndexFailed,
         ),
         (Reason::IndexIsNewer, Problem::IndexIsNewer),
+        (
+            Reason::IndexDamaged("file is not a database".to_owned()),
+            Problem::IndexDamaged,
+        ),
+        (
+            Reason::LibraryFull("no room".to_owned()),
+            Problem::LibraryFull,
+        ),
+        (
+            Reason::LibraryNotAllowed("permission denied".to_owned()),
+            Problem::LibraryNotAllowed,
+        ),
+        (
+            Reason::LibraryNotAFolder("not a directory".to_owned()),
+            Problem::LibraryNotAFolder,
+        ),
+        (
+            Reason::StoredDemoMissing("no such file".to_owned()),
+            Problem::StoredDemoMissing,
+        ),
         (
             Reason::WorkerNotStarted("no such file".to_owned()),
             Problem::WorkerNotStarted,
@@ -159,6 +179,44 @@ fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
         failed.said.as_deref(),
         Some("parser said no"),
         "the library's own text rides along for a bug report"
+    );
+}
+
+#[test]
+fn a_refused_write_sends_the_user_to_the_fix_its_cause_asks_for() {
+    let cases = [
+        (std::io::ErrorKind::StorageFull, Problem::LibraryFull),
+        (
+            std::io::ErrorKind::PermissionDenied,
+            Problem::LibraryNotAllowed,
+        ),
+        (
+            std::io::ErrorKind::ReadOnlyFilesystem,
+            Problem::LibraryNotAllowed,
+        ),
+        (
+            std::io::ErrorKind::NotADirectory,
+            Problem::LibraryNotAFolder,
+        ),
+        (std::io::ErrorKind::Interrupted, Problem::LibraryWriteFailed),
+    ];
+    for (kind, problem) in cases {
+        let error = DriverError {
+            reason: library_write_reason(&kind.into(), String::new()),
+        };
+        assert_eq!(
+            Problem::from(error),
+            problem,
+            "a write refused with {kind:?} is not called a full disk unless it is one"
+        );
+    }
+    let unreadable = DriverError {
+        reason: library_read_reason(&std::io::ErrorKind::PermissionDenied.into(), String::new()),
+    };
+    assert_eq!(
+        Problem::from(unreadable),
+        Problem::LibraryNotAllowed,
+        "a read without permission is not a disconnected disk"
     );
 }
 

@@ -430,3 +430,30 @@ fn unpacking_stops_a_byte_past_the_limit_and_a_cut_stream_is_broken() {
         "half a stream does not unpack, got {broken:?}"
     );
 }
+
+fn reason_of(failed: Result<impl std::fmt::Debug, DriverError>) -> Reason {
+    failed.expect_err("the library refused").reason
+}
+
+#[test]
+fn a_file_where_the_library_should_be_is_named_as_such() {
+    let file = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("library_is_a_file");
+    let _ = fs::remove_dir_all(&file);
+    fs::write(&file, b"not a folder").expect("the file is written");
+    let reason = reason_of(open_library(&file).map(|_| ()));
+    assert!(
+        matches!(reason, Reason::LibraryNotAFolder(_)),
+        "a file in the library's place is not a full disk, got {reason:?}"
+    );
+}
+
+#[test]
+fn a_stored_demo_that_is_not_there_is_missing_not_unreadable() {
+    let (library, _) = library("stored_demo_missing");
+    let id = library.match_id(&demo_bytes());
+    let reason = reason_of(library.stored_demo(id));
+    assert!(
+        matches!(reason, Reason::StoredDemoMissing(_)),
+        "a demo this library never stored is missing, got {reason:?}"
+    );
+}
