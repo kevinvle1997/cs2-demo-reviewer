@@ -201,14 +201,7 @@ impl ReviewPanel {
     pub(crate) fn judged_count(&self, cx: &App) -> Option<(usize, usize)> {
         let replay = self.replay.borrow();
         let open = replay.as_ref()?.open();
-        let everything = FindingFilter {
-            topic: None,
-            flag: None,
-            ..self.queue.as_ref()?.filter()
-        };
-        let on_show: Vec<usize> = (0..open.findings.len())
-            .filter(|finding| shows(&everything, &open.findings[*finding]))
-            .collect();
+        let on_show = findings_on_show(self.queue.as_ref()?, open);
         let judged = on_show
             .iter()
             .filter(|finding| verdict_of(self.user.read(cx).judgments(), open, **finding).is_some())
@@ -877,12 +870,17 @@ impl ReviewPanel {
             .child(style::note("Biggest mistakes first.", cx))
             .child(facts)
             .children(peek_table(&peeks, cx))
-            .child(style::note(judged_line(self.user.read(cx).judgments()), cx).pt_2())
+            .child(style::note(self.judged_line(queue, open, cx), cx).pt_2())
             .child(
                 div()
                     .pt_2()
                     .child(Self::next_button("start-review", "Start review", cx).w_full()),
             )
+    }
+
+    fn judged_line(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> String {
+        let on_show = findings_on_show(queue, open);
+        judged_line(self.user.read(cx).judgments(), open, &on_show)
     }
 
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
@@ -926,10 +924,12 @@ impl ReviewPanel {
 }
 
 impl ReviewPanel {
-    fn focus_banner(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> Option<Div> {
+    fn focus_banner(&self, open: &OpenMatch, cx: &App) -> Option<Div> {
         let focus = self.user.read(cx).habits().current()?;
         let lines = focus_lines(focus, &self.words, &utc_offset_at);
-        let slips = slips_in(focus, open, queue.filter().player).zip(lines.watches);
+        let mine = self.my_counted_flags(open, cx);
+        let slips = mine.and_then(|mine| slips_in(focus, open, &mine));
+        let slips = slips.zip(lines.watches);
         let slips = slips.map(|(count, flag)| format!("{flag}: {count}"));
         let cue = (!lines.cue.is_empty()).then(|| format!("Cue: {}", lines.cue));
         Some(
@@ -946,6 +946,19 @@ impl ReviewPanel {
                 .children(cue.map(|cue| style::note(cue, cx)))
                 .children(slips.map(|slips| style::note(slips, cx))),
         )
+    }
+
+    /// The user's flags in the match that count, as the Focus screen
+    /// counts them: none marked not on me. `None` when the user is not in
+    /// the match, or not known.
+    fn my_counted_flags(&self, open: &OpenMatch, cx: &App) -> Option<Vec<usize>> {
+        let me = open.players.iter().find(|player| self.is_me(player, cx))?;
+        let judgments = self.user.read(cx).judgments();
+        let mine = (0..open.findings.len()).filter(|finding| {
+            open.findings[*finding].player == me.slot
+                && verdict_of(judgments, open, *finding) != Some(Verdict::Wrong)
+        });
+        Some(mine.collect())
     }
 
     fn set_aside_line(
@@ -1024,6 +1037,19 @@ fn word_text(word: &LastWord, first: &csmango_engine::Finding, words: &Words) ->
         1 => format!("{said}: {title}, R{}", first.round),
         count => format!("{said}: {count} × {title}"),
     }
+}
+
+/// The flags of the player on show, over every topic and kind: what
+/// "judged" is counted of.
+fn findings_on_show(queue: &ReviewQueue, open: &OpenMatch) -> Vec<usize> {
+    let everything = FindingFilter {
+        topic: None,
+        flag: None,
+        ..queue.filter()
+    };
+    (0..open.findings.len())
+        .filter(|finding| shows(&everything, &open.findings[*finding]))
+        .collect()
 }
 
 fn reason_name(reason: NotOnMe) -> &'static str {
@@ -1142,7 +1168,7 @@ impl Render for ReviewPanel {
         };
         let open = replay.open();
         let body = body
-            .children(self.focus_banner(queue, open, cx))
+            .children(self.focus_banner(open, cx))
             .child(self.filters(queue, open, cx))
             .children(self.last_word_line(open, cx));
         let body = if self.one_at_a_time {

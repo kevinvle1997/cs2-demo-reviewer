@@ -1,6 +1,5 @@
 use csmango_engine::{
-    Focus, OpenMatch, PlayerSlot, UnixMillis, UtcOffset, Words, day_name, finding_place,
-    flag_title, spot_title,
+    Focus, OpenMatch, UnixMillis, UtcOffset, Words, day_name, finding_place, flag_title, spot_title,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -34,9 +33,11 @@ pub fn focus_lines(
     }
 }
 
-/// How many flags of the watched kind the match holds. A focus on a spot
+/// How many flags of the watched kind the match holds among `mine`, the
+/// places in its list of the user's flags that count: theirs, and not
+/// marked not on me, as the Focus screen counts them. A focus on a spot
 /// counts only those there, and none in a match on another map.
-pub fn slips_in(focus: &Focus, open: &OpenMatch, player: Option<PlayerSlot>) -> Option<usize> {
+pub fn slips_in(focus: &Focus, open: &OpenMatch, mine: &[usize]) -> Option<usize> {
     let flag = focus.plan.flag?;
     let spot = focus.plan.spot.as_ref();
     if spot.is_some_and(|spot| spot.map != open.header.map) {
@@ -57,11 +58,10 @@ pub fn slips_in(focus: &Focus, open: &OpenMatch, player: Option<PlayerSlot>) -> 
             side == Some(spot.side) && finding_place(finding) == Some(spot.place.as_str())
         })
     };
-    let slips = open
-        .findings
+    let slips = mine
         .iter()
+        .filter_map(|finding| open.findings.get(*finding))
         .filter(|finding| finding.flag == flag)
-        .filter(|finding| player.is_none_or(|slot| finding.player == slot))
         .filter(at_spot)
         .count();
     Some(slips)
