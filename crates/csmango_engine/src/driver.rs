@@ -11,6 +11,7 @@ use crate::jobs::{JobId, JobRow};
 use crate::machine::MachineFacts;
 use crate::match_stats::{MatchStats, StatTotal};
 use crate::problem::Problem;
+use crate::share_code::MatchCode;
 use crate::table::{RowGroup, StoredTable, TableSpec};
 use crate::timings::ProgramUse;
 use crate::types::{Bytes, MatchId, SteamId};
@@ -132,8 +133,35 @@ pub struct ArchiveRequest<'a> {
 }
 
 pub trait DownloadDriver {
+    /// A zip, or a tar packed with gzip, unpacked: which one the bytes say.
     fn archive(&self, request: ArchiveRequest<'_>) -> Result<Vec<ArchiveFile>, DriverError>;
     fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError>;
+    /// A file from a server that serves plain http, as Valve's replay
+    /// servers do. Asked only for an address the engine has checked.
+    fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError>;
+}
+
+/// The Steam helper: a program that asks CS2's game coordinator, through
+/// the Steam client running on this PC, which matches the signed-in player
+/// played. The app never holds a Steam password.
+pub trait SteamMatchDriver: Send {
+    /// The helper's build for this system, as its package names it, or
+    /// `None` where it has none.
+    fn platform(&self) -> Option<&'static str>;
+    fn is_installed(&self) -> bool;
+    fn install(&self, files: &[ArchiveFile]) -> Result<(), DriverError>;
+    /// The player's last eight matches.
+    fn recent_matches(&self) -> Result<GcAnswer, DriverError>;
+    /// The one match a share code names.
+    fn one_match(&self, code: MatchCode) -> Result<GcAnswer, DriverError>;
+}
+
+/// What the helper wrote: the account it asked for, and the match list
+/// message, empty when the game coordinator listed no match.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GcAnswer {
+    pub steam_id: Option<SteamId>,
+    pub list: Vec<u8>,
 }
 
 pub trait WorkerDriver {
@@ -157,6 +185,10 @@ pub enum WorkerEvent {
 pub trait FolderDriver {
     fn files_in(&self, folder: &Path) -> Result<Vec<FileSeen>, DriverError>;
     fn game_replays(&self) -> Option<PathBuf>;
+    /// Writes a whole file, making its folder if need be. A file of that
+    /// name is only there once it is all written.
+    fn put_file(&self, file: &Path, contents: &[u8]) -> Result<(), DriverError>;
+    fn remove_file(&self, file: &Path) -> Result<(), DriverError>;
 }
 
 pub trait MachineDriver {
@@ -214,12 +246,21 @@ pub enum Reason {
     DownloadNotAllowed,
     /// The address has no file: 404 or 410.
     DownloadGone,
+    /// The server refused what was asked of it: 412. Steam's Web API says
+    /// so of a share code that is not the player's.
+    DownloadAskRefused,
     SettingsFailed(String),
     AlreadyRunning,
     ClipsNeedWindows,
     GameNotFound,
     RecorderNotFound,
     SteamNotRunning,
+    /// Steam is open but signed out, or offline.
+    SteamSignedOut,
+    /// The game coordinator did not answer: CS2 is open, or it is down.
+    GameCoordinatorBusy,
+    SteamHelperMissing,
+    SteamHelperFailed(String),
     RecorderFailed(String),
     RecorderTimedOut,
     PackedDemoBroken(String),
@@ -319,6 +360,9 @@ impl From<DriverError> for Problem {
     }
 }
 
+/// What a refused ask adds to the download sentence's report.
+const ANSWERED_412: &str = "the server answered 412";
+
 // An unclaimed failure is a bug: the user gets the generic sentence and the
 // library's text rides along for the report.
 impl From<DriverError> for Failed {
@@ -342,12 +386,17 @@ impl From<DriverError> for Failed {
             Reason::DownloadFailed(text) => Self::said(Problem::DownloadFailed, text),
             Reason::DownloadNotAllowed => Problem::DownloadNotAllowed.into(),
             Reason::DownloadGone => Problem::DownloadGone.into(),
+            Reason::DownloadAskRefused => Self::said(Problem::DownloadFailed, ANSWERED_412.into()),
             Reason::SettingsFailed(text) => Self::said(Problem::SettingsNotKept, text),
             Reason::AlreadyRunning => Problem::AlreadyRunning.into(),
             Reason::ClipsNeedWindows => Problem::ClipsNeedWindows.into(),
             Reason::GameNotFound => Problem::GameNotFound.into(),
             Reason::RecorderNotFound => Problem::RecorderNotFound.into(),
             Reason::SteamNotRunning => Problem::SteamNotRunning.into(),
+            Reason::SteamSignedOut => Problem::SteamSignedOut.into(),
+            Reason::GameCoordinatorBusy => Problem::GameCoordinatorBusy.into(),
+            Reason::SteamHelperMissing => Problem::PremierHelperMissing.into(),
+            Reason::SteamHelperFailed(text) => Self::said(Problem::PremierHelperFailed, text),
             Reason::RecorderFailed(text) => Self::said(Problem::RecordingFailed, text),
             Reason::RecorderTimedOut => Problem::RecordingTimedOut.into(),
             Reason::PackedDemoBroken(text) => Self::said(Problem::PackedDemoBroken, text),

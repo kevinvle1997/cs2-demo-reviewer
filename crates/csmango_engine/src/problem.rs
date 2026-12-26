@@ -70,6 +70,14 @@ pub enum Problem {
     },
     UpdaterMissing,
     FileNotOpened,
+    SteamSignedOut,
+    GameCoordinatorBusy,
+    PremierHelperMissing,
+    PremierHelperFailed,
+    PremierSetupFailed,
+    PremierListUnreadable,
+    SteamKeyRefused,
+    ShareCodeRefused,
 }
 
 /// One of the user's files other than the settings, by what the user calls
@@ -85,6 +93,8 @@ pub enum UserFile {
     Habits,
     #[serde(rename = "recording list")]
     ClipQueue,
+    #[serde(rename = "Premier downloads")]
+    PremierRecord,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +113,11 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
     match problem {
         Problem::DownloadFailed | Problem::RadarImagesNotFetched => FailureClass::Transient,
         Problem::RecorderSetupFailed => FailureClass::Transient,
+        Problem::PremierHelperFailed | Problem::PremierSetupFailed => FailureClass::Transient,
+        Problem::GameCoordinatorBusy => FailureClass::NotReady,
+        Problem::PremierListUnreadable => FailureClass::Unsupported,
+        Problem::SteamSignedOut | Problem::PremierHelperMissing => FailureClass::NeedsUser,
+        Problem::SteamKeyRefused | Problem::ShareCodeRefused => FailureClass::NeedsUser,
         Problem::GameIsOpen | Problem::SteamNotRunning => FailureClass::NotReady,
         Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::DemoFailedChecks | Problem::ClipsNeedWindows => FailureClass::Unsupported,

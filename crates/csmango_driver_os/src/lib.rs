@@ -11,6 +11,7 @@ mod pc;
 mod pixels;
 mod recorder;
 mod settings;
+mod steam_matches;
 mod transcript;
 mod updater;
 mod video;
@@ -36,8 +37,9 @@ pub use recorder::{
 pub use settings::{
     back_up_user_data, open_clip_queue_driver, open_habits_driver,
     open_judgments_before_ticks_driver, open_judgments_driver, open_kept_file, open_notes_driver,
-    open_settings_driver, settings_file,
+    open_premier_record_driver, open_settings_driver, settings_file,
 };
+pub use steam_matches::{HelperEnd, HelperSaid, helper_end, open_steam_match_driver, steam_id_in};
 pub use updater::start_updater;
 pub use video::{next_jpeg, open_video_driver};
 pub use worker::{KeptOutput, open_worker_driver};

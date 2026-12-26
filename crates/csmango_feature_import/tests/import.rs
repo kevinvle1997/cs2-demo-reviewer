@@ -135,6 +135,16 @@ impl FolderDriver for Folders {
     fn game_replays(&self) -> Option<PathBuf> {
         None
     }
+
+    fn put_file(&self, _file: &Path, _contents: &[u8]) -> Result<(), DriverError> {
+        Err(DriverError {
+            reason: Reason::LibraryWriteFailed("a watch writes nothing".to_owned()),
+        })
+    }
+
+    fn remove_file(&self, _file: &Path) -> Result<(), DriverError> {
+        Ok(())
+    }
 }
 
 fn looked_in(folders: &Folders, index: &MemoryIndex, before: &[FileSeen]) -> WatchScan {

@@ -1508,6 +1508,7 @@ name = "csmango_driver_download"
 version = "0.1.0"
 dependencies = [
  "csmango_engine",
+ "miniz_oxide 0.8.9",
  "ureq",
  "zip",
 ]

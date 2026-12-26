@@ -144,6 +144,10 @@ impl DownloadDriver for Downloads {
         self.note(request)?;
         Ok(RELEASE.as_bytes().to_vec())
     }
+
+    fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        self.file(request)
+    }
 }
 
 #[derive(Default)]

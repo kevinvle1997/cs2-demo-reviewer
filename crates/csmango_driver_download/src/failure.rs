@@ -54,6 +54,7 @@ pub fn status_reason(status: u16) -> Reason {
     match status {
         401 | 403 => Reason::DownloadNotAllowed,
         404 | 410 => Reason::DownloadGone,
+        412 => Reason::DownloadAskRefused,
         _ => said(&format!("the server answered {status}")),
     }
 }

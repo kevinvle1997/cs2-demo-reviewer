@@ -14,6 +14,8 @@ const JUDGMENTS_BEFORE_TICKS_FILE: &str = "judgments.before-ticks.json";
 const NOTES_FILE: &str = "notes.json";
 const HABITS_FILE: &str = "habits.json";
 const CLIP_QUEUE_FILE: &str = "clip_queue.json";
+/// What the looks for Premier matches have done: which demos were taken.
+const PREMIER_FILE: &str = "premier.json";
 const USER_FILES: [&str; 4] = [SETTINGS_FILE, JUDGMENTS_FILE, NOTES_FILE, HABITS_FILE];
 const BACKUPS_FOLDER: &str = "backups";
 /// A file is written under its name with this added and renamed over the
@@ -53,6 +55,10 @@ pub fn open_notes_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
 
 pub fn open_clip_queue_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     open_kept_file(&data_folder.join(CLIP_QUEUE_FILE))
+}
+
+pub fn open_premier_record_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
+    open_kept_file(&data_folder.join(PREMIER_FILE))
 }
 
 pub fn open_habits_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {

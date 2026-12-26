@@ -34,6 +34,7 @@ use sidebar::{SidebarView, TOPICS};
 pub(crate) enum SettingsPart {
     Account,
     Library,
+    Premier,
     Clips,
     Thresholds,
     Appearance,
@@ -50,7 +51,7 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 8] = [
+const SETTINGS_PARTS: [PartName; 9] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
@@ -64,6 +65,13 @@ const SETTINGS_PARTS: [PartName; 8] = [
         icon: Ic::Library,
         label: "Library",
         words: "folders watch demos replays import add folder",
+    },
+    PartName {
+        part: SettingsPart::Premier,
+        id: "part-premier",
+        icon: Ic::Gamepad2,
+        label: "Premier",
+        words: "premier competitive matchmaking valve steam download share code authentication api key boiler",
     },
     PartName {
         part: SettingsPart::Clips,
@@ -211,7 +219,7 @@ impl Workspace {
                 library.show_match(*opened, cx);
                 self.show_screen(Screen::Review, cx);
             }
-            StoreEvent::Settings(settings) => library.show_settings(settings, cx),
+            StoreEvent::Settings(settings) => library.show_settings(*settings, cx),
             StoreEvent::RetunedFindings(retuned) => library.show_retuned(*retuned, cx),
             StoreEvent::CatchUp(shown) => library.show_catch_up(shown, cx),
             StoreEvent::UserData(data) => library.show_user_data(data, cx),
@@ -222,6 +230,7 @@ impl Workspace {
             StoreEvent::ClipsDeleted(said) => library.clips_deleted(said, cx),
             StoreEvent::ClipSpace(space) => library.show_clip_space(*space, cx),
             StoreEvent::Recorder(shown) => library.show_recorder(shown, cx),
+            StoreEvent::Premier(shown) => library.show_premier(shown, cx),
             StoreEvent::Judgments(judgments) => library.show_judgments(judgments, cx),
             StoreEvent::Marks(marks) => library
                 .list

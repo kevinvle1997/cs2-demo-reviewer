@@ -48,6 +48,10 @@ impl DownloadDriver for Archive {
             reason: Reason::DownloadFailed("the maps are an archive".to_owned()),
         })
     }
+
+    fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        self.file(request)
+    }
 }
 
 #[test]
