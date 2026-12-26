@@ -151,6 +151,10 @@ impl DownloadDriver for Downloads {
             reason: Reason::DownloadGone,
         })
     }
+
+    fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        self.file(request)
+    }
 }
 
 #[derive(Default)]

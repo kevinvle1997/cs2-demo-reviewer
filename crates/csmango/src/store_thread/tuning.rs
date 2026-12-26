@@ -116,8 +116,9 @@ impl Store {
         self.tuning.clone_from(&settings.thresholds);
         let me_changed = self.me != settings.my_steam_id;
         self.me = settings.my_steam_id;
+        self.tell_premier(&settings);
         self.faceit_tick(&settings);
-        self.tell(StoreEvent::Settings(settings));
+        self.tell(StoreEvent::Settings(Box::new(settings)));
         if me_changed {
             self.tell_marks();
         }
@@ -167,7 +168,7 @@ impl Store {
     /// kept instead, it shows that again.
     fn tell_kept_settings(&self) {
         match read_settings(self.files.settings.as_ref()) {
-            Ok(kept) => self.tell(StoreEvent::Settings(kept)),
+            Ok(kept) => self.tell(StoreEvent::Settings(Box::new(kept))),
             Err(_) => self.tell(StoreEvent::UserData(UserData::SettingsNotRead)),
         }
     }

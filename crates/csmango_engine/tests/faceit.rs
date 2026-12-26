@@ -48,6 +48,10 @@ impl DownloadDriver for Faceit {
         unreachable!("a FACEIT look downloads no file")
     }
 
+    fn plain_http_file(&self, _request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
+        unreachable!("a FACEIT look downloads no file")
+    }
+
     fn api_text(&self, request: ApiRequest<'_>) -> Result<String, DriverError> {
         self.asked
             .borrow_mut()

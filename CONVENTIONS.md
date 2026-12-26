@@ -496,6 +496,12 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | scope (of a key) | Anywhere, Screens, Lists, Replay, Review, Deaths | Where a key works. A screen has the keys of its scopes, and none of them while something lies over it. While a text box or a menu holds the keyboard, only the keys of Anywhere run |
 | palette | | The field that Ctrl K opens over the screen, to search everything the app can do and every match by typing |
 | sheet of keys | | The card that the question mark opens over the screen, listing every key by scope |
+| Premier look | a look (Settings > Premier) | Asking Steam for the player's new Premier and Competitive matches and downloading each one's demo into the Premier downloads folder, from where it imports like a dropped demo |
+| Steam helper | Steam helper | boiler-writter, the program that asks the game coordinator through the Steam app already running on the PC. Downloaded at setup, never shipped |
+| game coordinator | CS2's servers | Valve's service that lists a player's matches and where their demos are |
+| share code | share code | The `CSGO-…` text that names one match: its id, outcome id and token |
+| chain | | Asking Steam's Web API for the share code after a known one, over and over, to reach matches older than the last eight |
+| Premier record | | `premier.json`: what the looks have done, so a demo is downloaded once and the chain goes on from where it stopped |
 
 ## Keeping these rules
 

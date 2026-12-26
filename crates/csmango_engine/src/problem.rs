@@ -70,6 +70,14 @@ pub enum Problem {
     },
     UpdaterMissing,
     FileNotOpened,
+    SteamSignedOut,
+    GameCoordinatorBusy,
+    PremierHelperMissing,
+    PremierHelperFailed,
+    PremierSetupFailed,
+    PremierListUnreadable,
+    SteamKeyRefused,
+    ShareCodeRefused,
     FaceitKeyRefused,
     FaceitPlayerNotFound,
     FaceitNotReached,
@@ -89,6 +97,8 @@ pub enum UserFile {
     Habits,
     #[serde(rename = "recording list")]
     ClipQueue,
+    #[serde(rename = "Premier downloads")]
+    PremierRecord,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,11 +116,16 @@ pub(crate) enum FailureClass {
 pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
     match problem {
         Problem::DownloadFailed | Problem::RadarImagesNotFetched => FailureClass::Transient,
-        Problem::RecorderSetupFailed => FailureClass::Transient,
+        Problem::RecorderSetupFailed | Problem::FaceitNotReached => FailureClass::Transient,
+        Problem::PremierHelperFailed | Problem::PremierSetupFailed => FailureClass::Transient,
+        Problem::GameCoordinatorBusy => FailureClass::NotReady,
+        Problem::PremierListUnreadable => FailureClass::Unsupported,
+        Problem::SteamSignedOut | Problem::PremierHelperMissing => FailureClass::NeedsUser,
+        Problem::SteamKeyRefused | Problem::ShareCodeRefused => FailureClass::NeedsUser,
         Problem::GameIsOpen | Problem::SteamNotRunning => FailureClass::NotReady,
         Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::DemoFailedChecks | Problem::ClipsNeedWindows => FailureClass::Unsupported,
-        Problem::UpdaterMissing => FailureClass::Unsupported,
+        Problem::UpdaterMissing | Problem::FaceitAnswerUnread => FailureClass::Unsupported,
         Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
         Problem::InstanceNotLocked | Problem::DemoNotDecoded => FailureClass::Unsupported,
         Problem::NotADemo | Problem::DemoTruncated { .. } => FailureClass::Corrupt,
@@ -131,9 +146,7 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
         Problem::FileNotOpened => FailureClass::NeedsUser,
         Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
-        Problem::FaceitNotReached => FailureClass::Transient,
         Problem::FaceitKeyRefused | Problem::FaceitPlayerNotFound => FailureClass::NeedsUser,
-        Problem::FaceitAnswerUnread => FailureClass::Unsupported,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,
         Problem::WorkerNotStarted | Problem::WorkerStopped => FailureClass::Bug,

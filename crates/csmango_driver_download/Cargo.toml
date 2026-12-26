@@ -14,6 +14,9 @@ csmango_engine.workspace = true
 ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 # Deflate alone, in Rust: the one method the archives the app fetches use.
 zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+# Raw deflate, in Rust, for a package sent as a gzip tar (npm's): the gzip
+# header and the tar blocks around it are read here.
+miniz_oxide = { version = "0.8", default-features = false, features = ["with-alloc"] }
 
 [lints]
 workspace = true

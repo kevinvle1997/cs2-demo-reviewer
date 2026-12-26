@@ -160,11 +160,19 @@ fn answer(url: &str, api_key: &str, download: &dyn DownloadDriver) -> Result<Str
 
 /// FACEIT answers 404 for a Steam account no player uses, and for a player
 /// id it does not know.
+#[expect(
+    clippy::too_many_lines,
+    reason = "every reason is named, so a new one is a compile error here"
+)]
 fn not_answered(error: DriverError) -> Failed {
     match error.reason {
         Reason::DownloadNotAllowed => Problem::FaceitKeyRefused.into(),
         Reason::DownloadGone => Problem::FaceitPlayerNotFound.into(),
         Reason::DownloadFailed(said) => Failed::said(Problem::FaceitNotReached, said),
+        Reason::DownloadAskRefused => Failed::said(
+            Problem::FaceitNotReached,
+            "the server answered 412".to_owned(),
+        ),
         other @ (Reason::NotADemo
         | Reason::DemoTruncated { .. }
         | Reason::DataFolderMissing
@@ -188,6 +196,10 @@ fn not_answered(error: DriverError) -> Failed {
         | Reason::GameNotFound
         | Reason::RecorderNotFound
         | Reason::SteamNotRunning
+        | Reason::SteamSignedOut
+        | Reason::GameCoordinatorBusy
+        | Reason::SteamHelperMissing
+        | Reason::SteamHelperFailed(_)
         | Reason::RecorderFailed(_)
         | Reason::RecorderTimedOut
         | Reason::PackedDemoBroken(_)

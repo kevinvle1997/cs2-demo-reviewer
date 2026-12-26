@@ -171,6 +171,17 @@ pub enum LogEvent {
     DemoRecordsKept {
         kept: u32,
     },
+    /// One look for new Premier and Competitive matches. A problem that
+    /// ended the look early, or kept part of it from being done.
+    PremierLooked {
+        listed: u16,
+        codes_walked: u16,
+        downloaded: u16,
+        waiting: u16,
+        settled: u16,
+        ran_ms: u32,
+        problem: Option<Problem>,
+    },
 }
 
 /// Why GPUI's hang monitor counted a stretch of window-thread work as a hang.
@@ -255,6 +266,7 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::ClipsRecorded { problem, .. } => outcome_of(problem.as_ref()),
         LogEvent::JudgmentsNamed { .. } => Outcome::Noted,
         LogEvent::DemoRecordsKept { .. } => Outcome::Noted,
+        LogEvent::PremierLooked { problem, .. } => outcome_of(problem.as_ref()),
     }
 }
 
@@ -286,9 +298,11 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::ClipsRecorded { problem, .. } => level_of(problem.as_ref()),
         LogEvent::JudgmentsNamed { .. } => Level::Info,
         LogEvent::DemoRecordsKept { .. } => Level::Info,
+        LogEvent::PremierLooked { problem, .. } => level_of(problem.as_ref()),
     }
 }
 
+/// Work that went on in spite of a problem failed, and says so.
 fn outcome_of(problem: Option<&Problem>) -> Outcome {
     match problem {
         Some(_) => Outcome::Failed,

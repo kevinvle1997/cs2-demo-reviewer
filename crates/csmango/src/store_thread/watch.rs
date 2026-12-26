@@ -50,6 +50,7 @@ impl Store {
         };
         self.activity.pc = self.pc_now(&settings);
         self.look_in_watched_folders(&settings);
+        self.premier_tick(&settings);
         self.faceit_tick(&settings);
         self.start_a_job_if_none_runs();
         self.tell_activity();
