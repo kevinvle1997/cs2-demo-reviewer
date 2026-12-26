@@ -189,11 +189,17 @@ fn with_lines_an_import_names_each_stage_and_then_the_match() {
         "then the match, got: {}",
         lines[5]
     );
+    assert!(
+        lines[5].ends_with("\"already_there\":false}"),
+        "a match new to the library, got: {}",
+        lines[5]
+    );
     let second = run_worker(&arguments);
+    let already = lines[5].replace("\"already_there\":false", "\"already_there\":true");
     assert_eq!(
         second.out.lines().collect::<Vec<_>>(),
-        [lines[5]],
-        "a match already stored is named at once, with no stage run"
+        [already],
+        "a match already stored is named at once, as already there, with no stage run"
     );
 }
 

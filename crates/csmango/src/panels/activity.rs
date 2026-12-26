@@ -11,6 +11,8 @@ use crate::style::{self, Ic};
 const PAGE_WIDTH: f32 = 880.0;
 const IN_LINE_SHOWN: usize = 20;
 const MINUTE_MS: u64 = 60_000;
+/// A demo whose match the library held already, decoded by this build.
+const ALREADY_THERE: &str = "Already in your library";
 
 pub(crate) struct ActivityPanel {
     store: StoreHandle,
@@ -247,7 +249,17 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
 
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
     let (lead, note): (AnyElement, String) = match &ended.job.state {
-        JobState::Done { .. } => (
+        JobState::Done {
+            already_there: true,
+            ..
+        } => (
+            style::small_icon(Ic::Check, style::quiet_color(cx)).into_any_element(),
+            ALREADY_THERE.to_owned(),
+        ),
+        JobState::Done {
+            already_there: false,
+            ..
+        } => (
             style::small_icon(Ic::Check, style::good_color(cx)).into_any_element(),
             "Done".to_owned(),
         ),
@@ -305,7 +317,14 @@ fn import_state(state: &JobState) -> String {
         JobState::Queued => "Waiting".to_owned(),
         JobState::Running { stage: None } => "Starting".to_owned(),
         JobState::Running { stage: Some(stage) } => stage_name(*stage).to_owned(),
-        JobState::Done { .. } => "Done".to_owned(),
+        JobState::Done {
+            already_there: true,
+            ..
+        } => ALREADY_THERE.to_owned(),
+        JobState::Done {
+            already_there: false,
+            ..
+        } => "Done".to_owned(),
         JobState::Failed { problem } => sentence(problem),
         JobState::Waiting { .. } => "Failed, retrying".to_owned(),
     }

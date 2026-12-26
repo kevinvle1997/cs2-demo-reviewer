@@ -265,7 +265,7 @@ impl Store {
                 self.demo_stays_unmatched(match_id, problem);
             }
             (JobState::Failed { problem }, None) => self.say(problem),
-            (JobState::Done { match_id }, _) => self.tell_listed(*match_id),
+            (JobState::Done { match_id, .. }, _) => self.tell_listed(*match_id),
             (JobState::Queued | JobState::Running { .. } | JobState::Waiting { .. }, _) => {}
         }
         self.start_a_job_if_none_runs();

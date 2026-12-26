@@ -76,7 +76,7 @@ impl Store {
         self.keep_job(job);
         self.remember_ended(job);
         self.tell_activity();
-        if let JobState::Done { match_id } = job.state {
+        if let JobState::Done { match_id, .. } = job.state {
             self.queue_clips_of(match_id);
             self.tell_listed(match_id);
         }

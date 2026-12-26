@@ -25,6 +25,7 @@ const SECOND: Duration = Duration::from_secs(1);
 fn the_oldest_queued_job_runs_next() {
     let done = JobState::Done {
         match_id: MatchId([1; 32]),
+        already_there: false,
     };
     let jobs = [
         job(1, done),
@@ -61,6 +62,7 @@ fn a_job_state_reads_back_from_its_stored_text() {
         JobState::Running { stage: None },
         JobState::Done {
             match_id: MatchId([3; 32]),
+            already_there: false,
         },
         JobState::Failed {
             problem: Problem::DemoTruncated { bytes_read: 12 },
@@ -117,6 +119,7 @@ fn a_stage_line_shows_as_progress_and_the_last_word_decides_the_job() {
     assert_eq!(watch.job.state, running_store, "the job names its stage");
     let imported = said(&WorkerLine::Imported {
         match_id: MatchId([2; 32]),
+        already_there: true,
     });
     assert_eq!(
         supervise(&mut watch, &imported, SECOND * 2),
@@ -130,8 +133,12 @@ fn a_stage_line_shows_as_progress_and_the_last_word_decides_the_job() {
     );
     let done = JobState::Done {
         match_id: MatchId([2; 32]),
+        already_there: true,
     };
-    assert_eq!(watch.job.state, done, "the job ends as the worker said");
+    assert_eq!(
+        watch.job.state, done,
+        "the job ends as the worker said, the match already there with it"
+    );
 }
 
 #[test]

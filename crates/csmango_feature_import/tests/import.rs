@@ -252,6 +252,7 @@ fn a_job_runs_in_the_worker_and_ends_as_the_worker_says() {
             },
             WorkerLine::Imported {
                 match_id: MatchId([5; 32]),
+                already_there: false,
             },
         ],
         started_with: RefCell::default(),
@@ -271,6 +272,7 @@ fn a_job_runs_in_the_worker_and_ends_as_the_worker_says() {
     });
     let done = JobState::Done {
         match_id: MatchId([5; 32]),
+        already_there: false,
     };
     assert_eq!(finished, job(1, done), "the job ends done");
     assert_eq!(stages.len(), 2, "each stage was passed on once");
@@ -294,6 +296,7 @@ fn a_failed_job_stays_in_the_index_until_cleared_and_a_done_one_leaves_it() {
         2,
         JobState::Done {
             match_id: MatchId([5; 32]),
+            already_there: false,
         },
     );
     index.put_job(&job(2, JobState::Queued)).expect("written");

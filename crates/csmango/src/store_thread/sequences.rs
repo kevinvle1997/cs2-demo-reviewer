@@ -362,7 +362,10 @@ impl Started {
             }
         }
         let done = JobRow {
-            state: JobState::Done { match_id },
+            state: JobState::Done {
+                match_id,
+                already_there: false,
+            },
             ..catch_up_job(match_id)
         };
         self.store.handle(StoreMessage::CatchUpFinished(done));
