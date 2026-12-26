@@ -356,3 +356,20 @@ fn a_death_or_a_hurt_in_freeze_time_is_the_servers_and_belongs_to_no_round() {
         .collect();
     assert_eq!(hurt_ticks, ticks(&[120]), "and no hurt");
 }
+
+#[test]
+fn a_death_after_the_final_round_ended_is_left_out_and_one_after_an_earlier_round_kept() {
+    let mut demo = two_round_demo();
+    demo.kills = vec![kill(120, 3), kill(145, 4), kill(170, 1), kill(195, 2)];
+    let facts = facts_of(demo).expect("the demo is sound");
+    let kills: Vec<(u16, i32)> = facts
+        .kills
+        .iter()
+        .map(|kill| (kill.round, kill.tick.0))
+        .collect();
+    assert_eq!(
+        kills,
+        [(1, 120), (1, 145), (2, 170)],
+        "the match is over at tick 190: what dies after it is a player leaving"
+    );
+}
