@@ -50,6 +50,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "index_damaged",
     "user_file_not_read",
     "user_file_set_aside",
+    "stored_match_being_remade",
 ];
 
 #[test]

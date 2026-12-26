@@ -290,6 +290,54 @@ fn settings_that_do_not_read_are_told_kept_from_and_started_over_only_when_asked
     );
 }
 
+/// Changes one byte of each table of a stored match, as a bad sector would.
+fn damage_the_tables_of(started: &Started, match_id: MatchId) {
+    let folder = started.store.library.bundle_folder(match_id);
+    let tables = std::fs::read_dir(&folder).expect("the match has a folder");
+    for table in tables.flatten() {
+        let file = table.path();
+        if file.extension().is_some_and(|ending| ending == "parquet") {
+            let mut bytes = std::fs::read(&file).expect("the table reads");
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 0xFF;
+            std::fs::write(&file, bytes).expect("the table is written");
+        }
+    }
+}
+
+#[test]
+fn a_damaged_match_is_made_again_from_the_librarys_copy_and_said_once() {
+    let mut started = a_store("damaged-match");
+    let match_id = store_a_match(&mut started);
+    let _listed = started.told();
+    damage_the_tables_of(&started, match_id);
+    started.ask(StoreRequest::OpenMatch(match_id));
+    let told = started.told();
+    let said: Vec<&String> = told
+        .iter()
+        .filter_map(|event| {
+            let StoreEvent::Said(said) = event else {
+                return None;
+            };
+            Some(said)
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [&sentence(&Problem::StoredMatchBeingRemade)],
+        "the user is told the match is being made again, with nothing to do"
+    );
+    assert!(
+        started.store.job.running,
+        "the match is made again from the library's copy of the demo"
+    );
+    started.ask(StoreRequest::OpenMatch(match_id));
+    assert!(
+        !names(&started.told()).contains(&"said"),
+        "a second click on the match says nothing more"
+    );
+}
+
 #[test]
 fn a_moved_limit_makes_the_open_matchs_flags_again_and_the_rest_wait() {
     let mut started = a_store("limit");

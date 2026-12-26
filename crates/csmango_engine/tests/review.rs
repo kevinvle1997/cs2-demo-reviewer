@@ -1,6 +1,6 @@
 mod common;
 
-use common::store::{MemoryStore, import, match_id, open_imported};
+use common::store::{MemoryStore, change_manifest, import, match_id, open_imported};
 use common::{eventful_demo, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
     Column, Death, DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagSpec, FlagTopic,
@@ -159,6 +159,16 @@ fn a_measure_another_build_kept_is_left_out_and_the_match_opens_as_before() {
             }
         }
     }
+    // The build that wrote it put its digest in the manifest too.
+    let folder = store.bundle_folder(match_id(&store));
+    change_manifest(&store, |manifest| {
+        for table in &mut manifest.tables {
+            let facts = store.file_facts(&folder.join(&table.file));
+            let facts = facts.expect("each table is there");
+            table.bytes = facts.bytes;
+            table.digest = facts.digest;
+        }
+    });
     assert_eq!(
         open_imported(&store, &UNTUNED),
         before,

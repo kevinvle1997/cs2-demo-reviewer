@@ -345,11 +345,36 @@ impl LibraryPanel {
         cx.notify();
     }
 
+    /// A sentence said again is not shown twice: a line added above the
+    /// list moves the rows under the pointer.
     pub(crate) fn show_sentence(&mut self, said: String, cx: &mut Context<Self>) {
+        if self.said.contains(&said) {
+            return;
+        }
         self.said.push(said);
         let extra = self.said.len().saturating_sub(SENTENCES_SHOWN);
         self.said.drain(..extra);
         cx.notify();
+    }
+
+    fn dismiss_sentence(&mut self, place: usize, cx: &mut Context<Self>) {
+        if place < self.said.len() {
+            self.said.remove(place);
+        }
+        cx.notify();
+    }
+
+    fn said_lines(&self, cx: &Context<Self>) -> Vec<Div> {
+        let line = |(place, said): (usize, &String)| {
+            let close = style::small_icon_button(("dismiss-said", place), Ic::X, "Dismiss")
+                .on_click(cx.listener(move |panel, _, _, cx| panel.dismiss_sentence(place, cx)));
+            style::row()
+                .items_center()
+                .gap_2()
+                .child(style::said_note(said.clone(), cx).mx_0().flex_1())
+                .child(close)
+        };
+        self.said.iter().enumerate().map(line).collect()
     }
 
     fn drop_card(cx: &Context<Self>) -> Div {
@@ -669,10 +694,7 @@ fn import_kind(state: &JobState) -> ImportKind {
 impl Render for LibraryPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filters = self.filters(window, cx);
-        let said = self
-            .said
-            .iter()
-            .map(|said| style::said_note(said.clone(), cx).mx_0());
+        let said = self.said_lines(cx);
         let page = style::column()
             .w_full()
             .h_full()

@@ -677,27 +677,33 @@ impl Store {
             StoreRequest::SetUpRecorder => self.set_up_recorder(),
             StoreRequest::TryAgain(id) => self.try_again(id),
             StoreRequest::SumTimes => self.sum_times(),
-            StoreRequest::ShowSettingsFile => {
-                if let Err(error) = show_file(&settings_file(&self.data_folder)) {
-                    self.say_failed(error);
-                }
-            }
+            StoreRequest::ShowSettingsFile => self.show(&settings_file(&self.data_folder)),
             StoreRequest::StartSettingsOver => self.start_settings_over(),
-            StoreRequest::ShowClip(file) => {
-                if let Err(error) = show_file(&file) {
-                    self.say_failed(error);
+            StoreRequest::ShowClip(file) => self.show(&file),
+            StoreRequest::LoadRound(request) => self.load_round(request),
+        }
+    }
+
+    fn show(&self, file: &Path) {
+        if let Err(error) = show_file(file) {
+            self.say_failed(error);
+        }
+    }
+
+    fn load_round(&mut self, request: RoundRequest) {
+        match stored_round(request, self.store()) {
+            Ok(ticks) => self.tell(StoreEvent::Round {
+                request,
+                ticks: Box::new(ticks),
+            }),
+            Err(failed) => {
+                self.tell(StoreEvent::RoundNotRead(request));
+                keep_its_words(&failed, &self.data_folder);
+                if failed.problem == Problem::StoredMatchDamaged {
+                    return self.repair_match(request.match_id);
                 }
+                self.say(&failed.problem);
             }
-            StoreRequest::LoadRound(request) => match stored_round(request, self.store()) {
-                Ok(ticks) => self.tell(StoreEvent::Round {
-                    request,
-                    ticks: Box::new(ticks),
-                }),
-                Err(failed) => {
-                    self.tell(StoreEvent::RoundNotRead(request));
-                    self.say_failed(failed);
-                }
-            },
         }
     }
 
@@ -795,6 +801,7 @@ impl Store {
                     radar_png,
                 })));
             }
+            Err(Problem::StoredMatchDamaged) => self.repair_match(match_id),
             Err(problem) => self.say(&problem),
         }
     }

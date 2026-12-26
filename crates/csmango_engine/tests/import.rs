@@ -3,8 +3,8 @@ mod common;
 use common::store::{MemoryStore, change_manifest, drivers_of, import, match_id, stored_manifest};
 use common::{eventful_demo, facts_of};
 use csmango_engine::{
-    ImportOutcome, LibraryDriver, MatchId, Problem, RoundRequest, SCHEMA_VERSION, TableSpec,
-    stored_match, stored_round, stored_tables, text_number,
+    ImportOutcome, LibraryDriver, MatchAsk, MatchId, Problem, RoundRequest, SCHEMA_VERSION,
+    TableSpec, UNTUNED, open_match, stored_match, stored_round, stored_tables, text_number,
 };
 
 #[test]
@@ -133,6 +133,31 @@ fn a_match_the_library_does_not_hold_is_reported_as_damaged() {
     assert!(
         said.contains("manifest"),
         "the system's text says what is missing, got {said:?}"
+    );
+}
+
+#[test]
+fn a_table_changed_on_the_disk_is_found_when_the_match_opens() {
+    let store = MemoryStore::default();
+    import(&store, "1").expect("the demo is sound");
+    let ask = MatchAsk {
+        match_id: match_id(&store),
+        tuning: &UNTUNED,
+    };
+    assert!(
+        open_match(ask, drivers_of(&store)).is_ok(),
+        "the match opens as stored"
+    );
+    let mut files = store.files.borrow_mut();
+    let (_, groups) = files.iter_mut().next().expect("a table is stored");
+    groups.pop();
+    drop(files);
+    assert_eq!(
+        open_match(ask, drivers_of(&store))
+            .map(|_| ())
+            .map_err(|failed| failed.problem),
+        Err(Problem::StoredMatchDamaged),
+        "a table that no longer has its digest is damage, not other numbers read as facts"
     );
 }
 

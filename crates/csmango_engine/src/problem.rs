@@ -62,6 +62,7 @@ pub enum Problem {
     UserFileSetAside {
         file: UserFile,
     },
+    StoredMatchBeingRemade,
 }
 
 /// One of the user's files other than the settings, by what the user calls
@@ -102,6 +103,7 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::InstanceNotLocked | Problem::DemoNotDecoded => FailureClass::Unsupported,
         Problem::NotADemo | Problem::DemoTruncated { .. } => FailureClass::Corrupt,
         Problem::DemoTooLarge { .. } | Problem::StoredMatchDamaged => FailureClass::Corrupt,
+        Problem::StoredMatchBeingRemade => FailureClass::Corrupt,
         Problem::PackedDemoBroken | Problem::IndexDamaged => FailureClass::Corrupt,
         Problem::DemoUnreadable | Problem::LibraryWriteFailed => FailureClass::NeedsUser,
         Problem::LibraryReadFailed | Problem::IndexFailed => FailureClass::NeedsUser,

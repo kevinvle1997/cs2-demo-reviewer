@@ -48,6 +48,7 @@ library_not_a_folder = "A file sits where the library's folder should be. Move t
 stored_demo_missing = "The library's copy of this demo is gone. Import the demo again."
 user_file_not_read = "Couldn't read your {file} file."
 user_file_set_aside = "Couldn't read your {file} file, so CsMango set it aside and started a new one. The old one is beside it, ending in .damaged."
+stored_match_being_remade = "This match is damaged. CsMango is making it again from its own copy of the demo, so open it again in a minute."
 index_damaged = "The match list was damaged, so CsMango set it aside and is making it again from the library."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
