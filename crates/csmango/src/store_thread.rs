@@ -1,4 +1,5 @@
 mod clips;
+mod handed;
 mod imports;
 mod me;
 mod radar;
@@ -12,7 +13,7 @@ mod watch;
 pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -32,10 +33,10 @@ use csmango_driver_sqlite::{open_index, set_aside_index};
 use csmango_engine::{
     ClipOutcome, ClipQueue, DriverError, Failed, FileSeen, Finding, FlagMark, HabitChange, Habits,
     ImportStage, IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver,
-    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, PcNow, Problem,
-    RadarImage, Reason, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver,
-    SteamId, StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, VideoDriver,
-    change_kept, problem_message, stored_round, times_measured, words_in,
+    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Message, Metric, NoteChange, Notes, PcNow,
+    Problem, RadarImage, Reason, Reply, RoundRequest, RoundTicks, Settings, SettingsChange,
+    SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning,
+    VideoDriver, change_kept, problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_import::jobs_at_start;
@@ -255,7 +256,7 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
         let written_in = write_stopped_down(&failed);
         let _ = said.unbounded_send(StoreEvent::Stopped(Stopped {
             at_start: !panicked,
-            said: sentence(&failed.problem),
+            said: stopped_sentence(&failed.problem, &work_in),
             // The panic hook wrote a panic down before this ran.
             written_in: written_in.filter(|_| panicked || failed.said.is_some()),
         }));
@@ -265,6 +266,24 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
         .spawn(open_and_run)
         .expect("the PC can start one more thread");
     (StoreHandle { work }, told_in)
+}
+
+/// What the window says when the store did not start. A second app on an
+/// open one's library hands the demos it was given to that one.
+fn stopped_sentence(problem: &Problem, asked: &Receiver<StoreMessage>) -> String {
+    let data_folder = open_machine_driver().and_then(|machine| machine.data_folder());
+    let handed = match (problem, data_folder) {
+        (Problem::AlreadyRunning, Ok(data_folder)) => handed::hand_over(&data_folder, asked),
+        _ => 0,
+    };
+    if handed == 0 {
+        return sentence(problem);
+    }
+    let words = words_in(Language::English);
+    words.sentence(&Message {
+        key: "demos_handed_over".to_owned(),
+        facts: BTreeMap::from([("count".to_owned(), handed.to_string())]),
+    })
 }
 
 /// Stands in for the store thread in a window test: it keeps what the
@@ -577,6 +596,7 @@ impl Store {
         // The clock's first tick is the first look in the watched
         // folders; what settled is taken on the next, 30 seconds later.
         recording::start_the_clock(self.work.clone(), self.data_folder.clone());
+        handed::look_for_handed_demos(self.work.clone(), self.data_folder.clone());
         for work in work {
             let (name, started) = (work.log_name(), Instant::now());
             if let StoreMessage::Request(_, asked) = &work {

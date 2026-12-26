@@ -265,5 +265,6 @@ clips_not_replaced = "{count} recorded but not kept: the old clip couldn't be re
 clips_skipped = "{count} skipped: player name not supported."
 
 # Watched folders.
+demos_handed_over = "CsMango is already open, so the demos given here were handed to that window ({count} in all). It imports them now."
 watched_archives_not_opened = "Archives in watched folders aren't opened ({count} now). Unpack the .dem from one to import it."
 watched_folder_unlisted = "Can't look in {folder} for demos. Is its drive connected?"
