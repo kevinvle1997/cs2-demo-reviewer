@@ -12,9 +12,10 @@ use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel, SPEEDS, sp
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, ThemeChoice};
 
-const PALETTE_SCOPES: [Scope; 6] = [
+const PALETTE_SCOPES: [Scope; 7] = [
     Scope::Review,
     Scope::Deaths,
+    Scope::Peeks,
     Scope::Match,
     Scope::List,
     Scope::Window,
@@ -401,7 +402,9 @@ impl Workspace {
                 ),
             ],
             Scope::Match => self.speed_entries(),
-            Scope::Anywhere | Scope::Window | Scope::List | Scope::Sheet => Vec::new(),
+            Scope::Anywhere | Scope::Window | Scope::List | Scope::Peeks | Scope::Sheet => {
+                Vec::new()
+            }
         }
     }
 
