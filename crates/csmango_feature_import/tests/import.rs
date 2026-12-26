@@ -341,6 +341,42 @@ fn a_failed_job_stays_in_the_index_until_cleared_and_a_done_one_leaves_it() {
 }
 
 #[test]
+fn a_demo_that_imports_at_last_clears_its_earlier_failed_try() {
+    let index = MemoryIndex::default();
+    let same_file = |id, state| JobRow {
+        demo: PathBuf::from("replays/download.dem"),
+        ..job(id, state)
+    };
+    let cut_off = same_file(
+        1,
+        JobState::Failed {
+            problem: Problem::DemoTruncated { bytes_read: 30 },
+        },
+    );
+    index.put_job(&cut_off).expect("written");
+    index
+        .put_job(&same_file(2, JobState::Queued))
+        .expect("written");
+    let other = job(
+        3,
+        JobState::Failed {
+            problem: Problem::NotADemo,
+        },
+    );
+    index.put_job(&other).expect("written");
+    let done = JobState::Done {
+        match_id: MatchId([5; 32]),
+        already_there: false,
+    };
+    record_job(&same_file(2, done), &index).expect("written");
+    assert_eq!(
+        index.jobs(),
+        Ok(vec![other]),
+        "the cut-off try at the same file is answered, and another file's is not"
+    );
+}
+
+#[test]
 fn a_worker_that_cannot_start_fails_the_job() {
     let run = JobRun {
         worker: &NoWorker,

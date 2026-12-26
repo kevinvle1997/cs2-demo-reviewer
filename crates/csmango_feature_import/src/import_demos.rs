@@ -73,13 +73,31 @@ pub struct StartedJob {
 
 pub fn record_job(job: &JobRow, index: &dyn IndexDriver) -> Result<(), Problem> {
     let recorded = match job.state {
-        JobState::Done { .. } => index.remove_job(job.id),
+        JobState::Done { .. } => {
+            remove_stale_jobs_of(job, index)?;
+            index.remove_job(job.id)
+        }
         JobState::Queued
         | JobState::Running { .. }
         | JobState::Failed { .. }
         | JobState::Waiting { .. } => index.put_job(job),
     };
     recorded.map_err(Problem::from)
+}
+
+/// A demo imported at last answers each earlier job of the same file that
+/// failed or waits, such as the try at a download that was not yet whole.
+fn remove_stale_jobs_of(done: &JobRow, index: &dyn IndexDriver) -> Result<(), Problem> {
+    let stale = |job: &JobRow| match job.state {
+        JobState::Failed { .. } | JobState::Waiting { .. } => {
+            job.id != done.id && job.demo == done.demo
+        }
+        JobState::Queued | JobState::Running { .. } | JobState::Done { .. } => false,
+    };
+    for job in index.jobs()?.iter().filter(|job| stale(job)) {
+        index.remove_job(job.id)?;
+    }
+    Ok(())
 }
 
 pub struct ClearFailedImportsController<'a> {
