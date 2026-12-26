@@ -67,6 +67,8 @@ fn is_flag(kind: MarkerKind) -> bool {
 pub(crate) struct HudLine {
     pub(crate) round: u16,
     pub(crate) clock: String,
+    /// The map has a floor under another, whose players are drawn as rings.
+    pub(crate) two_floors: bool,
 }
 
 pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
@@ -98,6 +100,12 @@ pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
         .child(div().w_3())
         .child(pips_of(Side::Ct, roster))
         .child(side_tag(Side::Ct, cx));
+    let floors = line.two_floors.then(|| {
+        div()
+            .text_size(style::CAPTION)
+            .text_color(style::stage_quiet_color())
+            .child("Rings are on the lower floor")
+    });
     style::column()
         .absolute()
         .top_3()
@@ -105,6 +113,7 @@ pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
         .gap_2()
         .child(round)
         .child(pips)
+        .children(floors)
 }
 
 fn side_tag(side: Side, cx: &App) -> Div {

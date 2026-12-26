@@ -6,10 +6,10 @@ use csmango_engine::{
     ReplayScene, RosterAt, RosterLine, RoundEvents, RoundMarker, RoundRequest, RoundTicks,
     ScoreFacts, ScoreLine, Side, SpotView, Spotlight, StoryLines, Team, Tick, ViewTransform,
     WeaponTable, advance, aim_ask, aim_view, apply, bookmark_markers, fill_event_marks,
-    fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed, map_projection,
-    playback_at_round, projection_fitting, round_events, round_markers, round_story, scoreboard,
-    spot_box, spot_marks, spotlight, story_lines, view_fitting, view_focusing, weapon_table,
-    words_in,
+    fill_replay_draw_list, fill_roster, flag_markers, flag_start, kill_feed, lower_level_top,
+    map_projection, playback_at_round, projection_fitting, round_events, round_markers,
+    round_story, scoreboard, spot_box, spot_marks, spotlight, story_lines, view_fitting,
+    view_focusing, weapon_table, words_in,
 };
 
 use crate::open_match::Opened;
@@ -361,6 +361,7 @@ impl Replay {
             tick: self.playback.tick,
             projection,
             view,
+            lower_level_top: lower_level_top(&self.open.header.map),
         };
         fill_replay_draw_list(&scene, out);
         let events = EventScene {

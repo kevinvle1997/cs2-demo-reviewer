@@ -3,7 +3,8 @@ mod common;
 use common::{UNMOVED, facts_of, two_round_demo};
 use csmango_engine::{
     DecodedDemo, DrawList, MapProjection, Presence, RadarPos, ReplayScene, RoundTicks, ScreenPos,
-    Side, SteamId, Tick, fill_replay_draw_list, map_projection, projection_fitting, radar_pos,
+    Side, SteamId, Tick, fill_replay_draw_list, lower_level_top, map_projection,
+    projection_fitting, radar_pos,
 };
 
 /// One world unit is one pixel, and world y 200 is the image's top edge.
@@ -21,11 +22,16 @@ fn round_one(change: impl FnOnce(&mut DecodedDemo)) -> RoundTicks {
 }
 
 fn drawn(ticks: &RoundTicks, tick: f64) -> DrawList {
+    drawn_with_floors(ticks, tick, None)
+}
+
+fn drawn_with_floors(ticks: &RoundTicks, tick: f64, lower_level_top: Option<f32>) -> DrawList {
     let scene = ReplayScene {
         ticks,
         tick,
         projection: &PLAIN,
         view: &UNMOVED,
+        lower_level_top,
     };
     let mut list = DrawList::default();
     fill_replay_draw_list(&scene, &mut list);
@@ -93,6 +99,32 @@ fn between_two_ticks_a_player_stands_part_of_the_way() {
         "a yaw of 90 degrees looks north, which is up, got {:?}",
         first.facing
     );
+}
+
+#[test]
+fn on_a_map_with_two_floors_a_player_below_the_split_is_drawn_as_on_the_lower_one() {
+    let nuke = lower_level_top("de_nuke").expect("Nuke has a lower floor");
+    let ticks = round_one(|demo| {
+        for_rows_of(demo, 1, |demo, row| demo.samples.z[row] = nuke - 281.0);
+        for_rows_of(demo, 2, |demo, row| demo.samples.z[row] = nuke + 79.0);
+    });
+    let lower_slots = |list: &DrawList| -> Vec<u8> {
+        let lower = list.dots.iter().filter(|dot| dot.lower);
+        lower.map(|dot| dot.slot.0).collect()
+    };
+    let on_nuke = drawn_with_floors(&ticks, 120.0, Some(nuke));
+    assert_eq!(
+        on_nuke.dots.iter().filter(|dot| dot.lower).count(),
+        1,
+        "B site under A on Nuke is the lower floor, and only the player there is on it: {:?}",
+        lower_slots(&on_nuke)
+    );
+    assert_eq!(
+        lower_slots(&drawn(&ticks, 120.0)),
+        Vec::<u8>::new(),
+        "a map of one floor draws everyone on it"
+    );
+    assert_eq!(lower_level_top("de_mirage"), None, "Mirage has one floor");
 }
 
 #[test]

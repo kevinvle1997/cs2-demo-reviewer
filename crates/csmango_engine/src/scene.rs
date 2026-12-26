@@ -96,6 +96,8 @@ pub struct DotMark {
     pub side: Side,
     pub alive: bool,
     pub facing: ScreenPos,
+    /// On the floor under the one the radar shows.
+    pub lower: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -196,6 +198,7 @@ fn dot_mark(dot: usize, scene: &TestScene<'_>) -> DotMark {
         side: test_dot_side(dot),
         alive: true,
         facing: ScreenPos { x: 1.0, y: 0.0 },
+        lower: false,
     }
 }
 
@@ -224,6 +227,8 @@ pub struct ReplayScene<'a> {
     pub tick: f64,
     pub projection: &'a MapProjection,
     pub view: &'a ViewTransform,
+    /// Where the map has a floor under another, the height between them.
+    pub lower_level_top: Option<f32>,
 }
 
 /// Refills `out` with the players of one moment, the dead before the living
@@ -259,6 +264,9 @@ fn replay_dot(slot: PlayerSlot, scene: &ReplayScene<'_>) -> Option<DotMark> {
     let between = |column: &[f32]| column[row] + (column[next] - column[row]) * past;
     let at = radar_pos(between(&ticks.x), between(&ticks.y), scene.projection);
     let yaw = ticks.yaw[row].to_radians();
+    let lower = scene
+        .lower_level_top
+        .is_some_and(|top| between(&ticks.z) < top);
     Some(DotMark {
         slot,
         center: screen_pos(at, scene.view),
@@ -269,5 +277,6 @@ fn replay_dot(slot: PlayerSlot, scene: &ReplayScene<'_>) -> Option<DotMark> {
             x: yaw.cos(),
             y: -yaw.sin(),
         },
+        lower,
     })
 }

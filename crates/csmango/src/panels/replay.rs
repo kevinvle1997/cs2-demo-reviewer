@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use csmango_engine::{
     DRAW_BEHIND_THE_GAME_EVERY, DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw,
-    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text, round_share,
-    round_time,
+    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text,
+    lower_level_top, round_share, round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -631,6 +631,7 @@ impl ReplayPanel {
         HudLine {
             round: playback.round,
             clock: clock_text(u32::try_from(into_round).unwrap_or(u32::MAX)),
+            two_floors: lower_level_top(&replay.open().header.map).is_some(),
         }
     }
 

@@ -236,6 +236,7 @@ mod tests {
             side,
             alive: true,
             facing: ScreenPos { x: 1.0, y: 0.0 },
+            lower: false,
         }
     }
 
