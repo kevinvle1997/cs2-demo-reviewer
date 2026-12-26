@@ -370,3 +370,29 @@ pub(crate) const IMPORT_SLOW_PER_100_MB: Duration = Duration::from_secs(10);
 /// the 99th percentile is one or two unlucky frames, such as the first
 /// after a screen change.
 pub(crate) const FRAMES_FOR_A_VERDICT: f64 = 100.0;
+
+/// FACEIT's Data API. Its key is free and made for apps handed to users,
+/// unlike the Downloads API that holds the demo files, which takes no new
+/// apps.
+pub(crate) const FACEIT_API: &str = "https://open.faceit.com/data/v4";
+
+/// A match room, where the user's own click on Watch Demo fetches the file.
+/// English, since FACEIT redirects a room to the user's own language.
+pub(crate) const FACEIT_ROOM: &str = "https://www.faceit.com/en/cs2/room/";
+
+/// The most matches FACEIT gives in one page. With no start time it gives
+/// the last month, about as long as it keeps a match's demo.
+pub(crate) const FACEIT_HISTORY_LIMIT: u16 = 100;
+
+/// A page of 100 matches with ten players each is about 200 KB. Twenty
+/// times that leaves room for longer names and stops an answer that is
+/// not FACEIT's.
+pub(crate) const FACEIT_ANSWER_LIMIT: Bytes = Bytes(4 * Bytes::MEGABYTE);
+
+/// FACEIT answers in well under a second; this ends a look that hangs.
+pub(crate) const FACEIT_TIME_LIMIT: Duration = Duration::from_secs(30);
+
+/// A FACEIT match is a stored demo's match when at least this share of its
+/// players, in percent, played in that demo. Not all of them: a player who
+/// was replaced, or left before the demo began, is missing from the demo.
+pub(crate) const SAME_MATCH_PLAYER_PERCENT: usize = 80;

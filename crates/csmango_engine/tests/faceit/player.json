@@ -1,0 +1,20 @@
+{
+  "player_id": "5ea07280-2399-4c7e-88ab-f2f7db0c449f",
+  "nickname": "mango_me",
+  "avatar": "",
+  "country": "us",
+  "faceit_url": "https://www.faceit.com/{lang}/players/mango_me",
+  "steam_id_64": "76561198000000001",
+  "steam_nickname": "mango",
+  "games": {
+    "cs2": {
+      "region": "NA",
+      "game_player_id": "76561198000000001",
+      "skill_level": 8,
+      "faceit_elo": 1850,
+      "game_player_name": "mango"
+    }
+  },
+  "verified": false,
+  "activated_at": "2020-03-01T10:00:00Z"
+}

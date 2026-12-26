@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 
 use common::store::{MemoryFile, MemoryIndex};
 use csmango_engine::{
-    ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FolderDriver, GcAnswer, IndexDriver,
-    JobOrigin, JobState, MatchCode, NEXT_CODE_ADDRESS, PREMIER_HELPER_PACKAGE, PremierSettings,
-    Problem, Reason, SteamId, SteamMatchDriver, match_code,
+    ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FolderDriver, GcAnswer,
+    IndexDriver, JobOrigin, JobState, MatchCode, NEXT_CODE_ADDRESS, PREMIER_HELPER_PACKAGE,
+    PremierSettings, Problem, Reason, SteamId, SteamMatchDriver, match_code,
 };
 use csmango_feature_import::{
     PremierDrivers, PremierLook, PremierLookController, PremierLookRequest, PremierSetupDrivers,
@@ -153,6 +153,10 @@ impl DownloadDriver for Web {
 
     fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
         self.answer(request.url)
+    }
+
+    fn api_text(&self, _request: ApiRequest<'_>) -> Result<String, DriverError> {
+        unreachable!("a Premier look sends no key in a header")
     }
 }
 

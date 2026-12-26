@@ -109,6 +109,11 @@ fn not_written(file: &Path, error: &io::Error) -> DriverError {
     }
 }
 
+/// Where the browser saves what the user downloads, as the system names it.
+pub fn downloads_folder() -> Option<PathBuf> {
+    dirs::download_dir()
+}
+
 enum Entry {
     File(FileSeen),
     Folder(PathBuf),

@@ -645,6 +645,58 @@ fn removing_a_note_does_not_play_it(cx: &mut TestAppContext) {
     );
 }
 
+fn go_to_settings(part: SettingsPart, app: &Opened, cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        app.workspace
+            .update(cx, |workspace, cx| workspace.show_settings(Some(part), cx));
+    });
+    app.draw(cx);
+}
+
+/// The FACEIT keys asked of the store, in order.
+fn faceit_keys_asked(app: &Opened) -> Vec<String> {
+    let asked = app.store.asked();
+    let keys = asked.iter().filter_map(|ask| {
+        let StoreRequest::ChangeSettings(SettingsChange::FaceitKey(key)) = ask else {
+            return None;
+        };
+        Some(key.clone())
+    });
+    keys.collect()
+}
+
+#[gpui_kit::test]
+fn a_faceit_key_is_kept_once_typed_and_not_with_every_letter(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    go_to_settings(SettingsPart::Faceit, &app, cx);
+    let _asked_so_far = app.store.asked();
+    // The key's box is the one that hides what it holds, listed last.
+    let key_box = app.in_window(cx, text_boxes) - 1;
+    assert_eq!(
+        app.in_window(cx, text_in_box(key_box)),
+        None,
+        "the key's box hides the key"
+    );
+    app.in_window(cx, click_text_box(key_box));
+    for key in ["a", "b", "1", "-", "2"] {
+        app.press(key, cx);
+    }
+    assert!(
+        faceit_keys_asked(&app).is_empty(),
+        "FACEIT is not asked with a key half typed"
+    );
+    app.press("enter", cx);
+    assert_eq!(
+        faceit_keys_asked(&app),
+        ["ab1-2"],
+        "Enter keeps the key as typed"
+    );
+    assert!(
+        app.screen(cx) == Screen::Settings,
+        "the digits typed into the key ran no shortcut"
+    );
+}
+
 #[gpui_kit::test]
 fn edit_puts_a_note_in_the_box_and_enter_writes_it_over(cx: &mut TestAppContext) {
     let app = open_the_window(cx);
@@ -684,14 +736,6 @@ fn edit_puts_a_note_in_the_box_and_enter_writes_it_over(cx: &mut TestAppContext)
         })
         .collect();
     assert_eq!(rewritten, ["too wide!"], "Enter writes the note over");
-}
-
-fn go_to_settings(part: SettingsPart, app: &Opened, cx: &mut TestAppContext) {
-    cx.update(|cx| {
-        app.workspace
-            .update(cx, |workspace, cx| workspace.show_settings(Some(part), cx));
-    });
-    app.draw(cx);
 }
 
 /// The clip lengths asked of the store, in milliseconds, in order.

@@ -146,6 +146,7 @@ fn name_of(event: &StoreEvent) -> &'static str {
         StoreEvent::UserData(UserData::SettingsNotRead) => "settings not read",
         StoreEvent::Recorder(_) => "recorder",
         StoreEvent::Activity(_) => "activity",
+        StoreEvent::Faceit(_) => "faceit",
     }
 }
 

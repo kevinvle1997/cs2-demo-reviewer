@@ -90,6 +90,7 @@ mod perf_report;
 
 mod demo_record;
 mod engine;
+mod faceit;
 mod import;
 mod index;
 mod match_line;
@@ -114,6 +115,7 @@ pub use driver::*;
 pub use engagements::*;
 pub use engine::*;
 pub use event_facts::*;
+pub use faceit::*;
 pub use facts::*;
 pub use finding::*;
 pub use flag_marks::*;

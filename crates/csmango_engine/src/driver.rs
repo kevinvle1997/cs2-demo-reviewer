@@ -132,10 +132,29 @@ pub struct ArchiveRequest<'a> {
     pub time_limit: Duration,
 }
 
+/// A GET of a web API that answers in text, with the user's own key.
+#[derive(Clone, Copy)]
+pub struct ApiRequest<'a> {
+    pub url: &'a str,
+    pub bearer: &'a str,
+    pub limit: Bytes,
+    pub time_limit: Duration,
+}
+
+impl std::fmt::Debug for ApiRequest<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The key is the user's own, and stays out of a report.
+        f.debug_struct("ApiRequest")
+            .field("url", &self.url)
+            .finish_non_exhaustive()
+    }
+}
+
 pub trait DownloadDriver {
     /// A zip, or a tar packed with gzip, unpacked: which one the bytes say.
     fn archive(&self, request: ArchiveRequest<'_>) -> Result<Vec<ArchiveFile>, DriverError>;
     fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError>;
+    fn api_text(&self, request: ApiRequest<'_>) -> Result<String, DriverError>;
     /// A file from a server that serves plain http, as Valve's replay
     /// servers do. Asked only for an address the engine has checked.
     fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError>;

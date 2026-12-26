@@ -11,15 +11,16 @@ use csmango_engine::{
 };
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
-    AnyElement, App, Context, Div, ElementId, Entity, EventEmitter, InteractiveElement as _,
-    IntoElement, ObjectFit, ParentElement as _, Render, RenderImage, ScrollStrategy, Stateful,
-    StatefulInteractiveElement as _, Styled as _, StyledImage as _, Subscription,
-    UniformListScrollHandle, Window, div, img, px, uniform_list,
+    AnyElement, App, AppContext as _, Context, Div, ElementId, Entity, EventEmitter,
+    InteractiveElement as _, IntoElement, ObjectFit, ParentElement as _, Render, RenderImage,
+    ScrollStrategy, Stateful, StatefulInteractiveElement as _, Styled as _, StyledImage as _,
+    Subscription, UniformListScrollHandle, Window, div, img, px, uniform_list,
 };
 
+use super::FaceitPanel;
 use crate::keys::{AppCommand, Scope, key_in};
 use crate::radar_image::decode_small_then;
-use crate::store_thread::{CatchUpShown, StoreHandle, StoreRequest};
+use crate::store_thread::{CatchUpShown, FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
@@ -64,6 +65,7 @@ pub(crate) struct LibraryPanel {
     judged: JudgedCounts,
     arrived: Option<(MatchId, u32)>,
     arrivals: u32,
+    faceit: Entity<FaceitPanel>,
 }
 
 impl LibraryPanel {
@@ -80,7 +82,9 @@ impl LibraryPanel {
             }
         })
         .detach();
+        let faceit = cx.new(|cx| FaceitPanel::new(user.clone(), store.clone(), cx));
         Self {
+            faceit,
             store,
             matches: None,
             imports: Vec::new(),
@@ -341,6 +345,10 @@ impl LibraryPanel {
                 .child(style::note(text, cx))
                 .child(not_me),
         )
+    }
+
+    pub(crate) fn show_faceit(&mut self, shown: FaceitShown, cx: &mut Context<Self>) {
+        self.faceit.update(cx, |faceit, cx| faceit.show(shown, cx));
     }
 
     pub(crate) fn show_imports(&mut self, imports: Vec<JobRow>, cx: &mut Context<Self>) {
@@ -715,6 +723,7 @@ impl Render for LibraryPanel {
             .children(self.catch_up_note(cx))
             .children(said)
             .children(self.imports_note(cx))
+            .child(self.faceit.clone())
             .children(filters)
             .child(self.body(cx));
         style::column()
@@ -821,7 +830,7 @@ fn end_colour(end: MatchEnd, cx: &App) -> gpui_kit::Hsla {
     }
 }
 
-fn end_chip(end: MatchEnd, cx: &App) -> Div {
+pub(crate) fn end_chip(end: MatchEnd, cx: &App) -> Div {
     let letter = match end {
         MatchEnd::Won => "W",
         MatchEnd::Lost => "L",

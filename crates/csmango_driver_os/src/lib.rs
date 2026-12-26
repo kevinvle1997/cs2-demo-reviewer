@@ -19,7 +19,7 @@ mod worker;
 
 pub use failures::write_failure_down;
 pub use fill::{Crop, crop_in, fill_clip, fill_filter, frame_size_in};
-pub use folders::open_folder_driver;
+pub use folders::{downloads_folder, open_folder_driver};
 pub use hlae_script::{
     HlaePlaces, HlaeScript, ScriptFile, hlae_arguments, hlae_script, hlae_watch_script,
     steam_environment,

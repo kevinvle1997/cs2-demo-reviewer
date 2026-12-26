@@ -11,12 +11,13 @@ use crate::frame_loop::FrameLoop;
 use crate::panels::library::ShowActivity;
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
-    ActivityPanel, AimPanel, ClipsPanel, FocusPanel, FoldersPanel, LibraryPanel, NotesPanel,
-    PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel, ThresholdsPanel,
+    ActivityPanel, AimPanel, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel, LibraryPanel,
+    NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel,
+    ThresholdsPanel,
 };
 use crate::store_thread::{
-    ActivityShown, CatchUpShown, OpenedMatch, PremierShown, RecorderShown, RetunedFindings,
-    StoreEvent, StoreHandle, StoreRequest, UserData,
+    ActivityShown, CatchUpShown, ClipsShown, FaceitShown, OpenedMatch, PremierShown, RecorderShown,
+    RetunedFindings, StoreEvent, StoreHandle, StoreRequest, UserData,
 };
 use crate::style;
 use crate::user_state::{SettingsChanged, UserState};
@@ -37,6 +38,7 @@ pub(super) struct Library {
     pub(super) activity: Entity<ActivityPanel>,
     pub(super) folders: Entity<FoldersPanel>,
     pub(super) premier: Entity<PremierPanel>,
+    pub(super) faceit_key: Entity<FaceitKeyPanel>,
 }
 
 impl Library {
@@ -57,6 +59,11 @@ impl Library {
         let small = self.list.read(cx).map_art(&opened.opened.open.header.map);
         self.replay
             .update(cx, |replay, cx| replay.show_match(opened, small, cx));
+    }
+
+    pub(super) fn show_clips(&self, shown: ClipsShown, cx: &mut Context<Workspace>) {
+        self.clips
+            .update(cx, |clips, cx| clips.show_clips(shown, cx));
     }
 
     pub(super) fn show_clips_said(&self, said: String, cx: &mut Context<Workspace>) {
@@ -109,6 +116,10 @@ impl Library {
         });
         self.activity
             .update(cx, |activity, cx| activity.show_activity(shown, cx));
+    }
+
+    pub(super) fn show_faceit(&self, shown: FaceitShown, cx: &mut Context<Workspace>) {
+        self.list.update(cx, |list, cx| list.show_faceit(shown, cx));
     }
 
     pub(super) fn show_catch_up(&self, shown: CatchUpShown, cx: &mut Context<Workspace>) {
@@ -265,6 +276,7 @@ fn open_library_panels(
         activity: cx.new(|_| ActivityPanel::new(store.clone())),
         folders: cx.new(|cx| FoldersPanel::new(user.clone(), store.clone(), cx)),
         premier: cx.new(|cx| PremierPanel::new(user.clone(), store.clone(), cx)),
+        faceit_key: cx.new(|cx| FaceitKeyPanel::new(user.clone(), store.clone(), cx)),
         replay,
         user,
         store,

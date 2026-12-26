@@ -61,6 +61,10 @@ premier_setup_failed = "Couldn't download the Steam helper. Check your internet.
 premier_list_unreadable = "Steam's match list read wrong. Looks again after an update."
 steam_key_refused = "Steam refused the Web API key or the authentication code. Check both in Settings > Premier."
 share_code_refused = "Steam says that share code isn't one of your matches. Paste another in Settings > Premier."
+faceit_key_refused = "FACEIT refused the API key. Check it in Settings > FACEIT."
+faceit_player_not_found = "No FACEIT account uses your Steam account."
+faceit_not_reached = "Couldn't reach FACEIT. Tries again in a few minutes."
+faceit_answer_unread = "FACEIT answered in a way CsMango can't read. Try again after an update."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

@@ -35,6 +35,7 @@ pub(crate) enum SettingsPart {
     Account,
     Library,
     Premier,
+    Faceit,
     Clips,
     Thresholds,
     Appearance,
@@ -51,7 +52,7 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 9] = [
+const SETTINGS_PARTS: [PartName; 10] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
@@ -72,6 +73,13 @@ const SETTINGS_PARTS: [PartName; 9] = [
         icon: Ic::Gamepad2,
         label: "Premier",
         words: "premier competitive matchmaking valve steam download share code authentication api key boiler",
+    },
+    PartName {
+        part: SettingsPart::Faceit,
+        id: "part-faceit",
+        icon: Ic::Gamepad2,
+        label: "FACEIT",
+        words: "faceit api key matches demos downloads get demo",
     },
     PartName {
         part: SettingsPart::Clips,
@@ -213,6 +221,7 @@ impl Workspace {
             StoreEvent::Matches { matches, art } => library.show_matches(matches, art, cx),
             StoreEvent::Imports(imports) => library.show_imports(imports, cx),
             StoreEvent::Activity(shown) => library.show_activity(*shown, cx),
+            StoreEvent::Faceit(shown) => library.show_faceit(*shown, cx),
             StoreEvent::Said(said) => self.show_said(said, cx),
             StoreEvent::Stopped(stopped) => self.show_stopped(stopped, cx),
             StoreEvent::Opened(opened) => {
@@ -223,9 +232,7 @@ impl Workspace {
             StoreEvent::RetunedFindings(retuned) => library.show_retuned(*retuned, cx),
             StoreEvent::CatchUp(shown) => library.show_catch_up(shown, cx),
             StoreEvent::UserData(data) => library.show_user_data(data, cx),
-            StoreEvent::Clips(shown) => library
-                .clips
-                .update(cx, |clips, cx| clips.show_clips(*shown, cx)),
+            StoreEvent::Clips(shown) => library.show_clips(*shown, cx),
             StoreEvent::ClipsSaid(said) => library.show_clips_said(said, cx),
             StoreEvent::ClipsDeleted(said) => library.clips_deleted(said, cx),
             StoreEvent::ClipSpace(space) => library.show_clip_space(*space, cx),

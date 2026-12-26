@@ -1,7 +1,7 @@
 mod failure;
 mod unpack;
 
-use csmango_engine::{ArchiveFile, ArchiveRequest, DownloadDriver, DriverError};
+use csmango_engine::{ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError};
 use ureq::Agent;
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
 
@@ -43,6 +43,25 @@ impl DownloadDriver for HttpsDownloads {
 
     fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
         downloaded(&self.agent, request)
+    }
+
+    fn api_text(&self, request: ApiRequest<'_>) -> Result<String, DriverError> {
+        let mut response = self
+            .agent
+            .get(request.url)
+            .header("Authorization", &format!("Bearer {}", request.bearer))
+            .header("Accept", "application/json")
+            .config()
+            .timeout_global(Some(request.time_limit))
+            .build()
+            .call()
+            .map_err(|error| not_downloaded(&error))?;
+        response
+            .body_mut()
+            .with_config()
+            .limit(request.limit.0)
+            .read_to_string()
+            .map_err(|error| not_downloaded(&error))
     }
 
     fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {

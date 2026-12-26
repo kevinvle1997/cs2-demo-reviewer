@@ -1,0 +1,338 @@
+//! The user's recent FACEIT matches, from FACEIT's Data API, so the app can
+//! list the ones whose demo is not in the library yet. The demo file itself
+//! sits behind FACEIT's Downloads API, which takes no new apps, so the user
+//! fetches it from the match room and a watched folder imports it.
+
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, HashSet};
+
+use serde::{Deserialize, Serialize};
+
+use crate::constants::{
+    FACEIT_ANSWER_LIMIT, FACEIT_API, FACEIT_HISTORY_LIMIT, FACEIT_ROOM, FACEIT_TIME_LIMIT,
+    SAME_MATCH_PLAYER_PERCENT,
+};
+use crate::driver::{ApiRequest, DownloadDriver, DriverError, Failed, Reason};
+use crate::index::MatchRow;
+use crate::log::UnixMillis;
+use crate::problem::Problem;
+use crate::types::SteamId;
+
+const GAME: &str = "cs2";
+const FINISHED: &str = "finished";
+const MILLIS_A_SECOND: u64 = 1000;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FaceitSettings {
+    pub api_key: Option<String>,
+}
+
+impl FaceitSettings {
+    /// Keeps a key as typed, less the spaces around it; an empty one is no key.
+    pub fn set_key(&mut self, typed: &str) {
+        let key = typed.trim();
+        self.api_key = (!key.is_empty()).then(|| key.to_owned());
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FaceitMatchId(pub String);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceitResult {
+    Won,
+    Lost,
+    /// FACEIT names no winner, as for a match it ended early.
+    NotKnown,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct FaceitMatch {
+    pub match_id: FaceitMatchId,
+    pub started: UnixMillis,
+    pub finished: UnixMillis,
+    /// Such as "5v5 RANKED", as FACEIT names its queue or event.
+    pub competition: String,
+    pub result: FaceitResult,
+    /// The other team's name on FACEIT, such as "team_Shroud".
+    pub opponents: String,
+    pub players: Vec<SteamId>,
+}
+
+impl FaceitMatch {
+    /// The match room, where Watch Demo fetches the demo.
+    pub fn room_url(&self) -> String {
+        format!("{FACEIT_ROOM}{}", self.match_id.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FaceitAsk<'a> {
+    pub api_key: &'a str,
+    pub me: SteamId,
+}
+
+/// The user's finished FACEIT matches of the last month, newest first.
+pub fn faceit_matches(
+    ask: FaceitAsk<'_>,
+    download: &dyn DownloadDriver,
+) -> Result<Vec<FaceitMatch>, Failed> {
+    if !is_plain_id(ask.api_key) {
+        return Err(Problem::FaceitKeyRefused.into());
+    }
+    let player = faceit_player(ask, download)?;
+    let history_url =
+        format!("{FACEIT_API}/players/{player}/history?game={GAME}&limit={FACEIT_HISTORY_LIMIT}");
+    let history = answer(&history_url, ask.api_key, download)?;
+    let read: HistoryAnswer = serde_json::from_str(&history).map_err(unread)?;
+    let mut matches: Vec<FaceitMatch> = read
+        .items
+        .into_iter()
+        .filter_map(|item| faceit_match(item, &player, ask.me))
+        .collect();
+    matches.sort_by_key(|one| Reverse(one.finished));
+    Ok(matches)
+}
+
+/// The matches with no stored demo yet, in the order given. Each stored
+/// match stands for one FACEIT match at most, and only for one that had
+/// started by the time the demo arrived.
+pub fn faceit_not_imported(matches: &[FaceitMatch], rows: &[MatchRow]) -> Vec<FaceitMatch> {
+    let mut claimed: HashSet<usize> = HashSet::new();
+    let mut new = Vec::new();
+    for faceit in matches {
+        match stored_as(faceit, rows, &claimed) {
+            Some(place) => {
+                claimed.insert(place);
+            }
+            None => new.push(faceit.clone()),
+        }
+    }
+    new
+}
+
+fn stored_as(faceit: &FaceitMatch, rows: &[MatchRow], claimed: &HashSet<usize>) -> Option<usize> {
+    let players: HashSet<SteamId> = faceit.players.iter().copied().collect();
+    let needed = (players.len() * SAME_MATCH_PLAYER_PERCENT)
+        .div_ceil(100)
+        .max(1);
+    rows.iter()
+        .enumerate()
+        .filter(|(place, row)| !claimed.contains(place) && row.added >= faceit.started)
+        .map(|(place, row)| (place, shared_players(row, &players)))
+        .filter(|(_, shared)| *shared >= needed)
+        .max_by_key(|(_, shared)| *shared)
+        .map(|(place, _)| place)
+}
+
+fn shared_players(row: &MatchRow, players: &HashSet<SteamId>) -> usize {
+    let in_demo: HashSet<SteamId> = row.lines.iter().map(|line| line.steam_id).collect();
+    in_demo.intersection(players).count()
+}
+
+/// The user's FACEIT player id, found from their Steam account.
+fn faceit_player(ask: FaceitAsk<'_>, download: &dyn DownloadDriver) -> Result<String, Failed> {
+    let url = format!(
+        "{FACEIT_API}/players?game={GAME}&game_player_id={}",
+        ask.me.0
+    );
+    let player = answer(&url, ask.api_key, download)?;
+    let read: PlayerAnswer = serde_json::from_str(&player).map_err(unread)?;
+    if !is_plain_id(&read.player_id) {
+        return Err(Failed::said(
+            Problem::FaceitAnswerUnread,
+            "the player id is not a plain id".to_owned(),
+        ));
+    }
+    Ok(read.player_id)
+}
+
+fn answer(url: &str, api_key: &str, download: &dyn DownloadDriver) -> Result<String, Failed> {
+    let request = ApiRequest {
+        url,
+        bearer: api_key,
+        limit: FACEIT_ANSWER_LIMIT,
+        time_limit: FACEIT_TIME_LIMIT,
+    };
+    download.api_text(request).map_err(not_answered)
+}
+
+/// FACEIT answers 404 for a Steam account no player uses, and for a player
+/// id it does not know.
+#[expect(
+    clippy::too_many_lines,
+    reason = "every reason is named, so a new one is a compile error here"
+)]
+fn not_answered(error: DriverError) -> Failed {
+    match error.reason {
+        Reason::DownloadNotAllowed => Problem::FaceitKeyRefused.into(),
+        Reason::DownloadGone => Problem::FaceitPlayerNotFound.into(),
+        Reason::DownloadFailed(said) => Failed::said(Problem::FaceitNotReached, said),
+        Reason::DownloadAskRefused => Failed::said(
+            Problem::FaceitNotReached,
+            "the server answered 412".to_owned(),
+        ),
+        other @ (Reason::NotADemo
+        | Reason::DemoTruncated { .. }
+        | Reason::DataFolderMissing
+        | Reason::DiskNotFound
+        | Reason::LibraryWriteFailed(_)
+        | Reason::LibraryReadFailed(_)
+        | Reason::LibraryFull(_)
+        | Reason::LibraryNotAllowed(_)
+        | Reason::LibraryNotAFolder(_)
+        | Reason::StoredDemoMissing(_)
+        | Reason::IndexDamaged(_)
+        | Reason::UpdaterMissing
+        | Reason::FileNotOpened(_)
+        | Reason::StoredMatchDamaged(_)
+        | Reason::IndexFailed(_)
+        | Reason::IndexIsNewer
+        | Reason::WorkerNotStarted(_)
+        | Reason::SettingsFailed(_)
+        | Reason::AlreadyRunning
+        | Reason::ClipsNeedWindows
+        | Reason::GameNotFound
+        | Reason::RecorderNotFound
+        | Reason::SteamNotRunning
+        | Reason::SteamSignedOut
+        | Reason::GameCoordinatorBusy
+        | Reason::SteamHelperMissing
+        | Reason::SteamHelperFailed(_)
+        | Reason::RecorderFailed(_)
+        | Reason::RecorderTimedOut
+        | Reason::PackedDemoBroken(_)
+        | Reason::UpdaterNotStarted(_)
+        | Reason::Unclaimed(_)) => Failed::from(DriverError { reason: other }),
+    }
+}
+
+fn unread(error: serde_json::Error) -> Failed {
+    Failed::said(Problem::FaceitAnswerUnread, error.to_string())
+}
+
+/// Ids and keys go into an address or a header, so only the letters a
+/// FACEIT id is made of are let through.
+fn is_plain_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|letter| letter.is_ascii_alphanumeric() || letter == '-')
+}
+
+fn faceit_match(item: HistoryItem, player: &str, me: SteamId) -> Option<FaceitMatch> {
+    let is_finished = item.status.eq_ignore_ascii_case(FINISHED);
+    if !is_finished || !is_plain_id(&item.match_id) {
+        return None;
+    }
+    let mine = item
+        .teams
+        .iter()
+        .find(|(_, team)| team.has(player, me))
+        .map(|(faction, _)| faction.as_str());
+    let winner = item
+        .results
+        .as_ref()
+        .and_then(|results| results.winner.as_deref());
+    let players = item
+        .teams
+        .values()
+        .flat_map(|team| &team.players)
+        .filter_map(HistoryPlayer::steam_id)
+        .collect();
+    Some(FaceitMatch {
+        result: result_for(mine, winner),
+        opponents: opponents_of(&item.teams, mine),
+        match_id: FaceitMatchId(item.match_id),
+        started: from_seconds(item.started_at),
+        finished: from_seconds(item.finished_at.or(item.started_at)),
+        competition: item.competition_name.unwrap_or_default(),
+        players,
+    })
+}
+
+fn result_for(mine: Option<&str>, winner: Option<&str>) -> FaceitResult {
+    let (Some(mine), Some(winner)) = (mine, winner) else {
+        return FaceitResult::NotKnown;
+    };
+    if mine == winner {
+        FaceitResult::Won
+    } else {
+        FaceitResult::Lost
+    }
+}
+
+/// The team that is not the user's. With the user in neither, the first.
+fn opponents_of(teams: &BTreeMap<String, HistoryTeam>, mine: Option<&str>) -> String {
+    teams
+        .iter()
+        .find(|(faction, _)| Some(faction.as_str()) != mine)
+        .map(|(_, team)| team.nickname.clone())
+        .unwrap_or_default()
+}
+
+fn from_seconds(seconds: Option<u64>) -> UnixMillis {
+    UnixMillis(seconds.unwrap_or(0).saturating_mul(MILLIS_A_SECOND))
+}
+
+#[derive(Deserialize)]
+struct PlayerAnswer {
+    player_id: String,
+}
+
+#[derive(Deserialize)]
+struct HistoryAnswer {
+    #[serde(default)]
+    items: Vec<HistoryItem>,
+}
+
+#[derive(Deserialize)]
+struct HistoryItem {
+    match_id: String,
+    #[serde(default)]
+    status: String,
+    started_at: Option<u64>,
+    finished_at: Option<u64>,
+    competition_name: Option<String>,
+    results: Option<HistoryResults>,
+    /// By faction, "faction1" and "faction2".
+    #[serde(default)]
+    teams: BTreeMap<String, HistoryTeam>,
+}
+
+#[derive(Deserialize)]
+struct HistoryResults {
+    winner: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct HistoryTeam {
+    #[serde(default)]
+    nickname: String,
+    #[serde(default)]
+    players: Vec<HistoryPlayer>,
+}
+
+impl HistoryTeam {
+    fn has(&self, player: &str, me: SteamId) -> bool {
+        self.players
+            .iter()
+            .any(|one| one.player_id == player || one.steam_id() == Some(me))
+    }
+}
+
+#[derive(Deserialize)]
+struct HistoryPlayer {
+    #[serde(default)]
+    player_id: String,
+    /// The Steam ID, as text.
+    game_player_id: Option<String>,
+}
+
+impl HistoryPlayer {
+    fn steam_id(&self) -> Option<SteamId> {
+        let id = self.game_player_id.as_deref()?.parse().ok()?;
+        Some(SteamId(id))
+    }
+}

@@ -62,6 +62,10 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "premier_list_unreadable",
     "steam_key_refused",
     "share_code_refused",
+    "faceit_key_refused",
+    "faceit_player_not_found",
+    "faceit_not_reached",
+    "faceit_answer_unread",
 ];
 
 #[test]

@@ -1,4 +1,5 @@
 mod clips;
+mod faceit;
 mod handed;
 mod imports;
 mod me;
@@ -11,6 +12,7 @@ mod tuning;
 mod user_data;
 mod watch;
 
+pub(crate) use faceit::FaceitShown;
 pub(crate) use premier::PremierShown;
 pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
@@ -93,6 +95,8 @@ pub(crate) enum StoreRequest {
     SetUpPremier,
     LookForPremierNow,
     TryAgain(JobId),
+    /// Looks at the user's FACEIT matches now, not at the next look.
+    CheckFaceit,
     /// Logs the times measured so far: the app is quitting.
     SumTimes,
     ShowSettingsFile,
@@ -153,6 +157,7 @@ pub(crate) enum StoreEvent {
     Recorder(RecorderShown),
     Activity(Box<ActivityShown>),
     Premier(PremierShown),
+    Faceit(Box<FaceitShown>),
 }
 
 pub(crate) enum UserData {
@@ -203,6 +208,7 @@ enum StoreMessage {
     RecordingTick(Option<Box<recording::Looked>>),
     PremierSetUp(Result<(), Failed>),
     PremierLooked(Box<premier::PremierLookEnded>),
+    FaceitLooked(Box<faceit::FaceitLook>),
 }
 
 struct Recorded {
@@ -427,6 +433,7 @@ struct Store {
     /// Whether this run has yet to look for stored demos with no record.
     demo_records_to_keep: bool,
     catch_up: CatchUp,
+    faceit: faceit::Faceit,
     times: StoreTimes,
     work: Sender<StoreMessage>,
     told: UnboundedSender<StoreEvent>,
@@ -525,6 +532,7 @@ impl StoreMessage {
             Self::RecordingTick(_) => "recording_tick",
             Self::PremierSetUp(_) => "premier_set_up",
             Self::PremierLooked(_) => "premier_looked",
+            Self::FaceitLooked(_) => "faceit_looked",
         }
     }
 }
@@ -552,6 +560,7 @@ impl StoreRequest {
             Self::SetUpPremier => "set_up_premier",
             Self::LookForPremierNow => "look_for_premier_now",
             Self::TryAgain(_) => "try_again",
+            Self::CheckFaceit => "check_faceit",
             Self::SumTimes => "sum_times",
             Self::ShowSettingsFile => "show_settings_file",
             Self::StartSettingsOver => "start_settings_over",
@@ -604,6 +613,7 @@ impl Store {
             judgments_to_name: false,
             demo_records_to_keep: true,
             catch_up: CatchUp::default(),
+            faceit: faceit::Faceit::default(),
             times: StoreTimes::from_now(),
             work,
             told,
@@ -678,6 +688,7 @@ impl Store {
             StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
             StoreMessage::PremierSetUp(done) => self.premier_set_up(done),
             StoreMessage::PremierLooked(ended) => self.premier_looked(*ended),
+            StoreMessage::FaceitLooked(look) => self.faceit_looked(*look),
             StoreMessage::RecordingTick(looked) => {
                 self.looked_at_the_pc(looked);
                 self.recording_tick();
@@ -720,6 +731,7 @@ impl Store {
             StoreRequest::SetUpPremier => self.set_up_premier(),
             StoreRequest::LookForPremierNow => self.look_for_premier_now(),
             StoreRequest::TryAgain(id) => self.try_again(id),
+            StoreRequest::CheckFaceit => self.check_faceit_now(),
             StoreRequest::SumTimes => self.sum_times(),
             StoreRequest::ShowSettingsFile => self.show(&settings_file(&self.data_folder)),
             StoreRequest::StartSettingsOver => self.start_settings_over(),
@@ -853,6 +865,7 @@ impl Store {
     fn tell_matches(&mut self, matches: Vec<MatchRow>) {
         self.guess_me(&matches);
         let art = self.new_map_art(&matches);
+        self.tell_faceit_when_listed(&matches);
         self.tell(StoreEvent::Matches { matches, art });
         self.tell_marks();
     }
