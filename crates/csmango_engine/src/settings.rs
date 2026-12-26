@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::clips::{ClipSettings, ClipSwitch};
+use crate::clips::{ClipLength, ClipSettings, ClipSwitch};
 use crate::driver::SettingsDriver;
 use crate::kept::{read_with, save_kept};
 use crate::look::{FontChoice, Look, ThemeChoice};
@@ -49,9 +49,14 @@ pub enum SettingsChange {
     Me(Option<SteamId>),
     MeFound(MeGuess),
     NotMe,
-    Threshold { threshold: ThresholdOf, value: f32 },
+    Threshold {
+        threshold: ThresholdOf,
+        value: f32,
+    },
     ResetThresholds,
     Clips(ClipSwitch, bool),
+    /// A clip length in milliseconds; more than can be set is cut to the most.
+    ClipLength(ClipLength, u32),
     Watch(WatchChange),
     Theme(ThemeChoice),
     Fonts(FontChoice),
@@ -66,6 +71,7 @@ impl SettingsChange {
             | Self::MeFound(_)
             | Self::NotMe
             | Self::Clips(..)
+            | Self::ClipLength(..)
             | Self::Watch(_)
             | Self::Theme(_)
             | Self::Fonts(_) => false,
@@ -94,6 +100,7 @@ impl Settings {
             }
             SettingsChange::ResetThresholds => self.thresholds.forget(),
             SettingsChange::Clips(switch, on) => self.clips.switch(switch, on),
+            SettingsChange::ClipLength(length, millis) => self.clips.set_length(length, millis),
             SettingsChange::Theme(theme) => self.look.theme = theme,
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
             SettingsChange::Watch(change) => {

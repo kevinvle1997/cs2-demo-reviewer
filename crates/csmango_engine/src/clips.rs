@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::{
     CLIP_AFTER_DEATH_MILLIS, CLIP_BEFORE_DUEL_MILLIS, CLIP_FRAMES_PER_SECOND,
-    CLIP_LEAST_BEFORE_TICKS, CLIP_MERGE_GAP_TICKS, CLIP_MOST_BEFORE_TICKS, TICKS_PER_SECOND,
+    CLIP_LEAST_BEFORE_TICKS, CLIP_LENGTH_GRAIN_MILLIS, CLIP_MERGE_GAP_TICKS,
+    CLIP_MOST_AFTER_DEATH_MILLIS, CLIP_MOST_BEFORE_DUEL_MILLIS, CLIP_MOST_BEFORE_TICKS,
+    TICKS_PER_SECOND,
 };
 use crate::facts::RoundFact;
 use crate::finding::{Finding, Flag};
@@ -68,6 +70,64 @@ impl ClipSettings {
             ClipSwitch::FillWide => &mut self.fill_wide,
         };
         *kept = on;
+    }
+
+    pub fn length(&self, length: ClipLength) -> u32 {
+        match length {
+            ClipLength::BeforeFight => self.before_duel_millis,
+            ClipLength::AfterDeath => self.after_death_millis,
+        }
+    }
+
+    /// Keeps a length within what can be set; more is cut to the most.
+    pub fn set_length(&mut self, length: ClipLength, millis: u32) {
+        let kept = match length {
+            ClipLength::BeforeFight => &mut self.before_duel_millis,
+            ClipLength::AfterDeath => &mut self.after_death_millis,
+        };
+        *kept = millis.min(length.most_millis());
+    }
+}
+
+/// The two parts of a clip's length a person sets, in Settings > Clips.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipLength {
+    /// How long before the fight begins a clip starts. Whatever it says, a
+    /// clip starts 4 to 12 seconds before the death.
+    BeforeFight,
+    /// How long a clip runs past the death.
+    AfterDeath,
+}
+
+impl ClipLength {
+    pub fn most_millis(self) -> u32 {
+        match self {
+            Self::BeforeFight => CLIP_MOST_BEFORE_DUEL_MILLIS,
+            Self::AfterDeath => CLIP_MOST_AFTER_DEATH_MILLIS,
+        }
+    }
+}
+
+/// Seconds as typed, such as "3", "2.5" or "1,5", in milliseconds to the
+/// tenth of a second. Anything that is not a number of seconds, or is below
+/// zero, is `None`.
+pub fn millis_typed(text: &str) -> Option<u32> {
+    let seconds: f64 = text.trim().replace(',', ".").parse().ok()?;
+    if !seconds.is_finite() || seconds < 0.0 {
+        return None;
+    }
+    let grain = f64::from(CLIP_LENGTH_GRAIN_MILLIS);
+    let millis = (seconds * 1000.0 / grain).round() * grain;
+    Some(millis.min(f64::from(u32::MAX)) as u32)
+}
+
+/// Milliseconds as seconds for the box: "3", "2.5".
+pub fn seconds_shown(millis: u32) -> String {
+    let grain = CLIP_LENGTH_GRAIN_MILLIS;
+    let tenths = millis.saturating_add(grain / 2) / grain;
+    match tenths % 10 {
+        0 => format!("{}", tenths / 10),
+        tenth => format!("{}.{tenth}", tenths / 10),
     }
 }
 
