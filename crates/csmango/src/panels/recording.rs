@@ -296,8 +296,9 @@ impl RecordingPanel {
         boxes
     }
 
-    /// A box nobody is typing into says what is kept: the setting as it
-    /// reads after a restart, or cut to the most after too much was typed.
+    /// A box nobody is typing into says what is kept, written the one way:
+    /// the setting as it reads after a restart, "4" for a stepped "4.0", or
+    /// the most after too much was typed.
     fn show_kept_length(
         &self,
         state: &Entity<InputState>,
@@ -305,13 +306,10 @@ impl RecordingPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let kept = self.clips(cx).length(length);
+        let kept = seconds_shown(self.clips(cx).length(length));
         let typing = state.focus_handle(cx).is_focused(window);
-        let typed = millis_typed(&state.read(cx).value());
-        if !typing && typed != Some(kept) {
-            state.update(cx, |state, cx| {
-                state.set_value(seconds_shown(kept), window, cx)
-            });
+        if !typing && state.read(cx).value() != kept.as_str() {
+            state.update(cx, |state, cx| state.set_value(kept, window, cx));
         }
     }
 
