@@ -45,10 +45,19 @@ pub(crate) struct ReviewPanel {
     select_when_judged: Option<usize>,
 }
 
+/// The last change of verdict, with what each flag held before it, so
+/// that undo gives that back.
 #[derive(Clone, Debug, PartialEq)]
 struct LastWord {
     findings: Vec<usize>,
-    verdict: Verdict,
+    verdict: Option<Verdict>,
+    before: Vec<SaidBefore>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct SaidBefore {
+    verdict: Option<Verdict>,
+    reason: Option<NotOnMe>,
 }
 
 pub(crate) struct OpenThresholds;
@@ -245,12 +254,29 @@ impl ReviewPanel {
         let Some(selected) = self.queue.as_ref().and_then(ReviewQueue::selected) else {
             return;
         };
+        let before = self.said_before(&[selected], cx);
         self.give_word(&[selected], verdict);
-        self.last_word = verdict.map(|verdict| LastWord {
+        self.last_word = Some(LastWord {
             findings: vec![selected],
             verdict,
+            before,
         });
         cx.notify();
+    }
+
+    fn said_before(&self, findings: &[usize], cx: &App) -> Vec<SaidBefore> {
+        let replay = self.replay.borrow();
+        let Some(open) = replay.as_ref().map(Replay::open) else {
+            return Vec::new();
+        };
+        let judgments = self.user.read(cx).judgments();
+        findings
+            .iter()
+            .map(|finding| SaidBefore {
+                verdict: verdict_of(judgments, open, *finding),
+                reason: reason_of(judgments, open, *finding),
+            })
+            .collect()
     }
 
     fn give_word(&self, findings: &[usize], verdict: Option<Verdict>) {
@@ -260,6 +286,19 @@ impl ReviewPanel {
         };
         for finding in findings {
             if let Some(request) = judge_request(open, *finding, verdict) {
+                self.store.ask(StoreRequest::Judge(Box::new(request)));
+            }
+        }
+    }
+
+    fn give_back(&self, word: &LastWord) {
+        let replay = self.replay.borrow();
+        let Some(open) = replay.as_ref().map(Replay::open) else {
+            return;
+        };
+        for (finding, said) in word.findings.iter().zip(&word.before) {
+            if let Some(mut request) = judge_request(open, *finding, said.verdict) {
+                request.reason = said.reason;
                 self.store.ask(StoreRequest::Judge(Box::new(request)));
             }
         }
@@ -283,8 +322,13 @@ impl ReviewPanel {
         if findings.is_empty() {
             return;
         }
+        let before = self.said_before(&findings, cx);
         self.give_word(&findings, Some(verdict));
-        self.last_word = Some(LastWord { findings, verdict });
+        self.last_word = Some(LastWord {
+            findings,
+            verdict: Some(verdict),
+            before,
+        });
         cx.notify();
     }
 
@@ -292,7 +336,7 @@ impl ReviewPanel {
         let Some(word) = self.last_word.take() else {
             return;
         };
-        self.give_word(&word.findings, None);
+        self.give_back(&word);
         if word.findings.len() == 1 {
             self.select_when_judged = word.findings.first().copied();
         }
@@ -302,7 +346,8 @@ impl ReviewPanel {
     fn give_reason(&mut self, reason: NotOnMe, cx: &mut Context<Self>) {
         let Some(LastWord {
             findings,
-            verdict: Verdict::Wrong,
+            verdict: Some(Verdict::Wrong),
+            ..
         }) = &self.last_word
         else {
             return;
@@ -794,7 +839,7 @@ impl ReviewPanel {
             .child(style::small_icon(Ic::Undo2, style::quiet_color(cx)))
             .child(style::note(what, cx).flex_1().min_w_0().truncate())
             .child(undo);
-        let single = word.findings.len() == 1 && word.verdict == Verdict::Wrong;
+        let single = word.findings.len() == 1 && word.verdict == Some(Verdict::Wrong);
         let reasons = single.then(|| self.reasons_row(open, word.findings[0], cx));
         let tune = single.then(|| self.tune_offer(first.flag, cx)).flatten();
         Some(
@@ -970,8 +1015,9 @@ impl ReviewPanel {
 
 fn word_text(word: &LastWord, first: &csmango_engine::Finding, words: &Words) -> String {
     let said = match word.verdict {
-        Verdict::Right => "My mistake",
-        Verdict::Wrong => "Not on me",
+        Some(Verdict::Right) => "My mistake",
+        Some(Verdict::Wrong) => "Not on me",
+        None => "Verdict cleared",
     };
     let title = flag_title(first.flag, words);
     match word.findings.len() {

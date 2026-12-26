@@ -3,8 +3,8 @@
 //! say, and reads what the window asked for.
 
 use csmango_engine::{
-    ClipLength, GameBuild, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes, Score, Settings,
-    SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis,
+    ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes,
+    Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
 };
 use csmango_feature_replay::OpenMatchController;
 use gpui_kit::base::Root;
@@ -446,6 +446,65 @@ fn verdicts_asked(app: &Opened) -> usize {
         .iter()
         .filter(|ask| matches!(ask, StoreRequest::Judge(_)));
     verdicts.count()
+}
+
+/// Does what the store would with the verdicts asked since the last look,
+/// tells the window, and says what each asked for.
+fn judge_as_the_store(
+    app: &Opened,
+    judgments: &mut Judgments,
+    cx: &mut TestAppContext,
+) -> Vec<Option<Verdict>> {
+    let mut said = Vec::new();
+    for ask in app.store.asked() {
+        if let StoreRequest::Judge(request) = ask {
+            csmango_feature_review::judge(judgments, &request);
+            said.push(request.verdict);
+        }
+    }
+    app.tell(StoreEvent::Judgments(judgments.clone()), cx);
+    said
+}
+
+#[gpui_kit::test]
+fn undo_gives_back_the_verdict_a_change_replaced(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(7, 1), cx);
+    let mut judgments = Judgments::default();
+    app.press("n", cx);
+    app.press("r", cx);
+    judge_as_the_store(&app, &mut judgments, cx);
+    app.press("w", cx);
+    judge_as_the_store(&app, &mut judgments, cx);
+    app.press("ctrl-z", cx);
+    assert_eq!(
+        judge_as_the_store(&app, &mut judgments, cx),
+        [Some(Verdict::Right)],
+        "undo after My mistake then Not on me goes back to My mistake"
+    );
+    assert_eq!(judgments.judged.len(), 1, "the flag still holds a verdict");
+}
+
+#[gpui_kit::test]
+fn a_verdict_cleared_by_its_button_can_be_undone(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(a_match(7, 1), cx);
+    let mut judgments = Judgments::default();
+    app.press("n", cx);
+    app.in_window(cx, |window, cx| window.click("judge-right", cx));
+    judge_as_the_store(&app, &mut judgments, cx);
+    app.in_window(cx, |window, cx| window.click("judge-right", cx));
+    assert_eq!(
+        judge_as_the_store(&app, &mut judgments, cx),
+        [None],
+        "a second click on a lit verdict clears it"
+    );
+    app.press("ctrl-z", cx);
+    assert_eq!(
+        judge_as_the_store(&app, &mut judgments, cx),
+        [Some(Verdict::Right)],
+        "undo gives the cleared verdict back"
+    );
 }
 
 #[gpui_kit::test]
