@@ -277,7 +277,7 @@ impl Store {
     }
 
     pub(super) fn catch_up_finished(&mut self, job: &JobRow) {
-        self.job.running = false;
+        self.worker_ended();
         let running = self.catch_up.running;
         let repaired = running.filter(|id| self.catch_up.repairs.contains(id));
         let unmatched = self.catch_up.finished(job);

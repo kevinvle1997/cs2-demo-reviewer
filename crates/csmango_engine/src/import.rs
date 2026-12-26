@@ -176,10 +176,21 @@ fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Fa
         (stored_demo, store, facts)
     });
     let stored_demo = stored_demo?;
-    keep_record(run, &stored_demo)?;
-    let facts = facts?;
-    let decode = laps.lap();
-    let committed = analyze_and_commit(run, &facts)?;
+    let made = keep_record(run, &stored_demo)
+        .map_err(Failed::from)
+        .and(facts)
+        .and_then(|facts| {
+            let decode = laps.lap();
+            let committed = analyze_and_commit(run, &facts)?;
+            Ok((facts, committed, decode))
+        });
+    // A demo this import stored and made no match of is not kept: the
+    // user could neither see it nor remove it, and the job that failed
+    // tries again from the user's own file.
+    if made.is_err() && !stored_demo.already_stored {
+        let _ = library.remove_demo(run.match_id);
+    }
+    let (facts, committed, decode) = made?;
     let before = BeforeAnalysis {
         demo: stored_demo,
         store,

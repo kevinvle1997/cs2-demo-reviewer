@@ -457,3 +457,69 @@ fn a_stored_demo_that_is_not_there_is_missing_not_unreadable() {
         "a demo this library never stored is missing, got {reason:?}"
     );
 }
+
+fn own_staging(root: &std::path::Path) -> PathBuf {
+    root.join("staging").join(std::process::id().to_string())
+}
+
+#[cfg(unix)]
+#[test]
+fn a_demo_that_cannot_be_put_in_place_leaves_nothing_in_staging() {
+    let (library, root) = library("stored_demo_not_placed");
+    let demo = demo_bytes();
+    let id = library.match_id(&demo);
+    // A link to nothing where the demo's folder goes: the demo is written
+    // in staging and then cannot move into place, as when the disk fills.
+    let shard = root.join("demos").join(&id.hex()[..2]);
+    std::os::unix::fs::symlink(root.join("nowhere"), shard).expect("a link can be made");
+    assert!(
+        library.store_demo(id, &demo).is_err(),
+        "the demo is not stored"
+    );
+    let staged: Vec<_> = fs::read_dir(own_staging(&root))
+        .expect("this process has a staging folder")
+        .collect();
+    assert!(staged.is_empty(), "what was written is given back");
+}
+
+#[test]
+fn a_stored_demo_is_removed_with_its_record() {
+    let (library, _) = library("stored_demo_removed");
+    let demo = demo_bytes();
+    let id = library.match_id(&demo);
+    library.store_demo(id, &demo).expect("the demo is stored");
+    library
+        .keep_demo_record(id, "{}")
+        .expect("the record is kept");
+    library.remove_demo(id).expect("the demo is removed");
+    assert_eq!(library.stored_demos(), Ok(vec![]), "no demo is left");
+    assert_eq!(library.demo_record(id), Ok(None), "nor its record");
+    assert!(library.remove_demo(id).is_ok(), "removing it again is fine");
+}
+
+#[test]
+fn staging_another_process_left_a_minute_ago_is_removed_when_asked() {
+    let (library, root) = library("staging_left");
+    let (left, writing) = (root.join("staging/111"), root.join("staging/222"));
+    for folder in [&left, &writing, &own_staging(&root)] {
+        fs::create_dir_all(folder).expect("a staging folder");
+        fs::write(folder.join("part.dem.zst"), b"half a demo").expect("a file in it");
+    }
+    let two_minutes_ago = SystemTime::now() - Duration::from_secs(2 * 60);
+    for file in [
+        left.clone(),
+        left.join("part.dem.zst"),
+        own_staging(&root).join("part.dem.zst"),
+    ] {
+        fs::File::open(&file)
+            .and_then(|opened| opened.set_modified(two_minutes_ago))
+            .expect("the time is set back");
+    }
+    library.remove_left_staging();
+    assert!(!left.exists(), "what a stopped worker left is removed");
+    assert!(writing.exists(), "what a running import writes stays");
+    assert!(
+        own_staging(&root).exists(),
+        "and so does this process's own"
+    );
+}

@@ -63,14 +63,27 @@ impl Store {
     }
 
     pub(super) fn keep_job(&self, job: &JobRow) {
-        if let Err(problem) = record_job(job, self.index.as_ref()) {
-            self.say(&problem);
+        let Err(problem) = record_job(job, self.index.as_ref()) else {
+            return self.tell_imports();
+        };
+        self.say(&problem);
+        // The index was not written, most often as the disk is full: the
+        // job is shown as it is, not as the index last had it.
+        match self.index.jobs() {
+            Ok(jobs) => self.tell(StoreEvent::Imports(jobs_with(jobs, job))),
+            Err(error) => self.say_failed(error),
         }
-        self.tell_imports();
+    }
+
+    /// The app's worker has ended, by itself or not: what it left in
+    /// staging is given back to the disk.
+    pub(super) fn worker_ended(&mut self) {
+        self.job.running = false;
+        self.library.remove_left_staging();
     }
 
     pub(super) fn job_finished(&mut self, job: &JobRow) {
-        self.job.running = false;
+        self.worker_ended();
         self.log_job_ended(job);
         let job = &self.after_its_failure(job.clone());
         self.keep_job(job);
@@ -185,4 +198,59 @@ pub(super) fn worker_program() -> PathBuf {
         .ok()
         .and_then(|app| Some(app.parent()?.join(WORKER_PROGRAM)));
     beside_the_app.unwrap_or_else(|| PathBuf::from(WORKER_PROGRAM))
+}
+
+/// The jobs as the index has them, with one in the state it has now.
+fn jobs_with(mut jobs: Vec<JobRow>, job: &JobRow) -> Vec<JobRow> {
+    jobs.retain(|kept| kept.id != job.id);
+    let ended = matches!(job.state, JobState::Done { .. });
+    if !ended {
+        jobs.push(job.clone());
+        jobs.sort_by_key(|kept| kept.id);
+    }
+    jobs
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use csmango_engine::{JobId, JobOrigin, JobRow, JobState, MatchId, Problem};
+
+    use super::jobs_with;
+
+    fn job(id: u64, state: JobState) -> JobRow {
+        JobRow {
+            id: JobId(id),
+            demo: PathBuf::from(format!("demo-{id}.dem")),
+            state,
+            origin: JobOrigin::Handed,
+        }
+    }
+
+    #[test]
+    fn a_job_the_index_could_not_note_as_ended_is_shown_as_it_ended() {
+        let running = JobState::Running { stage: None };
+        let in_index = vec![job(1, running.clone()), job(2, JobState::Queued)];
+        let failed = job(
+            1,
+            JobState::Failed {
+                problem: Problem::LibraryFull,
+            },
+        );
+        assert_eq!(
+            jobs_with(in_index.clone(), &failed),
+            [failed.clone(), job(2, JobState::Queued)],
+            "a failed job is no longer shown storing"
+        );
+        let done = JobState::Done {
+            match_id: MatchId([1; 32]),
+            already_there: false,
+        };
+        assert_eq!(
+            jobs_with(in_index, &job(1, done)),
+            [job(2, JobState::Queued)],
+            "and a done one leaves the line"
+        );
+    }
 }

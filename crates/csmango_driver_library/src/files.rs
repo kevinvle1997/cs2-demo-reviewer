@@ -78,6 +78,14 @@ pub(crate) fn remove_folder(folder: &Path) -> Result<(), DriverError> {
     }
 }
 
+pub(crate) fn remove_file(file: &Path) -> Result<(), DriverError> {
+    match patiently(|| fs::remove_file(file)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(write_failed(file, &error)),
+    }
+}
+
 pub(crate) fn move_into_place(from: &Path, to: &Path) -> Result<(), DriverError> {
     if let Some(parent) = to.parent() {
         make_folder(parent)?;

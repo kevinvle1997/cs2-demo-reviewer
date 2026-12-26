@@ -58,6 +58,12 @@ pub trait LibraryDriver {
     /// record holds cannot be worked out again, so it is written once.
     fn keep_demo_record(&self, id: MatchId, record: &str) -> Result<(), DriverError>;
     fn demo_record(&self, id: MatchId) -> Result<Option<String>, DriverError>;
+    /// Removes a stored demo and its record.
+    fn remove_demo(&self, id: MatchId) -> Result<(), DriverError>;
+    /// Removes what other processes left in staging and have not touched
+    /// for a minute. The app calls it when its worker has ended, so a
+    /// worker that was stopped midway does not hold the disk for long.
+    fn remove_left_staging(&self);
     fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError>;
     fn unpack_demo(&self, id: MatchId, to: &Path) -> Result<(), DriverError>;
     fn stored_demo(&self, id: MatchId) -> Result<Vec<u8>, DriverError>;

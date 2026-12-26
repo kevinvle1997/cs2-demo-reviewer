@@ -1,6 +1,8 @@
 mod common;
 
-use common::store::{MemoryStore, change_manifest, drivers_of, import, match_id, stored_manifest};
+use common::store::{
+    MemoryStore, change_manifest, drivers_of, import, import_of, match_id, stored_manifest,
+};
 use common::{eventful_demo, facts_of};
 use csmango_engine::{
     ImportOutcome, LibraryDriver, MatchAsk, MatchId, Problem, RoundRequest, SCHEMA_VERSION,
@@ -202,5 +204,22 @@ fn the_schema_version_is_raised_with_every_change_to_a_stored_table() {
         "a stored table is declared otherwise than under this schema version. Raise \
          SCHEMA_VERSION in constants.rs, so that every stored match is decoded again, and put \
          the new pair here: {now:?}"
+    );
+}
+
+#[test]
+fn a_demo_this_import_stored_and_made_no_match_of_is_not_kept() {
+    let store = MemoryStore::default();
+    let mut demo = eventful_demo();
+    demo.round_events.clear();
+    let refused = import_of(&store, demo, "1");
+    assert_eq!(
+        refused,
+        Err(Problem::DemoFailedChecks),
+        "the gate refuses it"
+    );
+    assert!(
+        store.demos.borrow().is_empty() && store.records.borrow().is_empty(),
+        "the copy it stored is removed, so no hidden demo takes the disk"
     );
 }
