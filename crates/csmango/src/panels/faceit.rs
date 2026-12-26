@@ -153,27 +153,14 @@ impl FaceitPanel {
             .child(get)
     }
 
-    fn foot(&self, cx: &Context<Self>) -> Div {
-        let left = self.shown.new.len().saturating_sub(MATCHES_SHOWN);
-        let how = match (&self.shown.downloads, self.unwatched_downloads(cx)) {
-            (None, _) => {
-                "Get demo opens the match room. Press Watch Demo there, and add the folder your browser saves to in Settings > Library."
-            }
-            (Some(_), Some(_)) => {
-                "Get demo opens the match room. Press Watch Demo there. CsMango then watches Downloads and imports the file."
-            }
-            (Some(_), None) => {
-                "Get demo opens the match room. Press Watch Demo there, and the file imports from Downloads by itself."
-            }
-        };
-        let more = (left > 0).then(|| {
-            format!(
-                "{} more. ",
-                style::plural(left, "older match", "older matches")
-            )
-        });
-        let words = format!("{}{how}", more.unwrap_or_default());
-        style::group_row(cx).child(style::note(words, cx).text_size(style::CAPTION))
+    /// Says how many more matches there are than the list shows.
+    fn more(&self, cx: &Context<Self>) -> Option<Div> {
+        let left = self.shown.new.len().checked_sub(MATCHES_SHOWN + 1)? + 1;
+        let words = format!(
+            "{} more.",
+            style::plural(left, "older match", "older matches")
+        );
+        Some(style::group_row(cx).child(style::note(words, cx).text_size(style::CAPTION)))
     }
 
     fn all_imported(&self, cx: &Context<Self>) -> Div {
@@ -209,7 +196,7 @@ impl FaceitPanel {
         }
         let shown = self.shown.new.iter().take(MATCHES_SHOWN).enumerate();
         lines.extend(shown.map(|(place, faceit)| self.match_line(place, faceit, cx)));
-        lines.push(self.foot(cx));
+        lines.extend(self.more(cx));
         lines
     }
 }
