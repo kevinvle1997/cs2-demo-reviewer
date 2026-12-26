@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use csmango_engine::{
-    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError,
+    Bytes, DecodedDemo, DemoDriver, DemoHeader, DemoOutline, DriverBuild, DriverError, Failed,
     MachineDriver, MachineFacts, Problem, ProgramUse, Reason, check_demo_size, demo_facts,
     demo_header, demo_outline, read_machine,
 };
@@ -91,7 +91,7 @@ fn each_driver_failure_means_one_problem() {
         ),
         (
             Reason::Unclaimed("parser said no".to_owned()),
-            Problem::Unexpected,
+            Problem::DemoNotDecoded,
         ),
     ];
     for (reason, problem) in cases {
@@ -128,11 +128,28 @@ fn a_decode_the_parser_cannot_finish_waits_for_an_update_and_keeps_the_parsers_w
 }
 
 #[test]
-fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
+fn a_header_or_outline_the_parser_cannot_read_is_the_demo_not_a_bug() {
     let driver = FailingDemoDriver {
         reason: Reason::Unclaimed("parser said no".to_owned()),
     };
-    let failed = demo_outline(b"demo", &driver).expect_err("the driver failed");
+    for failed in [
+        demo_header(b"demo", &driver).expect_err("the driver failed"),
+        demo_outline(b"demo", &driver).expect_err("the driver failed"),
+    ] {
+        assert_eq!(
+            failed.problem,
+            Problem::DemoNotDecoded,
+            "a damaged demo reads the same way in parse as in import"
+        );
+    }
+}
+
+#[test]
+fn an_unclaimed_failure_keeps_the_librarys_text_for_diagnostics() {
+    let error = DriverError {
+        reason: Reason::Unclaimed("parser said no".to_owned()),
+    };
+    let failed = Failed::from(error);
     assert_eq!(
         failed.problem,
         Problem::Unexpected,
