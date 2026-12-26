@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::SAME_MOMENT_TICKS;
 use crate::driver::{IndexDriver, SettingsDriver};
-use crate::finding::{Evidence, Finding, Flag, flag_named};
+use crate::finding::{Evidence, Finding, Flag, flag_named, judged_as};
 use crate::flag_marks::FlagMark;
 use crate::kept::save_kept;
 use crate::problem::Problem;
@@ -78,7 +78,7 @@ impl Judgment {
     /// event, a tick cannot.
     fn ticks_from(&self, name: &FlagName) -> Option<u32> {
         let could_name = self.match_id == name.match_id
-            && self.flag == name.flag
+            && judged_as(self.flag) == judged_as(name.flag)
             && self.player == name.player
             && self.round == name.round;
         if !could_name {
@@ -171,7 +171,7 @@ impl<'a> JudgedFlags<'a> {
         for judgment in &judgments.judged {
             let could_name = (
                 judgment.match_id,
-                judgment.flag,
+                judged_as(judgment.flag),
                 judgment.player,
                 judgment.round,
             );
@@ -183,7 +183,7 @@ impl<'a> JudgedFlags<'a> {
     /// The judgment that names a flag: of those close enough in time, the
     /// nearest.
     pub(crate) fn about(&self, name: &FlagName) -> Option<&'a Judgment> {
-        let could_name = (name.match_id, name.flag, name.player, name.round);
+        let could_name = (name.match_id, judged_as(name.flag), name.player, name.round);
         let near = self.0.get(&could_name)?.iter();
         near.filter_map(|judgment| Some((judgment.ticks_from(name)?, *judgment)))
             .min_by_key(|(apart, _)| *apart)

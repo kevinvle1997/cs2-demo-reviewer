@@ -92,6 +92,28 @@ fn a_verdict_names_its_flag_by_the_tick_of_the_event_and_finds_it_after_another_
     );
 }
 
+#[test]
+fn a_verdict_stays_with_its_event_when_a_retune_moves_it_to_another_kind_of_its_rule() {
+    let mut open = opened();
+    open.findings[0].flag = Flag::UntradedDeathIsolated;
+    let mut judgments = Judgments::default();
+    judgments.judge(&judged(&open, 0), Some(Verdict::Wrong));
+    let mut retuned = open.clone();
+    retuned.findings[0].flag = Flag::UntradedDeathTeammateClose;
+    assert_eq!(
+        judgments.verdict(&judged(&retuned, 0)),
+        Some(Verdict::Wrong),
+        "the death judged as alone keeps its verdict once a looser distance calls the teammate close"
+    );
+    let mut another_rule = open.clone();
+    another_rule.findings[0].flag = Flag::DiedWithUtility;
+    assert_eq!(
+        judgments.verdict(&judged(&another_rule, 0)),
+        None,
+        "a flag of another rule on the same death is another flag"
+    );
+}
+
 /// A judgment as a build from before ticks left it: named by the place
 /// of the event in its list.
 fn from_before_ticks(open: &OpenMatch, round: u16) -> Judgment {
