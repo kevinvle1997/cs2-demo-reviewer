@@ -548,8 +548,10 @@ impl ClipsPanel {
     }
 
     fn open_row(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
+        // A recorded clip keeps the length it was recorded with, which the
+        // plan made with today's settings may not be.
         let clip = if is_recorded(line.own, shown) {
-            format!("{} clip", line.length)
+            "Recorded clip".to_owned()
         } else {
             format!("{}, not recorded", line.length)
         };
