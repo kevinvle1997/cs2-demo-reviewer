@@ -1,6 +1,6 @@
 mod common;
 
-use common::{end, event, facts_of, kill, round, sample_at, two_round_demo};
+use common::{end, event, eventful_demo, facts_of, kill, round, sample_at, two_round_demo};
 use csmango_engine::{
     DecodedDemo, Failed, PlayerSlot, Presence, Problem, RoundEventKind, Score, Side, SteamId, Team,
     Tick, TickSample, TickSamples, score,
@@ -328,4 +328,31 @@ fn a_substitute_is_a_sixth_account_on_a_team_and_plays_on() {
         (7, 7),
         "five on T and two on CT play each round"
     );
+}
+
+#[test]
+fn a_death_or_a_hurt_in_freeze_time_is_the_servers_and_belongs_to_no_round() {
+    let mut demo = eventful_demo();
+    // A round restored from a backup starts by moving every player off
+    // their team and back, which the demo tells as deaths and hurts.
+    demo.kills.push(kill(150, 4));
+    let mut restart_hurt = demo.events.damages[0].clone();
+    restart_hurt.tick = Tick(150);
+    restart_hurt.attacker = None;
+    demo.events.damages.push(restart_hurt);
+    let facts = facts_of(demo).expect("the demo is sound");
+    let ticks = |of: &[i32]| of.to_vec();
+    let kill_ticks: Vec<i32> = facts.kills.iter().map(|kill| kill.tick.0).collect();
+    assert_eq!(
+        kill_ticks,
+        ticks(&[120, 170]),
+        "round 2's freeze time has no death"
+    );
+    let hurt_ticks: Vec<i32> = facts
+        .events
+        .damages
+        .iter()
+        .map(|hurt| hurt.tick.0)
+        .collect();
+    assert_eq!(hurt_ticks, ticks(&[120]), "and no hurt");
 }

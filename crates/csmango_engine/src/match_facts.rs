@@ -258,7 +258,7 @@ fn kill_facts(kills: &[DecodedKill], shaping: &Shaping<'_>) -> Vec<KillFact> {
         .iter()
         .filter_map(|kill| {
             Some(KillFact {
-                round: shaping.round_at(kill.tick)?.number,
+                round: shaping.fought_round_at(kill.tick)?.number,
                 tick: kill.tick,
                 victim: shaping.slot(kill.victim)?,
                 attacker: shaping.slot_of(kill.attacker),

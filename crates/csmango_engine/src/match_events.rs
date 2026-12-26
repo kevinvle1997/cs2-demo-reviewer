@@ -30,6 +30,13 @@ impl Shaping<'_> {
         self.rounds.get(after).filter(|round| round.start <= tick)
     }
 
+    /// Freeze time holds every player still, so a hurt or a death before
+    /// it ends is the server's, not a fight: a round restored from a backup
+    /// starts by moving every player off their team and back.
+    pub(crate) fn fought_round_at(&self, tick: Tick) -> Option<&RoundFact> {
+        self.round_at(tick).filter(|round| round.freeze_end <= tick)
+    }
+
     pub(crate) fn slot(&self, steam_id: SteamId) -> Option<PlayerSlot> {
         self.slots.get(&steam_id).copied()
     }
@@ -62,7 +69,7 @@ pub(crate) fn event_facts(decoded: &DecodedDemo, shaping: &Shaping<'_>) -> Event
 fn damage_facts(events: &DecodedEvents, shaping: &Shaping<'_>) -> Vec<DamageFact> {
     let fact = |damage: &crate::decoded::DecodedDamage| {
         Some(DamageFact {
-            round: shaping.round_at(damage.tick)?.number,
+            round: shaping.fought_round_at(damage.tick)?.number,
             tick: damage.tick,
             victim: shaping.slot(damage.victim)?,
             attacker: shaping.slot_of(damage.attacker),
