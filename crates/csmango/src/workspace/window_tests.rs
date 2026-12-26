@@ -681,6 +681,53 @@ fn clip_lengths_asked(app: &Opened) -> Vec<(ClipLength, u32)> {
 }
 
 #[gpui_kit::test]
+fn one_escape_closes_the_palette_even_with_something_typed(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    let boxes_before = app.in_window(cx, text_boxes);
+    app.press("ctrl-k", cx);
+    assert_eq!(
+        app.in_window(cx, text_boxes),
+        boxes_before + 1,
+        "the palette opens with its search box"
+    );
+    for key in ["1", "3", "escape"] {
+        app.press(key, cx);
+    }
+    app.draw(cx);
+    assert_eq!(
+        app.in_window(cx, text_boxes),
+        boxes_before,
+        "one Escape closes the palette, as the sheet of keys says"
+    );
+}
+
+#[gpui_kit::test]
+fn a_decimal_comma_typed_into_a_clip_length_is_a_point_and_letters_are_not_taken(
+    cx: &mut TestAppContext,
+) {
+    let app = open_the_window(cx);
+    app.press("ctrl-,", cx);
+    let _asked_so_far = app.store.asked();
+    app.in_window(cx, click_text_box(1));
+    for key in ["end", "backspace", "1", ",", "5", "e"] {
+        app.press(key, cx);
+    }
+    assert_eq!(
+        clip_lengths_asked(&app),
+        [
+            (ClipLength::BeforeFight, 1_000),
+            (ClipLength::BeforeFight, 1_500),
+        ],
+        "1,5 is a second and a half, and the e after it is not taken"
+    );
+    assert_eq!(
+        app.in_window(cx, text_in_box(1)).as_deref(),
+        Some("1,5"),
+        "the box keeps the comma it was typed with"
+    );
+}
+
+#[gpui_kit::test]
 fn seconds_typed_into_a_clip_length_are_kept_and_too_many_are_cut_to_the_most(
     cx: &mut TestAppContext,
 ) {

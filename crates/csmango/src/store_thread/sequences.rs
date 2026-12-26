@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 use csmango_driver_os::settings_file;
 use csmango_engine::{
     ClipOutcome, ClipQueue, ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES,
-    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, UNTUNED, Verdict,
-    catch_up_job, demo_record, import_demo, radar_file_name, read_kept, threshold_rows, tries_of,
+    RecordingPlan, RecordingTools, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick,
+    UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name, read_kept,
+    threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
 use csmango_feature_review::JudgeRequest;
@@ -20,7 +21,7 @@ use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use super::radar::PNG_END;
 use super::{
     CLIPS_FOLDER, MAPS_FOLDER, Recorded, Store, StoreEvent, StoreMessage, StorePlaces,
-    StoreRequest, UserData, sentence,
+    StoreRequest, UserData, WATCH_STARTED, WatchMoment, sentence,
 };
 use crate::engine_doubles::store::opened;
 use crate::engine_doubles::{Scripted, eventful_demo};
@@ -576,6 +577,60 @@ fn no_clip_is_deleted_while_a_recording_runs() {
         "what was freed is said, then how much the clips take now"
     );
     assert!(!clip.exists(), "the clip is still there after its delete");
+}
+
+/// Off Windows the setup would fetch HLAE and FFmpeg for Windows, 1 GB.
+#[cfg(not(windows))]
+#[test]
+fn off_windows_setting_up_recording_says_clips_need_windows_and_downloads_nothing() {
+    let mut started = a_store("setup");
+    started.ask(StoreRequest::SetUpRecorder);
+    let told = started.told();
+    let shown = told.iter().find_map(|event| {
+        let StoreEvent::Recorder(shown) = event else {
+            return None;
+        };
+        Some(shown.tools)
+    });
+    assert_eq!(
+        shown,
+        Some(RecordingTools::NeedsWindows),
+        "Settings says what recording needs here, not that it can be set up"
+    );
+    let sent = started.from_jobs.recv_timeout(SOON);
+    let StoreMessage::RecorderSetUp(done) = sent.expect("the setup ends") else {
+        panic!("the setup's thread sends what it did");
+    };
+    assert_eq!(
+        done,
+        Err(Problem::ClipsNeedWindows),
+        "the setup stops before any download"
+    );
+}
+
+#[test]
+fn a_watch_in_the_game_that_fails_is_said_and_logged() {
+    let mut started = a_store("watch");
+    let moment = WatchMoment {
+        match_id: MatchId([7; 32]),
+        tick: Tick(0),
+        viewer: "a player".to_owned(),
+    };
+    started.ask(StoreRequest::WatchInGame(Box::new(moment)));
+    let ends = Instant::now() + SOON;
+    let said = loop {
+        if let Ok(StoreEvent::ClipsSaid(said)) = started.told.try_recv() {
+            break said;
+        }
+        assert!(Instant::now() < ends, "a watch the PC can't start is said");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_ne!(said, WATCH_STARTED, "no game starts on the test's PC");
+    let log = std::fs::read_to_string(log_file_of(&started.folder.0));
+    assert!(
+        log.expect("the store keeps a log").contains("problem_said"),
+        "the log has what the user was told, as with every problem said"
+    );
 }
 
 /// What a recording of this match hands the store when it ends.

@@ -68,6 +68,8 @@ pub enum Problem {
     DemoInArchive {
         archive: Archive,
     },
+    UpdaterMissing,
+    FileNotOpened,
 }
 
 /// One of the user's files other than the settings, by what the user calls
@@ -104,6 +106,7 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::GameIsOpen | Problem::SteamNotRunning => FailureClass::NotReady,
         Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::DemoFailedChecks | Problem::ClipsNeedWindows => FailureClass::Unsupported,
+        Problem::UpdaterMissing => FailureClass::Unsupported,
         Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
         Problem::InstanceNotLocked | Problem::DemoNotDecoded => FailureClass::Unsupported,
         Problem::NotADemo | Problem::DemoTruncated { .. } => FailureClass::Corrupt,
@@ -122,6 +125,7 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::WorkerOfAnotherBuild | Problem::DownloadNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryFull | Problem::LibraryNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
+        Problem::FileNotOpened => FailureClass::NeedsUser,
         Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,

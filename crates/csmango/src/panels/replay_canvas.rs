@@ -19,6 +19,9 @@ pub(super) const DOT_OUTLINE: f32 = 1.5;
 const DEAD_DOT_SCALE: f32 = 0.6;
 const DEAD_DOT_OPACITY: f32 = 0.4;
 const FACING_MARK_SCALE: f32 = 0.4;
+/// A player on the floor under the one the radar shows is drawn as a ring
+/// in the side's colour, so B site on Nuke doesn't read as a fight on A.
+const LOWER_RING_WIDTH: f32 = 2.5;
 const AREA_OPACITY: f32 = 0.45;
 const BOMB_CORNER: f32 = 2.0;
 const EXPLOSION_SCALE: f32 = 4.0;
@@ -363,18 +366,29 @@ fn paint_dot(
             job.outline,
         );
     }
-    paint_circle(
-        window,
-        circle(origin, dot.center, dot.radius),
-        color,
-        job.outline,
-    );
+    let body = circle(origin, dot.center, dot.radius);
+    if dot.lower {
+        paint_ring(window, body, color);
+    } else {
+        paint_circle(window, body, color, job.outline);
+    }
     let looking_at = ScreenPos {
         x: dot.center.x + dot.facing.x * dot.radius,
         y: dot.center.y + dot.facing.y * dot.radius,
     };
     let mark = circle(origin, looking_at, dot.radius * FACING_MARK_SCALE);
     paint_circle(window, mark, job.outline, color);
+}
+
+fn paint_ring(window: &mut Window, bounds: Bounds<Pixels>, color: Hsla) {
+    window.paint_quad(quad(
+        bounds,
+        bounds.size.width / 2.,
+        transparent_black(),
+        px(LOWER_RING_WIDTH),
+        color,
+        BorderStyle::default(),
+    ));
 }
 
 fn paint_circle(window: &mut Window, bounds: Bounds<Pixels>, color: Hsla, outline: Hsla) {

@@ -225,6 +225,23 @@ pub(crate) const CLIP_MERGE_GAP_TICKS: i32 = 64;
 /// shows 30. A setting; this is what it starts at.
 pub(crate) const CLIP_FRAMES_PER_SECOND: u16 = 120;
 
+/// The fewest frames a second a clip is recorded at: the player reads
+/// clips back at 30, and HLAE can't record at 0.
+pub(crate) const CLIP_LEAST_FRAMES_PER_SECOND: u16 = 30;
+
+/// The most frames a second a clip is recorded at: twice the 120 it starts
+/// at. Each frame costs recording time and disk, so more makes a run last
+/// for hours for nothing an eye sees at a quarter of the speed.
+pub(crate) const CLIP_MOST_FRAMES_PER_SECOND: u16 = 240;
+
+/// Recording by itself waits for the PC to be left alone at least a
+/// minute: at 0 it would start CS2 under someone at the keyboard.
+pub(crate) const CLIP_LEAST_IDLE_MINUTES: u16 = 1;
+
+/// And at most two hours: a PC seldom idles longer while it is on, so more
+/// would never record.
+pub(crate) const CLIP_MOST_IDLE_MINUTES: u16 = 120;
+
 /// The recorder jumps to a second before a clip's first frame and lets
 /// the game play up to it, so that the jump itself is never in the clip.
 pub(crate) const CAPTURE_LEAD_TICKS: i32 = 64;

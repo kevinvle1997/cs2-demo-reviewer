@@ -106,10 +106,23 @@ impl ClipQueue {
     }
 }
 
+/// What recording still needs on this PC before a clip can be made, the
+/// one answer the setup row, the queue and Record clips share.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum RecordingTools {
+    /// HLAE and CS2 run on Windows alone.
+    NeedsWindows,
+    /// HLAE and FFmpeg are not in CsMango's folder.
+    #[default]
+    NotDownloaded,
+    GameNotFound,
+    Ready,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AutoRecordFacts {
     pub on: bool,
-    pub set_up: bool,
+    pub tools: RecordingTools,
     pub me_known: bool,
     /// Matches in the queue that a run may still be tried for.
     pub waiting: usize,
@@ -126,7 +139,9 @@ pub enum AutoRecord {
     Start,
     Nothing,
     Off,
+    NeedsWindows,
     NotSetUp,
+    GameNotFound,
     NeedsMe,
     Recording,
     Paused,
@@ -139,7 +154,18 @@ pub fn auto_record(facts: &AutoRecordFacts) -> AutoRecord {
     let checks = [
         (facts.waiting > 0, AutoRecord::Nothing),
         (facts.on, AutoRecord::Off),
-        (facts.set_up, AutoRecord::NotSetUp),
+        (
+            facts.tools != RecordingTools::NeedsWindows,
+            AutoRecord::NeedsWindows,
+        ),
+        (
+            facts.tools != RecordingTools::NotDownloaded,
+            AutoRecord::NotSetUp,
+        ),
+        (
+            facts.tools != RecordingTools::GameNotFound,
+            AutoRecord::GameNotFound,
+        ),
         (facts.me_known, AutoRecord::NeedsMe),
         (!facts.recording, AutoRecord::Recording),
         (!facts.paused, AutoRecord::Paused),
@@ -156,7 +182,9 @@ pub fn auto_record_line(state: AutoRecord, waiting: usize) -> Option<String> {
     let matches = matches_text(waiting);
     let line = match state {
         AutoRecord::Nothing | AutoRecord::Off | AutoRecord::Start => return None,
+        AutoRecord::NeedsWindows => "Clips need Windows.".to_owned(),
         AutoRecord::NotSetUp => format!("{matches} to record once recording is set up."),
+        AutoRecord::GameNotFound => format!("{matches} to record once CS2 is found."),
         AutoRecord::NeedsMe => {
             format!("{matches} to record once you press This is me.")
         }

@@ -632,6 +632,42 @@ fn clip_lengths_start_at_three_and_two_seconds_and_are_kept_cut_to_the_most() {
 }
 
 #[test]
+fn clip_numbers_changed_by_hand_out_of_bounds_read_as_the_nearest_that_can_be_set() {
+    let by_hand = r#"{"clips": {"before_duel_millis": 4000000000, "after_death_millis": 99999999,
+        "frames_per_second": 0, "idle_minutes": 0}}"#;
+    let read = settings_from_json(by_hand).expect("the file reads");
+    assert_eq!(
+        (read.clips.before_duel_millis, read.clips.after_death_millis),
+        (
+            ClipLength::BeforeFight.most_millis(),
+            ClipLength::AfterDeath.most_millis()
+        ),
+        "lengths past the most are cut to it, as typing them is"
+    );
+    assert_eq!(
+        read.clips.frames_per_second, 30,
+        "no recording is asked of HLAE at 0 frames a second"
+    );
+    assert_eq!(
+        read.clips.idle_minutes, 1,
+        "recording by itself waits for the PC to idle a minute at least"
+    );
+    let too_many = r#"{"clips": {"frames_per_second": 60000, "idle_minutes": 60000}}"#;
+    let read = settings_from_json(too_many).expect("the file reads");
+    assert_eq!(
+        (read.clips.frames_per_second, read.clips.idle_minutes),
+        (240, 120),
+        "too many frames or idle minutes are cut to the most"
+    );
+    let as_set = settings_from_json("{}").expect("an empty file reads");
+    assert_eq!(
+        as_set,
+        Settings::default(),
+        "the numbers CsMango starts with are within bounds"
+    );
+}
+
+#[test]
 fn seconds_typed_read_to_a_tenth_and_anything_else_is_not_a_length() {
     let typed: Vec<Option<u32>> = ["3", " 2.5 ", "1,5", "0", "4.04", "10.96"]
         .into_iter()

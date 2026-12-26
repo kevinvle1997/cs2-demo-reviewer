@@ -1,4 +1,4 @@
-use csmango_engine::{MeFound, Settings, SettingsChange, SteamId};
+use csmango_engine::{MeFound, RecordingTools, Settings, SettingsChange, SteamId};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -377,8 +377,23 @@ fn overview_facts(library: &Library, cx: &App) -> [OverviewFact; 4] {
 }
 
 fn clips_state(recording: &crate::panels::RecordingPanel, cx: &App) -> (String, String) {
-    if !recording.tools_ready() {
-        return ("Not set up".to_owned(), "Set up recording below".to_owned());
+    match recording.tools() {
+        RecordingTools::NeedsWindows => {
+            return (
+                "Needs Windows".to_owned(),
+                "Clips record on Windows".to_owned(),
+            );
+        }
+        RecordingTools::NotDownloaded => {
+            return ("Not set up".to_owned(), "Set up recording below".to_owned());
+        }
+        RecordingTools::GameNotFound => {
+            return (
+                "CS2 not found".to_owned(),
+                "Install CS2 to record".to_owned(),
+            );
+        }
+        RecordingTools::Ready => {}
     }
     let when = match recording.waiting() {
         Some(waiting) => waiting.to_owned(),

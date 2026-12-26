@@ -52,6 +52,8 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "user_file_set_aside",
     "stored_match_being_remade",
     "demo_in_archive",
+    "updater_missing",
+    "file_not_opened",
 ];
 
 #[test]

@@ -224,6 +224,11 @@ pub enum Reason {
     RecorderTimedOut,
     PackedDemoBroken(String),
     UpdaterNotStarted(String),
+    /// No updater script sits beside the program, as in a copy built on
+    /// this PC.
+    UpdaterMissing,
+    /// The program that opens a file or folder didn't start.
+    FileNotOpened(String),
     Unclaimed(String),
 }
 
@@ -347,6 +352,8 @@ impl From<DriverError> for Failed {
             Reason::RecorderTimedOut => Problem::RecordingTimedOut.into(),
             Reason::PackedDemoBroken(text) => Self::said(Problem::PackedDemoBroken, text),
             Reason::UpdaterNotStarted(text) => Self::said(Problem::UpdaterNotStarted, text),
+            Reason::UpdaterMissing => Problem::UpdaterMissing.into(),
+            Reason::FileNotOpened(text) => Self::said(Problem::FileNotOpened, text),
             Reason::Unclaimed(text) => Self::said(Problem::Unexpected, text),
         }
     }

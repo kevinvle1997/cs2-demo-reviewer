@@ -428,6 +428,9 @@ fn part_label(part: &str) -> String {
         "right" => "\u{2192}".to_owned(),
         "up" => "\u{2191}".to_owned(),
         "down" => "\u{2193}".to_owned(),
+        // A bare mark in a key cap is too small to see.
+        "," => "Comma".to_owned(),
+        "." => "Period".to_owned(),
         key => key.to_uppercase(),
     }
 }

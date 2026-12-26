@@ -244,9 +244,10 @@ impl PeeksPanel {
             // A peek that ended in a death is shown by the death's clip:
             // deleting one deletes the other.
             Some(line) if recorded && line.kind == ClipLineKind::Death => {
-                format!("{} clip, shared with your death", line.length)
+                "Recorded clip, shared with your death".to_owned()
             }
-            Some(line) if recorded => format!("{} clip", line.length),
+            // The length planned now may not be the one it was recorded with.
+            Some(_) if recorded => "Recorded clip".to_owned(),
             Some(line) => format!("{}, not recorded", line.length),
             None => "No clip: no fight".to_owned(),
         };

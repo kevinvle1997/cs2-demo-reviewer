@@ -67,7 +67,7 @@ type WithWords = fn(String) -> Reason;
 
 /// Each reason a driver gives, and the problem it is to the user.
 fn reasons_and_problems() -> Vec<(Reason, Problem)> {
-    let with_the_systems_words: [(WithWords, Problem); 10] = [
+    let with_the_systems_words: [(WithWords, Problem); 11] = [
         (Reason::IndexFailed, Problem::IndexFailed),
         (Reason::IndexDamaged, Problem::IndexDamaged),
         (Reason::LibraryFull, Problem::LibraryFull),
@@ -77,6 +77,7 @@ fn reasons_and_problems() -> Vec<(Reason, Problem)> {
         (Reason::WorkerNotStarted, Problem::WorkerNotStarted),
         (Reason::DownloadFailed, Problem::DownloadFailed),
         (Reason::UpdaterNotStarted, Problem::UpdaterNotStarted),
+        (Reason::FileNotOpened, Problem::FileNotOpened),
         (Reason::Unclaimed, Problem::DemoNotDecoded),
     ];
     let mut cases = vec![
@@ -88,6 +89,7 @@ fn reasons_and_problems() -> Vec<(Reason, Problem)> {
         (Reason::DataFolderMissing, Problem::DataFolderMissing),
         (Reason::DiskNotFound, Problem::DiskNotFound),
         (Reason::IndexIsNewer, Problem::IndexIsNewer),
+        (Reason::UpdaterMissing, Problem::UpdaterMissing),
     ];
     for (reason, problem) in with_the_systems_words {
         cases.push((reason("what the system said".to_owned()), problem));

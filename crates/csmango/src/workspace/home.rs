@@ -104,14 +104,16 @@ impl Workspace {
         let top = tile_row()
             .child(self.up_next_tile(library, &board, cx))
             .child(right);
+        // With no match there is nothing newest to list.
+        let recent = (!board.rows.is_empty()).then(|| self.recent_tile(library, &board, cx));
         let bottom = tile_row()
             .child(self.bottom_left(library, &board, watched, cx))
-            .child(self.recent_tile(library, &board, cx));
+            .children(recent);
         let page = style::column()
             .w_full()
             .max_w(px(PAGE_WIDTH))
             .gap_4()
-            .child(head(library, cx))
+            .child(head(library, &board, cx))
             .child(top)
             .child(bottom);
         style::column()
@@ -339,9 +341,10 @@ fn tile_row() -> Div {
     style::row().w_full().gap_4().items_start()
 }
 
-fn head(library: &Library, cx: &App) -> Div {
+fn head(library: &Library, board: &Board<'_>, cx: &App) -> Div {
     let settings = library.user.read(cx).settings();
     let who = match (settings.my_steam_id, &settings.me_name) {
+        (None, _) if board.rows.is_empty() => "Drop a demo to start.".to_owned(),
         (Some(_), Some(name)) => format!("Reviewing as {name}."),
         (Some(_), None) => "Your matches, flags and progress.".to_owned(),
         (None, _) => "Press This is me in Review to see your progress.".to_owned(),
