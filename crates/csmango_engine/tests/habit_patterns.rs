@@ -250,6 +250,36 @@ fn a_focus_shows_its_rate_before_and_since_and_looks_done_when_well_under() {
 }
 
 #[test]
+fn a_focus_splits_matches_by_when_they_were_played_not_imported() {
+    // Both matches are imported after the focus started; only the second
+    // was played after it.
+    let mut rows: Vec<MatchRow> = (1..=2).map(|id| played(id, "de_mirage", 20)).collect();
+    for row in &mut rows {
+        row.added = UnixMillis(5000);
+    }
+    rows[0].played = Some(UnixMillis(500));
+    rows[1].played = Some(UnixMillis(2000));
+    let whiff = Flag::WhiffedDuel;
+    let marks = [mark(1, whiff, ("", 1)), mark(1, whiff, ("", 2))];
+    let judgments = Judgments::default();
+    let progress = focus_progress(
+        &mine(&rows, &marks, &judgments),
+        &focus_on(whiff, None, 1000),
+    )
+    .expect("it watches one");
+    assert_eq!(
+        progress.before.map(|rate| rate.matches),
+        Some(1),
+        "the match played before the focus counts before it, though imported after"
+    );
+    assert_eq!(
+        progress.since.map(|rate| rate.matches),
+        Some(1),
+        "the match played after the focus counts since"
+    );
+}
+
+#[test]
 fn a_focus_on_a_spot_counts_only_its_map_side_and_place() {
     let rows = [
         played(1, "de_mirage", 20),

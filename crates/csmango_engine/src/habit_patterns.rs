@@ -57,7 +57,7 @@ impl MyFlags<'_> {
             .iter()
             .filter(|row| row.line_of(Some(self.me)).is_some())
             .collect();
-        mine.sort_by_key(|row| (row.added, row.match_id));
+        mine.sort_by_key(|row| (row.listed_at(), row.match_id));
         mine
     }
 
@@ -192,8 +192,9 @@ pub fn focus_progress(flags: &MyFlags<'_>, focus: &Focus) -> Option<FocusProgres
     plan.flag?;
     let on_map = |row: &&MatchRow| plan.spot.as_ref().is_none_or(|spot| spot.map == row.map);
     let mine: Vec<&MatchRow> = flags.my_matches().into_iter().filter(on_map).collect();
-    let (before, since): (Vec<&MatchRow>, Vec<&MatchRow>) =
-        mine.into_iter().partition(|row| row.added < focus.started);
+    let (before, since): (Vec<&MatchRow>, Vec<&MatchRow>) = mine
+        .into_iter()
+        .partition(|row| row.listed_at() < focus.started);
     let watched = watched_per_match(flags, plan);
     let before = rate_over(flags, &watched, &newest(&before, BEFORE_MATCHES));
     let each_since = since
