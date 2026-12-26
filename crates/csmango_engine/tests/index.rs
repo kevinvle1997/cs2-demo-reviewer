@@ -34,6 +34,8 @@ fn row(id: u8, digest: &str) -> MatchRow {
         manifest_digest: digest.to_owned(),
         analysis: digest.to_owned(),
         added: UnixMillis(5),
+        played: None,
+        file_name: None,
     }
 }
 
@@ -180,6 +182,25 @@ fn a_match_listed_again_in_an_emptied_index_keeps_the_day_it_arrived() {
         added_in(&MemoryIndex::default(), 9_000),
         Some(UnixMillis(700)),
         "an index that was thrown away loses no day"
+    );
+}
+
+#[test]
+fn a_listed_match_says_when_its_demo_was_played_and_the_file_it_came_from() {
+    let store = store_told(arrived(700));
+    import(&store, "1").expect("the demo is sound");
+    let refresh = refresh_index(UnixMillis(5_000), drivers(&store, &MemoryIndex::default()));
+    let rows = refresh.expect("the library can be read").rows;
+    let row = rows.first().expect("the match is listed");
+    assert_eq!(
+        (row.played, row.file_name.as_deref()),
+        (Some(UnixMillis(600)), Some("match730_003.dem")),
+        "the file's own time and name, from the demo's record"
+    );
+    assert_eq!(
+        row.listed_at(),
+        UnixMillis(600),
+        "listed under the day it was played"
     );
 }
 

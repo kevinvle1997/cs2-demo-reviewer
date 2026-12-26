@@ -4,11 +4,11 @@ use rusqlite::Connection;
 use crate::failure::{damaged, failed};
 
 /// Raised with every change to the tables below. An index file of one of
-/// the two versions before is brought up in place, since the jobs, the
+/// the three versions before is brought up in place, since the jobs, the
 /// files taken from watched folders and the day each match was added are
 /// kept nowhere else. An older one is emptied and filled again from the
 /// library. One a newer build wrote is not opened at all.
-const INDEX_VERSION: i64 = 6;
+const INDEX_VERSION: i64 = 7;
 
 const TABLES: &str = "
     CREATE TABLE matches (
@@ -22,7 +22,9 @@ const TABLES: &str = "
         kills INTEGER NOT NULL,
         manifest_digest TEXT NOT NULL,
         added_ms INTEGER NOT NULL,
-        analysis TEXT NOT NULL
+        analysis TEXT NOT NULL,
+        played_ms INTEGER,
+        file_name TEXT
     ) STRICT;
     CREATE TABLE jobs (
         id INTEGER PRIMARY KEY,
@@ -91,6 +93,13 @@ const MATCH_STATS: &str = "
 /// the marks start empty.
 const FROM_VERSION_4: &str = "
     DROP TABLE flag_marks;
+";
+
+/// Version 7 added when each match was played and the name of its file,
+/// which the demo's record beside it in the library holds.
+const MATCH_SOURCE: &str = "
+    ALTER TABLE matches ADD COLUMN played_ms INTEGER;
+    ALTER TABLE matches ADD COLUMN file_name TEXT;
 ";
 
 /// Lists every match as never indexed: the engine then reads each from
@@ -166,9 +175,11 @@ fn bring_tables_up_to_date(connection: &Connection) -> rusqlite::Result<()> {
             FROM_VERSION_4,
             FLAG_MARKS,
             MATCH_STATS,
+            MATCH_SOURCE,
             INDEX_EVERY_MATCH_AGAIN,
         ],
-        5 => &[MATCH_STATS, INDEX_EVERY_MATCH_AGAIN],
+        5 => &[MATCH_STATS, MATCH_SOURCE, INDEX_EVERY_MATCH_AGAIN],
+        6 => &[MATCH_SOURCE, INDEX_EVERY_MATCH_AGAIN],
         _ => &[DROP_TABLES, TABLES, FLAG_MARKS, MATCH_STATS],
     };
     for step in steps {

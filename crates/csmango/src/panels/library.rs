@@ -303,7 +303,7 @@ impl LibraryPanel {
                     .child(style::subtitle(map_title(&row.map), cx))
                     .child(result),
             )
-            .child(style::note(format!("{} · {left}", added_on(row)), cx));
+            .child(style::note(format!("{} · {left}", played_on(row)), cx));
         let card = style::surface(cx).w_full().p_4().flex().flex_row();
         Some(
             card.items_center()
@@ -408,10 +408,7 @@ impl LibraryPanel {
             .flex_1()
             .min_w_0()
             .child(style::fact_name(map_title(&row.map), cx))
-            .child(
-                style::note(format!("{} · {}", added_on(row), row.map), cx)
-                    .text_size(style::CAPTION),
-            );
+            .child(style::note(match_note(row), cx).text_size(style::CAPTION));
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
             .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
@@ -763,9 +760,23 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     tile(head, "Won – lost".to_owned(), cx)
 }
 
-/// The day the match was added, on the user's own calendar.
-pub(crate) fn added_on(row: &MatchRow) -> String {
-    short_day(row.added, utc_offset_at(row.added))
+/// The day the match was played, or added when that is not known, on the
+/// user's own calendar.
+pub(crate) fn played_on(row: &MatchRow) -> String {
+    let at = row.listed_at();
+    short_day(at, utc_offset_at(at))
+}
+
+/// What tells one match from another in the list: its day, said as the
+/// day it was added when the demo's file time is not known, and the name
+/// of the file it came from.
+fn match_note(row: &MatchRow) -> String {
+    let day = match row.played {
+        Some(_) => played_on(row),
+        None => format!("Added {}", played_on(row)),
+    };
+    let from = row.file_name.as_deref().unwrap_or(&row.map);
+    format!("{day} · {from}")
 }
 
 fn cell(width: f32) -> Div {
@@ -912,9 +923,12 @@ pub(super) fn stage_name(stage: ImportStage) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use csmango_engine::{JobId, JobOrigin, JobRow, JobState, Problem, RetryWhen};
+    use csmango_engine::{
+        GameBuild, JobId, JobOrigin, JobRow, JobState, MatchId, MatchRow, Problem, RetryWhen,
+        Score, UnixMillis,
+    };
 
-    use super::ImportCounts;
+    use super::{ImportCounts, match_note};
 
     fn job(state: JobState) -> JobRow {
         JobRow {
@@ -951,6 +965,42 @@ mod tests {
             ImportCounts::of(&mixed).text(),
             "Importing 1 demo. 1 demo waits for an update. 1 demo failed.",
             "each kind of open import is counted apart"
+        );
+    }
+
+    fn a_row(played: Option<UnixMillis>, file_name: Option<&str>) -> MatchRow {
+        MatchRow {
+            match_id: MatchId([1; 32]),
+            map: "de_mirage".to_owned(),
+            game_build: GameBuild(1),
+            rounds: 24,
+            score: Score::default(),
+            players: 10,
+            kills: 0,
+            lines: Vec::new(),
+            manifest_digest: String::new(),
+            analysis: String::new(),
+            added: UnixMillis(1_796_904_000_000),
+            played,
+            file_name: file_name.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_match_row_says_when_it_was_played_and_the_file_it_came_from() {
+        let played = a_row(
+            Some(UnixMillis(1_781_524_800_000)),
+            Some("faceit-de_mirage.dem"),
+        );
+        assert_eq!(
+            match_note(&played),
+            "Jun 15 · faceit-de_mirage.dem",
+            "the day played, not the day added, and where the demo came from"
+        );
+        assert_eq!(
+            match_note(&a_row(None, None)),
+            "Added Dec 10 · de_mirage",
+            "a demo with no file time says its day is the day it was added"
         );
     }
 }

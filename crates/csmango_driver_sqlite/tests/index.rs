@@ -57,6 +57,8 @@ fn row(id: u8, added: u64) -> MatchRow {
         manifest_digest: format!("digest {id}"),
         analysis: format!("analysis {id}"),
         added: UnixMillis(added),
+        played: None,
+        file_name: None,
     }
 }
 
@@ -319,7 +321,7 @@ fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
     drop(index);
     let newer = rusqlite::Connection::open(&file).expect("the file opens");
     newer
-        .execute_batch("PRAGMA user_version = 7;")
+        .execute_batch("PRAGMA user_version = 8;")
         .expect("made an index of the next version");
     drop(newer);
     let Err(error) = open_index(&file) else {
@@ -332,13 +334,23 @@ fn an_index_a_newer_build_wrote_is_not_opened_and_keeps_what_it_holds() {
     );
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM jobs"),
-        (7, 1),
+        (8, 1),
         "the file keeps its version and its job"
     );
 }
 
-/// What version 5 lacked: the measures. Its other tables are today's.
+/// What version 6 lacked: when a match was played and its file's name.
+const TABLES_OF_VERSION_6: &str = "
+    ALTER TABLE matches DROP COLUMN played_ms;
+    ALTER TABLE matches DROP COLUMN file_name;
+    PRAGMA user_version = 6;
+";
+
+/// What version 5 lacked: the measures, and what version 6 lacked. Its
+/// other tables are today's.
 const TABLES_OF_VERSION_5: &str = "
+    ALTER TABLE matches DROP COLUMN played_ms;
+    ALTER TABLE matches DROP COLUMN file_name;
     DROP TABLE match_stats;
     DROP TABLE match_rules;
     PRAGMA user_version = 5;
@@ -347,6 +359,8 @@ const TABLES_OF_VERSION_5: &str = "
 /// What version 4 kept of a mark: no tick. It had no measures either, and
 /// its other tables are today's.
 const MARKS_OF_VERSION_4: &str = "
+    ALTER TABLE matches DROP COLUMN played_ms;
+    ALTER TABLE matches DROP COLUMN file_name;
     DROP TABLE match_stats;
     DROP TABLE match_rules;
     DROP TABLE flag_marks;
@@ -428,7 +442,7 @@ fn an_index_of_the_version_before_keeps_what_only_it_holds_and_has_every_match_i
         .expect("and the tables of the version after take the match's measures");
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM matches"),
-        (6, 1),
+        (7, 1),
         "the file is of today's version"
     );
 }
@@ -535,7 +549,7 @@ fn a_matchs_measures_and_what_its_rules_were_made_with_go_with_the_match() {
     );
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM match_rules"),
-        (6, 1),
+        (7, 1),
         "and one match's rules"
     );
 }
@@ -592,7 +606,52 @@ fn an_index_of_version_5_keeps_all_it_holds_and_has_every_match_indexed_again_fo
         .expect("the new tables take the match's measures");
     assert_eq!(
         version_and_count(&file, "SELECT count(*) FROM match_stats"),
-        (6, 2),
+        (7, 2),
         "the file is of today's version"
+    );
+}
+
+#[test]
+fn an_index_of_version_6_keeps_all_it_holds_and_has_every_match_indexed_again_for_its_source() {
+    let file = index_file("version_6");
+    let index = open(&file);
+    index.put_match(&row(1, 100)).expect("the row is written");
+    index.put_job(&waiting_job()).expect("written");
+    drop(index);
+    let old = rusqlite::Connection::open(&file).expect("the file opens");
+    old.execute_batch(TABLES_OF_VERSION_6)
+        .expect("made an index as version 6 left it");
+    drop(old);
+    let index = open(&file);
+    let to_index_again = MatchRow {
+        manifest_digest: String::new(),
+        ..row(1, 100)
+    };
+    assert_eq!(
+        index.matches(),
+        Ok(vec![to_index_again]),
+        "the match keeps the day it was added, and is indexed again for when it was played"
+    );
+    assert_eq!(index.jobs(), Ok(vec![waiting_job()]), "the job still waits");
+    let (version, _) = version_and_count(&file, "SELECT count(*) FROM matches");
+    assert_eq!(version, 7, "the file is of today's version");
+}
+
+#[test]
+fn a_match_is_listed_by_when_it_was_played_and_keeps_its_file_name() {
+    let index = open(&index_file("played"));
+    let played_long_ago = MatchRow {
+        played: Some(UnixMillis(50)),
+        file_name: Some("faceit-de_mirage.dem".to_owned()),
+        ..row(1, 400)
+    };
+    index
+        .put_match(&played_long_ago)
+        .expect("the row is written");
+    index.put_match(&row(2, 300)).expect("the row is written");
+    assert_eq!(
+        index.matches(),
+        Ok(vec![row(2, 300), played_long_ago]),
+        "a demo of an old match added last is listed under the day it was played"
     );
 }

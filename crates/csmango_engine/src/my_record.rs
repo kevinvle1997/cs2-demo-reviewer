@@ -115,7 +115,7 @@ pub struct UpNext {
 pub fn up_next(rows: &[MatchRow], me: Option<SteamId>, judged: &JudgedCounts) -> Option<UpNext> {
     let newest_first = {
         let mut places: Vec<usize> = (0..rows.len()).collect();
-        places.sort_by_key(|place| std::cmp::Reverse(rows[*place].added));
+        places.sort_by_key(|place| std::cmp::Reverse(rows[*place].listed_at()));
         places
     };
     let mine = |place: &usize| {

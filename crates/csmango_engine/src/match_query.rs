@@ -92,7 +92,7 @@ pub fn matches_shown(matches: &[MatchRow], query: &MatchQuery, me: Option<SteamI
     shown.sort_by(|a, b| {
         let (a, b) = (&matches[*a], &matches[*b]);
         let by_column = sorting.compare(a, b);
-        by_column.then_with(|| b.added.cmp(&a.added))
+        by_column.then_with(|| b.listed_at().cmp(&a.listed_at()))
     });
     shown
 }
@@ -151,7 +151,7 @@ fn key(row: &MatchRow, column: MatchColumn, me: Option<SteamId>) -> Option<f64> 
     let of_line = |value: fn(&MatchRow, &PlayerLine) -> f64| line.map(|line| value(row, line));
     match column {
         // Milliseconds since 1970 fit an f64 exactly for the next 280,000 years.
-        MatchColumn::Added | MatchColumn::Map => Some(row.added.0 as f64),
+        MatchColumn::Added | MatchColumn::Map => Some(row.listed_at().0 as f64),
         MatchColumn::Result => of_line(|row, line| margin(row, line.team)),
         MatchColumn::KillsDeaths => {
             of_line(|_, line| f64::from(line.kills) - f64::from(line.deaths))

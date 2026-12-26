@@ -32,6 +32,8 @@ fn played(id: u8, game: Game) -> MatchRow {
         manifest_digest: String::new(),
         analysis: String::new(),
         added: UnixMillis(u64::from(id)),
+        played: None,
+        file_name: None,
     }
 }
 

@@ -15,7 +15,7 @@ use gpui_kit::{
 use super::{Library, Screen, Workspace};
 use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
 use crate::panels::focus::{habit_line, progress_words};
-use crate::panels::library::{added_on, result, reviewed};
+use crate::panels::library::{played_on, result, reviewed};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -377,7 +377,7 @@ fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
         .items_center()
         .child(result)
         .child(
-            style::note(added_on(row), cx)
+            style::note(played_on(row), cx)
                 .text_size(style::CAPTION)
                 .flex_1(),
         )
@@ -433,7 +433,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
                 div()
                     .text_size(style::CAPTION)
                     .text_color(style::stage_quiet_color())
-                    .child(added_on(row)),
+                    .child(played_on(row)),
             ),
         )
         .child(
@@ -443,7 +443,7 @@ fn stage_corner(row: &MatchRow, cx: &App) -> Div {
 }
 
 fn up_next_words(next: UpNext, row: &MatchRow) -> String {
-    let day = added_on(row);
+    let day = played_on(row);
     match next.flags_left {
         Some(1) => format!("{day} · 1 flag"),
         Some(left) => format!("{day} · {left} flags"),

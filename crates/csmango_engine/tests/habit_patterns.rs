@@ -27,6 +27,8 @@ fn played(id: u8, map: &str, rounds: u16) -> MatchRow {
         manifest_digest: String::new(),
         analysis: String::new(),
         added: UnixMillis(u64::from(id) * 100),
+        played: None,
+        file_name: None,
     }
 }
 

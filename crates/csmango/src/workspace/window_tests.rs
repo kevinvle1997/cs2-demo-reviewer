@@ -150,6 +150,8 @@ fn eight_matches() -> StoreEvent {
         manifest_digest: "a".to_owned(),
         analysis: "a".to_owned(),
         added: UnixMillis(u64::from(id)),
+        played: None,
+        file_name: None,
     };
     StoreEvent::Matches {
         matches: (10..18).map(row).collect(),
