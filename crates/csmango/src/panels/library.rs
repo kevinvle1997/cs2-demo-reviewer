@@ -28,11 +28,14 @@ const SENTENCES_SHOWN: usize = 3;
 const PAGE_WIDTH: f32 = 1040.0;
 /// The table's columns after the map, which takes what is left. Room for
 /// "13 : 16" and for the longest numbers, so the columns line up.
-const RESULT_COLUMN_WIDTH: f32 = 130.0;
-const KD_COLUMN_WIDTH: f32 = 90.0;
+const RESULT_COLUMN_WIDTH: f32 = 100.0;
+const KD_COLUMN_WIDTH: f32 = 80.0;
 const ADR_COLUMN_WIDTH: f32 = 70.0;
 const FLAGS_COLUMN_WIDTH: f32 = 60.0;
-const REVIEWED_COLUMN_WIDTH: f32 = 130.0;
+const REVIEWED_COLUMN_WIDTH: f32 = 110.0;
+/// Room for "Mirage" on one line in the smallest window; a longer name or
+/// date is cut short there rather than wrapped a letter to a line.
+const MAP_COLUMN_LEAST_WIDTH: f32 = 90.0;
 const PROGRESS_BAR_WIDTH: f32 = 56.0;
 const END_CHIP_SIZE: f32 = 20.0;
 const ENDS_SHOWN: usize = 10;
@@ -381,11 +384,12 @@ impl LibraryPanel {
         };
         let name = style::column()
             .flex_1()
-            .min_w_0()
-            .child(style::fact_name(map_title(&row.map), cx))
+            .min_w(px(MAP_COLUMN_LEAST_WIDTH))
+            .child(style::fact_name(map_title(&row.map), cx).truncate())
             .child(
                 style::note(format!("{} · {}", added_on(row), row.map), cx)
-                    .text_size(style::CAPTION),
+                    .text_size(style::CAPTION)
+                    .truncate(),
             );
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
@@ -424,19 +428,23 @@ impl LibraryPanel {
     }
 
     fn table_head(&self, cx: &Context<Self>) -> Div {
-        let head =
-            |column: SortColumn, width: f32| div().w(px(width)).child(self.sort_head(column, cx));
+        let head = |column: SortColumn, width: f32| cell(width).child(self.sort_head(column, cx));
         style::row()
             .w_full()
             .px_4()
             .py_2()
-            .gap_4()
+            .gap_3()
             .items_center()
             .border_b_1()
             .border_color(style::line_color(cx))
             .bg(style::background_color(cx))
             .child(div().w(px(THUMB_SIZE)).flex_none())
-            .child(div().flex_1().child(self.sort_head(SORT_MAP, cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w(px(MAP_COLUMN_LEAST_WIDTH))
+                    .child(self.sort_head(SORT_MAP, cx)),
+            )
             .child(head(SORT_RESULT, RESULT_COLUMN_WIDTH))
             .child(head(SORT_KD, KD_COLUMN_WIDTH))
             .child(head(SORT_ADR, ADR_COLUMN_WIDTH))
@@ -816,7 +824,7 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .w_full()
         .px_4()
         .py_2p5()
-        .gap_4()
+        .gap_3()
         .items_center()
         .text_color(style::text_color(cx))
 }

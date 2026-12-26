@@ -542,7 +542,9 @@ impl ReplayPanel {
     fn round_strip(&self, replay: &Replay, cx: &Context<Self>) -> Div {
         let rounds = &replay.open().rounds;
         let now = replay.playback().round;
-        let strip = style::row().w_full().gap(px(ROUND_GAP));
+        // In a narrow replay the rounds go on in a second line rather than
+        // past its edge.
+        let strip = style::row().w_full().flex_wrap().gap(px(ROUND_GAP));
         rounds
             .iter()
             .enumerate()

@@ -21,6 +21,9 @@ use crate::style::{self, Ic};
 const SIDE_COLUMN_WIDTH: Pixels = px(372.);
 const TOP_BAR_HEIGHT: Pixels = px(52.);
 const AIM_DRAWER_HEIGHT: Pixels = px(232.);
+/// The replay keeps a radar about 170 high under the fight drawer in the
+/// smallest window; the drawer gives way first.
+const STAGE_LEAST_HEIGHT: Pixels = px(360.);
 const CHECK_SIDE_WIDTH: Pixels = px(440.);
 const TABLE_WIDTH: Pixels = px(1040.);
 const PALETTE_WIDTH: Pixels = px(560.);
@@ -90,14 +93,14 @@ impl Workspace {
         };
         let stage = div()
             .flex_1()
-            .min_h_0()
+            .min_h(STAGE_LEAST_HEIGHT)
             .w_full()
             .child(library.replay.clone());
         let aim = library.shows_a_fight(cx).then(|| {
             style::surface(cx)
                 .w_full()
                 .h(AIM_DRAWER_HEIGHT)
-                .flex_none()
+                .flex_shrink(1.)
                 .overflow_hidden()
                 .child(library.aim.clone())
         });
