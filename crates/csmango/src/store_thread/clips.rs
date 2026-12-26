@@ -179,6 +179,7 @@ impl Store {
         };
         let places = recorder_places(&settings, &self.data_folder);
         let library_folder = self.library_folder.clone();
+        let data_folder = self.data_folder.clone();
         let request = WatchInGame {
             match_id: moment.match_id,
             work_folder: self.data_folder.join(RECORDING_FOLDER),
@@ -186,7 +187,9 @@ impl Store {
             viewer: moment.viewer.clone(),
         };
         let told = self.told.clone();
-        thread::spawn(move || watch_and_report(&request, places, &library_folder, &told));
+        thread::spawn(move || {
+            watch_and_report(&request, places, &library_folder, &data_folder, &told);
+        });
     }
 }
 
@@ -285,7 +288,8 @@ fn kept_clips(folder: &Path) -> Vec<KeptClip> {
 fn watch_and_report(
     request: &WatchInGame,
     places: RecorderPlaces,
-    library_folder: &std::path::Path,
+    library_folder: &Path,
+    data_folder: &Path,
     told: &UnboundedSender<StoreEvent>,
 ) {
     let watched = open_library(library_folder)
@@ -300,7 +304,15 @@ fn watch_and_report(
         });
     let said = match watched {
         Ok(_) => WATCH_STARTED.to_owned(),
-        Err(problem) => sentence(&problem),
+        Err(problem) => {
+            append_log(
+                data_folder,
+                &LogEvent::ProblemSaid {
+                    problem: problem.clone(),
+                },
+            );
+            sentence(&problem)
+        }
     };
     let _ = told.unbounded_send(StoreEvent::ClipsSaid(said));
 }
