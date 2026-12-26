@@ -1,6 +1,7 @@
-use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title};
+use csmango_engine::{FlagTopic, ListStep, MatchId, PlaybackCommand, map_title, place_after};
 use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 
+use super::home::LISTED_MATCHES;
 use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
 use crate::keys::{
     AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, Scope, context, scope_context,
@@ -237,7 +238,10 @@ impl Workspace {
             .ask(StoreRequest::OpenMatch(match_id));
     }
 
-    fn step_row(&self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
+    fn step_row(&mut self, step: ListStep, window: &mut Window, cx: &mut Context<Self>) {
+        if self.screen == Screen::Home {
+            return self.step_home_row(step, cx);
+        }
         let library = self.shown_library();
         if self.screen == Screen::Deaths && library.replay.read(cx).full_clip_player(cx).is_some() {
             library
@@ -261,10 +265,22 @@ impl Workspace {
         }
     }
 
+    fn step_home_row(&mut self, step: ListStep, cx: &mut Context<Self>) {
+        let listed = self.shown_library().list.read(cx).matches().len();
+        self.home_row = place_after(self.home_row, step, listed.min(LISTED_MATCHES));
+        cx.notify();
+    }
+
     fn open_row(&self, cx: &mut Context<Self>) {
         let library = self.shown_library();
+        let home_row = self
+            .home_row
+            .and_then(|place| library.list.read(cx).matches().get(place));
         match self.screen {
-            Screen::Home => library.list.read(cx).open_up_next(cx),
+            Screen::Home => match home_row {
+                Some(row) => self.open_match(row.match_id),
+                None => library.list.read(cx).open_up_next(cx),
+            },
             Screen::Matches => library.list.read(cx).open_highlighted(),
             Screen::Review => library.review.update(cx, ReviewPanel::replay_selected),
             Screen::Deaths => library.clips.update(cx, ClipsPanel::replay_selected),

@@ -21,7 +21,7 @@ use crate::style::{self, Ic};
 
 const PAGE_WIDTH: f32 = 1240.0;
 const RECENT_MATCHES: usize = 20;
-const LISTED_MATCHES: usize = 5;
+pub(super) const LISTED_MATCHES: usize = 5;
 const KINDS_SHOWN: usize = 6;
 const HABITS_SHOWN: usize = 3;
 const STAGE_HEIGHT: f32 = 300.0;
@@ -282,7 +282,13 @@ impl Workspace {
             .map(|(place, row)| {
                 let store = library.store.clone();
                 let match_id = row.match_id;
-                recent_row(place, row, cx)
+                let row_line = recent_row(place, row, cx);
+                let row_line = if self.home_row == Some(place) {
+                    row_line.bg(style::tint_color(cx))
+                } else {
+                    row_line
+                };
+                row_line
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .child(how_it_went(row, board, cx))
             });

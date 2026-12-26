@@ -128,6 +128,8 @@ pub(crate) struct Workspace {
     screen: Screen,
     settings: settings::SettingsPage,
     sidebar_collapsed: bool,
+    /// The row of Home's newest matches that J and K have reached.
+    home_row: Option<usize>,
     focus: FocusHandle,
     overlay: Option<Overlay>,
     /// Made at the first draw, when the workspace can hand out itself.
@@ -185,6 +187,7 @@ impl Workspace {
             screen: Screen::Home,
             settings: settings::SettingsPage::new(),
             sidebar_collapsed: false,
+            home_row: None,
             focus: keep_the_focus(window, cx),
             overlay: None,
             sidebar_view: None,
@@ -291,6 +294,7 @@ impl Workspace {
             library.store.ask(StoreRequest::MeasureClips);
         }
         self.screen = screen;
+        self.home_row = None;
         perf_watch::note_screen(screen.row().log_name, cx);
         cx.notify();
     }

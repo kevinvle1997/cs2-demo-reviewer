@@ -299,6 +299,41 @@ fn esc_leaves_a_text_box_and_the_screen_keys_work_again(cx: &mut TestAppContext)
 }
 
 #[gpui_kit::test]
+fn j_and_k_step_through_homes_newest_matches_and_enter_opens_the_one_reached(
+    cx: &mut TestAppContext,
+) {
+    let app = open_the_window(cx);
+    app.tell(eight_matches(), cx);
+    assert!(app.screen(cx) == Screen::Home, "the app opens on Home");
+    for key in ["j", "down", "j", "k"] {
+        app.press(key, cx);
+    }
+    let _asked_so_far = app.store.asked();
+    app.press("enter", cx);
+    let second = cx.update(|cx| {
+        let workspace = app.workspace.read(cx);
+        let library = workspace.library().expect("the window shows the library");
+        library.list.read(cx).matches()[1].match_id
+    });
+    let opened: Vec<MatchId> = app
+        .store
+        .asked()
+        .into_iter()
+        .filter_map(|ask| {
+            let StoreRequest::OpenMatch(match_id) = ask else {
+                return None;
+            };
+            Some(match_id)
+        })
+        .collect();
+    assert_eq!(
+        opened,
+        [second],
+        "three rows down and one up, Enter opens the second newest match"
+    );
+}
+
+#[gpui_kit::test]
 fn a_second_match_replaces_the_first_in_the_cached_flag_list(cx: &mut TestAppContext) {
     let app = open_the_window(cx);
     // Seven flags: the list shows five and offers the rest.
