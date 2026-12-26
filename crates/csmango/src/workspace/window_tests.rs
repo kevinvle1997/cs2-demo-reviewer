@@ -18,7 +18,8 @@ use crate::Launch;
 use crate::engine_doubles::store::{MemoryStore, drivers_of, import, match_id};
 use crate::machine_reading::MachineReading;
 use crate::store_thread::{
-    OpenedMatch, RetunedFindings, StoreDouble, StoreEvent, StoreRequest, UserData, store_double,
+    ActivityShown, OpenedMatch, RetunedFindings, StoreDouble, StoreEvent, StoreRequest, UserData,
+    store_double,
 };
 
 struct Opened {
@@ -552,5 +553,42 @@ fn seconds_typed_into_a_clip_length_are_kept_and_too_many_are_cut_to_the_most(
         app.in_window(cx, text_in_box(2)).as_deref(),
         Some("10"),
         "once left, the box says what is kept"
+    );
+}
+
+fn folders_counted(app: &Opened, cx: &mut TestAppContext) -> usize {
+    cx.update(|cx| {
+        let library = app
+            .workspace
+            .read(cx)
+            .library()
+            .expect("the library is open");
+        library.folders.read(cx).watched_count(cx)
+    })
+}
+
+#[gpui_kit::test]
+fn settings_counts_the_folders_activity_watches(cx: &mut TestAppContext) {
+    let app = open_the_window(cx);
+    app.tell(StoreEvent::Settings(Settings::default()), cx);
+    let no_game = ActivityShown {
+        game_replays: None,
+        ..ActivityShown::default()
+    };
+    app.tell(StoreEvent::Activity(Box::new(no_game)), cx);
+    assert_eq!(
+        folders_counted(&app, cx),
+        0,
+        "the CS2 switch is on, but with no CS2 found no folder is watched"
+    );
+    let found = ActivityShown {
+        game_replays: Some("replays".into()),
+        ..ActivityShown::default()
+    };
+    app.tell(StoreEvent::Activity(Box::new(found)), cx);
+    assert_eq!(
+        folders_counted(&app, cx),
+        1,
+        "CS2's replays folder is watched once CS2 is found"
     );
 }
