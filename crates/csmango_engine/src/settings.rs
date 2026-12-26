@@ -27,7 +27,11 @@ pub struct Settings {
 /// change would save the defaults over the user's Steam ID, thresholds and
 /// watched folders.
 pub fn settings_from_json(json: &str) -> Result<Settings, Problem> {
-    serde_json::from_str(json).map_err(|_| Problem::SettingsNotKept)
+    let settings: Settings = serde_json::from_str(json).map_err(|_| Problem::SettingsNotKept)?;
+    Ok(Settings {
+        clips: settings.clips.within_bounds(),
+        ..settings
+    })
 }
 
 pub fn read_settings(file: &dyn SettingsDriver) -> Result<Settings, Problem> {
