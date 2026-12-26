@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 use crate::finding::{Flag, is_retired};
+use crate::kept::Kept;
 use crate::log::UnixMillis;
+use crate::problem::UserFile;
 use crate::types::Side;
 
 /// Where a focus is about, when it is about one habit at one spot rather
@@ -90,6 +92,10 @@ pub struct Focus {
 pub struct Habits {
     #[serde(default)]
     pub focuses: Vec<Focus>,
+}
+
+impl Kept for Habits {
+    const FILE: UserFile = UserFile::Habits;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -2,7 +2,7 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use csmango_engine::{ListStep, place_after};
+use csmango_engine::{ListStep, RecordingTools, place_after};
 use csmango_feature_clips::{ClipLine, ClipLineKind, ClipsToDelete, clip_lines, plan_request};
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::button::Button;
@@ -366,15 +366,15 @@ impl ClipsPanel {
         if self.recorder.setting_up {
             return style::note("Downloading tools", cx).into_any_element();
         }
-        if !self.recorder.set_up {
-            return style::small_button_with_icon(
-                style::ButtonKind::Main,
-                "set-up-recording",
-                Ic::Video,
-                "Set up recording",
-            )
-            .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
-            .into_any_element();
+        match self.recorder.tools {
+            RecordingTools::NeedsWindows => {
+                return style::note("Clips need Windows", cx).into_any_element();
+            }
+            RecordingTools::NotDownloaded => return self.set_up_button(cx),
+            RecordingTools::GameNotFound => {
+                return style::note("CS2 not found", cx).into_any_element();
+            }
+            RecordingTools::Ready => {}
         }
         style::small_button_with_icon(
             style::ButtonKind::Quiet,
@@ -383,6 +383,17 @@ impl ClipsPanel {
             "Record clips",
         )
         .on_click(cx.listener(|panel, _, _, cx| panel.record(cx)))
+        .into_any_element()
+    }
+
+    fn set_up_button(&self, cx: &Context<Self>) -> gpui_kit::AnyElement {
+        style::small_button_with_icon(
+            style::ButtonKind::Main,
+            "set-up-recording",
+            Ic::Video,
+            "Set up recording",
+        )
+        .on_click(cx.listener(|panel, _, _, cx| panel.set_up_recording(cx)))
         .into_any_element()
     }
 
@@ -413,7 +424,8 @@ impl ClipsPanel {
     /// Whether Record clips would start a run now.
     pub(crate) fn can_record(&self) -> bool {
         let busy = self.shown.as_ref().is_some_and(|shown| shown.recording);
-        self.recorder.set_up && !self.recorder.setting_up && !busy
+        let ready = self.recorder.tools == RecordingTools::Ready;
+        ready && !self.recorder.setting_up && !busy
     }
 
     /// Opens CS2 on the demo at a tick, from the subject's eyes.
@@ -536,8 +548,10 @@ impl ClipsPanel {
     }
 
     fn open_row(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {
+        // A recorded clip keeps the length it was recorded with, which the
+        // plan made with today's settings may not be.
         let clip = if is_recorded(line.own, shown) {
-            format!("{} clip", line.length)
+            "Recorded clip".to_owned()
         } else {
             format!("{}, not recorded", line.length)
         };

@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use csmango_engine::{
     AutoRecord, AutoRecordFacts, ClipOutcome, ClipQueue, JobState, MatchId, Need, PcNow, Problem,
-    RunConditions, auto_record, auto_record_line, pauses_the_queue, recorded_nothing,
+    RecordingTools, RunConditions, auto_record, auto_record_line, pauses_the_queue,
+    recorded_nothing,
 };
 use serde::Deserialize;
 
@@ -12,7 +13,7 @@ const MINUTE_MS: u64 = 60_000;
 fn ready() -> AutoRecordFacts {
     AutoRecordFacts {
         on: true,
-        set_up: true,
+        tools: RecordingTools::Ready,
         me_known: true,
         waiting: 1,
         recording: false,
@@ -49,10 +50,21 @@ type Change = fn(&mut AutoRecordFacts);
 
 #[test]
 fn each_missing_fact_holds_the_run_back() {
-    let cases: [(Change, AutoRecord); 6] = [
+    let cases: [(Change, AutoRecord); 8] = [
         (|facts| facts.waiting = 0, AutoRecord::Nothing),
         (|facts| facts.on = false, AutoRecord::Off),
-        (|facts| facts.set_up = false, AutoRecord::NotSetUp),
+        (
+            |facts| facts.tools = RecordingTools::NeedsWindows,
+            AutoRecord::NeedsWindows,
+        ),
+        (
+            |facts| facts.tools = RecordingTools::NotDownloaded,
+            AutoRecord::NotSetUp,
+        ),
+        (
+            |facts| facts.tools = RecordingTools::GameNotFound,
+            AutoRecord::GameNotFound,
+        ),
         (|facts| facts.me_known = false, AutoRecord::NeedsMe),
         (|facts| facts.recording = true, AutoRecord::Recording),
         (|facts| facts.paused = true, AutoRecord::Paused),
@@ -126,6 +138,11 @@ fn the_line_says_what_the_queue_waits_for() {
         needs(Need::NothingFullScreen).as_deref(),
         Some("2 matches to record once nothing fills the screen."),
         "the queue waits for the film or the other game to end"
+    );
+    assert_eq!(
+        line(AutoRecord::GameNotFound, 1).as_deref(),
+        Some("1 match to record once CS2 is found."),
+        "with the tools there, what is missing is the game, not the setup"
     );
     assert_eq!(
         line(AutoRecord::Paused, 2).as_deref(),

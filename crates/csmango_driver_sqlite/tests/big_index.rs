@@ -43,6 +43,8 @@ fn generated_row(number: u32) -> MatchRow {
         }
         .to_owned(),
         added: UnixMillis(1_700_000_000_000 + u64::from(number) * 60_000),
+        played: None,
+        file_name: None,
     }
 }
 

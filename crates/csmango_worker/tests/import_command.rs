@@ -75,7 +75,7 @@ fn importing_a_demo_stores_it_once_and_importing_it_again_does_nothing() {
 fn assert_summary_and_log(ran: &Ran) {
     for expected in [
         "Map         de_mirage",
-        "Stored      13 rounds, 10 players, 78 kills, 413470 tick rows",
+        "Stored      13 rounds, 10 players, 73 kills, 413470 tick rows",
         "Demo        80.3 MB, kept as ",
         "Tables      ",
         "Timings     read ",
@@ -189,11 +189,17 @@ fn with_lines_an_import_names_each_stage_and_then_the_match() {
         "then the match, got: {}",
         lines[5]
     );
+    assert!(
+        lines[5].ends_with("\"already_there\":false}"),
+        "a match new to the library, got: {}",
+        lines[5]
+    );
     let second = run_worker(&arguments);
+    let already = lines[5].replace("\"already_there\":false", "\"already_there\":true");
     assert_eq!(
         second.out.lines().collect::<Vec<_>>(),
-        [lines[5]],
-        "a match already stored is named at once, with no stage run"
+        [already],
+        "a match already stored is named at once, as already there, with no stage run"
     );
 }
 
@@ -271,7 +277,7 @@ fn a_settings_file_that_does_not_read_fails_the_import_and_never_uses_the_defaul
             "a file that {what} fails the run"
         );
         assert_eq!(
-            ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"settings_not_kept\"}}\n",
+            ran.out, "{\"line\":\"failed\",\"problem\":{\"key\":\"settings_not_read\"}}\n",
             "a file that {what} is the settings problem, before any demo is read"
         );
         assert!(

@@ -48,6 +48,10 @@ pub enum JobState {
     },
     Done {
         match_id: MatchId,
+        /// The library held the match already, decoded by this build, so
+        /// nothing was done.
+        #[serde(default)]
+        already_there: bool,
     },
     Failed {
         problem: Problem,
@@ -319,6 +323,8 @@ pub enum WorkerLine {
     },
     Imported {
         match_id: MatchId,
+        #[serde(default)]
+        already_there: bool,
     },
     Failed {
         problem: Problem,
@@ -395,8 +401,14 @@ fn heard(watch: &mut Supervised, line: Option<WorkerLine>, now: Duration) -> Sup
             watch.job.state = JobState::Running { stage: Some(stage) };
             Supervision::Progressed
         }
-        WorkerLine::Imported { match_id } => {
-            watch.verdict = Some(JobState::Done { match_id });
+        WorkerLine::Imported {
+            match_id,
+            already_there,
+        } => {
+            watch.verdict = Some(JobState::Done {
+                match_id,
+                already_there,
+            });
             Supervision::Wait
         }
         WorkerLine::Failed { problem } => {

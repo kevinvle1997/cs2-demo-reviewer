@@ -56,12 +56,15 @@ pub fn set_aside_findings(judgments: &Judgments, open: &OpenMatch) -> Vec<usize>
         .collect()
 }
 
-pub fn judged_line(judgments: &Judgments) -> String {
-    let right = judgments
-        .judged
+/// The verdicts given on `findings`, places in the match's list: the
+/// flags on show, so it counts what the queue counts as judged.
+pub fn judged_line(judgments: &Judgments, open: &OpenMatch, findings: &[usize]) -> String {
+    let said = findings
         .iter()
-        .filter(|judgment| judgment.verdict == Verdict::Right)
-        .count();
-    let wrong = judgments.judged.len() - right;
+        .filter_map(|finding| verdict_of(judgments, open, *finding));
+    let (right, wrong) = said.fold((0, 0), |(right, wrong), verdict| match verdict {
+        Verdict::Right => (right + 1, wrong),
+        Verdict::Wrong => (right, wrong + 1),
+    });
     format!("{right} my mistake, {wrong} not on me")
 }

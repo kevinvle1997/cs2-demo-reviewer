@@ -115,7 +115,13 @@ pub(crate) const SCREENS: [ScreenRow; 10] = [
         log_name: "peeks",
         rail: Rail::Matches,
         in_panel: in_panel("Peeks", Ic::Crosshair),
-        scopes: &[Scope::Anywhere, Scope::Window, Scope::List, Scope::Match],
+        scopes: &[
+            Scope::Anywhere,
+            Scope::Window,
+            Scope::List,
+            Scope::Match,
+            Scope::Peeks,
+        ],
     },
     ScreenRow {
         screen: Screen::Scoreboard,

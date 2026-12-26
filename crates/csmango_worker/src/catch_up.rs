@@ -95,7 +95,11 @@ fn write_outcome(
     };
     write_log_line(console.err, now(), &event)?;
     if lines {
-        return write_line(console.out, &WorkerLine::Imported { match_id });
+        let caught_up = WorkerLine::Imported {
+            match_id,
+            already_there: false,
+        };
+        return write_line(console.out, &caught_up);
     }
     writeln!(console.out, "{}", match_id.hex())?;
     writeln!(console.out, "  {}", outcome_sentence(outcome))

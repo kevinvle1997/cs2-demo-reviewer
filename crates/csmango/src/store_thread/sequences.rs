@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use csmango_driver_os::settings_file;
 use csmango_engine::{
     ClipOutcome, ClipQueue, ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES,
-    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, UNTUNED, Verdict,
+    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick, UNTUNED, Verdict,
     catch_up_job, demo_record, import_demo, radar_file_name, read_kept, threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
@@ -20,7 +20,7 @@ use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 use super::radar::PNG_END;
 use super::{
     CLIPS_FOLDER, MAPS_FOLDER, Recorded, Store, StoreEvent, StoreMessage, StorePlaces,
-    StoreRequest, UserData, sentence,
+    StoreRequest, UserData, WATCH_STARTED, WatchMoment, sentence,
 };
 use crate::engine_doubles::store::opened;
 use crate::engine_doubles::{Scripted, eventful_demo};
@@ -85,6 +85,11 @@ impl Started {
 /// A store started in an empty folder, with no worker program where it
 /// was told one is.
 fn a_store(name: &str) -> Started {
+    a_store_after(name, |_| {})
+}
+
+/// A store started in a folder that held what `before` left in it.
+fn a_store_after(name: &str, before: impl FnOnce(&std::path::Path)) -> Started {
     let folder = std::env::temp_dir().join(format!("csmango-store-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).expect("the temp folder is writable");
@@ -92,6 +97,7 @@ fn a_store(name: &str) -> Started {
     // signed in to Steam on the PC that runs the test.
     let no_guess = r#"{"me_guess_off":true}"#;
     std::fs::write(settings_file(&folder), no_guess).expect("the temp folder is writable");
+    before(&folder);
     let (work, from_jobs) = channel();
     let (tell, told) = unbounded();
     let places = StorePlaces {
@@ -137,6 +143,7 @@ fn name_of(event: &StoreEvent) -> &'static str {
         StoreEvent::CatchUp(_) => "catch-up",
         StoreEvent::UserData(UserData::Notes(_)) => "notes",
         StoreEvent::UserData(UserData::Habits(_)) => "habits",
+        StoreEvent::UserData(UserData::SettingsNotRead) => "settings not read",
         StoreEvent::Recorder(_) => "recorder",
         StoreEvent::Activity(_) => "activity",
     }
@@ -198,6 +205,7 @@ fn a_store_says_what_the_window_shows_before_it_is_asked_anything() {
             "matches",
             "marks",
             "imports",
+            "premier",
             "settings",
             "judgments",
             "notes",
@@ -210,6 +218,125 @@ fn a_store_says_what_the_window_shows_before_it_is_asked_anything() {
     assert!(
         !started.store.job.running,
         "nothing waits in an empty folder, so no job runs"
+    );
+}
+
+#[test]
+fn a_damaged_index_is_set_aside_and_the_store_starts_and_says_so() {
+    let junk = "this is not a database, it is a sentence that is long enough";
+    let mut started = a_store_after("damaged-index", |folder| {
+        std::fs::write(folder.join(super::INDEX_FILE), junk).expect("the folder is writable");
+    });
+    assert_eq!(
+        started.at_start.first(),
+        Some(&"said"),
+        "the store starts, and first says why the match list is made again"
+    );
+    let kept_aside = started.folder.0.join("index.sqlite.damaged");
+    assert_eq!(
+        std::fs::read_to_string(kept_aside).ok().as_deref(),
+        Some(junk),
+        "the damaged index is kept beside, as it was"
+    );
+    let id = store_a_match(&mut started);
+    let told = started.told();
+    let listed = told.iter().any(|event| {
+        let StoreEvent::Matches { matches, .. } = event else {
+            return false;
+        };
+        matches.iter().any(|row| row.match_id == id)
+    });
+    assert!(listed, "the new index is filled from the library");
+}
+
+#[test]
+fn settings_that_do_not_read_are_told_kept_from_and_started_over_only_when_asked() {
+    let broken = r#"{"me_guess_off": true, "watch": {"folders": ["#;
+    let mut started = a_store_after("settings-not-read", |folder| {
+        std::fs::write(settings_file(folder), broken).expect("the folder is writable");
+    });
+    let told_at_start = started.at_start.clone();
+    assert!(
+        told_at_start.contains(&"settings not read"),
+        "the window is told the settings do not read, got {told_at_start:?}"
+    );
+    started.ask(StoreRequest::ChangeSettings(SettingsChange::Me(Some(
+        SteamId(7),
+    ))));
+    let told = names(&started.told());
+    assert_eq!(
+        told,
+        ["said", "settings not read"],
+        "a change is refused, and the window shows the defaults again"
+    );
+    let file = settings_file(&started.folder.0);
+    assert_eq!(
+        std::fs::read_to_string(&file).ok().as_deref(),
+        Some(broken),
+        "the file is not written over"
+    );
+    started.ask(StoreRequest::StartSettingsOver);
+    let told = started.told();
+    assert!(
+        told.iter().any(
+            |event| matches!(event, StoreEvent::Settings(kept) if **kept == Settings::default())
+        ),
+        "starting over tells the defaults, now read from no file"
+    );
+    let mut aside = file.into_os_string();
+    aside.push(".damaged");
+    assert_eq!(
+        std::fs::read_to_string(aside).ok().as_deref(),
+        Some(broken),
+        "the file that did not read is kept beside"
+    );
+}
+
+/// Changes one byte of each table of a stored match, as a bad sector would.
+fn damage_the_tables_of(started: &Started, match_id: MatchId) {
+    let folder = started.store.library.bundle_folder(match_id);
+    let tables = std::fs::read_dir(&folder).expect("the match has a folder");
+    for table in tables.flatten() {
+        let file = table.path();
+        if file.extension().is_some_and(|ending| ending == "parquet") {
+            let mut bytes = std::fs::read(&file).expect("the table reads");
+            let middle = bytes.len() / 2;
+            bytes[middle] ^= 0xFF;
+            std::fs::write(&file, bytes).expect("the table is written");
+        }
+    }
+}
+
+#[test]
+fn a_damaged_match_is_made_again_from_the_librarys_copy_and_said_once() {
+    let mut started = a_store("damaged-match");
+    let match_id = store_a_match(&mut started);
+    let _listed = started.told();
+    damage_the_tables_of(&started, match_id);
+    started.ask(StoreRequest::OpenMatch(match_id));
+    let told = started.told();
+    let said: Vec<&String> = told
+        .iter()
+        .filter_map(|event| {
+            let StoreEvent::Said(said) = event else {
+                return None;
+            };
+            Some(said)
+        })
+        .collect();
+    assert_eq!(
+        said,
+        [&sentence(&Problem::StoredMatchBeingRemade)],
+        "the user is told the match is being made again, with nothing to do"
+    );
+    assert!(
+        started.store.job.running,
+        "the match is made again from the library's copy of the demo"
+    );
+    started.ask(StoreRequest::OpenMatch(match_id));
+    assert!(
+        !names(&started.told()).contains(&"said"),
+        "a second click on the match says nothing more"
     );
 }
 
@@ -285,7 +412,10 @@ impl Started {
             }
         }
         let done = JobRow {
-            state: JobState::Done { match_id },
+            state: JobState::Done {
+                match_id,
+                already_there: false,
+            },
             ..catch_up_job(match_id)
         };
         self.store.handle(StoreMessage::CatchUpFinished(done));
@@ -449,6 +579,60 @@ fn no_clip_is_deleted_while_a_recording_runs() {
         "what was freed is said, then how much the clips take now"
     );
     assert!(!clip.exists(), "the clip is still there after its delete");
+}
+
+/// Off Windows the setup would fetch HLAE and FFmpeg for Windows, 1 GB.
+#[cfg(not(windows))]
+#[test]
+fn off_windows_setting_up_recording_says_clips_need_windows_and_downloads_nothing() {
+    let mut started = a_store("setup");
+    started.ask(StoreRequest::SetUpRecorder);
+    let told = started.told();
+    let shown = told.iter().find_map(|event| {
+        let StoreEvent::Recorder(shown) = event else {
+            return None;
+        };
+        Some(shown.tools)
+    });
+    assert_eq!(
+        shown,
+        Some(csmango_engine::RecordingTools::NeedsWindows),
+        "Settings says what recording needs here, not that it can be set up"
+    );
+    let sent = started.from_jobs.recv_timeout(SOON);
+    let StoreMessage::RecorderSetUp(done) = sent.expect("the setup ends") else {
+        panic!("the setup's thread sends what it did");
+    };
+    assert_eq!(
+        done,
+        Err(Problem::ClipsNeedWindows),
+        "the setup stops before any download"
+    );
+}
+
+#[test]
+fn a_watch_in_the_game_that_fails_is_said_and_logged() {
+    let mut started = a_store("watch");
+    let moment = WatchMoment {
+        match_id: MatchId([7; 32]),
+        tick: Tick(0),
+        viewer: "a player".to_owned(),
+    };
+    started.ask(StoreRequest::WatchInGame(Box::new(moment)));
+    let ends = Instant::now() + SOON;
+    let said = loop {
+        if let Ok(StoreEvent::ClipsSaid(said)) = started.told.try_recv() {
+            break said;
+        }
+        assert!(Instant::now() < ends, "a watch the PC can't start is said");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_ne!(said, WATCH_STARTED, "no game starts on the test's PC");
+    let log = std::fs::read_to_string(log_file_of(&started.folder.0));
+    assert!(
+        log.expect("the store keeps a log").contains("problem_said"),
+        "the log has what the user was told, as with every problem said"
+    );
 }
 
 /// What a recording of this match hands the store when it ends.

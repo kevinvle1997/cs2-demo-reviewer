@@ -2,9 +2,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::constants::{
     CLIP_AFTER_DEATH_MILLIS, CLIP_BEFORE_DUEL_MILLIS, CLIP_FRAMES_PER_SECOND,
-    CLIP_LEAST_BEFORE_TICKS, CLIP_LENGTH_GRAIN_MILLIS, CLIP_MERGE_GAP_TICKS,
-    CLIP_MOST_AFTER_DEATH_MILLIS, CLIP_MOST_BEFORE_DUEL_MILLIS, CLIP_MOST_BEFORE_TICKS,
-    TICKS_PER_SECOND,
+    CLIP_LEAST_BEFORE_TICKS, CLIP_LEAST_FRAMES_PER_SECOND, CLIP_LEAST_IDLE_MINUTES,
+    CLIP_LENGTH_GRAIN_MILLIS, CLIP_MERGE_GAP_TICKS, CLIP_MOST_AFTER_DEATH_MILLIS,
+    CLIP_MOST_BEFORE_DUEL_MILLIS, CLIP_MOST_BEFORE_TICKS, CLIP_MOST_FRAMES_PER_SECOND,
+    CLIP_MOST_IDLE_MINUTES, TICKS_PER_SECOND,
 };
 use crate::facts::RoundFact;
 use crate::finding::{Finding, Flag};
@@ -76,6 +77,20 @@ impl ClipSettings {
         match length {
             ClipLength::BeforeFight => self.before_duel_millis,
             ClipLength::AfterDeath => self.after_death_millis,
+        }
+    }
+
+    /// The numbers brought within what can be set, as typing them would:
+    /// settings.json can be changed by hand, and HLAE takes what it is given.
+    pub(crate) fn within_bounds(self) -> Self {
+        let frames = CLIP_LEAST_FRAMES_PER_SECOND..=CLIP_MOST_FRAMES_PER_SECOND;
+        let idle = CLIP_LEAST_IDLE_MINUTES..=CLIP_MOST_IDLE_MINUTES;
+        Self {
+            before_duel_millis: self.before_duel_millis.min(CLIP_MOST_BEFORE_DUEL_MILLIS),
+            after_death_millis: self.after_death_millis.min(CLIP_MOST_AFTER_DEATH_MILLIS),
+            frames_per_second: self.frames_per_second.clamp(*frames.start(), *frames.end()),
+            idle_minutes: self.idle_minutes.clamp(*idle.start(), *idle.end()),
+            ..self
         }
     }
 

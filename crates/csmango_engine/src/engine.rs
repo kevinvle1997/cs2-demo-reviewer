@@ -6,7 +6,7 @@ use crate::driver::{DemoDriver, DriverError, Failed, LibraryDriver, MachineDrive
 use crate::facts::MatchFacts;
 use crate::machine::MachineFacts;
 use crate::match_facts::match_facts;
-use crate::packed::{DemoPacking, packing_of};
+use crate::packed::{DemoPacking, archive_of, packing_of};
 use crate::problem::Problem;
 use crate::resources::{ResourcePlan, plan_resources};
 use crate::types::Bytes;
@@ -23,6 +23,9 @@ pub fn check_demo_size(size: Bytes) -> Result<(), Problem> {
 }
 
 pub fn unpacked_demo(file: Vec<u8>, library: &dyn LibraryDriver) -> Result<Vec<u8>, Failed> {
+    if let Some(archive) = archive_of(&file) {
+        return Err(Problem::DemoInArchive { archive }.into());
+    }
     if packing_of(&file) == DemoPacking::Plain {
         return Ok(file);
     }
@@ -33,12 +36,12 @@ pub fn unpacked_demo(file: Vec<u8>, library: &dyn LibraryDriver) -> Result<Vec<u
 
 pub fn demo_header(demo: &[u8], driver: &dyn DemoDriver) -> Result<DemoHeader, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    driver.header(demo).map_err(Failed::from)
+    driver.header(demo).map_err(not_decoded)
 }
 
 pub fn demo_outline(demo: &[u8], driver: &dyn DemoDriver) -> Result<DemoOutline, Failed> {
     check_demo_size(Bytes(demo.len() as u64))?;
-    driver.outline(demo).map_err(Failed::from)
+    driver.outline(demo).map_err(not_decoded)
 }
 
 pub fn demo_facts(demo: &[u8], driver: &dyn DemoDriver) -> Result<MatchFacts, Failed> {
@@ -50,7 +53,7 @@ pub fn demo_facts(demo: &[u8], driver: &dyn DemoDriver) -> Result<MatchFacts, Fa
     })
 }
 
-/// A decode the parser could not finish, with no reason of its own. A file
+/// A read of a demo the parser could not finish, with no reason of its own. A file
 /// that is no demo or is cut off has one. What is left is most often a
 /// parser older than the game the demo was played on, so the demo waits
 /// for a newer build and is not given up on as a bug of this one.

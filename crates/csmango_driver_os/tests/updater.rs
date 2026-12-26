@@ -4,11 +4,12 @@ use csmango_driver_os::start_updater;
 use csmango_engine::Reason;
 
 #[test]
-fn without_its_script_beside_the_program_the_updater_says_it_did_not_start() {
+fn without_its_script_beside_the_program_the_updater_says_it_is_missing() {
     let started = start_updater().map_err(|error| error.reason);
-    assert!(
-        matches!(started, Err(Reason::UpdaterNotStarted(_))),
-        "a missing script is reported, not run: {started:?}"
+    assert_eq!(
+        started,
+        Err(Reason::UpdaterMissing),
+        "a missing script is reported as missing, not as one that failed to start"
     );
 }
 

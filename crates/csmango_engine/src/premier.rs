@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::driver::ArchiveFile;
 use crate::game_coordinator::GcMatch;
+use crate::kept::Kept;
+use crate::problem::UserFile;
 use crate::share_code::{match_code, share_code_text};
 use crate::types::SteamId;
 
@@ -162,6 +164,10 @@ pub struct ChainStart {
     /// The first code names a match of the player's too, and no look has
     /// asked for it yet.
     pub first_too: bool,
+}
+
+impl Kept for PremierRecord {
+    const FILE: UserFile = UserFile::PremierRecord;
 }
 
 impl PremierRecord {

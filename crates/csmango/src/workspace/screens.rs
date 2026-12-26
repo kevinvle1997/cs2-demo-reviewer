@@ -6,6 +6,7 @@ use gpui_kit::{
 
 use csmango_driver_os::show_file;
 use csmango_engine::{ListStep, PlaybackCommand};
+use gpui_kit::base::actions::Cancel;
 
 use super::library::MatchName;
 use super::sidebar::SidebarView;
@@ -20,6 +21,9 @@ use crate::style::{self, Ic};
 const SIDE_COLUMN_WIDTH: Pixels = px(372.);
 const TOP_BAR_HEIGHT: Pixels = px(52.);
 const AIM_DRAWER_HEIGHT: Pixels = px(232.);
+/// The replay keeps a radar about 170 high under the fight drawer in the
+/// smallest window; the drawer gives way first.
+const STAGE_LEAST_HEIGHT: Pixels = px(360.);
 const CHECK_SIDE_WIDTH: Pixels = px(440.);
 const TABLE_WIDTH: Pixels = px(1040.);
 const PALETTE_WIDTH: Pixels = px(560.);
@@ -61,6 +65,20 @@ const MATCH_HINTS: [KeyHint; 4] = [
     },
 ];
 
+/// The hints that step through a list, left out while it has no row.
+const STEP_HINTS: [&str; 2] = ["next", "back"];
+
+/// Deaths & clips has no row with nobody picked as me, or no death.
+fn has_rows(library: &Library, list: SideList, cx: &App) -> bool {
+    match list {
+        SideList::Deaths => {
+            let shown = library.clips.read(cx).shown();
+            shown.is_some_and(|shown| !shown.clips.plan.clips.is_empty())
+        }
+        SideList::Peeks | SideList::Flags | SideList::Notes => true,
+    }
+}
+
 /// The hints for one screen: each key as shown, and what it does.
 fn hints_on(screen: Screen) -> impl Iterator<Item = (String, &'static str)> {
     MATCH_HINTS
@@ -75,14 +93,14 @@ impl Workspace {
         };
         let stage = div()
             .flex_1()
-            .min_h_0()
+            .min_h(STAGE_LEAST_HEIGHT)
             .w_full()
             .child(library.replay.clone());
         let aim = library.shows_a_fight(cx).then(|| {
             style::surface(cx)
                 .w_full()
                 .h(AIM_DRAWER_HEIGHT)
-                .flex_none()
+                .flex_shrink(1.)
                 .overflow_hidden()
                 .child(library.aim.clone())
         });
@@ -261,7 +279,17 @@ impl Workspace {
 
     pub(super) fn overlay_layer(&self, cx: &Context<Self>) -> Option<Div> {
         let card = match self.overlay.as_ref()? {
-            Overlay::Palette(palette) => div().w(PALETTE_WIDTH).child(palette.element(cx)),
+            // The palette's own Escape empties what was typed first and
+            // closes only on a second press; the sheet of keys says it closes.
+            Overlay::Palette(palette) => div()
+                .w(PALETTE_WIDTH)
+                .capture_action(cx.listener(|_, _: &Cancel, window, cx| {
+                    cx.stop_propagation();
+                    cx.defer_in(window, |workspace, window, cx| {
+                        workspace.close_overlay(window, cx);
+                    });
+                }))
+                .child(palette.element(cx)),
             Overlay::Sheet => key_sheet(cx),
         };
         let veil = style::column()
@@ -271,6 +299,7 @@ impl Workspace {
             .size_full()
             .items_center()
             .pt(OVERLAY_TOP)
+            .pb(OVERLAY_TOP)
             .bg(style::overlay_color(cx))
             .occlude()
             .on_mouse_down(
@@ -321,6 +350,7 @@ fn side_column(library: &Library, list: SideList, screen: Screen, cx: &App) -> D
     // Cached: a playing replay draws every frame, and the flag list, at a
     // hundred rows, cost more than the map. Each panel tells when it
     // changes.
+    let steps = has_rows(library, list, cx);
     let full = || {
         let mut laid = StyleRefinement::default();
         laid.size.width = Some(relative(1.).into());
@@ -333,7 +363,9 @@ fn side_column(library: &Library, list: SideList, screen: Screen, cx: &App) -> D
         SideList::Flags => library.review.clone().cached(full()).into_any_element(),
         SideList::Notes => library.notes.clone().cached(full()).into_any_element(),
     };
-    let hints = hints_on(screen).map(|(key, does)| style::key_hint(key, does, cx));
+    let hints = hints_on(screen)
+        .filter(|(_, does)| steps || !STEP_HINTS.contains(does))
+        .map(|(key, does)| style::key_hint(key, does, cx));
     style::column()
         .w(SIDE_COLUMN_WIDTH)
         .h_full()
@@ -398,8 +430,8 @@ mod tests {
         assert_eq!(hinted(Screen::Deaths), with_n_and_p);
         assert_eq!(
             hinted(Screen::Peeks),
-            ["J next", "K back", "Space play", "? all keys"],
-            "N and P do nothing on Peeks: its list steps with the keys of any list"
+            with_n_and_p,
+            "Peeks steps with N and P, as the lists one click away do"
         );
         assert_eq!(
             hinted(Screen::Notes),

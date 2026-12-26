@@ -32,6 +32,8 @@ fn played(id: u8, game: Game) -> MatchRow {
         manifest_digest: String::new(),
         analysis: String::new(),
         added: UnixMillis(u64::from(id)),
+        played: None,
+        file_name: None,
     }
 }
 
@@ -159,5 +161,36 @@ fn maps_sort_a_to_z_and_each_map_is_offered_once() {
         maps_in(&rows),
         ["de_inferno", "de_mirage", "de_nuke"],
         "three maps"
+    );
+}
+
+#[test]
+fn before_the_user_is_known_filters_and_sorts_by_their_line_are_let_go() {
+    let rows = library();
+    let mine = MatchQuery {
+        end: Some(MatchEnd::Won),
+        flagged_only: true,
+        column: MatchColumn::Flags,
+        order: SortOrder::Ascending,
+        ..MatchQuery::default()
+    };
+    assert_eq!(
+        ids(&matches_shown(&rows, &mine, None), &rows),
+        [4, 3, 2, 1],
+        "with no one known as me, every match shows, newest first"
+    );
+    let on_mirage = MatchQuery {
+        map: Some("de_mirage".to_owned()),
+        ..mine.clone()
+    };
+    assert_eq!(
+        on_mirage.for_me(None).map.as_deref(),
+        Some("de_mirage"),
+        "the map is still asked"
+    );
+    assert_eq!(
+        mine.for_me(Some(ME)),
+        mine,
+        "once the user is known, the query is asked whole"
     );
 }

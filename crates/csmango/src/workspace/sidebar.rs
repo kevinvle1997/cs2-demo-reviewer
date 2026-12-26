@@ -12,7 +12,7 @@ use gpui_kit::{
 use super::library::MatchName;
 use super::{Library, PanelLine, Rail, SCREENS, Screen, Workspace};
 use crate::keys::AppCommand;
-use crate::panels::library::{added_on, map_thumb};
+use crate::panels::library::{map_thumb, played_on};
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -229,6 +229,7 @@ impl Workspace {
         cx: &Context<Self>,
     ) -> Option<SidebarGroup<SidebarMenu>> {
         let open = library.open_match_id(cx);
+        let me = library.user.read(cx).settings().my_steam_id;
         let rows: Vec<_> = library
             .list
             .read(cx)
@@ -238,14 +239,14 @@ impl Workspace {
             .take(RECENT_MATCHES)
             .map(|row| {
                 let (store, match_id) = (library.store.clone(), row.match_id);
-                let (won, lost, day) = (row.score.team_a, row.score.team_b, added_on(row));
+                let ((ours, theirs), day) = (row.score_shown(me), played_on(row));
                 SidebarMenuItem::new(map_title(&row.map))
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .suffix(move |_, cx| {
                         style::row()
                             .gap_2()
                             .items_center()
-                            .child(style::score(won, lost, cx).text_size(style::CAPTION))
+                            .child(style::score(ours, theirs, cx).text_size(style::CAPTION))
                             .child(style::note(day.clone(), cx).text_size(style::CAPTION))
                     })
             })
@@ -268,7 +269,7 @@ impl Workspace {
         let open = library.open_match_id(cx);
         let row = list.matches().iter().find(|row| Some(row.match_id) == open);
         let art = row.and_then(|row| list.map_art(&row.map));
-        let day = row.map(added_on);
+        let day = row.map(played_on);
         let judged = library.review.read(cx).judged_count(cx);
         style::surface(cx)
             .w_full()

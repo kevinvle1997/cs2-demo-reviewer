@@ -1,6 +1,6 @@
 mod common;
 
-use common::{bomb, facts_of, two_round_demo};
+use common::{add_a_flash, bomb, facts_of, two_round_demo};
 use csmango_engine::{
     BombMoment, DecodedBlind, DecodedDamage, DecodedDemo, DecodedGrenadeEvent, DecodedPurchase,
     DecodedShot, EventFacts, GrenadeFact, GrenadeKind, GrenadeMoment, PlayerSlot, Site, SteamId,
@@ -117,6 +117,56 @@ fn shots_blinds_and_purchases_get_their_rounds_and_slots_too() {
     assert_eq!(
         events.purchases[0].round, 2,
         "bought in round 2's freeze time"
+    );
+}
+
+struct Flashed {
+    steam_id: usize,
+    from: i32,
+    seconds: f32,
+}
+
+/// Flash time from `from` to round 1's end, in the two-round demo, whose
+/// samples run four players to a tick from 1.
+fn flashed(demo: &mut DecodedDemo, flashed: &Flashed) {
+    let players = 4;
+    for tick in flashed.from..=140 {
+        let first_of_tick = usize::try_from((tick - 1) * players).expect("a tick from 1");
+        demo.samples.flash_seconds[first_of_tick + flashed.steam_id - 1] = flashed.seconds;
+    }
+}
+
+#[test]
+fn a_demo_with_no_blind_events_tells_its_blinds_by_flash_time_rising_as_a_flash_goes_off() {
+    let mut demo = two_round_demo();
+    add_a_flash(&mut demo);
+    // The flash of Steam ID 1 goes off at tick 115. Steam ID 4 is flashed
+    // by it, and Steam ID 3 already was and stays as blind.
+    let by_the_flash = Flashed {
+        steam_id: 4,
+        from: 115,
+        seconds: 2.5,
+    };
+    let before_it = Flashed {
+        steam_id: 3,
+        from: 105,
+        seconds: 1.5,
+    };
+    flashed(&mut demo, &by_the_flash);
+    flashed(&mut demo, &before_it);
+    let events = events_of(demo);
+    let blinds: Vec<(i32, u8, Option<u8>, f32)> = events
+        .blinds
+        .iter()
+        .map(|blind| {
+            let attacker = blind.attacker.map(|slot| slot.0);
+            (blind.tick.0, blind.victim.0, attacker, blind.seconds)
+        })
+        .collect();
+    assert_eq!(
+        blinds,
+        [(115, 3, Some(0), 2.5)],
+        "slot 3 was blinded by slot 0's flash, and slot 2's flash time began with no flash"
     );
 }
 

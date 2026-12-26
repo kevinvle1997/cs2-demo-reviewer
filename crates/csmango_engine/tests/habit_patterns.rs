@@ -27,6 +27,8 @@ fn played(id: u8, map: &str, rounds: u16) -> MatchRow {
         manifest_digest: String::new(),
         analysis: String::new(),
         added: UnixMillis(u64::from(id) * 100),
+        played: None,
+        file_name: None,
     }
 }
 
@@ -245,6 +247,36 @@ fn a_focus_shows_its_rate_before_and_since_and_looks_done_when_well_under() {
     )
     .expect("it watches one");
     assert!(!progress.looks_done, "too soon to tell after 3 matches");
+}
+
+#[test]
+fn a_focus_splits_matches_by_when_they_were_played_not_imported() {
+    // Both matches are imported after the focus started; only the second
+    // was played after it.
+    let mut rows: Vec<MatchRow> = (1..=2).map(|id| played(id, "de_mirage", 20)).collect();
+    for row in &mut rows {
+        row.added = UnixMillis(5000);
+    }
+    rows[0].played = Some(UnixMillis(500));
+    rows[1].played = Some(UnixMillis(2000));
+    let whiff = Flag::WhiffedDuel;
+    let marks = [mark(1, whiff, ("", 1)), mark(1, whiff, ("", 2))];
+    let judgments = Judgments::default();
+    let progress = focus_progress(
+        &mine(&rows, &marks, &judgments),
+        &focus_on(whiff, None, 1000),
+    )
+    .expect("it watches one");
+    assert_eq!(
+        progress.before.map(|rate| rate.matches),
+        Some(1),
+        "the match played before the focus counts before it, though imported after"
+    );
+    assert_eq!(
+        progress.since.map(|rate| rate.matches),
+        Some(1),
+        "the match played after the focus counts since"
+    );
 }
 
 #[test]

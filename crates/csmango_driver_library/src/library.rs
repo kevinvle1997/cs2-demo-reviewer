@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use csmango_engine::{
     Bytes, DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo, packing_of,
@@ -9,8 +9,8 @@ use csmango_engine::{
 use crate::failure::damaged;
 use crate::files::{
     check_stored_demo, compress_demo, file_facts, folders_in, make_folder, move_into_place,
-    names_in, read_stored_demo, remove_folder, size_if_present, text_if_present, unpack_demo,
-    write_file,
+    names_in, read_stored_demo, remove_file, remove_folder, size_if_present, text_if_present,
+    unpack_demo, write_file,
 };
 
 const DEMOS: &str = "demos";
@@ -31,6 +31,10 @@ const ARRIVING: &str = "new";
 /// this old. No import takes an hour, so nothing this old is still wanted.
 const STALE_STAGING: Duration = Duration::from_secs(60 * 60);
 
+/// Once the app's worker has ended, staging untouched this long is left
+/// over: an import writes its files without a pause that long.
+const LEFT_STAGING: Duration = Duration::from_secs(60);
+
 /// Opens the library in a folder, making the folder if it is new. Staging is
 /// inside the library so that a finished file moves into place by a rename
 /// on one disk. Each process stages in a folder of its own, so two imports
@@ -40,28 +44,39 @@ pub fn open_library(root: &Path) -> Result<Box<dyn LibraryDriver>, DriverError> 
         make_folder(&root.join(part))?;
     }
     let staging = root.join(STAGING);
-    remove_stale_staging(&staging);
+    let own = staging.join(std::process::id().to_string());
+    remove_stale_staging(&staging, STALE_STAGING, &own);
     Ok(Box::new(FolderLibrary {
         root: root.to_owned(),
-        staging: staging.join(std::process::id().to_string()),
+        staging: own,
     }))
 }
 
-fn remove_stale_staging(staging: &Path) {
+fn remove_stale_staging(staging: &Path, older_than: Duration, own: &Path) {
     let Ok(left_behind) = std::fs::read_dir(staging) else {
         return;
     };
     for entry in left_behind.flatten() {
-        let age = entry
-            .metadata()
-            .and_then(|facts| facts.modified())
-            .ok()
-            .and_then(|modified| modified.elapsed().ok());
-        if age.is_some_and(|age| age > STALE_STAGING) {
-            let _ = remove_folder(&entry.path());
-            let _ = std::fs::remove_file(entry.path());
+        let path = entry.path();
+        let age = last_changed(&path).and_then(|changed| changed.elapsed().ok());
+        if path != own && age.is_some_and(|age| age > older_than) {
+            let _ = remove_folder(&path);
+            let _ = std::fs::remove_file(&path);
         }
     }
+}
+
+/// When anything in a process's staging last changed: the folder, the
+/// files in it, and those of a bundle staged in it.
+fn last_changed(path: &Path) -> Option<SystemTime> {
+    let changed = std::fs::metadata(path)
+        .and_then(|facts| facts.modified())
+        .ok();
+    let inside = std::fs::read_dir(path).into_iter().flatten().flatten();
+    inside
+        .filter_map(|entry| last_changed(&entry.path()))
+        .chain(changed)
+        .max()
 }
 
 struct FolderLibrary {
@@ -193,9 +208,14 @@ impl LibraryDriver for FolderLibrary {
         }
         let arriving = self.staged(&demo_name(id));
         make_folder(&self.staging)?;
-        compress_demo(demo, &arriving)?;
-        check_stored_demo(&arriving, id)?;
-        move_into_place(&arriving, &kept)?;
+        let placed = compress_demo(demo, &arriving)
+            .and_then(|()| check_stored_demo(&arriving, id))
+            .and_then(|()| move_into_place(&arriving, &kept));
+        if placed.is_err() {
+            // Most often the disk filled: what was written is given back.
+            let _ = std::fs::remove_file(&arriving);
+        }
+        placed?;
         let size = size_if_present(&kept)?.ok_or_else(|| {
             damaged(
                 &kept,
@@ -217,12 +237,25 @@ impl LibraryDriver for FolderLibrary {
         // never found half written.
         let arriving = self.staged(&record_name(id));
         make_folder(&self.staging)?;
-        write_file(&arriving, record.as_bytes())?;
-        move_into_place(&arriving, &kept)
+        let placed = write_file(&arriving, record.as_bytes())
+            .and_then(|()| move_into_place(&arriving, &kept));
+        if placed.is_err() {
+            let _ = std::fs::remove_file(&arriving);
+        }
+        placed
     }
 
     fn demo_record(&self, id: MatchId) -> Result<Option<String>, DriverError> {
         text_if_present(&self.record_file(id))
+    }
+
+    fn remove_demo(&self, id: MatchId) -> Result<(), DriverError> {
+        remove_file(&self.demo_file(id))?;
+        remove_file(&self.record_file(id))
+    }
+
+    fn remove_left_staging(&self) {
+        remove_stale_staging(&self.root.join(STAGING), LEFT_STAGING, &self.staging);
     }
 
     fn demos_without_a_record(&self) -> Result<Vec<MatchId>, DriverError> {

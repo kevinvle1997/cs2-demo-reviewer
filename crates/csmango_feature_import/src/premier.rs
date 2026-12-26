@@ -14,7 +14,7 @@ use csmango_engine::{
     PREMIER_CODES_PER_LOOK, PREMIER_HELPER_PACKAGE, PremierRecord, PremierSettings, Problem,
     Reason, Reply, SettingsDriver, Settled, SteamId, SteamMatchDriver, ValveDemo, found_jobs,
     gc_matches, match_code, match_turn, next_code_address, next_code_in, premier_helper_files,
-    read_kept, save_kept, turn_after_no_file, words_in,
+    read_kept_or_set_aside, save_kept, turn_after_no_file, words_in,
 };
 
 /// Larger than any 5v5 demo packed with bzip2, which runs to a few
@@ -83,12 +83,16 @@ fn look_for_new_matches(
     }
     let recent = drivers.steam.recent_matches()?;
     let mut matches = listed_matches(&recent.list)?;
+    // The record is only the looks' own bookkeeping: one that does not
+    // read is set aside, and the next downloads are told apart on import.
+    let kept = read_kept_or_set_aside(drivers.record)?;
     let mut going = LookGoing {
         drivers,
         request,
-        record: read_kept(drivers.record)?,
+        record: kept.value,
         look: PremierLook {
             listed: matches.len(),
+            problem: kept.set_aside,
             ..PremierLook::default()
         },
     };

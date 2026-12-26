@@ -1,7 +1,8 @@
 use csmango_driver_os::{back_up_user_data, utc_offset_at};
 use csmango_engine::{
-    HabitChange, HabitChangeAt, Habits, JudgmentFiles, Judgments, LogEvent, NoteChange, Notes,
-    Problem, change_kept, day_name, is_kept_text, name_judgments_by_tick, read_kept,
+    HabitChange, HabitChangeAt, Habits, JudgmentFiles, Judgments, KeptRead, LogEvent, NoteChange,
+    Notes, Problem, change_kept, day_name, is_kept_text, name_judgments_by_tick,
+    read_kept_or_set_aside,
 };
 
 use super::{Store, StoreEvent, UserData, now};
@@ -9,22 +10,20 @@ use crate::log_file::append_log;
 
 impl Store {
     pub(super) fn tell_user_data(&mut self) {
-        match read_kept::<Judgments>(self.files.judgments.as_ref()) {
-            Ok(judgments) => {
-                self.judgments_to_name = !judgments.players_to_name().is_empty();
-                self.tell(StoreEvent::Judgments(judgments));
-            }
-            Err(problem) => self.say(&problem),
-        }
-        match read_kept::<Notes>(self.files.notes.as_ref()) {
-            Ok(notes) => self.tell(StoreEvent::UserData(UserData::Notes(notes))),
-            Err(problem) => self.say(&problem),
-        }
-        match read_kept::<Habits>(self.files.habits.as_ref()) {
-            Ok(habits) => self.tell(StoreEvent::UserData(UserData::Habits(habits))),
-            Err(problem) => self.say(&problem),
-        }
+        // The backup is made first: it carries on the last copy that read in
+        // place of a file that does not, which is then set aside.
         self.back_up();
+        let judgments = read_kept_or_set_aside::<Judgments>(self.files.judgments.as_ref());
+        if let Ok(read) = &judgments {
+            self.judgments_to_name = !read.value.players_to_name().is_empty();
+        }
+        self.tell_changed(judgments, StoreEvent::Judgments);
+        let notes = read_kept_or_set_aside(self.files.notes.as_ref());
+        self.tell_changed(notes, |notes| StoreEvent::UserData(UserData::Notes(notes)));
+        let habits = read_kept_or_set_aside(self.files.habits.as_ref());
+        self.tell_changed(habits, |habits| {
+            StoreEvent::UserData(UserData::Habits(habits))
+        });
     }
 
     /// The one rewrite of judgments that builds before ticks wrote. It
@@ -71,13 +70,20 @@ impl Store {
         });
     }
 
+    /// Tells what a file of the user's holds now, and says why it was set
+    /// aside on the way if it was.
     pub(super) fn tell_changed<T>(
         &self,
-        changed: Result<T, Problem>,
+        changed: Result<KeptRead<T>, Problem>,
         told: impl FnOnce(T) -> StoreEvent,
     ) {
         match changed {
-            Ok(value) => self.tell(told(value)),
+            Ok(KeptRead { value, set_aside }) => {
+                if let Some(problem) = set_aside {
+                    self.say(&problem);
+                }
+                self.tell(told(value));
+            }
             Err(problem) => self.say(&problem),
         }
         self.back_up();

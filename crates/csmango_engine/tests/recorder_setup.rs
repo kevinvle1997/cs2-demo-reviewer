@@ -154,10 +154,16 @@ impl DownloadDriver for Downloads {
 struct Recorder {
     installed: Mutex<Vec<String>>,
     disk_full: bool,
+    not_on_windows: bool,
 }
 
 impl RecorderDriver for Recorder {
     fn facts(&self) -> Result<RecorderFacts, DriverError> {
+        if self.not_on_windows {
+            return Err(DriverError {
+                reason: Reason::ClipsNeedWindows,
+            });
+        }
         Ok(RecorderFacts {
             game_found: true,
             recorder_found: false,
@@ -207,6 +213,31 @@ fn setting_up_downloads_both_and_installs_them_together() {
         installed,
         ["HLAE.exe", "AfxHookSource2.dll", FFMPEG_IN_HLAE],
         "both are installed together"
+    );
+}
+
+#[test]
+fn a_pc_that_cannot_record_downloads_nothing_and_is_told_why() {
+    let download = Downloads::serving();
+    let recorder = Recorder {
+        not_on_windows: true,
+        ..Recorder::default()
+    };
+    let drivers = SetupDrivers {
+        download: &download,
+        recorder: &recorder,
+    };
+
+    let failed = set_up_recorder(drivers).expect_err("this PC can't record");
+
+    assert_eq!(
+        failed.problem,
+        Problem::ClipsNeedWindows,
+        "the user is told clips need Windows"
+    );
+    assert!(
+        download.asked.take().is_empty(),
+        "no Windows program is downloaded for a PC that can't run it"
     );
 }
 

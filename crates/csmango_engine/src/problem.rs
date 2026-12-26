@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
 use strum::EnumIter;
 
+use crate::packed::Archive;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, EnumIter)]
 #[serde(tag = "key", rename_all = "snake_case")]
 pub enum Problem {
@@ -51,6 +53,23 @@ pub enum Problem {
     ClipsNotMade,
     DownloadNotAllowed,
     DownloadGone,
+    LibraryFull,
+    LibraryNotAllowed,
+    LibraryNotAFolder,
+    StoredDemoMissing,
+    IndexDamaged,
+    UserFileNotRead {
+        file: UserFile,
+    },
+    UserFileSetAside {
+        file: UserFile,
+    },
+    StoredMatchBeingRemade,
+    DemoInArchive {
+        archive: Archive,
+    },
+    UpdaterMissing,
+    FileNotOpened,
     SteamSignedOut,
     GameCoordinatorBusy,
     PremierHelperMissing,
@@ -59,6 +78,23 @@ pub enum Problem {
     PremierListUnreadable,
     SteamKeyRefused,
     ShareCodeRefused,
+}
+
+/// One of the user's files other than the settings, by what the user calls
+/// what it holds.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum UserFile {
+    #[default]
+    #[serde(rename = "notes")]
+    Notes,
+    #[serde(rename = "verdicts")]
+    Judgments,
+    #[serde(rename = "focus")]
+    Habits,
+    #[serde(rename = "recording list")]
+    ClipQueue,
+    #[serde(rename = "Premier downloads")]
+    PremierRecord,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,19 +121,27 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::GameIsOpen | Problem::SteamNotRunning => FailureClass::NotReady,
         Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::DemoFailedChecks | Problem::ClipsNeedWindows => FailureClass::Unsupported,
+        Problem::UpdaterMissing => FailureClass::Unsupported,
         Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
         Problem::InstanceNotLocked | Problem::DemoNotDecoded => FailureClass::Unsupported,
         Problem::NotADemo | Problem::DemoTruncated { .. } => FailureClass::Corrupt,
         Problem::DemoTooLarge { .. } | Problem::StoredMatchDamaged => FailureClass::Corrupt,
-        Problem::PackedDemoBroken => FailureClass::Corrupt,
+        Problem::StoredMatchBeingRemade => FailureClass::Corrupt,
+        Problem::PackedDemoBroken | Problem::IndexDamaged => FailureClass::Corrupt,
         Problem::DemoUnreadable | Problem::LibraryWriteFailed => FailureClass::NeedsUser,
         Problem::LibraryReadFailed | Problem::IndexFailed => FailureClass::NeedsUser,
         Problem::SettingsNotKept | Problem::AlreadyRunning => FailureClass::NeedsUser,
         Problem::GameNotFound | Problem::RecorderNotFound => FailureClass::NeedsUser,
         Problem::UpdaterNotStarted | Problem::RecorderNotInstalled => FailureClass::NeedsUser,
         Problem::SettingsNotRead | Problem::IndexIsNewer => FailureClass::NeedsUser,
+        Problem::UserFileNotRead { .. } | Problem::UserFileSetAside { .. } => {
+            FailureClass::NeedsUser
+        }
         Problem::WorkerOfAnotherBuild | Problem::DownloadNotAllowed => FailureClass::NeedsUser,
-        Problem::DownloadGone => FailureClass::Expired,
+        Problem::LibraryFull | Problem::LibraryNotAllowed => FailureClass::NeedsUser,
+        Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
+        Problem::FileNotOpened => FailureClass::NeedsUser,
+        Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,
         Problem::WorkerNotStarted | Problem::WorkerStopped => FailureClass::Bug,

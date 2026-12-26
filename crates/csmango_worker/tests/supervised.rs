@@ -212,7 +212,11 @@ fn a_worker_killed_mid_import_leaves_no_match_and_the_job_run_again_stores_it() 
     let [match_id] = stored()[..] else {
         panic!("the second run stores one match, got {:?}", stored());
     };
-    assert_eq!(again, JobState::Done { match_id }, "the job ends done");
+    let done = JobState::Done {
+        match_id,
+        already_there: false,
+    };
+    assert_eq!(again, done, "the job ends done, with a match that is new");
 }
 
 #[test]
@@ -228,7 +232,11 @@ fn a_library_under_a_name_with_spaces_and_letters_beyond_english_stores_its_matc
     let [match_id] = listed[..] else {
         panic!("the run stores one match, got {listed:?}");
     };
-    assert_eq!(stored, JobState::Done { match_id }, "the job ends done");
+    let done = JobState::Done {
+        match_id,
+        already_there: false,
+    };
+    assert_eq!(stored, done, "the job ends done");
 }
 
 fn started_by_an_app(library: &Path) -> std::process::Child {

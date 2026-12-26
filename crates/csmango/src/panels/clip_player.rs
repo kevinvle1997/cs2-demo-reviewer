@@ -802,17 +802,28 @@ impl ClipPlayer {
             .on_click(cx.listener(|player, _, _, cx| player.step(-1, cx)));
         let on = style::icon_button("clip-on", Ic::StepForward, step("Frame forward", 1))
             .on_click(cx.listener(|player, _, _, cx| player.step(1, cx)));
-        style::row()
-            .w_full()
+        let transport = style::row()
             .items_center()
             .gap_1()
             .child(restart)
             .child(back)
             .child(play)
             .child(on)
-            .child(style::note(self.clock_words(), cx).pl_2())
-            .child(div().flex_1())
-            .children(SPEEDS.map(|speed| self.speed_button(speed, cx)))
+            .child(style::note(self.clock_words(), cx).pl_2());
+        let speeds = style::row()
+            .items_center()
+            .gap_1()
+            .children(SPEEDS.map(|speed| self.speed_button(speed, cx)));
+        // In a narrow player the speeds go to a line of their own rather
+        // than past its edge.
+        style::row()
+            .w_full()
+            .items_center()
+            .justify_between()
+            .flex_wrap()
+            .gap_1()
+            .child(transport)
+            .child(speeds)
     }
 
     fn speed_button(&self, speed: PlayerSpeed, cx: &Context<Self>) -> Button {

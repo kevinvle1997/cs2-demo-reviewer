@@ -233,7 +233,11 @@ fn assert_the_scoreboard_matches_the_known_one(facts: &MatchFacts) {
         &lines[usize::from(player.slot.0)]
     };
     let top = line_of("organner.pl free trial");
-    assert_eq!(counts(top), (27, 1, 2, 11), "the top scorer's line");
+    assert_eq!(
+        counts(top),
+        (27, 0, 2, 11),
+        "the top scorer's line, as csstats has it: leaving the server once the match was won is no death"
+    );
     let adr = format!("{:.1}", top.adr());
     assert_eq!(adr, "183.2", "the top scorer's damage a round");
     let bottom = line_of("bargota22");

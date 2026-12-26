@@ -1,15 +1,23 @@
 use std::io;
 use std::path::Path;
 
-use csmango_engine::{DriverError, Reason};
+use csmango_engine::{DriverError, Reason, library_read_reason, library_write_reason};
 use parquet::errors::ParquetError;
 
 /// What a Parquet error means while writing: the disk refused, since the
 /// columns were checked against the declaration before the first byte.
 pub(crate) fn write_failure(file: &Path, error: &ParquetError) -> DriverError {
-    DriverError {
-        reason: Reason::LibraryWriteFailed(format!("writing {}: {error}", file.display())),
+    let said = format!("writing {}: {error}", file.display());
+    // A write the disk refused reaches the codec as the OS's own error.
+    if let ParquetError::External(cause) = error
+        && let Some(refused) = cause.downcast_ref::<io::Error>()
+    {
+        return DriverError {
+            reason: library_write_reason(refused, said),
+        };
     }
+    let reason = Reason::LibraryWriteFailed(said);
+    DriverError { reason }
 }
 
 pub(crate) fn read_failure(file: &Path, error: &ParquetError) -> DriverError {
@@ -20,13 +28,13 @@ pub(crate) fn read_failure(file: &Path, error: &ParquetError) -> DriverError {
 
 pub(crate) fn not_created(file: &Path, error: &io::Error) -> DriverError {
     DriverError {
-        reason: Reason::LibraryWriteFailed(format!("creating {}: {error}", file.display())),
+        reason: library_write_reason(error, format!("creating {}: {error}", file.display())),
     }
 }
 
 pub(crate) fn not_opened(file: &Path, error: &io::Error) -> DriverError {
     DriverError {
-        reason: Reason::LibraryReadFailed(format!("opening {}: {error}", file.display())),
+        reason: library_read_reason(error, format!("opening {}: {error}", file.display())),
     }
 }
 

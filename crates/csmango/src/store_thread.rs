@@ -1,4 +1,5 @@
 mod clips;
+mod handed;
 mod imports;
 mod me;
 mod premier;
@@ -14,7 +15,7 @@ pub(crate) use premier::PremierShown;
 pub(crate) use recording::{LOOK_EVERY, RecorderShown};
 pub(crate) use watch::{ActivityShown, Ended};
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -26,17 +27,18 @@ use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, RunNotes, hold_instance_lock, open_clip_queue_driver,
     open_habits_driver, open_judgments_before_ticks_driver, open_judgments_driver,
-    open_machine_driver, open_notes_driver, open_settings_driver, show_file, write_failure_down,
+    open_machine_driver, open_notes_driver, open_settings_driver, settings_file, show_file,
+    write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
-use csmango_driver_sqlite::open_index;
+use csmango_driver_sqlite::{open_index, set_aside_index};
 use csmango_engine::{
     ClipOutcome, ClipQueue, DriverError, Failed, FileSeen, Finding, FlagMark, HabitChange, Habits,
     ImportStage, IndexDriver, IndexDrivers, JobId, JobRow, Judgments, Language, LibraryDriver,
-    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Metric, NoteChange, Notes, PcNow, Problem,
-    RadarImage, Reply, RoundRequest, RoundTicks, Settings, SettingsChange, SettingsDriver, SteamId,
-    StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning, VideoDriver, change_kept,
-    problem_message, stored_round, times_measured, words_in,
+    LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Message, Metric, NoteChange, Notes, PcNow,
+    Problem, RadarImage, Reason, Reply, RoundRequest, RoundTicks, Settings, SettingsChange,
+    SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning,
+    VideoDriver, change_kept, problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_import::jobs_at_start;
@@ -93,6 +95,9 @@ pub(crate) enum StoreRequest {
     TryAgain(JobId),
     /// Logs the times measured so far: the app is quitting.
     SumTimes,
+    ShowSettingsFile,
+    /// Sets aside a settings file that does not read, for the defaults.
+    StartSettingsOver,
 }
 
 pub(crate) struct WatchMoment {
@@ -153,6 +158,9 @@ pub(crate) enum StoreEvent {
 pub(crate) enum UserData {
     Notes(Notes),
     Habits(Habits),
+    /// The settings file is there but does not read, so the defaults are
+    /// in use and no change is kept.
+    SettingsNotRead,
 }
 
 pub(crate) struct Stopped {
@@ -255,7 +263,7 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
         let written_in = write_stopped_down(&failed);
         let _ = said.unbounded_send(StoreEvent::Stopped(Stopped {
             at_start: !panicked,
-            said: sentence(&failed.problem),
+            said: stopped_sentence(&failed.problem, &work_in),
             // The panic hook wrote a panic down before this ran.
             written_in: written_in.filter(|_| panicked || failed.said.is_some()),
         }));
@@ -265,6 +273,24 @@ pub(crate) fn start_store_thread() -> (StoreHandle, UnboundedReceiver<StoreEvent
         .spawn(open_and_run)
         .expect("the PC can start one more thread");
     (StoreHandle { work }, told_in)
+}
+
+/// What the window says when the store did not start. A second app on an
+/// open one's library hands the demos it was given to that one.
+fn stopped_sentence(problem: &Problem, asked: &Receiver<StoreMessage>) -> String {
+    let data_folder = open_machine_driver().and_then(|machine| machine.data_folder());
+    let handed = match (problem, data_folder) {
+        (Problem::AlreadyRunning, Ok(data_folder)) => handed::hand_over(&data_folder, asked),
+        _ => 0,
+    };
+    if handed == 0 {
+        return sentence(problem);
+    }
+    let words = words_in(Language::English);
+    words.sentence(&Message {
+        key: "demos_handed_over".to_owned(),
+        facts: BTreeMap::from([("count".to_owned(), handed.to_string())]),
+    })
 }
 
 /// Stands in for the store thread in a window test: it keeps what the
@@ -326,6 +352,25 @@ fn start_job(
 }
 
 /// Returns the failures file, where there is a data folder to hold one.
+/// The index is a copy of what the library holds, so one SQLite finds
+/// damaged is set aside and made again, and the app starts. What it said of
+/// the damage is kept, for the store to say once it runs.
+fn open_or_set_aside_index(
+    file: &Path,
+) -> Result<(Box<dyn IndexDriver>, Option<Failed>), DriverError> {
+    match open_index(file) {
+        Ok(index) => Ok((index, None)),
+        Err(DriverError {
+            reason: Reason::IndexDamaged(said),
+        }) => {
+            set_aside_index(file)?;
+            let index = open_index(file)?;
+            Ok((index, Some(Failed::said(Problem::IndexDamaged, said))))
+        }
+        Err(other) => Err(other),
+    }
+}
+
 fn write_stopped_down(failed: &Failed) -> Option<PathBuf> {
     let machine = open_machine_driver().ok()?;
     let data_folder = machine.data_folder().ok()?;
@@ -347,6 +392,14 @@ fn keep_its_words(failed: &Failed, data_folder: &Path) {
     }
 }
 
+/// For a failure said outside the store: its line in the log, and its
+/// words in the failures file.
+pub(crate) fn note_said(failed: &Failed, data_folder: &Path) {
+    keep_its_words(failed, data_folder);
+    let problem = failed.problem.clone();
+    append_log(data_folder, &LogEvent::ProblemSaid { problem });
+}
+
 struct Store {
     data_folder: PathBuf,
     library_folder: PathBuf,
@@ -366,6 +419,8 @@ struct Store {
     /// The settings did not read and the user was told: the clock's ticks
     /// skip their work without saying it every 30 seconds.
     settings_unread_said: bool,
+    /// What SQLite said of an index set aside at the start, until said.
+    index_set_aside: Option<Failed>,
     /// A judgment read at the start names its flag by a place in a list,
     /// as builds before ticks wrote it.
     judgments_to_name: bool,
@@ -445,6 +500,15 @@ struct StoreTimes {
     since: Instant,
 }
 
+impl StoreTimes {
+    fn from_now() -> Self {
+        Self {
+            tally: TimeTally::default(),
+            since: Instant::now(),
+        }
+    }
+}
+
 impl StoreMessage {
     /// The work's name on a log line.
     fn log_name(&self) -> &'static str {
@@ -489,6 +553,8 @@ impl StoreRequest {
             Self::LookForPremierNow => "look_for_premier_now",
             Self::TryAgain(_) => "try_again",
             Self::SumTimes => "sum_times",
+            Self::ShowSettingsFile => "show_settings_file",
+            Self::StartSettingsOver => "start_settings_over",
         }
     }
 }
@@ -512,7 +578,7 @@ impl Store {
         let instance = hold_instance_lock(&data_folder)?;
         let library_folder = data_folder.join(LIBRARY_FOLDER);
         let library = open_library(&library_folder)?;
-        let index = open_index(&data_folder.join(INDEX_FILE))?;
+        let (index, index_set_aside) = open_or_set_aside_index(&data_folder.join(INDEX_FILE))?;
         Ok(Self {
             files: UserFiles::open(&data_folder),
             data_folder,
@@ -534,13 +600,11 @@ impl Store {
             tuning: Tuning::default(),
             me: None,
             settings_unread_said: false,
+            index_set_aside,
             judgments_to_name: false,
             demo_records_to_keep: true,
             catch_up: CatchUp::default(),
-            times: StoreTimes {
-                tally: TimeTally::default(),
-                since: Instant::now(),
-            },
+            times: StoreTimes::from_now(),
             work,
             told,
             instance,
@@ -552,6 +616,7 @@ impl Store {
         // The clock's first tick is the first look in the watched
         // folders; what settled is taken on the next, 30 seconds later.
         recording::start_the_clock(self.work.clone(), self.data_folder.clone());
+        handed::look_for_handed_demos(self.work.clone(), self.data_folder.clone());
         for work in work {
             let (name, started) = (work.log_name(), Instant::now());
             if let StoreMessage::Request(_, asked) = &work {
@@ -577,6 +642,9 @@ impl Store {
         let _ = std::fs::remove_dir_all(self.data_folder.join(RECORDING_FOLDER));
         if !self.instance.is_held() {
             self.say(&Problem::InstanceNotLocked);
+        }
+        if let Some(damage) = self.index_set_aside.take() {
+            self.say_failed(damage);
         }
         // The list shows what the index holds at once; the window's ask
         // to list the matches then brings the index in line with the
@@ -653,21 +721,33 @@ impl Store {
             StoreRequest::LookForPremierNow => self.look_for_premier_now(),
             StoreRequest::TryAgain(id) => self.try_again(id),
             StoreRequest::SumTimes => self.sum_times(),
-            StoreRequest::ShowClip(file) => {
-                if let Err(error) = show_file(&file) {
-                    self.say_failed(error);
+            StoreRequest::ShowSettingsFile => self.show(&settings_file(&self.data_folder)),
+            StoreRequest::StartSettingsOver => self.start_settings_over(),
+            StoreRequest::ShowClip(file) => self.show(&file),
+            StoreRequest::LoadRound(request) => self.load_round(request),
+        }
+    }
+
+    fn show(&self, file: &Path) {
+        if let Err(error) = show_file(file) {
+            self.say_failed(error);
+        }
+    }
+
+    fn load_round(&mut self, request: RoundRequest) {
+        match stored_round(request, self.store()) {
+            Ok(ticks) => self.tell(StoreEvent::Round {
+                request,
+                ticks: Box::new(ticks),
+            }),
+            Err(failed) => {
+                self.tell(StoreEvent::RoundNotRead(request));
+                keep_its_words(&failed, &self.data_folder);
+                if failed.problem == Problem::StoredMatchDamaged {
+                    return self.repair_match(request.match_id);
                 }
+                self.say(&failed.problem);
             }
-            StoreRequest::LoadRound(request) => match stored_round(request, self.store()) {
-                Ok(ticks) => self.tell(StoreEvent::Round {
-                    request,
-                    ticks: Box::new(ticks),
-                }),
-                Err(failed) => {
-                    self.tell(StoreEvent::RoundNotRead(request));
-                    self.say_failed(failed);
-                }
-            },
         }
     }
 
@@ -765,6 +845,7 @@ impl Store {
                     radar_png,
                 })));
             }
+            Err(Problem::StoredMatchDamaged) => self.repair_match(match_id),
             Err(problem) => self.say(&problem),
         }
     }

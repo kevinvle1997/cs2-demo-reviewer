@@ -85,6 +85,12 @@ fn main() {
         });
 }
 
+/// The smallest window every screen is laid out for: a 1366 by 768 laptop
+/// fits it with room to spare, and the Matches table and the replay beside
+/// its list still fit in it.
+const MIN_WINDOW_WIDTH: f32 = 1024.;
+const MIN_WINDOW_HEIGHT: f32 = 640.;
+
 fn open_main_window(launch: Launch, cx: &mut App) {
     let options = WindowOptions {
         titlebar: Some(TitlebarOptions {
@@ -92,6 +98,7 @@ fn open_main_window(launch: Launch, cx: &mut App) {
             ..TitlebarOptions::default()
         }),
         window_bounds: Some(WindowBounds::centered(None, size(px(1440.), px(900.)), cx)),
+        window_min_size: Some(size(px(MIN_WINDOW_WIDTH), px(MIN_WINDOW_HEIGHT))),
         // GPUI holds a window that is not in front to 30 fps by default. A
         // replay watched on a second monitor must stay smooth, and an idle
         // window asks for no frames anyway, so the limit saves nothing here.

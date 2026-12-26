@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clips::{ClipLength, ClipSettings, ClipSwitch};
 use crate::driver::SettingsDriver;
-use crate::kept::{read_with, save_kept};
+use crate::kept::save_kept;
 use crate::look::{FontChoice, Look, ThemeChoice};
 use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
@@ -29,11 +29,20 @@ pub struct Settings {
 /// change would save the defaults over the user's Steam ID, thresholds and
 /// watched folders.
 pub fn settings_from_json(json: &str) -> Result<Settings, Problem> {
-    serde_json::from_str(json).map_err(|_| Problem::SettingsNotKept)
+    let settings: Settings = serde_json::from_str(json).map_err(|_| Problem::SettingsNotRead)?;
+    Ok(Settings {
+        clips: settings.clips.within_bounds(),
+        ..settings
+    })
 }
 
+/// Settings that do not read are not set aside, as the user's other files
+/// are: one value a newer build wrote would cost the Steam ID, every limit
+/// and every watched folder.
 pub fn read_settings(file: &dyn SettingsDriver) -> Result<Settings, Problem> {
-    read_with(file, settings_from_json)
+    let text = file.read().map_err(|_| Problem::SettingsNotRead)?;
+    text.as_deref()
+        .map_or_else(|| Ok(Settings::default()), settings_from_json)
 }
 
 pub fn change_settings(

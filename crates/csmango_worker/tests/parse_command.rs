@@ -30,6 +30,33 @@ fn without_a_command_the_worker_prints_its_usage_and_fails() {
 }
 
 #[test]
+fn help_prints_the_usage_and_succeeds() {
+    for asked in ["--help", "-h", "help"] {
+        let ran = run_worker(&[asked]);
+        assert_eq!(
+            ran.exit,
+            ExitCode::SUCCESS,
+            "{asked} is asked for, so it succeeds"
+        );
+        assert!(
+            ran.out.contains("Usage: csmango_worker parse"),
+            "{asked} prints the usage where it was asked for, got: {}",
+            ran.out
+        );
+    }
+}
+
+#[test]
+fn an_unknown_command_is_named() {
+    let ran = run_worker(&["bogus"]);
+    assert!(
+        ran.err.contains("Unknown command: bogus"),
+        "the word the worker did not know is named, got: {}",
+        ran.err
+    );
+}
+
+#[test]
 fn a_missing_file_is_reported_in_a_sentence_and_logged_without_its_path() {
     let ran = run_worker(&["parse", "no-such-folder/secret-name.dem"]);
     assert_eq!(
