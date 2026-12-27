@@ -197,21 +197,22 @@ impl PremierPanel {
             .items_center()
             .children(pill)
             .child(switch);
-        style::setting_row(
+        style::setting_row_tip(
             "Download my matches",
-            "Downloads your Premier and Competitive demos from Valve and imports them. Looks \
-             after CS2 closes and every 3 hours. While it asks, Steam friends see you in CS2 \
-             for a few seconds.",
+            "Premier and Competitive, every 3 hours and when CS2 closes.",
+            "Downloads your demos from Valve and imports them. While it checks, Steam friends \
+             see you in CS2 for a few seconds.",
             control,
             cx,
         )
     }
 
     fn helper_row(&self, cx: &Context<Self>) -> Div {
-        style::setting_row(
+        style::setting_row_tip(
             "Steam helper",
-            "Asks the Steam app on this PC for your matches, so CsMango never sees your \
-             password. It is boiler-writter, the helper CS Demo Manager uses.",
+            "Gets your match list from Steam.",
+            "Asks the Steam app on this PC, so CsMango never sees your password. It's \
+             boiler-writter, the helper CS Demo Manager uses.",
             self.helper_control(cx),
             cx,
         )
@@ -266,22 +267,30 @@ impl PremierPanel {
         let code_says = if unreadable {
             "That isn't a share code. It starts with CSGO-."
         } else {
-            "Any match of yours from the last month. The help page shows your last one."
+            "Any recent match of yours."
         };
         [
-            style::setting_row(
+            style::setting_row_tip(
                 "Steam Web API key",
-                "Free, from Steam. Any domain name will do.",
+                "Free from Steam.",
+                "Any domain name works.",
                 with_page(&api, ("premier-key-page", "Get one", API_KEY_PAGE)),
                 cx,
             ),
-            style::setting_row(
+            style::setting_row_tip(
                 "Game authentication code",
-                "Lets CsMango read your match history. Make one on Steam's help page.",
+                "From Steam's help page.",
+                "Lets CsMango read your match history.",
                 with_page(&auth, ("premier-auth-page", "Open page", AUTH_CODE_PAGE)),
                 cx,
             ),
-            style::setting_row("A share code", code_says, key_input(&code), cx),
+            style::setting_row_tip(
+                "A share code",
+                code_says,
+                "Any match of yours from the last month. Steam's help page shows your last one.",
+                key_input(&code),
+                cx,
+            ),
         ]
     }
 }
@@ -309,10 +318,10 @@ impl Render for PremierPanel {
             .gap_1()
             .pt_4()
             .pb_1()
-            .child(style::group_label("Matches before your last 8", cx))
-            .child(style::note(
-                "Steam lists your last 8 matches. With these three, CsMango follows your share \
-                 codes from the one you paste and keeps up from there. They stay on this PC.",
+            .child(style::group_label_tip(
+                "Matches before your last 8",
+                "Steam lists only your last 8 matches. With these three, CsMango follows your \
+                 share codes back from the one you paste. They stay on this PC.",
                 cx,
             ));
         style::column()

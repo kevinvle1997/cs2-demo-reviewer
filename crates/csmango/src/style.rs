@@ -8,6 +8,7 @@ use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry, h_flex,
     v_flex,
@@ -15,7 +16,7 @@ use gpui_kit::component::{
 use gpui_kit::{
     Animation, AnimationExt as _, App, Div, ElementId, FontFeatures, FontWeight, Global, Hsla,
     InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString, Stateful,
-    Styled as _, Transformation, Window, div, percentage, px, rgb,
+    StatefulInteractiveElement as _, Styled as _, Transformation, Window, div, percentage, px, rgb,
 };
 
 use crate::icons::{
@@ -481,6 +482,57 @@ pub(crate) fn setting_row(
                 .child(note(does, cx)),
         )
         .child(control)
+}
+
+/// A setting whose short line says what it does, with the rest of the
+/// explanation in a tooltip on the info mark beside its name.
+pub(crate) fn setting_row_tip(
+    name: &'static str,
+    does: impl Into<SharedString>,
+    tip: impl Into<SharedString>,
+    control: impl IntoElement,
+    cx: &App,
+) -> Div {
+    group_row(cx)
+        .justify_between()
+        .child(
+            column()
+                .flex_1()
+                .min_w_0()
+                .gap_1()
+                .child(
+                    row()
+                        .gap_1p5()
+                        .items_center()
+                        .child(fact_name(name, cx))
+                        .child(info_mark(name, tip, cx)),
+                )
+                .child(note(does, cx)),
+        )
+        .child(control)
+}
+
+/// A group label with an info mark that holds its explanation.
+pub(crate) fn group_label_tip(text: &'static str, tip: impl Into<SharedString>, cx: &App) -> Div {
+    row()
+        .gap_1p5()
+        .items_center()
+        .child(group_label(text, cx))
+        .child(info_mark(text, tip, cx))
+}
+
+/// A small info mark that shows `tip` on hover.
+pub(crate) fn info_mark(
+    id: impl Into<ElementId>,
+    tip: impl Into<SharedString>,
+    cx: &App,
+) -> Stateful<Div> {
+    let tip: SharedString = tip.into();
+    div()
+        .id(id)
+        .flex_none()
+        .child(small_icon(Ic::Info, quiet_color(cx)))
+        .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
 }
 
 pub(crate) fn group_row(cx: &App) -> Div {

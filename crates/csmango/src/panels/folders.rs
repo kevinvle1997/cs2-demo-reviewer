@@ -151,14 +151,20 @@ impl Render for FoldersPanel {
         let does = if self.picker_failed {
             "Folder picker failed. Drop a folder here to watch it."
         } else {
-            "Imports new demos (.dem, .zst, .gz, .bz2). Or drop a folder here."
+            "Imports new demos. Or drop a folder here."
         };
         style::settings_group(cx)
             .on_drop(cx.listener(|panel, dropped: &ExternalPaths, _, cx| {
                 panel.take_dropped(dropped.paths(), cx);
             }))
             .child(self.game_row(cx))
-            .child(style::setting_row("Your own folders", does, add, cx))
+            .child(style::setting_row_tip(
+                "Your own folders",
+                does,
+                "Reads .dem, .dem.zst, .dem.gz and .dem.bz2 files. Each file is taken once.",
+                add,
+                cx,
+            ))
             .children(folders)
     }
 }

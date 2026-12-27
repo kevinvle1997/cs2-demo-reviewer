@@ -241,9 +241,7 @@ fn archives_in_a_watched_folder_are_not_taken_but_are_counted_aloud() {
     assert!(second.value.queued.is_empty(), "an archive is not imported");
     assert_eq!(
         second.sentences,
-        [
-            "Archives in watched folders aren't opened (2 now). Unpack the .dem from one to import it."
-        ],
+        ["Archives in watched folders: 2. Unpack the .dem to import."],
         "but the user is told they are there"
     );
 }
