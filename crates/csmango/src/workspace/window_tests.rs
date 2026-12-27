@@ -288,7 +288,7 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(
         boxes,
-        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 2)],
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 4)],
         "the screens with text boxes, and how many each has"
     );
     assert_eq!(

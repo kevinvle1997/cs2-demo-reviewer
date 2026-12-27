@@ -111,15 +111,17 @@ impl Render for ReportsPanel {
             .map(|said| style::group_row(cx).child(style::note(said, cx)));
         style::settings_group(cx)
             .mt_4()
-            .child(style::setting_row(
+            .child(style::setting_row_tip(
                 "Performance reports",
-                "Written each time CsMango starts, from timings it logs on this PC. Numbers only; nothing leaves the PC.",
+                "Written each time CsMango starts.",
+                "From timings logged on this PC. Numbers only; nothing leaves the PC.",
                 self.write_button(cx),
                 cx,
             ))
-            .child(style::setting_row(
+            .child(style::setting_row_tip(
                 "Where they are",
-                "The reports folder, beside the log. latest.md is the newest.",
+                "Next to the log.",
+                "latest.md is the newest report.",
                 self.folder_button(cx),
                 cx,
             ))

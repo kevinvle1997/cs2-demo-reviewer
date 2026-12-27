@@ -209,7 +209,7 @@ impl Render for FaceitPanel {
         }
         if settings.my_steam_id.is_none() {
             return style::settings_group(cx).child(style::group_row(cx).child(style::note(
-                "Press This is me in Review, so CsMango can find your FACEIT matches.",
+                "Press This is me in Review to find your FACEIT matches.",
                 cx,
             )));
         }
@@ -311,15 +311,21 @@ impl Render for FaceitKeyPanel {
         )
         .on_click(|_, _, cx| cx.open_url(KEY_PAGE));
         style::settings_group(cx)
-            .child(style::setting_row(
+            .child(style::setting_row_tip(
                 "API key",
-                "Lists your FACEIT matches that aren't imported yet on Matches. Use the client-side key of an app you make on FACEIT's developer site.",
-                style::row().gap_3().items_center().children(state_pill).child(key),
+                "Shows new FACEIT matches on Matches.",
+                "Use the client-side key of an app you make on FACEIT's developer site.",
+                style::row()
+                    .gap_3()
+                    .items_center()
+                    .children(state_pill)
+                    .child(key),
                 cx,
             ))
-            .child(style::setting_row(
+            .child(style::setting_row_tip(
                 "No key yet?",
-                "Free. Sign in with your FACEIT account, make an app, then open API keys.",
+                "It's free.",
+                "Sign in with your FACEIT account, make an app, then open API keys.",
                 get_key,
                 cx,
             ))

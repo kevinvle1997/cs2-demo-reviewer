@@ -200,8 +200,7 @@ impl RecordingPanel {
     fn by_itself_row(&self, cx: &Context<Self>) -> Div {
         let idle = self.clips(cx).idle_minutes;
         let minutes = if idle == 1 { "minute" } else { "minutes" };
-        let does =
-            format!("Records new matches when CS2 is closed and the PC idles {idle} {minutes}.");
+        let does = format!("After CS2 closes and the PC idles {idle} {minutes}.");
         let switch = self.on_off("record-by-itself", ClipSwitch::RecordByItself, cx);
         // Once the tools are here, what waits is short news; before, it is
         // a sentence about setting them up, said under the switch.
@@ -339,16 +338,17 @@ impl RecordingPanel {
                 .flex_none()
         };
         [
-            style::setting_row(
+            style::setting_row_tip(
                 "Before the fight",
-                "Seconds kept before the fight starts. A clip still starts at least 4 s and at most 12 s before the death.",
+                "Seconds before the fight.",
+                "A clip always starts 4 to 12 s before the death.",
                 control(&before, "Before the fight, in seconds"),
                 cx,
             ),
             style::setting_row(
                 "After the death",
                 format!(
-                    "Seconds kept after the death, up to {}.",
+                    "Seconds after the death, up to {}.",
                     seconds_shown(ClipLength::AfterDeath.most_millis())
                 ),
                 control(&after, "After the death, in seconds"),
@@ -421,7 +421,7 @@ impl RecordingPanel {
             Sweep::Old => format!("Delete {count} over {OLD_CLIP_DAYS} days old ({size})?"),
             Sweep::All => format!("Delete all {count} ({size})?"),
         };
-        let question = format!("{which} Record clips on a match makes its clips again.");
+        let question = format!("{which} You can record them again.");
         let delete = style::small_button_with_icon(
             style::ButtonKind::Main,
             "confirm-delete-clips",

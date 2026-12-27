@@ -18,7 +18,7 @@ const FILTERS_FROM: usize = 8;
 /// A column head that can't sort yet, faded as a disabled button is.
 const UNUSABLE_OPACITY: f32 = 0.5;
 /// Why the result, flag and stat filters and sorts can't be used yet.
-const NEEDS_ME: &str = "Press This is me in Review first, so CsMango knows which player is you.";
+const NEEDS_ME: &str = "Press This is me in Review first.";
 
 #[derive(Clone, Copy)]
 pub(super) struct SortColumn {

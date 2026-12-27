@@ -52,7 +52,7 @@ impl ActivityPanel {
         let folders = &self.shown.watched;
         let text = match folders.len() {
             0 if self.shown.settings_not_read => {
-                "Can't read your settings file, so no folder is watched. See Settings.".to_owned()
+                "Can't read your settings file, so no folder is watched.".to_owned()
             }
             0 => "No folders watched. Add one in Settings > Library.".to_owned(),
             1 => format!(
