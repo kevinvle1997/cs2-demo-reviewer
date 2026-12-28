@@ -4,7 +4,7 @@ use csmango_engine::{
     BehindTheGame, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange,
     History, ImportChange, Language, LookChange, MeFound, PcChange, PremierChange, RecordingTools,
     ReplayChange, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId,
-    TRIGGERS, WatchChange, seconds_shown, trigger_name, words_in,
+    TRIGGERS, WatchChange, map_title, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -720,6 +720,8 @@ fn import_change_said(change: ImportChange) -> String {
         ImportChange::LeastRounds(0) => "Every demo is imported.".to_owned(),
         ImportChange::LeastRounds(rounds) => format!("Demos under {rounds} rounds are skipped."),
         ImportChange::OnlyMine(on) => turned("Skip demos I'm not in", on),
+        ImportChange::SkipMap(map, true) => format!("{} demos are skipped.", map_title(map)),
+        ImportChange::SkipMap(map, false) => format!("{} demos are imported.", map_title(map)),
     }
 }
 

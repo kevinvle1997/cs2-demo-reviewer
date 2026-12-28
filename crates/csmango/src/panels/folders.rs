@@ -1,15 +1,18 @@
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ImportChange, LEAST_ROUNDS_CHOICES, SettingsChange, WatchChange, watched_folders,
+    ImportChange, LEAST_ROUNDS_CHOICES, SKIPPABLE_MAPS, SettingsChange, WatchChange, map_title,
+    watched_folders,
 };
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     App, Context, Div, Entity, ExternalPaths, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, Styled as _, Window, px,
 };
 
-use crate::setting_inputs::{Setting, choice, segmented, setting};
+use crate::setting_inputs::{Setting, choice, segmented, setting, setting_over};
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -183,6 +186,35 @@ impl FoldersPanel {
         };
         setting(Setting::new("Skip demos I'm not in", does), switch, cx)
     }
+
+    /// A chip per map: a picked one is skipped.
+    fn skip_maps_row(&self, cx: &Context<Self>) -> Div {
+        let skipped = self.user.read(cx).settings().import.skip_maps;
+        let chips = SKIPPABLE_MAPS.iter().enumerate().map(|(place, map)| {
+            let (map, on) = (*map, skipped.skips(map));
+            let panel = cx.entity();
+            let chip = Button::new(place).small().label(map_title(map));
+            // A skipped map is filled, so the picked few stand out of nine.
+            let chip = if on { chip.primary() } else { chip.outline() };
+            chip.on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.change_import(ImportChange::SkipMap(map, !on), cx)
+                });
+            })
+        });
+        let does = match skipped.count() {
+            0 => "Pick maps to leave out.".to_owned(),
+            1 => "1 map is left out.".to_owned(),
+            count => format!("{count} maps are left out."),
+        };
+        let row = Setting::new("Skip maps", does);
+        let chips = style::row()
+            .id("skip-maps")
+            .flex_wrap()
+            .gap_1p5()
+            .children(chips);
+        setting_over(row, chips, cx)
+    }
 }
 
 impl Render for FoldersPanel {
@@ -219,5 +251,6 @@ impl Render for FoldersPanel {
             .children(folders)
             .child(self.least_rounds_row(cx))
             .child(self.only_mine_row(cx))
+            .child(self.skip_maps_row(cx))
     }
 }

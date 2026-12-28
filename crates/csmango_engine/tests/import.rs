@@ -6,8 +6,8 @@ use common::store::{
 };
 use common::{eventful_demo, facts_of};
 use csmango_engine::{
-    ImportFilter, ImportOutcome, ImportSkips, LibraryDriver, MatchAsk, MatchId, Problem,
-    RoundRequest, SCHEMA_VERSION, SteamId, TableSpec, UNTUNED, open_match, stored_match,
+    ImportChange, ImportFilter, ImportOutcome, ImportSkips, LibraryDriver, MatchAsk, MatchId,
+    Problem, RoundRequest, SCHEMA_VERSION, SteamId, TableSpec, UNTUNED, open_match, stored_match,
     stored_round, stored_tables, text_number,
 };
 
@@ -233,7 +233,7 @@ fn a_demo_shorter_than_asked_or_without_me_is_skipped_and_not_kept() {
     let least_rounds = u16::try_from(rounds).expect("few") + 1;
     let short = ImportFilter {
         least_rounds,
-        only: None,
+        ..ImportFilter::default()
     };
     assert!(
         matches!(
@@ -244,8 +244,8 @@ fn a_demo_shorter_than_asked_or_without_me_is_skipped_and_not_kept() {
     );
     assert!(store.demos.borrow().is_empty(), "and its copy is not kept");
     let stranger = ImportFilter {
-        least_rounds: 0,
         only: Some(SteamId(76_561_190_000_000_000)),
+        ..ImportFilter::default()
     };
     assert_eq!(
         import_filtered(&store, stranger),
@@ -254,8 +254,8 @@ fn a_demo_shorter_than_asked_or_without_me_is_skipped_and_not_kept() {
     );
     let me = facts_of(eventful_demo()).expect("sound").players[0].steam_id;
     let mine = ImportFilter {
-        least_rounds: 0,
         only: Some(me),
+        ..ImportFilter::default()
     };
     assert!(
         import_filtered(&store, mine).is_ok(),
@@ -266,13 +266,44 @@ fn a_demo_shorter_than_asked_or_without_me_is_skipped_and_not_kept() {
 #[test]
 fn skipping_matches_without_me_waits_until_the_app_knows_me() {
     let skips = ImportSkips {
-        least_rounds: 0,
         only_mine: true,
+        ..ImportSkips::default()
     };
     assert_eq!(skips.filter(None).only, None, "no one is known yet");
     assert_eq!(
         skips.filter(Some(SteamId(7))).only,
         Some(SteamId(7)),
         "once known, only their matches"
+    );
+}
+
+#[test]
+fn a_demo_on_a_map_settings_skips_is_not_kept_and_the_file_names_the_map() {
+    let map = facts_of(eventful_demo()).expect("sound").header.map;
+    assert_eq!(map, "de_mirage", "the demo the test skips");
+    let mut skips = ImportSkips::default();
+    skips.change(ImportChange::SkipMap("de_mirage", true));
+    skips.change(ImportChange::SkipMap("de_nuke", true));
+    skips.change(ImportChange::SkipMap("de_nuke", false));
+    let store = MemoryStore::default();
+    assert_eq!(
+        import_filtered(&store, skips.filter(None)),
+        Err(Problem::DemoOnSkippedMap {
+            map: "Mirage".to_owned()
+        }),
+        "a Mirage demo is skipped while Mirage is, and the sentence names it"
+    );
+    assert!(store.demos.borrow().is_empty(), "and its copy is not kept");
+    let kept = serde_json::to_string(&skips).expect("writes");
+    assert!(
+        kept.contains(r#""skip_maps":["de_mirage"]"#),
+        "the file names the map, not a number: {kept}"
+    );
+    let typed: ImportSkips =
+        serde_json::from_str(r#"{"skip_maps":["de_mirage","de_cbble"]}"#).expect("reads");
+    assert_eq!(
+        typed.skip_maps.count(),
+        1,
+        "a map this build doesn't list is dropped"
     );
 }

@@ -68,6 +68,7 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "faceit_answer_unread",
     "demo_too_short",
     "demo_without_me",
+    "demo_on_skipped_map",
 ];
 
 #[test]
