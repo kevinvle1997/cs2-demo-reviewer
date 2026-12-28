@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    Accent, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError, Flag, FlagMark,
-    FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment,
-    JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NamesShown, NoteAt, NoteChange,
-    Notes, OpenMatch, OpenOn, PcChange, Problem, Reason, ReplayChange, ReplaySettings,
+    Accent, BackupDays, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError,
+    Flag, FlagMark, FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged,
+    Judgment, JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NamesShown, NoteAt,
+    NoteChange, Notes, OpenMatch, OpenOn, PcChange, Problem, Reason, ReplayChange, ReplaySettings,
     ReviewChange, ReviewOrder, RuleWeight, SessionSize, Settings, SettingsChange, SettingsDriver,
     SettingsGroup, Side, Speed, SteamId, TextSize, ThemeChoice, Tick, UnixMillis, UserFile,
-    UtcOffset, Verdict, change_kept, change_settings, day_name, millis_typed,
+    UtcOffset, Verdict, backup_plan, change_kept, change_settings, day_name, millis_typed,
     name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown, settings_from_json,
     short_day,
 };
@@ -1120,5 +1120,23 @@ fn replays_draw_everything_at_1x_until_settings_say_otherwise() {
         (next.start_speed, next.names, next.grenades, next.bomb),
         (Speed::Double, NamesShown::Everyone, false, true),
         "each change is kept, and only it"
+    );
+}
+
+#[test]
+fn backups_are_kept_for_as_many_days_as_settings_say() {
+    let days: Vec<String> = (1..=20).map(|day| format!("2026-11-{day:02}")).collect();
+    let week = backup_plan(&days, "2026-11-21", BackupDays::Seven);
+    assert_eq!(
+        week.remove.len(),
+        14,
+        "a week keeps the 7 newest, today's among them"
+    );
+    let month = backup_plan(&days, "2026-11-21", BackupDays::Thirty);
+    assert!(month.remove.is_empty(), "30 days keeps all 21");
+    assert_eq!(
+        month.make.as_deref(),
+        Some("2026-11-21"),
+        "and still makes today's"
     );
 }

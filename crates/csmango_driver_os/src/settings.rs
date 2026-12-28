@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use csmango_engine::{BackupPlan, DriverError, Reason, SettingsDriver, backup_plan};
+use csmango_engine::{BackupDays, BackupPlan, DriverError, Reason, SettingsDriver, backup_plan};
 
 const SETTINGS_FILE: &str = "settings.json";
 const JUDGMENTS_FILE: &str = "judgments.json";
@@ -71,15 +71,27 @@ pub fn open_kept_file(file: &Path) -> Box<dyn SettingsDriver> {
     })
 }
 
-/// `reads` says whether a file's text is still what some version wrote.
+/// Today's backup, and how many days of them are kept.
+pub struct BackupAsk<'a> {
+    pub today: &'a str,
+    pub kept: BackupDays,
+    /// Whether a file's text is still what some version wrote.
+    pub reads: &'a dyn Fn(&str) -> bool,
+}
+
+/// Where the daily copies of the user's files are, for Open backups.
+pub fn backups_folder(data_folder: &Path) -> PathBuf {
+    data_folder.join(BACKUPS_FOLDER)
+}
+
 pub fn back_up_user_data(
     data_folder: &Path,
-    today: &str,
-    reads: &dyn Fn(&str) -> bool,
+    ask: &BackupAsk<'_>,
 ) -> Result<BackupPlan, DriverError> {
+    let (today, reads) = (ask.today, ask.reads);
     let backups = data_folder.join(BACKUPS_FOLDER);
     let days = backup_days(&backups).map_err(|error| failed(&error))?;
-    let plan = backup_plan(&days, today);
+    let plan = backup_plan(&days, today, ask.kept);
     if let Some(day) = &plan.make {
         let copied = UserFilesCopied {
             data_folder,

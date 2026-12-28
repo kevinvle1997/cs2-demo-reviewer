@@ -22,8 +22,9 @@ use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::accents::accent_name;
 use crate::panels::{
-    KeepLook, faceit_look_name, look_every_name, look_options, names_shown_name, open_on_name,
-    pc_options, player_speed_label, preset_name, replay_options, speed_label, this_build,
+    KeepLook, data_options, faceit_look_name, look_every_name, look_options, names_shown_name,
+    open_on_name, pc_options, player_speed_label, preset_name, replay_options, speed_label,
+    this_build,
 };
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
@@ -240,7 +241,28 @@ impl Workspace {
             .iter()
             .find(|named| named.part == part)
             .expect("every part shown is one of SETTINGS_PARTS");
-        let body: AnyElement = match part {
+        let body = self.section_body(library, part, cx);
+        let head = style::row()
+            .gap_2p5()
+            .items_center()
+            .child(style::icon(named.icon, style::text_color(cx)))
+            .child(style::heading(named.label, cx).pt_0().text_lg());
+        style::column()
+            .w_full()
+            .max_w(SECTION_WIDTH)
+            .gap_3()
+            .pb_8()
+            .child(head)
+            .child(body)
+    }
+
+    fn section_body(
+        &self,
+        library: &Library,
+        part: SettingsPart,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        match part {
             SettingsPart::Account => self.account_group(library, cx).into_any_element(),
             SettingsPart::Library => library.folders.clone().into_any_element(),
             SettingsPart::Premier => library.premier.clone().into_any_element(),
@@ -261,20 +283,11 @@ impl Workspace {
                 .child(facts_card(cx).child(self.frames.clone()))
                 .child(self.reports.clone())
                 .into_any_element(),
+            SettingsPart::Data => {
+                data_options(&library.user, &library.store, cx).into_any_element()
+            }
             SettingsPart::Updates => self.updates.clone().into_any_element(),
-        };
-        let head = style::row()
-            .gap_2p5()
-            .items_center()
-            .child(style::icon(named.icon, style::text_color(cx)))
-            .child(style::heading(named.label, cx).pt_0().text_lg());
-        style::column()
-            .w_full()
-            .max_w(SECTION_WIDTH)
-            .gap_3()
-            .pb_8()
-            .child(head)
-            .child(body)
+        }
     }
 
     fn account_group(&self, library: &Library, cx: &Context<Self>) -> Div {
@@ -726,6 +739,7 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
         SettingsChange::FindMe(on) => turned("Find me by itself", *on),
+        SettingsChange::BackupDays(days) => format!("Backups are kept {} days.", days.days()),
     }
 }
 

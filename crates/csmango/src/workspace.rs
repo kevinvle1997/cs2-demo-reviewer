@@ -42,6 +42,7 @@ pub(crate) enum SettingsPart {
     Appearance,
     ThisPc,
     Performance,
+    Data,
     Updates,
 }
 
@@ -53,7 +54,7 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 11] = [
+const SETTINGS_PARTS: [PartName; 12] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
@@ -123,6 +124,13 @@ const SETTINGS_PARTS: [PartName; 11] = [
         icon: Ic::ChartPie,
         label: "Performance",
         words: "frames fps refresh frame time check budget report log speed",
+    },
+    PartName {
+        part: SettingsPart::Data,
+        id: "part-data",
+        icon: Ic::Folder,
+        label: "Data",
+        words: "data backups backup daily days verdicts notes keep folder",
     },
     PartName {
         part: SettingsPart::Updates,

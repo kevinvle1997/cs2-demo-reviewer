@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 
+use crate::backup::BackupDays;
 use crate::clips::{ClipChange, ClipSettings};
 use crate::driver::SettingsDriver;
 use crate::faceit::{FaceitChange, FaceitSettings};
@@ -34,6 +35,7 @@ pub struct Settings {
     pub import: ImportSkips,
     pub pc: PcSettings,
     pub replay: ReplaySettings,
+    pub backup_days: BackupDays,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -98,6 +100,7 @@ pub enum SettingsChange {
     Import(ImportChange),
     Pc(PcChange),
     Replay(ReplayChange),
+    BackupDays(BackupDays),
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -141,7 +144,8 @@ impl SettingsChange {
             | Self::Faceit(_)
             | Self::Import(_)
             | Self::Pc(_)
-            | Self::Replay(_) => false,
+            | Self::Replay(_)
+            | Self::BackupDays(_) => false,
         }
     }
 }
@@ -180,6 +184,7 @@ impl Settings {
             SettingsChange::Import(change) => self.import.change(change),
             SettingsChange::Pc(change) => self.pc.change(change),
             SettingsChange::Replay(change) => self.replay.change(change),
+            SettingsChange::BackupDays(days) => self.backup_days = days,
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -199,6 +204,7 @@ impl Settings {
             | SettingsChange::MeFound(_)
             | SettingsChange::NotMe
             | SettingsChange::FindMe(_)
+            | SettingsChange::BackupDays(_)
             | SettingsChange::Restore(_) => None,
             SettingsChange::Clips(_) => Some(SettingsGroup::Clips(self.clips.clone())),
             SettingsChange::ResetThresholds

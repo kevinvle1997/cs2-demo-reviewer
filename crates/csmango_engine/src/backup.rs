@@ -1,6 +1,30 @@
+use serde::{Deserialize, Serialize};
+
 use crate::log::UnixMillis;
 
-const KEPT_BACKUPS: usize = 7;
+/// How many daily copies of the user's files are kept, set in Settings >
+/// Data. A week was the one choice before there was a setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupDays {
+    #[default]
+    Seven,
+    Fourteen,
+    Thirty,
+}
+
+pub const BACKUP_DAYS: [BackupDays; 3] =
+    [BackupDays::Seven, BackupDays::Fourteen, BackupDays::Thirty];
+
+impl BackupDays {
+    pub fn days(self) -> usize {
+        match self {
+            BackupDays::Seven => 7,
+            BackupDays::Fourteen => 14,
+            BackupDays::Thirty => 30,
+        }
+    }
+}
 
 const MILLIS_A_SECOND: i64 = 1000;
 const MILLIS_A_DAY: i64 = 24 * 60 * 60 * MILLIS_A_SECOND;
@@ -56,11 +80,11 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     (year, month, day)
 }
 
-pub fn backup_plan(existing: &[String], today: &str) -> BackupPlan {
+pub fn backup_plan(existing: &[String], today: &str, kept: BackupDays) -> BackupPlan {
     let make = (!existing.iter().any(|day| day == today)).then(|| today.to_owned());
     let mut days: Vec<&String> = existing.iter().chain(make.iter()).collect();
     days.sort_unstable();
-    let surplus = days.len().saturating_sub(KEPT_BACKUPS);
+    let surplus = days.len().saturating_sub(kept.days());
     let remove = days[..surplus].iter().map(|day| (*day).clone()).collect();
     BackupPlan { make, remove }
 }
