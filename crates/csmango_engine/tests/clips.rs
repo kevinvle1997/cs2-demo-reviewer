@@ -597,3 +597,33 @@ fn the_seconds_set_before_the_fight_and_after_the_death_cut_the_clip() {
         "a clip still starts at most 12 seconds before the death, and can end on it"
     );
 }
+
+#[test]
+fn a_limit_on_moments_keeps_the_ones_more_triggers_asked_for() {
+    let at = |tick: i32| Death {
+        tick: Tick(tick),
+        ..death()
+    };
+    let model = model(vec![at(2_400), at(DEATH), at(7_600)], Vec::new());
+    let one = ClipSettings {
+        most_moments: 1,
+        killer_view: false,
+        ..ClipSettings::default()
+    };
+    let clips = planned(&model, &[whiffed_duel()], &one);
+    let triggers: Vec<_> = clips.iter().map(|clip| clip.triggers.clone()).collect();
+    assert_eq!(
+        triggers,
+        [["death", "whiffed_duel"]],
+        "the death that was also a whiffed duel is the one kept"
+    );
+    let all = ClipSettings {
+        killer_view: false,
+        ..ClipSettings::default()
+    };
+    assert_eq!(
+        planned(&model, &[whiffed_duel()], &all).len(),
+        3,
+        "with no limit every death is recorded"
+    );
+}

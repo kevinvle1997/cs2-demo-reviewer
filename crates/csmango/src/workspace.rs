@@ -88,7 +88,7 @@ const SETTINGS_PARTS: [PartName; 12] = [
         id: "part-clips",
         icon: Ic::Video,
         label: "Clips",
-        words: "recording record hlae ffmpeg video fill 16:9 4:3 stretch idle minutes length seconds before after fight death window frame rate fps killer view moments whiffed duel peek folder game cs2 delete old keep at most gb disk space limit player speed slow next death full screen",
+        words: "recording record hlae ffmpeg video fill 16:9 4:3 stretch idle minutes most moments limit per match length seconds before after fight death window frame rate fps killer view moments whiffed duel peek folder game cs2 delete old keep at most gb disk space limit player speed slow next death full screen",
     },
     PartName {
         part: SettingsPart::Thresholds,

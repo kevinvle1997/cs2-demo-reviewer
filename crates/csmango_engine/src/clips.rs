@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -80,10 +81,16 @@ pub struct ClipSettings {
     pub open_full: bool,
     /// The speed a clip opens at.
     pub start_speed: PlayerSpeed,
+    /// The most moments one match records, the ones more triggers asked
+    /// for first; 0 sets no limit.
+    pub most_moments: u16,
 }
 
 /// "Never" and the ages Settings offers, in days.
 pub const DELETE_AFTER_DAYS_CHOICES: [u16; 4] = [0, 30, 60, 90];
+/// "No limit" and the counts Settings offers. A match of 24 rounds has
+/// at most 24 of my deaths, so 40 holds nearly any match with its flags.
+pub const MOST_MOMENTS_CHOICES: [u16; 4] = [0, 10, 20, 40];
 /// "No limit" and the sizes Settings offers, in GB.
 pub const KEEP_AT_MOST_GB_CHOICES: [u16; 5] = [0, 5, 10, 25, 50];
 
@@ -122,6 +129,7 @@ pub enum ClipChange {
     DeleteAfterDays(u16),
     KeepAtMostGb(u16),
     StartSpeed(PlayerSpeed),
+    MostMoments(u16),
 }
 
 impl ClipSettings {
@@ -141,6 +149,7 @@ impl ClipSettings {
             ClipChange::DeleteAfterDays(days) => self.delete_after_days = days,
             ClipChange::KeepAtMostGb(gb) => self.keep_at_most_gb = gb,
             ClipChange::StartSpeed(speed) => self.start_speed = speed,
+            ClipChange::MostMoments(most) => self.most_moments = most,
         }
     }
 
@@ -282,6 +291,7 @@ impl Default for ClipSettings {
             play_next: true,
             open_full: false,
             start_speed: PlayerSpeed::Normal,
+            most_moments: 0,
         }
     }
 }
@@ -371,12 +381,29 @@ pub fn plan_clips(input: &ClipInput<'_>) -> RecordingPlan {
             }
         }
     }
+    keep_most_asked(&mut cuts, usize::from(input.settings.most_moments));
     cuts.sort_by_key(|cut| (cut.own.first, cut.own.round));
     let clips = cuts
         .iter()
         .flat_map(|cut| views(cut, input.settings))
         .collect();
     RecordingPlan { clips }
+}
+
+/// Cuts down to `most` moments, keeping those more triggers asked for and,
+/// among equals, the earlier; 0 keeps them all.
+fn keep_most_asked(cuts: &mut Vec<Cut>, most: usize) {
+    if most == 0 || cuts.len() <= most {
+        return;
+    }
+    cuts.sort_by_key(|cut| {
+        (
+            Reverse(cut.own.triggers.len()),
+            cut.own.first,
+            cut.own.round,
+        )
+    });
+    cuts.truncate(most);
 }
 
 fn moments(trigger: &ClipTrigger, input: &ClipInput<'_>) -> Vec<Moment> {

@@ -1,7 +1,7 @@
 use csmango_engine::{
     ClipChange, ClipFolder, ClipLength, ClipSettings, ClipSwitch, DELETE_AFTER_DAYS_CHOICES,
-    KEEP_AT_MOST_GB_CHOICES, Language, PlayerSpeed, RecordingTools, SettingsChange, TRIGGERS,
-    Words, millis_typed, seconds_shown, trigger_name, words_in,
+    KEEP_AT_MOST_GB_CHOICES, Language, MOST_MOMENTS_CHOICES, PlayerSpeed, RecordingTools,
+    SettingsChange, TRIGGERS, Words, millis_typed, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::Sizable as _;
@@ -333,6 +333,19 @@ impl RecordingPanel {
         let does = "Deleted by themselves, as CsMango starts and after it records.";
         let names = ("delete-after-days", "Delete old clips", does);
         self.limit_row(names, (choices, days), ClipChange::DeleteAfterDays, cx)
+    }
+
+    fn most_moments_row(&self, cx: &Context<Self>) -> Div {
+        let most = self.clips(cx).most_moments;
+        let choices = MOST_MOMENTS_CHOICES
+            .map(|most| match most {
+                0 => choice(most, "No limit"),
+                most => choice(most, most.to_string()),
+            })
+            .into();
+        let does = "A death that was also a whiff or a peek goes first.";
+        let names = ("most-moments", "Most moments per match", does);
+        self.limit_row(names, (choices, most), ClipChange::MostMoments, cx)
     }
 
     fn keep_at_most_row(&self, cx: &Context<Self>) -> Div {
@@ -846,6 +859,7 @@ impl Render for RecordingPanel {
         let moments = style::settings_group(cx)
             .child(self.moments_row(cx))
             .child(self.killer_row(cx))
+            .child(self.most_moments_row(cx))
             .child(window_row);
         let looks = style::settings_group(cx)
             .child(self.frame_rate_row(cx))

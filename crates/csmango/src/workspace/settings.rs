@@ -872,6 +872,8 @@ fn clip_change_said(change: &ClipChange) -> String {
         ClipChange::Folder(folder, place) => folder_said(*folder, place.as_deref()),
         ClipChange::DeleteAfterDays(0) => "Old clips are kept.".to_owned(),
         ClipChange::DeleteAfterDays(days) => format!("Clips go after {days} days."),
+        ClipChange::MostMoments(0) => "Every moment is recorded.".to_owned(),
+        ClipChange::MostMoments(most) => format!("At most {most} moments a match."),
         ClipChange::KeepAtMostGb(0) => "Clips have no size limit.".to_owned(),
         ClipChange::KeepAtMostGb(gb) => format!("Clips stay under {gb} GB."),
         ClipChange::StartSpeed(speed) => format!("Clips start at {}.", player_speed_label(*speed)),
