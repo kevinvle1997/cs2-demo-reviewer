@@ -54,6 +54,18 @@ pub fn short_day(at: UnixMillis, offset: UtcOffset) -> String {
     format!("{name} {day}")
 }
 
+/// Whether two moments fall in the same week, Monday to Sunday, on the
+/// user's own calendar.
+pub fn same_week(a: UnixMillis, b: UnixMillis, offset: UtcOffset) -> bool {
+    week_of(local_days(a, offset)) == week_of(local_days(b, offset))
+}
+
+/// 1970-01-01 was a Thursday, so a week's Monday is three days later in
+/// the count than a whole number of weeks.
+fn week_of(days: i64) -> i64 {
+    (days + 3).div_euclid(7)
+}
+
 /// Whole days since 1970-01-01 on the user's own calendar.
 fn local_days(at: UnixMillis, offset: UtcOffset) -> i64 {
     let millis = i64::try_from(at.0).unwrap_or(i64::MAX);

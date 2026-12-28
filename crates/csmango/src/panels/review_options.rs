@@ -2,6 +2,7 @@
 
 use csmango_engine::{
     Distances, ReviewChange, ReviewOrder, ReviewSettings, SessionSize, SettingsChange,
+    WEEKLY_GOALS, WeeklyGoal,
 };
 use gpui_kit::component::button::Button;
 use gpui_kit::component::switch::Switch;
@@ -49,8 +50,33 @@ pub(crate) fn review_options(user: &Entity<UserState>, store: &StoreHandle, cx: 
                 .child(order_row(&review, &changer, cx))
                 .child(session_row(&review, &changer, cx))
                 .child(set_aside_row(&review, &changer, cx))
-                .child(distances_row(&review, &changer, cx)),
+                .child(distances_row(&review, &changer, cx))
+                .child(goal_row(&review, &changer, cx)),
         )
+}
+
+fn goal_row(review: &ReviewSettings, changer: &Changer, cx: &App) -> Div {
+    let choices = WEEKLY_GOALS
+        .map(|goal| match goal.matches() {
+            Some(matches) => choice(goal, matches.to_string()),
+            None => choice(goal, "Off"),
+        })
+        .into();
+    let pick = {
+        let changer = changer.clone();
+        move |goal, cx: &mut App| changer.change(ReviewChange::WeeklyGoal(goal), cx)
+    };
+    let at_first = WeeklyGoal::default();
+    let row = Setting::new("Weekly goal", "Matches to review each week.")
+        .tip("Home counts the matches played since Monday whose flags you've all looked at.")
+        .reset_when(review.weekly_goal != at_first, || {
+            changer.reset_to("reset-weekly-goal", ReviewChange::WeeklyGoal(at_first))
+        });
+    setting(
+        row,
+        segmented("weekly-goal", choices, review.weekly_goal, pick, cx),
+        cx,
+    )
 }
 
 fn order_row(review: &ReviewSettings, changer: &Changer, cx: &App) -> Div {

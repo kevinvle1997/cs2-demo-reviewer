@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
+use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
     SteamId, UpNext, Verdict, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
-    last_matches_text, map_title, mistakes_by_kind, my_record, recurring_habits, up_next,
-    usual_rate, words_in,
+    last_matches_text, map_title, mistakes_by_kind, my_record, recurring_habits, same_week,
+    up_next, usual_rate, words_in,
 };
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
@@ -15,6 +16,7 @@ use gpui_kit::{
 
 use super::{Library, Screen, Workspace};
 use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
+use crate::log_file::now;
 use crate::panels::focus::{habit_line, progress_words};
 use crate::panels::library::{match_score, played_on, result, reviewed};
 use crate::store_thread::StoreRequest;
@@ -349,11 +351,33 @@ fn head(library: &Library, board: &Board<'_>, cx: &App) -> Div {
         (Some(_), None) => "Your matches, flags and progress.".to_owned(),
         (None, _) => "Press This is me in Review to see your progress.".to_owned(),
     };
+    let goal = settings.review.weekly_goal.matches();
+    // With no match yet there is nothing to count toward it.
+    let line = match goal.zip(board.me).filter(|_| !board.rows.is_empty()) {
+        Some((goal, me)) => format!(
+            "{who} {} of {goal} reviewed this week.",
+            reviewed_this_week(board.rows, me, board.judged)
+        ),
+        None => who,
+    };
     style::column()
         .gap_1()
         .pb_2()
         .child(style::title("Home", cx))
-        .child(style::note(who, cx))
+        .child(style::note(line, cx))
+}
+
+/// Matches played since Monday with a flag of mine, every one looked at.
+fn reviewed_this_week(rows: &[MatchRow], me: SteamId, judged: &JudgedCounts) -> usize {
+    let now = now();
+    let offset = utc_offset_at(now);
+    rows.iter()
+        .filter(|row| same_week(row.listed_at(), now, offset))
+        .filter_map(|row| row.line_of(Some(me)).map(|line| (row, line)))
+        .filter(|(row, line)| {
+            line.flags > 0 && judged.in_match(row.match_id, line.steam_id) >= line.flags
+        })
+        .count()
 }
 
 fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div> {

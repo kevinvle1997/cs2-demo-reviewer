@@ -1140,3 +1140,37 @@ fn backups_are_kept_for_as_many_days_as_settings_say() {
         "and still makes today's"
     );
 }
+
+#[test]
+fn a_week_runs_monday_to_sunday_on_the_users_own_clock() {
+    use csmango_engine::{UnixMillis, UtcOffset, same_week};
+    const HOUR: u64 = 60 * 60 * 1000;
+    // 2026-12-28 was a Monday; midnight UTC.
+    let monday = UnixMillis(1_798_416_000_000);
+    let utc = UtcOffset(0);
+    assert!(
+        same_week(
+            monday,
+            UnixMillis(monday.0 + 6 * 24 * HOUR + 23 * HOUR),
+            utc
+        ),
+        "Sunday night is the same week"
+    );
+    assert!(
+        !same_week(monday, UnixMillis(monday.0 - 1), utc),
+        "the Sunday before is the last week"
+    );
+    let chicago = UtcOffset(-6 * 60 * 60);
+    let (sunday_late, monday_early) = (
+        UnixMillis(monday.0 + 5 * HOUR),
+        UnixMillis(monday.0 + 7 * HOUR),
+    );
+    assert!(
+        same_week(sunday_late, monday_early, utc),
+        "5 and 7 AM UTC Monday are one week in UTC"
+    );
+    assert!(
+        !same_week(sunday_late, monday_early, chicago),
+        "but 11 PM Sunday and 1 AM Monday in Chicago"
+    );
+}

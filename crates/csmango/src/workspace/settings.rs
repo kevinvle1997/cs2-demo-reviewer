@@ -835,6 +835,10 @@ fn review_change_said(change: &ReviewChange) -> String {
         ReviewChange::ShowSetAside(show) => turned("Hide flags marked Not on me", !*show),
         ReviewChange::Distances(Distances::GameUnits) => "Distances in game units.".to_owned(),
         ReviewChange::Distances(Distances::Metres) => "Distances in metres.".to_owned(),
+        ReviewChange::WeeklyGoal(goal) => match goal.matches() {
+            Some(matches) => format!("Weekly goal: {matches} matches."),
+            None => "Weekly goal off.".to_owned(),
+        },
         ReviewChange::Weight { rule, weight } => {
             let weight = match weight {
                 RuleWeight::Low => "low",

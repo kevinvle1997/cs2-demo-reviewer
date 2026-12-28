@@ -17,6 +17,40 @@ pub struct ReviewSettings {
     pub distances: Distances,
     /// By rule key; a rule not listed counts as Normal.
     pub weights: BTreeMap<String, RuleWeight>,
+    pub weekly_goal: WeeklyGoal,
+}
+
+/// How many of the week's matches Home asks to see reviewed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WeeklyGoal {
+    Off,
+    One,
+    /// A few evenings' play: a goal met most weeks without every match.
+    #[default]
+    Three,
+    Five,
+    Ten,
+}
+
+pub const WEEKLY_GOALS: [WeeklyGoal; 5] = [
+    WeeklyGoal::Off,
+    WeeklyGoal::One,
+    WeeklyGoal::Three,
+    WeeklyGoal::Five,
+    WeeklyGoal::Ten,
+];
+
+impl WeeklyGoal {
+    pub fn matches(self) -> Option<usize> {
+        match self {
+            Self::Off => None,
+            Self::One => Some(1),
+            Self::Three => Some(3),
+            Self::Five => Some(5),
+            Self::Ten => Some(10),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +128,7 @@ pub enum ReviewChange {
         rule: &'static str,
         weight: RuleWeight,
     },
+    WeeklyGoal(WeeklyGoal),
 }
 
 impl ReviewSettings {
@@ -103,6 +138,7 @@ impl ReviewSettings {
             ReviewChange::Session(session) => self.session = session,
             ReviewChange::ShowSetAside(show) => self.show_set_aside = show,
             ReviewChange::Distances(distances) => self.distances = distances,
+            ReviewChange::WeeklyGoal(goal) => self.weekly_goal = goal,
             ReviewChange::Weight { rule, weight } => {
                 if weight == RuleWeight::Normal {
                     self.weights.remove(rule);
