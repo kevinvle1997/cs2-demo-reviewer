@@ -661,11 +661,13 @@ impl ReviewPanel {
             .px_3()
             .py_3()
             .gap_1()
-            .child(
+            .child(titled(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(flag.line.title.clone()),
-            )
+                &flag.detail,
+                cx,
+            ))
             .child(style::note(byline(&flag.line), cx))
             .child(detail(&flag.detail, cx))
             .child(actions);
@@ -918,7 +920,11 @@ impl ReviewPanel {
         flag_card(cx)
             .p_5()
             .gap_1()
-            .child(style::subtitle(flag.line.title.clone(), cx))
+            .child(titled(
+                style::subtitle(flag.line.title.clone(), cx),
+                &flag.detail,
+                cx,
+            ))
             .child(style::note(byline(&flag.line), cx))
             .child(detail(&flag.detail, cx).pt_2())
             .child(actions)
@@ -1099,6 +1105,16 @@ fn topic_color(topic: Option<FlagTopic>, cx: &App) -> Hsla {
     }
 }
 
+/// The flag's name with its why line behind an info mark: the tiles under it
+/// already show what happened.
+fn titled(title: Div, detail: &FlagDetail, cx: &App) -> Div {
+    style::row()
+        .gap_1p5()
+        .items_center()
+        .child(title)
+        .child(style::info_mark("flag-why", detail.why.clone(), cx))
+}
+
 fn detail(detail: &FlagDetail, cx: &App) -> Div {
     let rows =
         detail
@@ -1121,7 +1137,6 @@ fn detail(detail: &FlagDetail, cx: &App) -> Div {
         .w_full()
         .gap_2()
         .pt_1()
-        .child(style::note(detail.why.clone(), cx))
         .child(rows)
         .child(lines)
 }

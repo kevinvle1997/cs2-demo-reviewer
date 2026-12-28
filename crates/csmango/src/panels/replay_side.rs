@@ -307,7 +307,8 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
 }
 
 pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
-    let story = replay.story()?;
+    // Only the tags: the story's sentences say the same at more length.
+    let story = replay.story().filter(|story| !story.tags.is_empty())?;
     let tags = story
         .tags
         .iter()
@@ -324,16 +325,5 @@ pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
                     .child(tag.clone()),
             )
         });
-    let told = div()
-        .text_sm()
-        .text_color(style::quiet_color(cx))
-        .child(story.sentences.join(" "));
-    Some(
-        style::row()
-            .w_full()
-            .gap_3()
-            .items_center()
-            .child(tags.flex_none())
-            .child(told.flex_1().min_w_0().truncate()),
-    )
+    Some(style::row().w_full().gap_3().items_center().child(tags))
 }

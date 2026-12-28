@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
-    SteamId, UpNext, Verdict, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
+    SteamId, UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
     last_matches_text, map_title, mistakes_by_kind, my_record, recurring_habits, up_next,
     usual_rate, words_in,
 };
@@ -14,7 +14,7 @@ use gpui_kit::{
 };
 
 use super::{Library, Screen, Workspace};
-use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
+use crate::keys::{AppCommand, key_on, with_key};
 use crate::panels::focus::{habit_line, progress_words};
 use crate::panels::library::{match_score, played_on, result, reviewed};
 use crate::store_thread::StoreRequest;
@@ -162,35 +162,27 @@ impl Workspace {
         let store = library.store.clone();
         let start = style::main_button("home-start-review", "Start review")
             .icon(style::button_icon(Ic::Play))
+            .tooltip(with_key(
+                "Start review",
+                key_on(Screen::Home, AppCommand::OpenRow),
+            ))
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
         let all = style::quiet_button("home-all-matches", "All matches").on_click(
             cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
         );
-        style::row()
-            .gap_2()
-            .items_center()
-            .child(start)
-            .child(all)
-            .child(div().flex_1())
-            .children(
-                key_on(Screen::Home, AppCommand::OpenRow)
-                    .map(|key| style::key_hint(key, "start", cx)),
-            )
+        style::row().gap_2().items_center().child(start).child(all)
     }
 
     fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
         let to_focus = cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Focus, cx));
         let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
         let Some(focus) = library.user.read(cx).habits().current() else {
-            return tile
-                .child(style::group_label("Your focus", cx))
-                .child(style::note("Pick one thing to work on.", cx))
-                .child(
-                    style::row().pt_2().child(
-                        style::small(style::quiet_button("home-pick-focus", "Pick a focus"))
-                            .on_click(to_focus),
-                    ),
-                );
+            return tile.child(style::group_label("Your focus", cx)).child(
+                style::row().pt_2().child(
+                    style::small(style::quiet_button("home-pick-focus", "Pick a focus"))
+                        .on_click(to_focus),
+                ),
+            );
         };
         let watched = match &board.progress {
             Some(progress) => Some(
@@ -229,7 +221,7 @@ impl Workspace {
             .w_1_2()
             .flex_none()
             .gap_4()
-            .child(mistakes_tile(board, watched, cx))
+            .children(mistakes_tile(board, watched, cx))
             .children(self.habits_tile(library, board, cx))
     }
 
@@ -346,14 +338,14 @@ fn head(library: &Library, board: &Board<'_>, cx: &App) -> Div {
     let who = match (settings.my_steam_id, &settings.me_name) {
         (None, _) if board.rows.is_empty() => "Drop a demo to start.".to_owned(),
         (Some(_), Some(name)) => format!("Reviewing as {name}."),
-        (Some(_), None) => "Your matches, flags and progress.".to_owned(),
+        (Some(_), None) => String::new(),
         (None, _) => "Press This is me in Review to see your progress.".to_owned(),
     };
     style::column()
         .gap_1()
         .pb_2()
         .child(style::title("Home", cx))
-        .child(style::note(who, cx))
+        .children((!who.is_empty()).then(|| style::note(who, cx)))
 }
 
 fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div> {
@@ -630,7 +622,8 @@ fn record_tile(board: &Board<'_>, cx: &App) -> Div {
     ))
 }
 
-fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
+/// Left out until a flag is marked My mistake: an empty card says nothing.
+fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Option<Div> {
     let tile = tile(cx).w_full().p_5().gap_3();
     let label = style::row()
         .w_full()
@@ -638,14 +631,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
         .items_center()
         .child(style::group_label("Your mistakes, by kind", cx))
         .children(over_last_matches(board, cx));
-    let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
-        let mine = AppCommand::Review(ReviewCommand::Judge(Verdict::Right));
-        let marked = with_key("My mistake", key_on(Screen::Review, mine));
-        return tile.child(label).child(style::note(
-            format!("Mark flags {marked} in Review to fill this."),
-            cx,
-        ));
-    };
+    let top = board.mistakes.first()?.count;
     let words = &board.words;
     let lines = board
         .mistakes
@@ -664,7 +650,7 @@ fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
             };
             kind_line(counted, words, share, marked, cx)
         });
-    tile.child(label).children(lines)
+    Some(tile.child(label).children(lines))
 }
 
 fn kind_line(counted: &MistakeCount, words: &Words, share: f32, marked: bool, cx: &App) -> Div {

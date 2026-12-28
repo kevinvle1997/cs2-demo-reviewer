@@ -8,7 +8,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 use super::{Screen, SettingsPart, Workspace, listen_to_the_store};
 use crate::Launch;
 use crate::frame_loop::FrameLoop;
-use crate::panels::library::ShowActivity;
+use crate::panels::library::{AddDemosAsked, ShowActivity};
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
     ActivityPanel, AimPanel, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel, LibraryPanel,
@@ -206,10 +206,7 @@ pub(super) fn open_library(
         .detach();
     cx.observe(&library.list, |_, _, cx| cx.notify()).detach();
     cx.observe(&library.user, |_, _, cx| cx.notify()).detach();
-    let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
-        workspace.show_screen(Screen::Activity, cx);
-    });
-    to_activity.detach();
+    follow_matches_page(&library, window, cx);
     let to_thresholds = cx.subscribe(&library.review, |workspace, _, _: &OpenThresholds, cx| {
         workspace.show_settings(Some(SettingsPart::Thresholds), cx);
     });
@@ -229,6 +226,20 @@ pub(super) fn open_library(
     );
     look_kept.detach();
     Box::new(library)
+}
+
+/// The Matches page asks for Activity and for the add-demos picker.
+fn follow_matches_page(library: &Library, window: &Window, cx: &mut Context<Workspace>) {
+    let to_activity = cx.subscribe(&library.list, |workspace, _, _: &ShowActivity, cx| {
+        workspace.show_screen(Screen::Activity, cx);
+    });
+    to_activity.detach();
+    let add_demos = cx.subscribe_in(
+        &library.list,
+        window,
+        |workspace, _, _: &AddDemosAsked, window, cx| workspace.add_demos(window, cx),
+    );
+    add_demos.detach();
 }
 
 /// Well inside the 200 ms GPUI waits for quit handlers, and far longer

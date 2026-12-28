@@ -207,7 +207,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn add_demos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn add_demos(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.is_some() {
             self.close_overlay(window, cx);
         }
