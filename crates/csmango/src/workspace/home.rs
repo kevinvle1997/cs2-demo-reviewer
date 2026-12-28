@@ -91,6 +91,15 @@ impl Workspace {
             .habits()
             .current()
             .and_then(|focus| focus.plan.flag);
+        // With no match there is nothing newest to list.
+        let recent = (!board.rows.is_empty()).then(|| self.recent_tile(library, &board, cx));
+        let left = self.bottom_left(library, &board, watched, cx);
+        // With nothing under Up next, the newest matches fill the hole under
+        // the tiles beside it instead of sitting alone on a row of their own.
+        let (beside, bottom) = match left {
+            Some(left) => (None, Some(tile_row().child(left).children(recent))),
+            None => (recent, None),
+        };
         let right = style::column()
             .flex_1()
             .min_w_0()
@@ -100,21 +109,18 @@ impl Workspace {
                 tile_row()
                     .child(self.focus_tile(library, &board, cx))
                     .child(record_tile(&board, cx)),
-            );
+            )
+            .children(beside);
         let top = tile_row()
             .child(self.up_next_tile(library, &board, cx))
             .child(right);
-        // With no match there is nothing newest to list.
-        let recent = (!board.rows.is_empty()).then(|| self.recent_tile(library, &board, cx));
-        let bottom = tile_row()
-            .child(self.bottom_left(library, &board, watched, cx))
-            .children(recent);
-        let page = style::column().child(head(library, &board, cx)).child(
-            style::column()
-                .gap(space::GRID_GAP)
-                .child(top)
-                .child(bottom),
-        );
+        let tiles = style::column()
+            .gap(space::GRID_GAP)
+            .child(top)
+            .children(bottom);
+        let page = style::column()
+            .child(head(library, &board, cx))
+            .child(tiles);
         style::page_frame(page, space::HOME_WIDTH)
             .id("home-screen")
             .overflow_y_scroll()
@@ -215,13 +221,20 @@ impl Workspace {
         board: &Board<'_>,
         watched: Option<Flag>,
         cx: &Context<Self>,
-    ) -> Div {
-        style::column()
-            .w_1_2()
-            .flex_none()
-            .gap(space::GRID_GAP)
-            .children(mistakes_tile(board, watched, cx))
-            .children(self.habits_tile(library, board, cx))
+    ) -> Option<Div> {
+        let mistakes = mistakes_tile(board, watched, cx);
+        let habits = self.habits_tile(library, board, cx);
+        if mistakes.is_none() && habits.is_none() {
+            return None;
+        }
+        Some(
+            style::column()
+                .w_1_2()
+                .flex_none()
+                .gap(space::GRID_GAP)
+                .children(mistakes)
+                .children(habits),
+        )
     }
 
     fn habits_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Option<Div> {

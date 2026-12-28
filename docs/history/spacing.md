@@ -63,6 +63,8 @@ box, in a window drawn in software.
   edge.
 - **Home tiles** share one label line 24 px tall, with or without a button
   at its end, 8 px to the text under it, and tiles in a row are one height.
+  With no mistakes or habits tile under Up next, the newest matches move
+  up beside it, so the page has no empty half row.
 - **The scoreboard** starts 16 px in, under the breadcrumb, up to 1040 px.
 - `said_note` no longer carries its own side margin, so a sentence in a
   side column sits in the column's inset.
