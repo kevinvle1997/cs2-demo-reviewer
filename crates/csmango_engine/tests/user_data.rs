@@ -1,15 +1,17 @@
 mod common;
 
+use std::time::Duration;
+
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
     Accent, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError, Flag, FlagMark,
     FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment,
     JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NoteAt, NoteChange, Notes,
-    OpenMatch, OpenOn, Problem, Reason, ReviewChange, ReviewOrder, RuleWeight, SessionSize,
-    Settings, SettingsChange, SettingsDriver, SettingsGroup, Side, SteamId, TextSize, ThemeChoice,
-    Tick, UnixMillis, UserFile, UtcOffset, Verdict, change_kept, change_settings, day_name,
-    millis_typed, name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown,
-    settings_from_json, short_day,
+    OpenMatch, OpenOn, PcChange, Problem, Reason, ReviewChange, ReviewOrder, RuleWeight,
+    SessionSize, Settings, SettingsChange, SettingsDriver, SettingsGroup, Side, SteamId, TextSize,
+    ThemeChoice, Tick, UnixMillis, UserFile, UtcOffset, Verdict, change_kept, change_settings,
+    day_name, millis_typed, name_judgments_by_tick, read_kept, read_settings, save_kept,
+    seconds_shown, settings_from_json, short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -1063,4 +1065,25 @@ fn a_review_pick_is_undone_whole_and_a_rule_turned_off_changes_the_flags() {
         on: false,
     };
     assert!(off.retunes(), "a rule turned off changes the flags");
+}
+
+#[test]
+fn settings_from_before_this_pc_options_keep_reports_on_and_found_demos_waiting() {
+    let old = settings_from_json(r#"{"my_steam_id": 7}"#).expect("an older file reads");
+    assert!(old.pc.write_reports, "reports stay on until turned off");
+    assert!(
+        !old.pc.import_while_playing,
+        "found demos still wait for CS2 to close"
+    );
+    assert_eq!(
+        old.pc.behind_the_game.every(),
+        Duration::from_millis(33),
+        "replays behind the game keep about 30 a second"
+    );
+    let kept = MemoryFile::default();
+    change_settings(&kept, SettingsChange::Pc(PcChange::WriteReports(false))).expect("kept");
+    assert!(
+        !read_settings(&kept).expect("reads").pc.write_reports,
+        "turned off, they stay off"
+    );
 }

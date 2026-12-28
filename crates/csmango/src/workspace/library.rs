@@ -7,6 +7,7 @@ use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
 use super::{Screen, SettingsPart, Workspace, listen_to_the_store};
 use crate::Launch;
+use crate::draw_pace;
 use crate::frame_loop::FrameLoop;
 use crate::panels::library::ShowActivity;
 use crate::panels::review::OpenThresholds;
@@ -225,7 +226,9 @@ fn follow_settings(user: &Entity<UserState>, window: &Window, cx: &mut Context<W
         user,
         window,
         |workspace, user, changed: &SettingsChanged, window, cx| {
-            let (look, before) = (user.read(cx).settings().look, changed.before.look);
+            let (look, pc) = (user.read(cx).settings().look, user.read(cx).settings().pc);
+            draw_pace::set_behind_the_game(pc.behind_the_game, cx);
+            let before = changed.before.look;
             workspace.open_on(look.open_on, cx);
             if look.theme != before.theme {
                 style::show_theme(look.theme, window, cx);

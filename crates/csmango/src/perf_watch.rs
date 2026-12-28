@@ -2,10 +2,10 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use csmango_driver_os::open_machine_driver;
+use csmango_driver_os::{open_machine_driver, open_settings_driver};
 use csmango_engine::{
     Hang, HangCause, HangCauseKind, LogEvent, ProgramUse, TimeTaken, TimeTally, Timed, micros,
-    times_measured,
+    read_settings, times_measured,
 };
 use gpui_kit::hang::{
     HangIncident, HangMonitorConfig, HangMonitorPoll, HangTrigger, SerializedHangIncident,
@@ -110,10 +110,20 @@ pub(crate) fn start_perf_watch(launched: Instant, cx: &mut App) {
 /// starts this run, so the report holds the runs before this one.
 fn report_the_last_run(data_folder: PathBuf, cx: &App) {
     cx.background_spawn(async move {
-        let _unwritten = write_report(&data_folder);
+        if reports_wanted(&data_folder) {
+            let _unwritten = write_report(&data_folder);
+        }
         append_log(&data_folder, &app_started());
     })
     .detach();
+}
+
+/// Settings > This PC can turn the reports off. The timing log goes on
+/// either way: a report asked for later is made from it. Settings that do
+/// not read leave them on, as they start.
+fn reports_wanted(data_folder: &Path) -> bool {
+    read_settings(open_settings_driver(data_folder).as_ref())
+        .map_or(true, |settings| settings.pc.write_reports)
 }
 
 fn app_started() -> LogEvent {
@@ -334,7 +344,7 @@ fn write_summary(summed: &Summed) -> Duration {
     let used = program_use();
     let cpu_now = used.map_or(summed.cpu_before, |used| used.cpu_time);
     append_log(&summed.folder, &program_measured(summed, used));
-    if summed.report_due {
+    if summed.report_due && reports_wanted(&summed.folder) {
         let _unwritten = write_report(&summed.folder);
     }
     cpu_now

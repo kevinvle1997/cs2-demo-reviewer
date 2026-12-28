@@ -1,10 +1,10 @@
 use std::rc::Rc;
 
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange, History, ImportChange,
-    Language, LookChange, MeFound, PremierChange, RecordingTools, ReviewChange, ReviewOrder,
-    RuleWeight, Settings, SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown,
-    trigger_name, words_in,
+    BehindTheGame, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange,
+    History, ImportChange, Language, LookChange, MeFound, PcChange, PremierChange, RecordingTools,
+    ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId, TRIGGERS,
+    WatchChange, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -21,8 +21,8 @@ use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::accents::accent_name;
 use crate::panels::{
-    KeepLook, faceit_look_name, look_every_name, look_options, open_on_name, preset_name,
-    this_build,
+    KeepLook, faceit_look_name, look_every_name, look_options, open_on_name, pc_options,
+    preset_name, this_build,
 };
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
@@ -247,8 +247,11 @@ impl Workspace {
             SettingsPart::Clips => library.recording.clone().into_any_element(),
             SettingsPart::Thresholds => library.thresholds.clone().into_any_element(),
             SettingsPart::Appearance => self.appearance(cx).into_any_element(),
-            SettingsPart::ThisPc => facts_card(cx)
-                .child(self.machine.clone())
+            SettingsPart::ThisPc => style::column()
+                .w_full()
+                .gap_6()
+                .child(facts_card(cx).child(self.machine.clone()))
+                .child(pc_options(&library.user, &library.store, cx))
                 .into_any_element(),
             SettingsPart::Performance => style::column()
                 .child(facts_card(cx).child(self.frames.clone()))
@@ -679,6 +682,7 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         SettingsChange::Theme(theme) => format!("Theme: {}.", style::theme_choice_name(*theme)),
         SettingsChange::Fonts(fonts) => format!("Font: {}.", style::font_choice_name(*fonts)),
         SettingsChange::Look(change) => look_change_said(*change),
+        SettingsChange::Pc(change) => pc_change_said(*change),
         SettingsChange::Watch(WatchChange::GameReplays(on)) => turned("CS2's replays folder", *on),
         SettingsChange::Watch(WatchChange::Add(folder)) => {
             format!("Watching {}.", folder.display())
@@ -706,6 +710,15 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::MeFound(_)
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+    }
+}
+
+fn pc_change_said(change: PcChange) -> String {
+    match change {
+        PcChange::ImportWhilePlaying(on) => turned("Import while CS2 runs", on),
+        PcChange::BehindTheGame(BehindTheGame::Thirty) => "Replays behind CS2: 30 fps.".to_owned(),
+        PcChange::BehindTheGame(BehindTheGame::Ten) => "Replays behind CS2: 10 fps.".to_owned(),
+        PcChange::WriteReports(on) => turned("Performance reports", on),
     }
 }
 

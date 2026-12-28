@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DRAW_BEHIND_THE_GAME_EVERY, DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw,
-    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text,
-    lower_level_top, round_share, round_time,
+    DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundFact,
+    RoundRequest, RoundTicks, Side, Speed, Tick, clock_text, lower_level_top, round_share,
+    round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -20,6 +20,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div, fill, px,
 };
 
+use crate::draw_pace::behind_the_game_every;
 use crate::frame_loop::FrameLoop;
 use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::panels::clip_frames::Video;
@@ -498,10 +499,9 @@ impl ReplayPanel {
     /// asking for the next frame would draw the whole window at each of
     /// the display's refreshes.
     fn tick_after_a_wait(&self, window: &Window, cx: &mut Context<Self>) {
+        let wait = behind_the_game_every(cx);
         cx.spawn_in(window, async move |panel, cx| {
-            cx.background_executor()
-                .timer(DRAW_BEHIND_THE_GAME_EVERY)
-                .await;
+            cx.background_executor().timer(wait).await;
             let _gone = panel.update_in(cx, |panel, window, cx| panel.tick(window, cx));
         })
         .detach();

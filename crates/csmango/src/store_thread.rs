@@ -482,6 +482,8 @@ struct Activity {
     /// The imports that ended since the app started, newest first.
     recent: VecDeque<Ended>,
     premier: premier::Premier,
+    /// Settings > This PC lets found demos import while CS2 runs.
+    import_while_playing: bool,
 }
 
 #[derive(Default)]

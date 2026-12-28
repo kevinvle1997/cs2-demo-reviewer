@@ -80,6 +80,8 @@ pub struct RunConditions<'a> {
     pub pc: PcNow,
     pub now_ms: u64,
     pub app_version: &'a str,
+    /// Settings > This PC lets found demos import while CS2 runs.
+    pub import_while_playing: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -145,9 +147,11 @@ pub fn may_run(job: &JobRow, when: &RunConditions<'_>) -> bool {
 }
 
 /// A demo the user handed over is imported whatever the PC is doing. One
-/// that was found by itself waits for what its kind of work needs.
+/// that was found by itself waits for what its kind of work needs, unless
+/// the user asked for imports while they play.
 fn is_held(job: &JobRow, when: &RunConditions<'_>) -> bool {
-    job.origin == JobOrigin::Found && unmet_need(&FOUND_IMPORT_NEEDS, &when.pc).is_some()
+    let waits = job.origin == JobOrigin::Found && !when.import_while_playing;
+    waits && unmet_need(&FOUND_IMPORT_NEEDS, &when.pc).is_some()
 }
 
 /// Whether work in this state has a try to make now: one not tried yet,

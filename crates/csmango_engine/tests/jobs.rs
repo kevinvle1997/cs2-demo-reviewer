@@ -485,3 +485,25 @@ fn each_job_says_what_it_waits_for() {
         assert_eq!(job_wait(&row, &when), expected, "{row:?} with {when:?}");
     }
 }
+
+#[test]
+fn a_found_demo_imports_while_cs2_runs_when_settings_ask() {
+    let found = JobRow {
+        origin: JobOrigin::Found,
+        ..job(1, JobState::Queued)
+    };
+    let asked = RunConditions {
+        import_while_playing: true,
+        ..PLAYING
+    };
+    assert_eq!(
+        job_wait(&found, &asked),
+        JobWait::InLine,
+        "it waits for nothing"
+    );
+    assert!(may_run(&found, &asked), "and runs now");
+    assert!(
+        !may_run(&found, &PLAYING),
+        "unasked, it waits for CS2 to close"
+    );
+}

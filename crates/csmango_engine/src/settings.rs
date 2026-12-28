@@ -6,6 +6,7 @@ use crate::faceit::{FaceitChange, FaceitSettings};
 use crate::import_skips::{ImportChange, ImportFilter, ImportSkips};
 use crate::kept::save_kept;
 use crate::look::{FontChoice, Look, LookChange, ThemeChoice};
+use crate::pc_settings::{PcChange, PcSettings};
 use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
 use crate::review_settings::{ReviewChange, ReviewSettings};
@@ -30,6 +31,7 @@ pub struct Settings {
     pub faceit: FaceitSettings,
     pub review: ReviewSettings,
     pub import: ImportSkips,
+    pub pc: PcSettings,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -89,6 +91,7 @@ pub enum SettingsChange {
     FaceitKey(String),
     Faceit(FaceitChange),
     Import(ImportChange),
+    Pc(PcChange),
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -104,6 +107,7 @@ pub enum SettingsGroup {
     Review(ReviewSettings),
     Faceit(FaceitSettings),
     Import(ImportSkips),
+    Pc(PcSettings),
 }
 
 impl SettingsChange {
@@ -127,7 +131,8 @@ impl SettingsChange {
             | Self::Premier(_)
             | Self::FaceitKey(_)
             | Self::Faceit(_)
-            | Self::Import(_) => false,
+            | Self::Import(_)
+            | Self::Pc(_) => false,
         }
     }
 }
@@ -163,6 +168,7 @@ impl Settings {
             SettingsChange::FaceitKey(typed) => self.faceit.set_key(&typed),
             SettingsChange::Faceit(change) => self.faceit.change(change),
             SettingsChange::Import(change) => self.import.change(change),
+            SettingsChange::Pc(change) => self.pc.change(change),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -189,6 +195,7 @@ impl Settings {
             SettingsChange::Review(_) => Some(SettingsGroup::Review(self.review.clone())),
             SettingsChange::Faceit(_) => Some(SettingsGroup::Faceit(self.faceit.clone())),
             SettingsChange::Import(_) => Some(SettingsGroup::Import(self.import)),
+            SettingsChange::Pc(_) => Some(SettingsGroup::Pc(self.pc)),
             SettingsChange::Theme(_) | SettingsChange::Fonts(_) | SettingsChange::Look(_) => {
                 Some(SettingsGroup::Look(self.look))
             }
@@ -209,6 +216,7 @@ impl Settings {
             SettingsGroup::Review(review) => self.review = review,
             SettingsGroup::Faceit(faceit) => self.faceit = faceit,
             SettingsGroup::Import(import) => self.import = import,
+            SettingsGroup::Pc(pc) => self.pc = pc,
         }
     }
 

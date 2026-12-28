@@ -107,7 +107,7 @@ const SETTINGS_PARTS: [PartName; 10] = [
         id: "part-this-pc",
         icon: Ic::Cpu,
         label: "This PC",
-        words: "memory threads disk workers cache machine",
+        words: "memory threads disk workers cache machine import while playing cs2 runs fps behind game performance reports",
     },
     PartName {
         part: SettingsPart::Performance,

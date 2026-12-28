@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
-    FramesHeld, ListStep, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlaybackCommand,
-    PlayerSpeed, ReadFor, TimeTaken, player_height, player_width,
+    ClipClock, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FramesHeld, ListStep,
+    PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlaybackCommand, PlayerSpeed, ReadFor,
+    TimeTaken, player_height, player_width,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -17,7 +17,7 @@ use gpui_kit::{
     canvas, div, fill, point, px, size,
 };
 
-use crate::draw_pace::pace_now;
+use crate::draw_pace::{behind_the_game_every, pace_now};
 use crate::keys::{AppCommand, ClipsCommand, key_on, with_key};
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading, Video};
 use crate::perf_watch;
@@ -582,10 +582,9 @@ impl ClipPlayer {
         if pace_now(window, cx) == DrawPace::BehindTheGame {
             // A tick at each of the display's refreshes wakes the window
             // up to 240 times a second for a clip nobody may be watching.
+            let wait = behind_the_game_every(cx);
             cx.spawn_in(window, async move |player, cx| {
-                cx.background_executor()
-                    .timer(DRAW_BEHIND_THE_GAME_EVERY)
-                    .await;
+                cx.background_executor().timer(wait).await;
                 let _gone = player.update_in(cx, |player, window, cx| player.tick(window, cx));
             })
             .detach();

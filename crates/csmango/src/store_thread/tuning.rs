@@ -116,11 +116,19 @@ impl Store {
         self.tuning.clone_from(&settings.thresholds);
         let me_changed = self.me != settings.my_steam_id;
         self.me = settings.my_steam_id;
+        let playing = settings.pc.import_while_playing;
+        let now_runs = playing && !self.activity.import_while_playing;
+        self.activity.import_while_playing = playing;
         self.tell_premier(&settings);
         self.faceit_tick(&settings);
         self.tell(StoreEvent::Settings(Box::new(settings)));
         if me_changed {
             self.tell_marks();
+        }
+        if now_runs {
+            // A demo that waited for CS2 to close may start now.
+            self.start_a_job_if_none_runs();
+            self.tell_activity();
         }
     }
 

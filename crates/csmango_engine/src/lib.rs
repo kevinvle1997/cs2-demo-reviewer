@@ -75,6 +75,7 @@ mod spotlight;
 mod tuning;
 
 mod game_coordinator;
+mod pc_settings;
 mod premier;
 
 mod clips;
@@ -147,6 +148,7 @@ pub use my_record::*;
 pub use needs::*;
 pub use notes::*;
 pub use packed::*;
+pub use pc_settings::*;
 pub use peeks::*;
 pub use perf_report::*;
 pub use playback::*;

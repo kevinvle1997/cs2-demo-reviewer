@@ -29,6 +29,8 @@ pub(crate) struct ActivityShown {
     pub(crate) recent: Vec<Ended>,
     /// When this was said, in milliseconds since 1970.
     pub(crate) now_ms: u64,
+    /// Settings > This PC lets found demos import while CS2 runs.
+    pub(crate) import_while_playing: bool,
 }
 
 impl ActivityShown {
@@ -37,6 +39,7 @@ impl ActivityShown {
             pc: self.pc,
             now_ms: self.now_ms,
             app_version: APP_VERSION,
+            import_while_playing: self.import_while_playing,
         }
     }
 }
@@ -49,6 +52,7 @@ impl Store {
             return self.tell_activity();
         };
         self.activity.pc = self.pc_now(&settings);
+        self.activity.import_while_playing = settings.pc.import_while_playing;
         self.look_in_watched_folders(&settings);
         self.premier_tick(&settings);
         self.faceit_tick(&settings);
@@ -98,6 +102,7 @@ impl Store {
             settings_not_read: self.settings_unread_said,
             recent: self.activity.recent.iter().cloned().collect(),
             now_ms: now().0,
+            import_while_playing: self.activity.import_while_playing,
         })));
     }
 
@@ -125,6 +130,7 @@ impl Store {
             pc: self.activity.pc,
             now_ms: now().0,
             app_version: APP_VERSION,
+            import_while_playing: self.activity.import_while_playing,
         }
     }
 

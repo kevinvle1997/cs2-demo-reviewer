@@ -34,6 +34,7 @@ fn at(now_ms: u64) -> RunConditions<'static> {
         pc: PcNow::default(),
         now_ms,
         app_version: "this build",
+        import_while_playing: false,
     }
 }
 
