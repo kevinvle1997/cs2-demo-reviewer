@@ -12,7 +12,9 @@ use gpui_kit::{
     Styled as _, Window, div,
 };
 
-use crate::panels::{ClipToPlay, ClipsToPlay, FindingsChanged, MatchOpened, ReplayPanel};
+use crate::panels::{
+    ClipToPlay, ClipsToPlay, FindingsChanged, MatchOpened, PlayerStart, ReplayPanel,
+};
 use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
@@ -487,9 +489,19 @@ impl ClipsPanel {
             video: shown.video.clone(),
             next_clip,
             list,
+            start: self.player_start(cx),
         };
         self.replay_panel
             .update(cx, |panel, cx| panel.play_clips(play, window, cx));
+    }
+
+    fn player_start(&self, cx: &App) -> PlayerStart {
+        let clips = &self.user.read(cx).settings().clips;
+        PlayerStart {
+            speed: clips.start_speed,
+            full: clips.open_full,
+            then_next: clips.play_next,
+        }
     }
 
     fn actions(&self, line: &ClipLine, shown: &ClipsShown, cx: &Context<Self>) -> Div {

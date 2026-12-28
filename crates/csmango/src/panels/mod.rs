@@ -31,7 +31,7 @@ mod updates;
 
 pub(crate) use activity::ActivityPanel;
 pub(crate) use aim::AimPanel;
-pub(crate) use clip_player::{ClipToPlay, ClipsToPlay};
+pub(crate) use clip_player::{ClipToPlay, ClipsToPlay, PlayerStart, player_speed_label};
 pub(crate) use clips::ClipsPanel;
 pub(crate) use faceit::{FaceitKeyPanel, FaceitPanel, faceit_look_name};
 pub(crate) use focus::FocusPanel;
@@ -45,7 +45,9 @@ pub(crate) use pc_options::pc_options;
 pub(crate) use peeks::PeeksPanel;
 pub(crate) use premier::{PremierPanel, look_every_name};
 pub(crate) use recording::RecordingPanel;
-pub(crate) use replay::{FindingsChanged, MatchOpened, ReplayPanel, SPEEDS, speed_label};
+pub(crate) use replay::{
+    ClipsEnded, FindingsChanged, MatchOpened, ReplayPanel, SPEEDS, speed_label,
+};
 pub(crate) use replay_options::{names_shown_name, replay_options};
 pub(crate) use reports::ReportsPanel;
 pub(crate) use review::ReviewPanel;

@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, SteamId, map_title, score};
+use csmango_engine::{
+    JobRow, Judgments, ListStep, MatchId, MatchRow, Settings, SteamId, map_title, score,
+};
 use csmango_feature_clips::ClipSpace;
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
@@ -12,8 +14,8 @@ use crate::frame_loop::FrameLoop;
 use crate::panels::library::ShowActivity;
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
-    ActivityPanel, AimPanel, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel, LibraryPanel,
-    NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel,
+    ActivityPanel, AimPanel, ClipsEnded, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel,
+    LibraryPanel, NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel,
     ThresholdsPanel,
 };
 use crate::store_thread::{
@@ -216,7 +218,26 @@ pub(super) fn open_library(
     });
     to_thresholds.detach();
     follow_settings(&library.user, window, cx);
+    play_on(&library, window, cx);
     Box::new(library)
+}
+
+/// The next death's clips, once a death's have played to their end on
+/// Deaths: the same step N takes.
+fn play_on(library: &Library, window: &Window, cx: &mut Context<Workspace>) {
+    let clips = library.clips.clone();
+    let next = cx.subscribe_in(
+        &library.replay,
+        window,
+        move |workspace, _, _: &ClipsEnded, window, cx| {
+            if workspace.screen == Screen::Deaths {
+                clips.update(cx, |clips, cx| {
+                    clips.step_and_play(ListStep::Next, window, cx)
+                });
+            }
+        },
+    );
+    next.detach();
 }
 
 /// What the window does when a setting changes: shows a new look, and

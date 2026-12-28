@@ -61,11 +61,15 @@ pub(crate) struct MatchOpened;
 /// The open match's flags were made again with other limits.
 pub(crate) struct FindingsChanged;
 
+/// A death's clips played to their end, and Settings asks for the next.
+pub(crate) struct ClipsEnded;
+
 // The one writer of the shared replay says when it has written a new
 // match or new flags. A panel that shows either hears it here, where it
 // is made, and no list of such panels is kept.
 impl EventEmitter<MatchOpened> for ReplayPanel {}
 impl EventEmitter<FindingsChanged> for ReplayPanel {}
+impl EventEmitter<ClipsEnded> for ReplayPanel {}
 
 pub(crate) struct ReplayPanel {
     frame_loop: Entity<FrameLoop>,
@@ -239,10 +243,16 @@ impl ReplayPanel {
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
+        let full = play.start.full;
         let player = cx.new(|cx| ClipPlayer::new(play, handed, cx));
+        if full && !player.read(cx).is_full() {
+            player.update(cx, |player, cx| player.toggle_full(window, cx));
+        }
         let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
-            if matches!(event, ClipPlayerEvent::Closed) {
-                panel.clip_player = None;
+            match event {
+                ClipPlayerEvent::Closed => panel.clip_player = None,
+                ClipPlayerEvent::Ended => cx.emit(ClipsEnded),
+                ClipPlayerEvent::FullScreen => {}
             }
             cx.notify();
         });

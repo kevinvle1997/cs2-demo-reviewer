@@ -15,6 +15,7 @@ use crate::model::{Death, MatchModel};
 use crate::peeks::PeekOutcome;
 use crate::review::aim_ask;
 use crate::types::{MatchId, PlayerSlot, Tick};
+use crate::video::PlayerSpeed;
 use crate::words::{Message, Words};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,6 +74,12 @@ pub struct ClipSettings {
     /// The oldest clips are deleted by themselves to stay under this many
     /// GB; 0 sets no limit.
     pub keep_at_most_gb: u16,
+    /// At the end of a death's clips on Deaths, the next death's play.
+    pub play_next: bool,
+    /// A clip opens full screen, not beside the replay.
+    pub open_full: bool,
+    /// The speed a clip opens at.
+    pub start_speed: PlayerSpeed,
 }
 
 /// "Never" and the ages Settings offers, in days.
@@ -85,6 +92,8 @@ pub enum ClipSwitch {
     RecordByItself,
     FillWide,
     KillerView,
+    PlayNext,
+    OpenFull,
 }
 
 /// The two folders a person can point the recorder at, when the ones it
@@ -112,6 +121,7 @@ pub enum ClipChange {
     Folder(ClipFolder, Option<String>),
     DeleteAfterDays(u16),
     KeepAtMostGb(u16),
+    StartSpeed(PlayerSpeed),
 }
 
 impl ClipSettings {
@@ -130,6 +140,7 @@ impl ClipSettings {
             ClipChange::Folder(folder, place) => *self.folder_mut(folder) = place,
             ClipChange::DeleteAfterDays(days) => self.delete_after_days = days,
             ClipChange::KeepAtMostGb(gb) => self.keep_at_most_gb = gb,
+            ClipChange::StartSpeed(speed) => self.start_speed = speed,
         }
     }
 
@@ -138,6 +149,8 @@ impl ClipSettings {
             ClipSwitch::RecordByItself => &mut self.record_by_itself,
             ClipSwitch::FillWide => &mut self.fill_wide,
             ClipSwitch::KillerView => &mut self.killer_view,
+            ClipSwitch::PlayNext => &mut self.play_next,
+            ClipSwitch::OpenFull => &mut self.open_full,
         };
         *kept = on;
     }
@@ -147,6 +160,8 @@ impl ClipSettings {
             ClipSwitch::RecordByItself => self.record_by_itself,
             ClipSwitch::FillWide => self.fill_wide,
             ClipSwitch::KillerView => self.killer_view,
+            ClipSwitch::PlayNext => self.play_next,
+            ClipSwitch::OpenFull => self.open_full,
         }
     }
 
@@ -264,6 +279,9 @@ impl Default for ClipSettings {
             fill_wide: true,
             delete_after_days: 0,
             keep_at_most_gb: 0,
+            play_next: true,
+            open_full: false,
+            start_speed: PlayerSpeed::Normal,
         }
     }
 }

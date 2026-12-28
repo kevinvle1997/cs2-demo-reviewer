@@ -1,7 +1,7 @@
 use csmango_engine::{
     ClipChange, ClipFolder, ClipLength, ClipSettings, ClipSwitch, DELETE_AFTER_DAYS_CHOICES,
-    KEEP_AT_MOST_GB_CHOICES, Language, RecordingTools, SettingsChange, TRIGGERS, Words,
-    millis_typed, seconds_shown, trigger_name, words_in,
+    KEEP_AT_MOST_GB_CHOICES, Language, PlayerSpeed, RecordingTools, SettingsChange, TRIGGERS,
+    Words, millis_typed, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::Sizable as _;
@@ -14,7 +14,7 @@ use gpui_kit::{
     Window, div, px,
 };
 
-use crate::panels::ReplayPanel;
+use crate::panels::{ReplayPanel, player_speed_label};
 use crate::setting_inputs::{self, Setting, Tick, choice, reset_button, segmented, sub_setting};
 use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
@@ -370,6 +370,61 @@ impl RecordingPanel {
         );
         let setting = self.switch_setting(setting, ClipSwitch::KillerView, cx);
         setting_inputs::setting(setting, switch, cx)
+    }
+
+    fn switch_row(
+        &self,
+        (id, name, does): (&'static str, &'static str, &'static str),
+        switch: ClipSwitch,
+        cx: &Context<Self>,
+    ) -> Div {
+        let control = self.on_off(id, switch, cx);
+        let setting = self.switch_setting(Setting::new(name, does), switch, cx);
+        setting_inputs::setting(setting, control, cx)
+    }
+
+    fn start_speed_row(&self, cx: &Context<Self>) -> Div {
+        let speed = self.clips(cx).start_speed;
+        let at_first = ClipSettings::default().start_speed;
+        let choices = [PlayerSpeed::Quarter, PlayerSpeed::Half, PlayerSpeed::Normal]
+            .map(|speed| choice(speed, player_speed_label(speed)))
+            .into();
+        let panel = cx.entity();
+        let pick = {
+            let panel = panel.clone();
+            move |speed, cx: &mut App| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(ClipChange::StartSpeed(speed), cx)
+                });
+            }
+        };
+        let setting = Setting::new("Start clips at", "Slow is easier to read a fight in.")
+            .reset_when(speed != at_first, || {
+                reset_button("reset-clip-speed").on_click(move |_, _, cx| {
+                    panel.update(cx, |panel, cx| {
+                        panel.change(ClipChange::StartSpeed(at_first), cx);
+                    });
+                })
+            });
+        let control = setting_inputs::segmented("clip-start-speed", choices, speed, pick, cx);
+        setting_inputs::setting(setting, control, cx)
+    }
+
+    fn player_group(&self, cx: &Context<Self>) -> Div {
+        let next = (
+            "play-next",
+            "Play the next death",
+            "On Deaths, once a death's clips end.",
+        );
+        let full = (
+            "open-full",
+            "Open clips full screen",
+            "F switches either way.",
+        );
+        style::settings_group(cx)
+            .child(self.start_speed_row(cx))
+            .child(self.switch_row(next, ClipSwitch::PlayNext, cx))
+            .child(self.switch_row(full, ClipSwitch::OpenFull, cx))
     }
 
     fn frame_rate_row(&self, cx: &Context<Self>) -> Div {
@@ -809,6 +864,8 @@ impl Render for RecordingPanel {
             .child(moments)
             .child(setting_inputs::group_head("How clips look", cx))
             .child(looks)
+            .child(setting_inputs::group_head("Player", cx))
+            .child(self.player_group(cx))
             .child(setting_inputs::group_head("Folders and disk", cx))
             .child(places)
     }

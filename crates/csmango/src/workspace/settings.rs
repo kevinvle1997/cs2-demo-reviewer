@@ -22,7 +22,7 @@ use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::accents::accent_name;
 use crate::panels::{
     KeepLook, faceit_look_name, look_every_name, look_options, names_shown_name, open_on_name,
-    pc_options, preset_name, replay_options, speed_label, this_build,
+    pc_options, player_speed_label, preset_name, replay_options, speed_label, this_build,
 };
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
@@ -822,6 +822,7 @@ fn clip_change_said(change: &ClipChange) -> String {
         ClipChange::DeleteAfterDays(days) => format!("Clips go after {days} days."),
         ClipChange::KeepAtMostGb(0) => "Clips have no size limit.".to_owned(),
         ClipChange::KeepAtMostGb(gb) => format!("Clips stay under {gb} GB."),
+        ClipChange::StartSpeed(speed) => format!("Clips start at {}.", player_speed_label(*speed)),
     }
 }
 
@@ -854,6 +855,8 @@ pub(crate) fn clip_switch_name(switch: ClipSwitch) -> &'static str {
         ClipSwitch::RecordByItself => "Record by itself",
         ClipSwitch::FillWide => "Stretch to 16:9",
         ClipSwitch::KillerView => "The killer's view",
+        ClipSwitch::PlayNext => "Play the next death",
+        ClipSwitch::OpenFull => "Open clips full screen",
     }
 }
 
