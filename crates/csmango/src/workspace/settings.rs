@@ -2,9 +2,9 @@ use std::rc::Rc;
 
 use csmango_engine::{
     BehindTheGame, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange,
-    History, ImportChange, Language, LookChange, MeFound, PcChange, PremierChange, RecordingTools,
-    ReplayChange, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId,
-    TRIGGERS, WatchChange, map_title, seconds_shown, trigger_name, words_in,
+    History, ImportChange, Language, LookChange, MeFound, PackLevel, PcChange, PremierChange,
+    RecordingTools, ReplayChange, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange,
+    SteamId, TRIGGERS, WatchChange, map_title, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -740,6 +740,17 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
         SettingsChange::FindMe(on) => turned("Find me by itself", *on),
         SettingsChange::BackupDays(days) => format!("Backups are kept {} days.", days.days()),
+        SettingsChange::PackLevel(level) => {
+            format!("New demos are packed {}.", pack_level_said(*level))
+        }
+    }
+}
+
+fn pack_level_said(level: PackLevel) -> &'static str {
+    match level {
+        PackLevel::Fast => "fast",
+        PackLevel::Balanced => "balanced",
+        PackLevel::Smallest => "smallest",
     }
 }
 

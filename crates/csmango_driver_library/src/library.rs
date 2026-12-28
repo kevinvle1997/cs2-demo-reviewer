@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use csmango_engine::{
-    Bytes, DriverError, FileFacts, LibraryDriver, MatchId, StoredDemo, packing_of,
+    Bytes, DriverError, FileFacts, LibraryDriver, MatchId, PackLevel, StoredDemo, packing_of,
 };
 
 use crate::failure::damaged;
@@ -40,6 +40,14 @@ const LEFT_STAGING: Duration = Duration::from_secs(60);
 /// on one disk. Each process stages in a folder of its own, so two imports
 /// of one demo at the same time never write the same file.
 pub fn open_library(root: &Path) -> Result<Box<dyn LibraryDriver>, DriverError> {
+    open_library_packing(root, PackLevel::default())
+}
+
+/// The library, packing new demos at the level Settings asks for.
+pub fn open_library_packing(
+    root: &Path,
+    pack_level: PackLevel,
+) -> Result<Box<dyn LibraryDriver>, DriverError> {
     for part in [DEMOS, BUNDLES, STAGING] {
         make_folder(&root.join(part))?;
     }
@@ -49,6 +57,7 @@ pub fn open_library(root: &Path) -> Result<Box<dyn LibraryDriver>, DriverError> 
     Ok(Box::new(FolderLibrary {
         root: root.to_owned(),
         staging: own,
+        pack_level,
     }))
 }
 
@@ -82,6 +91,7 @@ fn last_changed(path: &Path) -> Option<SystemTime> {
 struct FolderLibrary {
     root: PathBuf,
     staging: PathBuf,
+    pack_level: PackLevel,
 }
 
 impl FolderLibrary {
@@ -208,7 +218,7 @@ impl LibraryDriver for FolderLibrary {
         }
         let arriving = self.staged(&demo_name(id));
         make_folder(&self.staging)?;
-        let placed = compress_demo(demo, &arriving)
+        let placed = compress_demo(demo, &arriving, self.pack_level)
             .and_then(|()| check_stored_demo(&arriving, id))
             .and_then(|()| move_into_place(&arriving, &kept));
         if placed.is_err() {

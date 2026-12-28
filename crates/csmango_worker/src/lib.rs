@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use csmango_driver_demoparser::open_demo_driver;
-use csmango_driver_library::open_library;
+use csmango_driver_library::open_library_packing;
 use csmango_driver_os::{open_kept_file, open_machine_driver};
 use csmango_driver_parquet::open_table_driver;
 use csmango_engine::{
@@ -247,7 +247,7 @@ fn open_for_store(request: &StoreRequest<'_>) -> Result<Opened, Failed> {
     };
     Ok(Opened {
         demo: open_demo_driver(),
-        library: open_library(&folder)?,
+        library: open_library_packing(&folder, settings.pack_level)?,
         tables: open_table_driver(),
         filter: settings.import_filter(),
         tuning: settings.thresholds,

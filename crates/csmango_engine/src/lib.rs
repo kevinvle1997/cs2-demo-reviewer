@@ -75,6 +75,7 @@ mod spotlight;
 mod tuning;
 
 mod game_coordinator;
+mod pack_level;
 mod pc_settings;
 mod premier;
 mod replay_settings;
@@ -148,6 +149,7 @@ pub use model::*;
 pub use my_record::*;
 pub use needs::*;
 pub use notes::*;
+pub use pack_level::*;
 pub use packed::*;
 pub use pc_settings::*;
 pub use peeks::*;

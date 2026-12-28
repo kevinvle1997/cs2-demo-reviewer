@@ -7,6 +7,7 @@ use crate::faceit::{FaceitChange, FaceitSettings};
 use crate::import_skips::{ImportChange, ImportFilter, ImportSkips};
 use crate::kept::save_kept;
 use crate::look::{FontChoice, Look, LookChange, ThemeChoice};
+use crate::pack_level::PackLevel;
 use crate::pc_settings::{PcChange, PcSettings};
 use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
@@ -36,6 +37,7 @@ pub struct Settings {
     pub pc: PcSettings,
     pub replay: ReplaySettings,
     pub backup_days: BackupDays,
+    pub pack_level: PackLevel,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -101,6 +103,7 @@ pub enum SettingsChange {
     Pc(PcChange),
     Replay(ReplayChange),
     BackupDays(BackupDays),
+    PackLevel(PackLevel),
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -145,7 +148,8 @@ impl SettingsChange {
             | Self::Import(_)
             | Self::Pc(_)
             | Self::Replay(_)
-            | Self::BackupDays(_) => false,
+            | Self::BackupDays(_)
+            | Self::PackLevel(_) => false,
         }
     }
 }
@@ -185,6 +189,7 @@ impl Settings {
             SettingsChange::Pc(change) => self.pc.change(change),
             SettingsChange::Replay(change) => self.replay.change(change),
             SettingsChange::BackupDays(days) => self.backup_days = days,
+            SettingsChange::PackLevel(level) => self.pack_level = level,
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -205,6 +210,7 @@ impl Settings {
             | SettingsChange::NotMe
             | SettingsChange::FindMe(_)
             | SettingsChange::BackupDays(_)
+            | SettingsChange::PackLevel(_)
             | SettingsChange::Restore(_) => None,
             SettingsChange::Clips(_) => Some(SettingsGroup::Clips(self.clips.clone())),
             SettingsChange::ResetThresholds

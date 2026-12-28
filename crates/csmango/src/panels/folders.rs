@@ -1,8 +1,8 @@
 use std::path::{Path, PathBuf};
 
 use csmango_engine::{
-    ImportChange, LEAST_ROUNDS_CHOICES, SKIPPABLE_MAPS, SettingsChange, WatchChange, map_title,
-    watched_folders,
+    ImportChange, LEAST_ROUNDS_CHOICES, PACK_LEVELS, PackLevel, SKIPPABLE_MAPS, SettingsChange,
+    WatchChange, map_title, watched_folders,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -187,6 +187,26 @@ impl FoldersPanel {
         setting(Setting::new("Skip demos I'm not in", does), switch, cx)
     }
 
+    fn pack_row(&self, cx: &Context<Self>) -> Div {
+        let level = self.user.read(cx).settings().pack_level;
+        let choices = PACK_LEVELS
+            .map(|level| match level {
+                PackLevel::Fast => choice(level, "Fast"),
+                PackLevel::Balanced => choice(level, "Balanced"),
+                PackLevel::Smallest => choice(level, "Smallest"),
+            })
+            .into();
+        let (user, store) = (self.user.clone(), self.store.clone());
+        let pick = move |level, cx: &mut App| {
+            user.update(cx, |user, cx| {
+                user.change_settings(SettingsChange::PackLevel(level), &store, cx);
+            });
+        };
+        let row = Setting::new("Pack demos", "How the library keeps a copy of each demo.")
+            .tip("Fast imports sooner, Smallest takes the least disk. Demos already kept stay as they are.");
+        setting(row, segmented("pack-level", choices, level, pick, cx), cx)
+    }
+
     /// A chip per map: a picked one is skipped.
     fn skip_maps_row(&self, cx: &Context<Self>) -> Div {
         let skipped = self.user.read(cx).settings().import.skip_maps;
@@ -252,5 +272,6 @@ impl Render for FoldersPanel {
             .child(self.least_rounds_row(cx))
             .child(self.only_mine_row(cx))
             .child(self.skip_maps_row(cx))
+            .child(self.pack_row(cx))
     }
 }
