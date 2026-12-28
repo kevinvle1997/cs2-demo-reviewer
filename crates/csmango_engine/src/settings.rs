@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::backup::BackupDays;
@@ -38,6 +40,9 @@ pub struct Settings {
     pub replay: ReplaySettings,
     pub backup_days: BackupDays,
     pub pack_level: PackLevel,
+    /// Shortcuts the user moved to another key: the shortcut's name in the
+    /// app's table of keys, and the key as GPUI spells it.
+    pub keys: BTreeMap<String, String>,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -104,6 +109,11 @@ pub enum SettingsChange {
     Replay(ReplayChange),
     BackupDays(BackupDays),
     PackLevel(PackLevel),
+    /// A shortcut moved to a key, or back to its own with `None`.
+    Key {
+        shortcut: String,
+        keys: Option<String>,
+    },
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -149,12 +159,20 @@ impl SettingsChange {
             | Self::Pc(_)
             | Self::Replay(_)
             | Self::BackupDays(_)
-            | Self::PackLevel(_) => false,
+            | Self::PackLevel(_)
+            | Self::Key { .. } => false,
         }
     }
 }
 
 impl Settings {
+    fn move_key(&mut self, shortcut: String, keys: Option<String>) {
+        match keys {
+            Some(keys) => self.keys.insert(shortcut, keys),
+            None => self.keys.remove(&shortcut),
+        };
+    }
+
     pub fn change(&mut self, change: SettingsChange) {
         match change {
             SettingsChange::Me(me) => {
@@ -190,6 +208,7 @@ impl Settings {
             SettingsChange::Replay(change) => self.replay.change(change),
             SettingsChange::BackupDays(days) => self.backup_days = days,
             SettingsChange::PackLevel(level) => self.pack_level = level,
+            SettingsChange::Key { shortcut, keys } => self.move_key(shortcut, keys),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -211,6 +230,7 @@ impl Settings {
             | SettingsChange::FindMe(_)
             | SettingsChange::BackupDays(_)
             | SettingsChange::PackLevel(_)
+            | SettingsChange::Key { .. }
             | SettingsChange::Restore(_) => None,
             SettingsChange::Clips(_) => Some(SettingsGroup::Clips(self.clips.clone())),
             SettingsChange::ResetThresholds

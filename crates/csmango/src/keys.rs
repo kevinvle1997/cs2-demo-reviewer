@@ -1,5 +1,9 @@
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
 use csmango_engine::{FindingFilter, FlagTopic, ListStep, MatchId, PlaybackCommand, Verdict};
-use gpui_kit::{Action, App, KeyBinding};
+use gpui_kit::{Action, App, KeyBinding, KeyBindingContextPredicate, Keystroke};
 
 use crate::style::{FontChoice, ThemeChoice};
 use crate::workspace::{Screen, SettingsPart};
@@ -367,11 +371,94 @@ pub(crate) const SHORTCUTS: [Shortcut; 46] = [
     ),
 ];
 
+thread_local! {
+    /// The shortcuts the user moved to other keys, as Settings last said:
+    /// keys are bound on the window's thread alone.
+    static MOVED: RefCell<BTreeMap<String, String>> = RefCell::default();
+}
+
+/// What Settings calls a shortcut when it keeps the key it was moved to.
+/// The words, not the key: a key it is moved to is no longer its own.
+pub(crate) fn shortcut_name(shortcut: &Shortcut) -> String {
+    format!("{}: {}", scope_name(shortcut.scope), shortcut.does)
+}
+
+pub(crate) fn shortcut_named(name: &str) -> Option<&'static Shortcut> {
+    SHORTCUTS
+        .iter()
+        .find(|shortcut| shortcut_name(shortcut) == name)
+}
+
+/// The keys a shortcut answers to now, as GPUI spells them: the one it was
+/// moved to, or its own.
+pub(crate) fn keys_now(shortcut: &Shortcut) -> Vec<String> {
+    let moved = MOVED.with_borrow(|moved| moved.get(&shortcut_name(shortcut)).cloned());
+    match moved {
+        Some(keys) => vec![keys],
+        None => shortcut.keys.iter().map(|&keys| keys.to_owned()).collect(),
+    }
+}
+
+/// A key as GPUI spells it in a binding: "ctrl-shift-k".
+pub(crate) fn spelled(keystroke: &Keystroke) -> String {
+    let held = keystroke.modifiers;
+    let parts = [
+        (held.control, "ctrl-"),
+        (held.alt, "alt-"),
+        (held.shift, "shift-"),
+        (held.platform, "cmd-"),
+    ];
+    let mut keys: String = parts
+        .iter()
+        .filter(|(down, _)| *down)
+        .map(|(_, part)| *part)
+        .collect();
+    keys.push_str(&keystroke.key);
+    keys
+}
+
+/// The shortcut that already answers to a key wherever this one does.
+pub(crate) fn clash(shortcut: &Shortcut, keys: &str) -> Option<&'static Shortcut> {
+    let sheet: &[Scope] = &[Scope::Anywhere, Scope::Sheet];
+    let screens = crate::workspace::SCREENS.iter().map(|row| row.screen);
+    let places: Vec<&[Scope]> = screens.map(scopes_on).chain([sheet]).collect();
+    let together = |other: &Shortcut| {
+        places
+            .iter()
+            .any(|place| place.contains(&shortcut.scope) && place.contains(&other.scope))
+    };
+    let name = shortcut_name(shortcut);
+    let taken = |other: &&Shortcut| {
+        shortcut_name(other) != name
+            && together(other)
+            && keys_now(other).iter().any(|own| own == keys)
+    };
+    SHORTCUTS.iter().find(taken)
+}
+
+/// Binds the keys again when Settings moved one; GPUI Kit's own stay.
+pub(crate) fn follow_moved_keys(moved: &BTreeMap<String, String>, cx: &mut App) {
+    if MOVED.with_borrow(|now| now == moved) {
+        return;
+    }
+    MOVED.set(moved.clone());
+    let kept: Vec<KeyBinding> = cx
+        .key_bindings()
+        .borrow()
+        .bindings()
+        .filter(|binding| binding.action().as_any().downcast_ref::<Run>().is_none())
+        .cloned()
+        .collect();
+    cx.clear_key_bindings();
+    cx.bind_keys(kept);
+    bind_keys(cx);
+}
+
 /// The key a scope binds to a command, as it is shown.
 pub(crate) fn key_in(scope: Scope, run: AppCommand) -> Option<String> {
     let bound = |shortcut: &&Shortcut| shortcut.scope == scope && shortcut.run == run;
-    let keys = SHORTCUTS.iter().find(bound)?.keys.first()?;
-    Some(key_label(keys))
+    let keys = keys_now(SHORTCUTS.iter().find(bound)?);
+    Some(key_label(keys.first()?))
 }
 
 /// The key that runs a command on a screen: the screen's own key before
@@ -397,14 +484,32 @@ pub(crate) fn works_anywhere(run: AppCommand) -> bool {
 }
 
 pub(crate) fn bind_keys(cx: &mut App) {
-    let bindings = SHORTCUTS.iter().flat_map(|shortcut| {
-        let context = scope_context(shortcut.scope);
-        shortcut
-            .keys
-            .iter()
-            .map(move |keys| KeyBinding::new(keys, Run(shortcut.run), context))
-    });
+    let moved = |shortcut: &Shortcut| {
+        MOVED.with_borrow(|moved| moved.get(&shortcut_name(shortcut)).cloned())
+    };
+    let bindings: Vec<KeyBinding> = SHORTCUTS
+        .iter()
+        .flat_map(|shortcut| match moved(shortcut) {
+            Some(keys) => moved_binding(&keys, shortcut, cx).into_iter().collect(),
+            None => {
+                let context = scope_context(shortcut.scope);
+                let own = |keys: &&'static str| KeyBinding::new(keys, Run(shortcut.run), context);
+                shortcut.keys.iter().map(own).collect::<Vec<_>>()
+            }
+        })
+        .collect();
     cx.bind_keys(bindings);
+}
+
+/// A moved key, read the way the OS spells it. One that no longer reads,
+/// from a settings file edited by hand, binds nothing.
+fn moved_binding(keys: &str, shortcut: &Shortcut, cx: &App) -> Option<KeyBinding> {
+    let context = scope_context(shortcut.scope)
+        .map(|context| KeyBindingContextPredicate::parse(context).map(Rc::new))
+        .transpose()
+        .ok()?;
+    let run = Box::new(Run(shortcut.run));
+    KeyBinding::load(keys, run, context, false, None, cx).ok()
 }
 
 pub(crate) fn key_label(keys: &str) -> String {
@@ -437,7 +542,7 @@ fn part_label(part: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{BTreeMap, HashSet};
 
     use gpui_kit::Keystroke;
 
@@ -509,6 +614,45 @@ mod tests {
                 "{screen:?} is left without the keys that lead away from it"
             );
         }
+    }
+
+    #[test]
+    fn every_shortcut_has_a_name_of_its_own() {
+        let mut seen = HashSet::new();
+        for shortcut in &SHORTCUTS {
+            let name = super::shortcut_name(shortcut);
+            assert!(seen.insert(name.clone()), "two shortcuts are named {name}");
+        }
+    }
+
+    #[test]
+    fn a_key_moved_onto_another_shortcut_on_the_same_screen_clashes() {
+        let home = SHORTCUTS
+            .iter()
+            .find(|shortcut| shortcut.run == AppCommand::Go(Screen::Home))
+            .expect("a key goes Home");
+        let clash = super::clash(home, "1").map(|other| other.does);
+        assert_eq!(clash, Some("Go to Matches"), "1 already goes to Matches");
+        assert!(super::clash(home, "f9").is_none(), "F9 is free");
+        assert!(super::clash(home, "0").is_none(), "its own key is no clash");
+    }
+
+    #[test]
+    fn a_key_moved_in_settings_is_the_one_bound_and_shown() {
+        let home = SHORTCUTS
+            .iter()
+            .find(|shortcut| shortcut.run == AppCommand::Go(Screen::Home))
+            .expect("a key goes Home");
+        let moved = [(super::shortcut_name(home), "f9".to_owned())].into();
+        super::MOVED.set(moved);
+        assert_eq!(super::keys_now(home), ["f9"], "Home moved to F9");
+        assert_eq!(
+            key_in(Scope::Window, AppCommand::Go(Screen::Home)).as_deref(),
+            Some("F9"),
+            "and F9 is shown as its key"
+        );
+        super::MOVED.set(BTreeMap::new());
+        assert_eq!(super::keys_now(home), ["0"], "back to its own 0");
     }
 
     #[test]

@@ -43,6 +43,7 @@ pub(crate) enum SettingsPart {
     ThisPc,
     Performance,
     Data,
+    Keys,
     Updates,
 }
 
@@ -54,7 +55,7 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 12] = [
+const SETTINGS_PARTS: [PartName; 13] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
@@ -131,6 +132,13 @@ const SETTINGS_PARTS: [PartName; 12] = [
         icon: Ic::Folder,
         label: "Data",
         words: "data backups backup daily days verdicts notes keep folder",
+    },
+    PartName {
+        part: SettingsPart::Keys,
+        id: "part-keys",
+        icon: Ic::Keyboard,
+        label: "Keys",
+        words: "keys shortcuts keyboard hotkeys bind rebind move press key",
     },
     PartName {
         part: SettingsPart::Updates,

@@ -4,8 +4,8 @@ use gpui_kit::{Context, KeyContext, PathPromptOptions, SharedString, Window};
 use super::home::LISTED_MATCHES;
 use super::{Library, Overlay, SETTINGS_PARTS, Screen, TOPICS, WindowContent, Workspace};
 use crate::keys::{
-    AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, Scope, context, scope_context,
-    scope_name, scopes_on, works_anywhere,
+    AppCommand, ClipsCommand, ReviewCommand, Run, SHORTCUTS, Scope, context, keys_now,
+    scope_context, scope_name, scopes_on, works_anywhere,
 };
 use crate::palette::{Palette, PaletteEntry, PaletteGroup};
 use crate::panels::{ClipsPanel, PeeksPanel, ReplayPanel, ReviewPanel, SPEEDS, speed_label};
@@ -41,7 +41,7 @@ fn key_entries(scope: Scope) -> Vec<PaletteEntry> {
         .filter(|shortcut| !matches!(shortcut.run, AppCommand::Palette | AppCommand::Close))
         .map(|shortcut| PaletteEntry {
             label: shortcut.does.into(),
-            keys: shortcut.keys.first().copied(),
+            keys: keys_now(shortcut).into_iter().next(),
             run: shortcut.run,
         })
         .collect()

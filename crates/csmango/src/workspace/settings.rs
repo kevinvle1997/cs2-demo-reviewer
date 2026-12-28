@@ -286,6 +286,7 @@ impl Workspace {
             SettingsPart::Data => {
                 data_options(&library.user, &library.store, cx).into_any_element()
             }
+            SettingsPart::Keys => library.keys.clone().into_any_element(),
             SettingsPart::Updates => self.updates.clone().into_any_element(),
         }
     }
@@ -740,9 +741,18 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
         SettingsChange::FindMe(on) => turned("Find me by itself", *on),
         SettingsChange::BackupDays(days) => format!("Backups are kept {} days.", days.days()),
+        SettingsChange::Key { shortcut, keys } => key_said(shortcut, keys.as_deref()),
         SettingsChange::PackLevel(level) => {
             format!("New demos are packed {}.", pack_level_said(*level))
         }
+    }
+}
+
+fn key_said(shortcut: &str, keys: Option<&str>) -> String {
+    let does = crate::keys::shortcut_named(shortcut).map_or(shortcut, |named| named.does);
+    match keys {
+        Some(keys) => format!("{does}: {}.", crate::keys::key_label(keys)),
+        None => format!("{does} has its own key again."),
     }
 }
 

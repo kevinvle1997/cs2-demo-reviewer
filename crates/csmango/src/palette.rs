@@ -17,7 +17,7 @@ const PALETTE_LIST_HEIGHT: f32 = 480.0;
 
 pub(crate) struct PaletteEntry {
     pub(crate) label: SharedString,
-    pub(crate) keys: Option<&'static str>,
+    pub(crate) keys: Option<String>,
     pub(crate) run: AppCommand,
 }
 
@@ -82,11 +82,11 @@ impl Palette {
 }
 
 fn line(entry: &PaletteEntry) -> CommandItem {
-    let (label, keys) = (entry.label.clone(), entry.keys);
+    let (label, keys) = (entry.label.clone(), entry.keys.clone());
     CommandItem::new()
         .label(entry.label.clone())
         .child(move |_: &mut Window, cx: &mut App| {
-            let key = keys.map(|keys| Kbd::label(key_label(keys)));
+            let key = keys.as_deref().map(|keys| Kbd::label(key_label(keys)));
             style::row()
                 .w_full()
                 .gap_3()

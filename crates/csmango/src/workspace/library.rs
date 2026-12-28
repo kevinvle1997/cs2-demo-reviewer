@@ -15,8 +15,8 @@ use crate::panels::library::ShowActivity;
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
     ActivityPanel, AimPanel, ClipsEnded, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel,
-    LibraryPanel, NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel,
-    ThresholdsPanel,
+    KeyOptions, LibraryPanel, NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel,
+    ReviewPanel, ThresholdsPanel,
 };
 use crate::store_thread::{
     ActivityShown, CatchUpShown, ClipsShown, FaceitShown, OpenedMatch, PremierShown, RecorderShown,
@@ -42,6 +42,7 @@ pub(super) struct Library {
     pub(super) folders: Entity<FoldersPanel>,
     pub(super) premier: Entity<PremierPanel>,
     pub(super) faceit_key: Entity<FaceitKeyPanel>,
+    pub(super) keys: Entity<KeyOptions>,
 }
 
 impl Library {
@@ -248,6 +249,7 @@ fn follow_settings(user: &Entity<UserState>, window: &Window, cx: &mut Context<W
         window,
         |workspace, user, changed: &SettingsChanged, window, cx| {
             let (look, pc) = (user.read(cx).settings().look, user.read(cx).settings().pc);
+            crate::keys::follow_moved_keys(&user.read(cx).settings().keys.clone(), cx);
             draw_pace::set_behind_the_game(pc.behind_the_game, cx);
             let before = changed.before.look;
             workspace.open_on(look.open_on, cx);
@@ -314,6 +316,7 @@ fn open_library_panels(
         folders: cx.new(|cx| FoldersPanel::new(user.clone(), store.clone(), cx)),
         premier: cx.new(|cx| PremierPanel::new(user.clone(), store.clone(), cx)),
         faceit_key: cx.new(|cx| FaceitKeyPanel::new(user.clone(), store.clone(), cx)),
+        keys: cx.new(|_| KeyOptions::new(user.clone(), store.clone())),
         replay,
         user,
         store,
