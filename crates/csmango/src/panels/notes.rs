@@ -219,7 +219,8 @@ impl NotesPanel {
                 .unwrap_or_default()
         };
         if lines.is_empty() {
-            return style::column().child(style::note(no_notes_yet(), cx));
+            // The Bookmark button above says how to add one.
+            return style::column();
         }
         lines
             .into_iter()
@@ -227,13 +228,6 @@ impl NotesPanel {
             .fold(style::column().w_full().gap_1(), |list, (index, line)| {
                 list.child(self.moment_row(index, line, cx))
             })
-    }
-}
-
-fn no_notes_yet() -> String {
-    match key_in(Scope::Match, AppCommand::Bookmark) {
-        Some(key) => format!("No notes yet. Press {key} to bookmark."),
-        None => "No notes yet.".to_owned(),
     }
 }
 

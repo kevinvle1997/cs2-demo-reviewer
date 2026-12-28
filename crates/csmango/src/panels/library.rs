@@ -18,7 +18,7 @@ use gpui_kit::{
 };
 
 use super::FaceitPanel;
-use crate::keys::{AppCommand, Scope, key_in};
+use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::radar_image::decode_small_then;
 use crate::store_thread::{CatchUpShown, FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
@@ -533,9 +533,14 @@ impl LibraryPanel {
             .child(style::title("Matches", cx))
             .children((count > 0).then(|| style::count(count, cx).text_sm()))
             .child(div().flex_1())
-            .children(
-                key_in(Scope::Anywhere, AppCommand::AddDemos)
-                    .map(|key| style::key_hint(key, "add a demo", cx)),
+            .child(
+                style::small(style::quiet_button("matches-add-demos", "Add demos"))
+                    .icon(style::button_icon(Ic::Plus))
+                    .tooltip(with_key(
+                        "Add demos",
+                        key_in(Scope::Anywhere, AppCommand::AddDemos),
+                    ))
+                    .on_click(cx.listener(|_, _, _, cx| cx.emit(AddDemosAsked))),
             )
     }
 
@@ -550,7 +555,6 @@ impl LibraryPanel {
                 cx,
             ));
         };
-        let over = style::plural(record.ends.len(), "match", "matches");
         Some(
             style::row()
                 .w_full()
@@ -558,12 +562,12 @@ impl LibraryPanel {
                 .child(ends_tile(&record, cx))
                 .child(tile(
                     kills_deaths(record.kills, record.deaths, cx).text_2xl(),
-                    format!("Kills – deaths, {over}"),
+                    "Kills – deaths".to_owned(),
                     cx,
                 ))
                 .child(tile(
                     style::digits(adr_text(record.adr()), cx).text_2xl(),
-                    format!("ADR, {over}"),
+                    "ADR".to_owned(),
                     cx,
                 ))
                 .child(tile(
@@ -619,12 +623,13 @@ pub(crate) struct ShowActivity;
 
 impl EventEmitter<ShowActivity> for LibraryPanel {}
 
+pub(crate) struct AddDemosAsked;
+
+impl EventEmitter<AddDemosAsked> for LibraryPanel {}
+
 fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
     match next.flags_left {
-        Some(left) => (
-            "Up next",
-            format!("{} to look at", style::plural(left, "flag", "flags")),
-        ),
+        Some(left) => ("Up next", style::plural(left, "flag", "flags")),
         None => ("Newest match", format!("{} rounds", row.rounds)),
     }
 }

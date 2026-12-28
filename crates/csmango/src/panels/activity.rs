@@ -181,9 +181,9 @@ impl ActivityPanel {
 
 impl Render for ActivityPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quiet = self
-            .jobs
-            .is_empty()
+        let lately = self.lately(cx);
+        // An empty page needs saying; a Recent list already says it.
+        let quiet = (self.jobs.is_empty() && lately.is_none())
             .then(|| style::note("Nothing to import.", cx));
         let page = style::column()
             .w_full()
@@ -194,7 +194,7 @@ impl Render for ActivityPanel {
             .children(quiet)
             .children(self.needs_you(cx))
             .children(self.in_line(cx))
-            .children(self.lately(cx));
+            .children(lately);
         style::column()
             .id("activity-screen")
             .size_full()
@@ -244,7 +244,7 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .child(style::fact_name(name, cx))
-        .child(style::note(note, cx).text_size(style::CAPTION))
+        .children((!note.is_empty()).then(|| style::note(note, cx).text_size(style::CAPTION)))
 }
 
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
@@ -260,8 +260,9 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             already_there: false,
             ..
         } => (
+            // The check says it worked.
             style::small_icon(Ic::Check, style::good_color(cx)).into_any_element(),
-            "Done".to_owned(),
+            String::new(),
         ),
         JobState::Failed { problem } => (
             style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element(),

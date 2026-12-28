@@ -289,14 +289,14 @@ impl ClipsPanel {
         Some(deaths_in(&clip_lines(&shown.clips)))
     }
 
-    fn head(&self, shown: &ClipsShown, deaths: usize, cx: &Context<Self>) -> Div {
+    fn head(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let recorded = shown.kept.iter().flatten().count();
         let action = self.head_action(shown, cx);
         let trash = (recorded > 0 && !shown.recording).then(|| {
             style::small_icon_button("delete-match-clips", Ic::Trash, "Delete this match's clips")
                 .on_click(cx.listener(|panel, _, _, cx| panel.ask_to_delete(true, cx)))
         });
-        let counted = count_text(deaths, recorded, shown.clips.plan.clips.len());
+        let counted = count_text(recorded, shown.clips.plan.clips.len());
         let line = style::row()
             .w_full()
             .px_4()
@@ -313,7 +313,10 @@ impl ClipsPanel {
         let asking =
             (self.asking_to_delete && recorded > 0).then(|| self.delete_question(shown, cx));
         let said = self.said.clone().map(|said| style::said_note(said, cx));
-        let waiting = self.recorder.waiting.clone();
+        // Off Windows the head already says clips need Windows.
+        let waiting = (self.recorder.tools != RecordingTools::NeedsWindows)
+            .then(|| self.recorder.waiting.clone())
+            .flatten();
         let gave_up = shown.gave_up.as_deref().map(gave_up_text);
         style::column()
             .w_full()
@@ -607,7 +610,7 @@ impl ClipsPanel {
         if lines.is_empty() {
             return body.child(style::note("No deaths this match.", cx).px_4());
         }
-        let head = self.head(shown, deaths_in(&lines), cx);
+        let head = self.head(shown, cx);
         let list = style::column()
             .id("clips-list")
             .w_full()
@@ -710,12 +713,12 @@ pub(crate) fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
     shown.kept.get(clip).copied().flatten().is_some()
 }
 
-fn count_text(deaths: usize, recorded: usize, planned: usize) -> String {
-    let deaths = style::plural(deaths, "death", "deaths");
+/// The sidebar already counts the deaths, so this counts only clips.
+fn count_text(recorded: usize, planned: usize) -> String {
     if recorded == 0 {
-        return format!("{deaths} \u{b7} no clips yet");
+        return "No clips yet".to_owned();
     }
-    format!("{deaths} \u{b7} {recorded} of {planned} clips")
+    format!("{recorded} of {planned} clips")
 }
 
 /// Shown until the match is recorded by hand, which takes it out of the
