@@ -10,6 +10,7 @@ use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, Pixels, ScrollHandle, SharedString, Stateful,
@@ -277,15 +278,19 @@ impl Workspace {
     }
 
     fn account_group(&self, library: &Library, cx: &Context<Self>) -> Div {
+        let group = style::settings_group(cx).child(self.who_row(library, cx));
+        group.child(find_me_row(library, cx))
+    }
+
+    fn who_row(&self, library: &Library, cx: &Context<Self>) -> Div {
         let settings = library.user.read(cx).settings();
-        let group = style::settings_group(cx);
         let Some(me) = settings.my_steam_id else {
-            return group.child(style::setting_row(
+            return style::setting_row(
                 "Not set",
                 "Press This is me in Review. Stats and clips follow that player.",
                 div(),
                 cx,
-            ));
+            );
         };
         let (name, how) = who_i_am(settings, me);
         let (user, store) = (library.user.clone(), library.store.clone());
@@ -296,22 +301,20 @@ impl Workspace {
                 });
             },
         );
-        group.child(
-            style::group_row(cx)
-                .child(account_badge(cx))
-                .child(
-                    style::column()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_1()
-                        .child(style::fact_name(name, cx))
-                        .child(style::note(
-                            format!("{how}. Stats and clips follow this player."),
-                            cx,
-                        )),
-                )
-                .child(not_me),
-        )
+        style::group_row(cx)
+            .child(account_badge(cx))
+            .child(
+                style::column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(style::fact_name(name, cx))
+                    .child(style::note(
+                        format!("{how}. Stats and clips follow this player."),
+                        cx,
+                    )),
+            )
+            .child(not_me)
     }
 
     fn appearance(&self, cx: &Context<Self>) -> Div {
@@ -354,6 +357,25 @@ impl Workspace {
             });
         })
     }
+}
+
+fn find_me_row(library: &Library, cx: &App) -> Div {
+    let on = !library.user.read(cx).settings().me_guess_off;
+    let (user, store) = (library.user.clone(), library.store.clone());
+    let switch = Switch::new("find-me")
+        .checked(on)
+        .on_click(move |on, _, cx| {
+            let on = *on;
+            user.update(cx, |user, cx| {
+                user.change_settings(SettingsChange::FindMe(on), &store, cx);
+            });
+        });
+    let row = setting_inputs::Setting::new(
+        "Find me by itself",
+        "From Steam on this PC, or the player in every demo.",
+    )
+    .tip("Not you? turns this off, so the wrong player isn't picked again.");
+    setting_inputs::setting(row, switch, cx)
 }
 
 fn who_i_am(settings: &Settings, me: SteamId) -> (String, &'static str) {
@@ -703,6 +725,7 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::MeFound(_)
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+        SettingsChange::FindMe(on) => turned("Find me by itself", *on),
     }
 }
 

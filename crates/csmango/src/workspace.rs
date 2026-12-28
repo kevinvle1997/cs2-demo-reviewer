@@ -59,7 +59,7 @@ const SETTINGS_PARTS: [PartName; 11] = [
         id: "part-account",
         icon: Ic::CircleUser,
         label: "Steam account",
-        words: "me player who this is me not you steam id",
+        words: "me player who this is me not you steam id find me by itself sign in",
     },
     PartName {
         part: SettingsPart::Library,

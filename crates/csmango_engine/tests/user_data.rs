@@ -582,6 +582,11 @@ fn saying_who_i_am_is_kept_for_the_next_run_and_can_be_taken_back() {
     );
     let not_me = change_settings(&kept, SettingsChange::NotMe).expect("kept");
     assert!(not_me.me_guess_off, "and the app stops guessing");
+    let again = change_settings(&kept, SettingsChange::FindMe(true)).expect("kept");
+    assert!(
+        !again.me_guess_off,
+        "Find me by itself turns guessing back on"
+    );
 }
 
 #[test]

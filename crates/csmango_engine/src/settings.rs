@@ -71,6 +71,9 @@ pub enum SettingsChange {
     Me(Option<SteamId>),
     MeFound(MeGuess),
     NotMe,
+    /// Whether CsMango finds the user by itself: from the Steam account
+    /// signed in on this PC, or the player in every demo.
+    FindMe(bool),
     Threshold {
         threshold: ThresholdOf,
         value: f32,
@@ -126,6 +129,7 @@ impl SettingsChange {
             Self::Me(_)
             | Self::MeFound(_)
             | Self::NotMe
+            | Self::FindMe(_)
             | Self::Clips(_)
             | Self::Review(_)
             | Self::Watch(_)
@@ -158,6 +162,7 @@ impl Settings {
                 self.forget_me();
                 self.me_guess_off = true;
             }
+            SettingsChange::FindMe(on) => self.me_guess_off = !on,
             SettingsChange::Threshold { threshold, value } => {
                 self.thresholds.set(threshold, value);
             }
@@ -193,6 +198,7 @@ impl Settings {
             | SettingsChange::Me(_)
             | SettingsChange::MeFound(_)
             | SettingsChange::NotMe
+            | SettingsChange::FindMe(_)
             | SettingsChange::Restore(_) => None,
             SettingsChange::Clips(_) => Some(SettingsGroup::Clips(self.clips.clone())),
             SettingsChange::ResetThresholds

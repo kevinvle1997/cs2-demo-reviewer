@@ -286,9 +286,11 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
         .map(|row| (row.log_name, type_into_every_box_of(row.screen, &app, cx)))
         .filter(|(_, boxes)| *boxes > 0)
         .collect();
+    // Only the boxes drawn on the first screenful count: on Settings that
+    // is Find a setting, with the Library rows now above the key boxes.
     assert_eq!(
         boxes,
-        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 2)],
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 1)],
         "the screens with text boxes, and how many each has"
     );
     assert_eq!(

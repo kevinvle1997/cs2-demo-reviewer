@@ -4,6 +4,14 @@ use csmango_engine::{MatchRow, SettingsChange, guess_me, signed_in_account};
 use super::Store;
 
 impl Store {
+    /// Turned on in Settings: looks at once, not at the next list.
+    pub(super) fn guess_me_now(&mut self) {
+        match self.index.matches() {
+            Ok(rows) => self.guess_me(&rows),
+            Err(error) => self.say_failed(error),
+        }
+    }
+
     pub(super) fn guess_me(&mut self, rows: &[MatchRow]) {
         let Some(settings) = self.settings_or_say() else {
             return;

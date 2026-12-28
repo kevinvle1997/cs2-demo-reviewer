@@ -160,6 +160,7 @@ impl Store {
     pub(super) fn change_settings(&mut self, change: SettingsChange) {
         let retunes = change.retunes();
         let relists_faceit = matches!(change, SettingsChange::Faceit(_));
+        let finds_me = change == SettingsChange::FindMe(true);
         match change_settings(self.files.settings.as_ref(), change) {
             Ok(settings) => self.settings_changed(settings),
             Err(problem) => {
@@ -173,6 +174,9 @@ impl Store {
         }
         if relists_faceit {
             self.tell_faceit_with_the_index();
+        }
+        if finds_me {
+            self.guess_me_now();
         }
     }
 
