@@ -257,14 +257,9 @@ impl Workspace {
     }
 
     fn match_card(&self, library: &Library, cx: &Context<Self>) -> Div {
+        // With no match open the Recent list below says what to do.
         let Some(name) = library.match_name(cx) else {
-            return style::column()
-                .w_full()
-                .px(space::S8)
-                .pt(space::S4)
-                .gap(space::S4)
-                .child(style::fact_name("No match open", cx))
-                .child(style::note("Pick a match or drop a demo.", cx).text_size(style::CAPTION));
+            return div();
         };
         let list = library.list.read(cx);
         let open = library.open_match_id(cx);
@@ -443,16 +438,11 @@ fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
         .rounded(px(2.))
         .bg(style::line_color(cx))
         .child(div().h_full().rounded(px(2.)).w(relative(part)).bg(fill));
-    let words = if all == 0 {
-        "Nothing flagged".to_owned()
-    } else if judged >= all {
-        "All judged".to_owned()
-    } else {
-        format!("{judged} of {all} judged")
-    };
+    // The bar and the Review count say how far along it is; words only when
+    // there is nothing to fill it.
     style::column()
         .w_full()
         .gap(space::S4)
         .child(bar)
-        .child(style::note(words, cx).text_size(style::CAPTION))
+        .children((all == 0).then(|| style::note("Nothing flagged", cx).text_size(style::CAPTION)))
 }

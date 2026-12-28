@@ -7,7 +7,6 @@ use std::time::Duration;
 use csmango_engine::{GrenadeKind, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::component::{
     ActiveTheme as _, Icon, Sizable as _, Theme, ThemeConfig, ThemeMode, ThemeRegistry, h_flex,
@@ -859,16 +858,6 @@ pub(crate) fn ghost_button(id: impl Into<ElementId>, label: impl Into<SharedStri
 
 pub(crate) fn small(button: Button) -> Button {
     button.small()
-}
-
-pub(crate) fn key_hint(key: impl Into<SharedString>, does: &'static str, cx: &App) -> Div {
-    h_flex()
-        .gap(space::S4)
-        .items_center()
-        .text_size(CAPTION)
-        .text_color(cx.theme().muted_foreground)
-        .child(Kbd::label(key.into()))
-        .child(does)
 }
 
 pub(crate) fn plural(count: impl Into<usize>, one: &str, many: &str) -> String {
