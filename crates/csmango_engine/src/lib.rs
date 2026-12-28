@@ -77,6 +77,7 @@ mod tuning;
 mod game_coordinator;
 mod pc_settings;
 mod premier;
+mod replay_settings;
 
 mod clips;
 mod look;
@@ -157,6 +158,7 @@ pub use problem::*;
 pub use progress::*;
 pub use recorder_setup::*;
 pub use recording::*;
+pub use replay_settings::*;
 pub use resources::*;
 pub use review::*;
 pub use review_settings::*;

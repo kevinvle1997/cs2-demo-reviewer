@@ -151,7 +151,12 @@ impl ReplayPanel {
         self.scrub_is_stale = true;
         self.clip_player = None;
         self.clips_read_early.forget();
-        *self.replay.borrow_mut() = Replay::new(opened.opened);
+        let mut replay = Replay::new(opened.opened);
+        let start_speed = self.user.read(cx).settings().replay.start_speed;
+        if let Some(replay) = replay.as_mut() {
+            replay.command(PlaybackCommand::SetSpeed(start_speed));
+        }
+        *self.replay.borrow_mut() = replay;
         cx.emit(MatchOpened);
         cx.notify();
     }
@@ -729,6 +734,7 @@ impl ReplayPanel {
             me: my_place.and_then(|place| u8::try_from(place).ok().map(PlayerSlot)),
             label: style::stage_text_color(),
             label_back: style::stage_overlay_color(),
+            drawn: self.user.read(cx).settings().replay,
         };
         let background = style::stage_color();
         canvas(

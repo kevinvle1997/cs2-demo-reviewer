@@ -3,8 +3,8 @@ use std::rc::Rc;
 use csmango_engine::{
     BehindTheGame, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange,
     History, ImportChange, Language, LookChange, MeFound, PcChange, PremierChange, RecordingTools,
-    ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId, TRIGGERS,
-    WatchChange, seconds_shown, trigger_name, words_in,
+    ReplayChange, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId,
+    TRIGGERS, WatchChange, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -21,8 +21,8 @@ use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::accents::accent_name;
 use crate::panels::{
-    KeepLook, faceit_look_name, look_every_name, look_options, open_on_name, pc_options,
-    preset_name, this_build,
+    KeepLook, faceit_look_name, look_every_name, look_options, names_shown_name, open_on_name,
+    pc_options, preset_name, replay_options, speed_label, this_build,
 };
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
@@ -246,6 +246,9 @@ impl Workspace {
             SettingsPart::Faceit => library.faceit_key.clone().into_any_element(),
             SettingsPart::Clips => library.recording.clone().into_any_element(),
             SettingsPart::Thresholds => library.thresholds.clone().into_any_element(),
+            SettingsPart::Replay => {
+                replay_options(&library.user, &library.store, cx).into_any_element()
+            }
             SettingsPart::Appearance => self.appearance(cx).into_any_element(),
             SettingsPart::ThisPc => style::column()
                 .w_full()
@@ -683,6 +686,7 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         SettingsChange::Fonts(fonts) => format!("Font: {}.", style::font_choice_name(*fonts)),
         SettingsChange::Look(change) => look_change_said(*change),
         SettingsChange::Pc(change) => pc_change_said(*change),
+        SettingsChange::Replay(change) => replay_change_said(*change),
         SettingsChange::Watch(WatchChange::GameReplays(on)) => turned("CS2's replays folder", *on),
         SettingsChange::Watch(WatchChange::Add(folder)) => {
             format!("Watching {}.", folder.display())
@@ -691,25 +695,40 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
             format!("No longer watching {}.", folder.display())
         }
         SettingsChange::Premier(change) => premier_change_said(change),
-        SettingsChange::Faceit(FaceitChange::LookEvery(every)) => {
-            format!("FACEIT: {}.", faceit_look_name(*every).to_lowercase())
-        }
-        SettingsChange::Import(ImportChange::LeastRounds(0)) => {
-            "Every demo is imported.".to_owned()
-        }
-        SettingsChange::Import(ImportChange::LeastRounds(rounds)) => {
-            format!("Demos under {rounds} rounds are skipped.")
-        }
-        SettingsChange::Import(ImportChange::OnlyMine(on)) => turned("Skip demos I'm not in", *on),
-        SettingsChange::Faceit(FaceitChange::ListDays(days)) => {
-            format!("FACEIT lists the last {} days.", days.days())
-        }
+        SettingsChange::Faceit(change) => faceit_change_said(*change),
+        SettingsChange::Import(change) => import_change_said(*change),
         SettingsChange::Threshold { .. }
         | SettingsChange::FaceitKey(_)
         | SettingsChange::Me(_)
         | SettingsChange::MeFound(_)
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+    }
+}
+
+fn faceit_change_said(change: FaceitChange) -> String {
+    match change {
+        FaceitChange::LookEvery(every) => {
+            format!("FACEIT: {}.", faceit_look_name(every).to_lowercase())
+        }
+        FaceitChange::ListDays(days) => format!("FACEIT lists the last {} days.", days.days()),
+    }
+}
+
+fn import_change_said(change: ImportChange) -> String {
+    match change {
+        ImportChange::LeastRounds(0) => "Every demo is imported.".to_owned(),
+        ImportChange::LeastRounds(rounds) => format!("Demos under {rounds} rounds are skipped."),
+        ImportChange::OnlyMine(on) => turned("Skip demos I'm not in", on),
+    }
+}
+
+fn replay_change_said(change: ReplayChange) -> String {
+    match change {
+        ReplayChange::StartSpeed(speed) => format!("Replays start at {}.", speed_label(speed)),
+        ReplayChange::Names(names) => format!("Names on the map: {}.", names_shown_name(names)),
+        ReplayChange::Grenades(on) => turned("Grenades on the map", on),
+        ReplayChange::Bomb(on) => turned("The bomb on the map", on),
     }
 }
 

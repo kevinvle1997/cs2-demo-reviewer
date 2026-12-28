@@ -6,12 +6,13 @@ use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
     Accent, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError, Flag, FlagMark,
     FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment,
-    JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NoteAt, NoteChange, Notes,
-    OpenMatch, OpenOn, PcChange, Problem, Reason, ReviewChange, ReviewOrder, RuleWeight,
-    SessionSize, Settings, SettingsChange, SettingsDriver, SettingsGroup, Side, SteamId, TextSize,
-    ThemeChoice, Tick, UnixMillis, UserFile, UtcOffset, Verdict, change_kept, change_settings,
-    day_name, millis_typed, name_judgments_by_tick, read_kept, read_settings, save_kept,
-    seconds_shown, settings_from_json, short_day,
+    JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NamesShown, NoteAt, NoteChange,
+    Notes, OpenMatch, OpenOn, PcChange, Problem, Reason, ReplayChange, ReplaySettings,
+    ReviewChange, ReviewOrder, RuleWeight, SessionSize, Settings, SettingsChange, SettingsDriver,
+    SettingsGroup, Side, Speed, SteamId, TextSize, ThemeChoice, Tick, UnixMillis, UserFile,
+    UtcOffset, Verdict, change_kept, change_settings, day_name, millis_typed,
+    name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown, settings_from_json,
+    short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -1085,5 +1086,34 @@ fn settings_from_before_this_pc_options_keep_reports_on_and_found_demos_waiting(
     assert!(
         !read_settings(&kept).expect("reads").pc.write_reports,
         "turned off, they stay off"
+    );
+}
+
+#[test]
+fn replays_draw_everything_at_1x_until_settings_say_otherwise() {
+    let old = settings_from_json(r#"{"my_steam_id": 7}"#).expect("an older file reads");
+    assert_eq!(
+        old.replay,
+        ReplaySettings {
+            start_speed: Speed::Normal,
+            names: NamesShown::MeAndTheFight,
+            grenades: true,
+            bomb: true,
+        },
+        "an older file opens replays as they always opened"
+    );
+    let kept = MemoryFile::default();
+    for change in [
+        ReplayChange::StartSpeed(Speed::Double),
+        ReplayChange::Names(NamesShown::Everyone),
+        ReplayChange::Grenades(false),
+    ] {
+        change_settings(&kept, SettingsChange::Replay(change)).expect("kept");
+    }
+    let next = read_settings(&kept).expect("reads").replay;
+    assert_eq!(
+        (next.start_speed, next.names, next.grenades, next.bomb),
+        (Speed::Double, NamesShown::Everyone, false, true),
+        "each change is kept, and only it"
     );
 }

@@ -9,6 +9,7 @@ use crate::look::{FontChoice, Look, LookChange, ThemeChoice};
 use crate::pc_settings::{PcChange, PcSettings};
 use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
+use crate::replay_settings::{ReplayChange, ReplaySettings};
 use crate::review_settings::{ReviewChange, ReviewSettings};
 use crate::rules::RULES;
 use crate::steam_account::MeGuess;
@@ -32,6 +33,7 @@ pub struct Settings {
     pub review: ReviewSettings,
     pub import: ImportSkips,
     pub pc: PcSettings,
+    pub replay: ReplaySettings,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -92,6 +94,7 @@ pub enum SettingsChange {
     Faceit(FaceitChange),
     Import(ImportChange),
     Pc(PcChange),
+    Replay(ReplayChange),
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -108,6 +111,7 @@ pub enum SettingsGroup {
     Faceit(FaceitSettings),
     Import(ImportSkips),
     Pc(PcSettings),
+    Replay(ReplaySettings),
 }
 
 impl SettingsChange {
@@ -132,7 +136,8 @@ impl SettingsChange {
             | Self::FaceitKey(_)
             | Self::Faceit(_)
             | Self::Import(_)
-            | Self::Pc(_) => false,
+            | Self::Pc(_)
+            | Self::Replay(_) => false,
         }
     }
 }
@@ -169,6 +174,7 @@ impl Settings {
             SettingsChange::Faceit(change) => self.faceit.change(change),
             SettingsChange::Import(change) => self.import.change(change),
             SettingsChange::Pc(change) => self.pc.change(change),
+            SettingsChange::Replay(change) => self.replay.change(change),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -196,6 +202,7 @@ impl Settings {
             SettingsChange::Faceit(_) => Some(SettingsGroup::Faceit(self.faceit.clone())),
             SettingsChange::Import(_) => Some(SettingsGroup::Import(self.import)),
             SettingsChange::Pc(_) => Some(SettingsGroup::Pc(self.pc)),
+            SettingsChange::Replay(_) => Some(SettingsGroup::Replay(self.replay)),
             SettingsChange::Theme(_) | SettingsChange::Fonts(_) | SettingsChange::Look(_) => {
                 Some(SettingsGroup::Look(self.look))
             }
@@ -217,6 +224,7 @@ impl Settings {
             SettingsGroup::Faceit(faceit) => self.faceit = faceit,
             SettingsGroup::Import(import) => self.import = import,
             SettingsGroup::Pc(pc) => self.pc = pc,
+            SettingsGroup::Replay(replay) => self.replay = replay,
         }
     }
 

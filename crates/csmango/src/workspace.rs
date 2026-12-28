@@ -38,6 +38,7 @@ pub(crate) enum SettingsPart {
     Faceit,
     Clips,
     Thresholds,
+    Replay,
     Appearance,
     ThisPc,
     Performance,
@@ -52,7 +53,7 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 10] = [
+const SETTINGS_PARTS: [PartName; 11] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
@@ -94,6 +95,13 @@ const SETTINGS_PARTS: [PartName; 10] = [
         icon: Ic::Inbox,
         label: "Flag rules",
         words: "thresholds rules sliders limits trade crosshair moving flags reset default preset relaxed standard strict custom on off low normal high weight review order session costliest not on me metres meters distance units",
+    },
+    PartName {
+        part: SettingsPart::Replay,
+        id: "part-replay",
+        icon: Ic::Play,
+        label: "Replay",
+        words: "replay speed start names map grenades nades bomb draw",
     },
     PartName {
         part: SettingsPart::Appearance,
