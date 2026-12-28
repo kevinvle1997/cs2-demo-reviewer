@@ -389,3 +389,31 @@ fn a_look_comes_soon_while_a_demo_is_awaited_and_after_cs2_closes() {
         "a look due sooner stays as soon"
     );
 }
+
+#[test]
+fn a_key_or_code_that_is_not_shaped_like_one_is_said_before_steam_is_asked() {
+    let mut settings = PremierSettings::default();
+    assert!(
+        !settings.web_api_key_unreadable() && !settings.auth_code_unreadable(),
+        "empty boxes are not wrong, only not filled in"
+    );
+    settings.change(PremierChange::WebApiKey(
+        "0123456789ABCDEF0123456789abcdef".to_owned(),
+    ));
+    settings.change(PremierChange::AuthCode("AB12-CD34E-FG56".to_owned()));
+    assert!(
+        !settings.web_api_key_unreadable(),
+        "32 hex digits are a key"
+    );
+    assert!(
+        !settings.auth_code_unreadable(),
+        "4-5-4 letters and digits are a code"
+    );
+    settings.change(PremierChange::WebApiKey("my steam password".to_owned()));
+    settings.change(PremierChange::AuthCode("AB12-CD34-FG56".to_owned()));
+    assert!(settings.web_api_key_unreadable(), "words are not a key");
+    assert!(
+        settings.auth_code_unreadable(),
+        "a group too short is not a code"
+    );
+}

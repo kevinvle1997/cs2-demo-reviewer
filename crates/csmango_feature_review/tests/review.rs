@@ -10,9 +10,9 @@ use csmango_engine::{
     Verdict, change_kept, read_kept, words_in,
 };
 use csmango_feature_review::{
-    EvidenceTile, MetricLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge,
-    judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after, queue_line,
-    set_aside_findings, verdict_of,
+    EvidenceTile, MetricLine, ReviewQueue, box_text, flag_after, flag_detail, flagged_rounds,
+    judge, judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after,
+    queue_line, set_aside_findings, typed_limit, verdict_of,
 };
 
 fn i_am(steam_id: u64) -> Settings {
@@ -422,4 +422,36 @@ fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
     queue.toggle_set_aside(&open);
     assert!(queue.shows_set_aside());
     assert_eq!(queue.order(), &[0][..], "shown again when asked for");
+}
+
+#[test]
+fn a_limit_typed_in_its_box_reads_in_its_unit_and_stays_within_what_it_can_be_set_to() {
+    let specs = RULES.iter().flat_map(|rule| rule.spec().thresholds.iter());
+    for spec in specs {
+        let shown = box_text(spec.default, spec.unit);
+        let read = typed_limit(&shown, spec).expect("what a box shows reads back");
+        assert!(
+            (read - spec.default).abs() <= 0.05 * spec.default.abs().max(1.0),
+            "{} reads back near its default",
+            spec.key
+        );
+        assert_eq!(
+            typed_limit("100000", spec),
+            Some(spec.max),
+            "{} is cut to its most",
+            spec.key
+        );
+        assert_eq!(
+            typed_limit("-5", spec),
+            Some(spec.min),
+            "{} is raised to its least",
+            spec.key
+        );
+        assert_eq!(
+            typed_limit("fast", spec),
+            None,
+            "{} takes only numbers",
+            spec.key
+        );
+    }
 }

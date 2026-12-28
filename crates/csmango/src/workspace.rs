@@ -72,28 +72,28 @@ const SETTINGS_PARTS: [PartName; 10] = [
         id: "part-premier",
         icon: Ic::Gamepad2,
         label: "Premier",
-        words: "premier competitive matchmaking valve steam download share code authentication api key boiler",
+        words: "premier competitive matchmaking valve steam download share code authentication api key boiler paste helper look now",
     },
     PartName {
         part: SettingsPart::Faceit,
         id: "part-faceit",
         icon: Ic::Gamepad2,
         label: "FACEIT",
-        words: "faceit api key matches demos downloads get demo",
+        words: "faceit api key matches demos downloads get demo paste",
     },
     PartName {
         part: SettingsPart::Clips,
         id: "part-clips",
         icon: Ic::Video,
         label: "Clips",
-        words: "recording record hlae ffmpeg video fill 16:9 stretch idle length seconds before after fight death",
+        words: "recording record hlae ffmpeg video fill 16:9 4:3 stretch idle minutes length seconds before after fight death window frame rate fps killer view moments whiffed duel peek folder game cs2",
     },
     PartName {
         part: SettingsPart::Thresholds,
         id: "part-rules",
         icon: Ic::Inbox,
         label: "Flag rules",
-        words: "thresholds rules sliders trade crosshair moving flags reset",
+        words: "thresholds rules sliders limits trade crosshair moving flags reset default",
     },
     PartName {
         part: SettingsPart::Appearance,
@@ -128,6 +128,8 @@ const SETTINGS_PARTS: [PartName; 10] = [
 /// Long enough to read a sentence about something that just failed, on
 /// whichever screen it failed.
 const SAID_SHOWN_FOR: Duration = Duration::from_secs(12);
+/// Long enough to see what a click changed and take it back.
+const UNDO_SHOWN_FOR: Duration = Duration::from_secs(6);
 
 enum Overlay {
     Palette(Palette),
@@ -153,7 +155,16 @@ pub(crate) struct Workspace {
     /// The store's newest sentence, and which one it is of those shown.
     said: Option<(String, u32)>,
     sentences_said: u32,
+    /// The newest change to the settings that can be taken back.
+    undo: Option<UndoOffer>,
+    undos_offered: u32,
     stopped: Option<Stopped>,
+}
+
+struct UndoOffer {
+    said: String,
+    undo: SettingsChange,
+    which: u32,
 }
 
 enum WindowContent {
@@ -209,6 +220,8 @@ impl Workspace {
             sidebar_view: None,
             said: None,
             sentences_said: 0,
+            undo: None,
+            undos_offered: 0,
             stopped: None,
         }
     }
@@ -285,6 +298,36 @@ impl Workspace {
             });
         })
         .detach();
+        cx.notify();
+    }
+
+    fn offer_undo(&mut self, said: String, undo: SettingsChange, cx: &mut Context<Self>) {
+        self.undos_offered += 1;
+        let which = self.undos_offered;
+        self.undo = Some(UndoOffer { said, undo, which });
+        cx.spawn(async move |workspace, cx| {
+            cx.background_executor().timer(UNDO_SHOWN_FOR).await;
+            let _gone = workspace.update(cx, |workspace, cx| {
+                let still_offered = workspace
+                    .undo
+                    .as_ref()
+                    .is_some_and(|offer| offer.which == which);
+                if still_offered {
+                    workspace.undo = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn take_back(&mut self, cx: &mut Context<Self>) {
+        let (Some(offer), Some(library)) = (self.undo.take(), self.library()) else {
+            return;
+        };
+        let (user, store) = (library.user.clone(), library.store.clone());
+        user.update(cx, |user, cx| user.change_settings(offer.undo, &store, cx));
         cx.notify();
     }
 
@@ -425,6 +468,7 @@ impl Render for Workspace {
             .children(self.arrival_layer(cx))
             .children(self.full_clips_layer(cx))
             .children(self.said_layer(cx))
+            .children(self.undo_layer(cx))
             .children(self.overlay_layer(cx))
             .children(self.stopped_layer(cx))
     }

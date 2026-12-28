@@ -17,4 +17,7 @@ pub use measures::{MetricLine, PEEK_HEADINGS, PeekLine, metric_lines, peek_count
 pub use queue::{
     Pattern, QueueLine, ReviewQueue, flag_after, flagged_rounds, player_after, queue_line,
 };
-pub use thresholds::{RuleThresholds, ThresholdLine, rule_thresholds, threshold_step, value_text};
+pub use thresholds::{
+    RuleThresholds, ThresholdLine, box_text, rule_thresholds, threshold_step, typed_limit,
+    unit_word, value_text,
+};

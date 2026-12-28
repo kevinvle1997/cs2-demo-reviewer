@@ -5,8 +5,8 @@ use std::cell::RefCell;
 
 use csmango_engine::{
     ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FaceitAsk, FaceitMatch,
-    FaceitMatchId, FaceitResult, GameBuild, MatchId, MatchRow, PlayerLine, Problem, Reason, Score,
-    SteamId, Team, UnixMillis, faceit_matches, faceit_not_imported,
+    FaceitMatchId, FaceitResult, FaceitSettings, GameBuild, MatchId, MatchRow, PlayerLine, Problem,
+    Reason, Score, SteamId, Team, UnixMillis, faceit_matches, faceit_not_imported,
 };
 
 const PLAYER: &str = include_str!("faceit/player.json");
@@ -281,4 +281,19 @@ fn one_stored_demo_stands_for_one_faceit_match() {
         ["1-first"],
         "of two matches with the same players and one demo, the newer is taken as imported"
     );
+}
+
+#[test]
+fn a_faceit_key_that_is_not_shaped_like_one_is_said() {
+    let mut settings = FaceitSettings::default();
+    assert!(!settings.key_unreadable(), "no key is not a wrong key");
+    settings.set_key(KEY);
+    assert!(!settings.key_unreadable(), "a UUID is shaped like a key");
+    settings.set_key("0c4b1e9e3f2a4d7b9a616f0e2d8c1b55");
+    assert!(
+        settings.key_unreadable(),
+        "a key without its dashes is said"
+    );
+    settings.set_key("zc4b1e9e-3f2a-4d7b-9a61-6f0e2d8c1b55");
+    assert!(settings.key_unreadable(), "a letter past F is said");
 }

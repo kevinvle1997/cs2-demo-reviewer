@@ -1,17 +1,20 @@
 use csmango_engine::{
-    ClipLength, ClipSettings, ClipSwitch, RecordingTools, SettingsChange, millis_typed,
-    seconds_shown,
+    ClipChange, ClipFolder, ClipLength, ClipSettings, ClipSwitch, Language, RecordingTools,
+    SettingsChange, TRIGGERS, Words, millis_typed, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{InputEvent, InputState, MaskPattern, NumberInput};
+use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement,
-    ParentElement as _, Pixels, Render, Styled as _, Subscription, Window, div, px,
+    ParentElement as _, PathPromptOptions, Pixels, Render, SharedString, Styled as _, Subscription,
+    Window, div, px,
 };
 
 use crate::panels::ReplayPanel;
+use crate::setting_inputs::{self, Setting, Tick, choice, reset_button, segmented, sub_setting};
 use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -20,6 +23,15 @@ use crate::user_state::UserState;
 const LENGTH_STEP_SECONDS: f64 = 0.5;
 /// Wide enough for "12.5" between the minus and the plus.
 const LENGTH_BOX_WIDTH: Pixels = px(132.);
+/// The frame rates offered: what the player shows at a quarter of the
+/// speed is a quarter of these, so 120 still moves at 30 in slow motion.
+const FRAME_RATES: [u16; 4] = [30, 60, 120, 240];
+/// The waits offered before recording by itself, in minutes.
+const IDLE_CHOICES: [u16; 5] = [2, 5, 10, 15, 30];
+/// The clip-window bar runs from the most before the fight to the most
+/// after the death, with the fight itself, which takes as long as it
+/// takes, drawn as the one point between them.
+const WINDOW_BAR_WIDTH: Pixels = px(360.);
 
 pub(crate) struct RecordingPanel {
     store: StoreHandle,
@@ -36,6 +48,10 @@ pub(crate) struct RecordingPanel {
     deleting: bool,
     /// Made at the first draw, which has the window a text box needs.
     lengths: Option<LengthBoxes>,
+    window_bar: Entity<SliderState>,
+    words: Words,
+    folder_picker_failed: bool,
+    _dragged: Subscription,
 }
 
 struct LengthBoxes {
@@ -58,6 +74,11 @@ impl RecordingPanel {
         cx: &mut Context<Self>,
     ) -> Self {
         cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        let window_bar = cx.new(|_| clip_window_bar());
+        let dragged = cx.subscribe(&window_bar, |panel, _, event: &SliderEvent, cx| {
+            let (SliderEvent::Change(value) | SliderEvent::Release(value)) = event;
+            panel.window_dragged(*value, cx);
+        });
         Self {
             store,
             recorder: RecorderShown::default(),
@@ -69,6 +90,10 @@ impl RecordingPanel {
             deleted: None,
             deleting: false,
             lengths: None,
+            window_bar,
+            words: words_in(Language::English),
+            folder_picker_failed: false,
+            _dragged: dragged,
         }
     }
 
@@ -149,10 +174,10 @@ impl RecordingPanel {
         cx.notify();
     }
 
-    fn switch(&mut self, switch: ClipSwitch, on: bool, cx: &mut Context<Self>) {
+    fn change(&self, change: ClipChange, cx: &mut App) {
         let store = &self.store;
         self.user.update(cx, |user, cx| {
-            user.change_settings(SettingsChange::Clips(switch, on), store, cx);
+            user.change_settings(SettingsChange::Clips(change), store, cx);
         });
     }
 
@@ -165,10 +190,16 @@ impl RecordingPanel {
                 style::pill("Clips need Windows", style::warn_color(cx)).into_any_element()
             }
             RecordingTools::NotDownloaded => self.set_up_button(cx),
-            RecordingTools::GameNotFound => {
-                style::pill("CS2 not found", style::warn_color(cx)).into_any_element()
-            }
-            RecordingTools::Ready => style::pill("Ready", style::good_color(cx)).into_any_element(),
+            RecordingTools::GameNotFound => style::row()
+                .gap_2()
+                .child(step("HLAE and FFmpeg", true, cx))
+                .child(step("CS2 not found", false, cx))
+                .into_any_element(),
+            RecordingTools::Ready => style::row()
+                .gap_2()
+                .child(step("HLAE and FFmpeg", true, cx))
+                .child(step("CS2 found", true, cx))
+                .into_any_element(),
         }
     }
 
@@ -184,23 +215,30 @@ impl RecordingPanel {
     }
 
     fn on_off(&self, id: &'static str, switch: ClipSwitch, cx: &Context<Self>) -> Switch {
-        let on = match switch {
-            ClipSwitch::RecordByItself => self.clips(cx).record_by_itself,
-            ClipSwitch::FillWide => self.clips(cx).fill_wide,
-        };
+        let on = self.clips(cx).is_on(switch);
         let panel = cx.entity();
         Switch::new(id).checked(on).on_click(move |on, _, cx| {
-            let on = *on;
-            panel.update(cx, |panel, cx| panel.switch(switch, on, cx));
+            let change = ClipChange::Switch(switch, *on);
+            panel.update(cx, |panel, cx| panel.change(change, cx));
+        })
+    }
+
+    /// The mark and the reset of a switch moved off where it starts.
+    fn switch_setting(&self, setting: Setting, switch: ClipSwitch, cx: &Context<Self>) -> Setting {
+        let at_first = ClipSettings::default().is_on(switch);
+        let panel = cx.entity();
+        setting.reset_when(self.clips(cx).is_on(switch) != at_first, || {
+            reset_button(("reset-clip-switch", switch as usize)).on_click(move |_, _, cx| {
+                let change = ClipChange::Switch(switch, at_first);
+                panel.update(cx, |panel, cx| panel.change(change, cx));
+            })
         })
     }
 }
 
 impl RecordingPanel {
     fn by_itself_row(&self, cx: &Context<Self>) -> Div {
-        let idle = self.clips(cx).idle_minutes;
-        let minutes = if idle == 1 { "minute" } else { "minutes" };
-        let does = format!("After CS2 closes and the PC idles {idle} {minutes}.");
+        let does = "After CS2 closes, once the PC is left alone.".to_owned();
         let switch = self.on_off("record-by-itself", ClipSwitch::RecordByItself, cx);
         // Once the tools are here, what waits is short news; before, it is
         // a sentence about setting them up, said under the switch.
@@ -221,17 +259,143 @@ impl RecordingPanel {
             .items_center()
             .children(pill)
             .child(switch);
-        style::setting_row("Record by itself", does, control, cx)
+        let setting = Setting::new("Record by itself", does);
+        let setting = self.switch_setting(setting, ClipSwitch::RecordByItself, cx);
+        setting_inputs::setting(setting, control, cx)
+    }
+
+    fn idle_row(&self, cx: &Context<Self>) -> Div {
+        let idle = self.clips(cx).idle_minutes;
+        let at_first = ClipSettings::default().idle_minutes;
+        let mut minutes: Vec<u16> = IDLE_CHOICES.to_vec();
+        if !minutes.contains(&idle) {
+            minutes.push(idle);
+            minutes.sort_unstable();
+        }
+        let choices = minutes
+            .into_iter()
+            .map(|minutes| choice(minutes, style::plural(minutes, "minute", "minutes")))
+            .collect();
+        let panel = cx.entity();
+        let pick = {
+            let panel = panel.clone();
+            move |minutes: u16, cx: &mut App| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(ClipChange::IdleMinutes(minutes), cx)
+                });
+            }
+        };
+        let menu = setting_inputs::pick_menu("idle-minutes", choices, idle, pick);
+        let setting =
+            Setting::new("After the PC idles for", "").reset_when(idle != at_first, || {
+                reset_button("reset-idle-minutes").on_click(move |_, _, cx| {
+                    panel.update(cx, |panel, cx| {
+                        panel.change(ClipChange::IdleMinutes(at_first), cx)
+                    });
+                })
+            });
+        sub_setting(setting_inputs::setting(setting, menu, cx))
     }
 
     fn stretch_row(&self, cx: &Context<Self>) -> Div {
-        let switch = self.on_off("fill-wide", ClipSwitch::FillWide, cx);
-        style::setting_row(
-            "Fill 16:9",
-            "Stretches 4:3 clips to 16:9.".to_owned(),
-            switch,
-            cx,
+        let panel = cx.entity();
+        let choices = vec![choice(false, "Keep 4:3"), choice(true, "Stretch to 16:9")];
+        let picked = self.clips(cx).fill_wide;
+        let pick = move |wide: bool, cx: &mut App| {
+            let change = ClipChange::Switch(ClipSwitch::FillWide, wide);
+            panel.update(cx, |panel, cx| panel.change(change, cx));
+        };
+        let control = segmented("fill-wide", choices, picked, pick, cx);
+        let setting = Setting::new("4:3 clips", "How a clip recorded in 4:3 is shown.");
+        let setting = self.switch_setting(setting, ClipSwitch::FillWide, cx);
+        setting_inputs::setting(setting, control, cx)
+    }
+
+    fn killer_row(&self, cx: &Context<Self>) -> Div {
+        let switch = self.on_off("killer-view", ClipSwitch::KillerView, cx);
+        let setting = Setting::new(
+            "Record the killer's view too",
+            "Two clips per death, side by side in the player.",
+        );
+        let setting = self.switch_setting(setting, ClipSwitch::KillerView, cx);
+        setting_inputs::setting(setting, switch, cx)
+    }
+
+    fn frame_rate_row(&self, cx: &Context<Self>) -> Div {
+        let frames = self.clips(cx).frames_per_second;
+        let at_first = ClipSettings::default().frames_per_second;
+        let choices = FRAME_RATES
+            .into_iter()
+            .map(|rate| choice(rate, format!("{rate}")))
+            .collect();
+        let panel = cx.entity();
+        let pick = {
+            let panel = panel.clone();
+            move |rate: u16, cx: &mut App| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(ClipChange::FramesPerSecond(rate), cx)
+                });
+            }
+        };
+        let control = style::row()
+            .gap_2()
+            .items_center()
+            .child(segmented("frame-rate", choices, frames, pick, cx))
+            .child(style::note("fps", cx));
+        let setting = Setting::new(
+            "Frame rate",
+            "Higher stays smooth in slow motion, and takes more disk.",
         )
+        .reset_when(frames != at_first, || {
+            reset_button("reset-frame-rate").on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(ClipChange::FramesPerSecond(at_first), cx)
+                });
+            })
+        });
+        setting_inputs::setting(setting, control, cx)
+    }
+
+    fn moments_row(&self, cx: &Context<Self>) -> Div {
+        let clips = self.clips(cx);
+        let ticks = TRIGGERS
+            .iter()
+            .map(|trigger| Tick {
+                id: SharedString::from(format!("clip-trigger-{}", trigger.key)).into(),
+                label: trigger_name(trigger, &self.words).into(),
+                on: clips.clips_trigger(trigger.key),
+                count: None,
+            })
+            .collect();
+        let panel = cx.entity();
+        let turn = move |place: usize, on: bool, cx: &mut App| {
+            let Some(trigger) = TRIGGERS.get(place) else {
+                return;
+            };
+            let change = ClipChange::Trigger {
+                key: trigger.key,
+                on,
+            };
+            panel.update(cx, |panel, cx| panel.change(change, cx));
+        };
+        let changed = !clips.triggers_off.is_empty();
+        let reset_panel = cx.entity();
+        let setting = Setting::new(
+            "Clip these moments",
+            "Each kind is clipped after an import.",
+        )
+        .reset_when(changed, || {
+            reset_button("reset-clip-triggers").on_click(move |_, _, cx| {
+                for trigger in TRIGGERS {
+                    let change = ClipChange::Trigger {
+                        key: trigger.key,
+                        on: true,
+                    };
+                    reset_panel.update(cx, |panel, cx| panel.change(change, cx));
+                }
+            })
+        });
+        setting_inputs::setting(setting, setting_inputs::ticks(ticks, turn, cx), cx).items_start()
     }
 }
 
@@ -272,17 +436,33 @@ impl RecordingPanel {
     /// Keeps what is typed once it reads as seconds; until then the box
     /// holds the text and the setting stays.
     fn set_length(&mut self, length: ClipLength, text: &str, cx: &mut Context<Self>) {
-        let Some(millis) = millis_typed(text) else {
-            return;
-        };
-        let millis = millis.min(length.most_millis());
-        if millis == self.clips(cx).length(length) {
-            return;
+        if let Some(millis) = millis_typed(text) {
+            self.keep_length(length, millis, cx);
         }
-        let store = &self.store;
-        self.user.update(cx, |user, cx| {
-            user.change_settings(SettingsChange::ClipLength(length, millis), store, cx);
-        });
+    }
+
+    fn keep_length(&self, length: ClipLength, millis: u32, cx: &mut Context<Self>) {
+        let millis = millis.min(length.most_millis());
+        if millis != self.clips(cx).length(length) {
+            self.change(ClipChange::Length(length, millis), cx);
+        }
+    }
+
+    /// The left handle is the time before the fight, the right one the
+    /// time after the death; neither crosses the point between them.
+    fn window_dragged(&mut self, value: SliderValue, cx: &mut Context<Self>) {
+        self.keep_length(ClipLength::BeforeFight, millis_of(-value.start()), cx);
+        self.keep_length(ClipLength::AfterDeath, millis_of(value.end()), cx);
+    }
+
+    fn put_bar_in_place(&self, window: &mut Window, cx: &mut Context<Self>) {
+        let kept = bar_value(self.clips(cx));
+        let shown = self.window_bar.read(cx).value();
+        let moved = |a: f32, b: f32| (a - b).abs() > f32::EPSILON;
+        if moved(shown.start(), kept.start()) || moved(shown.end(), kept.end()) {
+            self.window_bar
+                .update(cx, |bar, cx| bar.set_value(kept, window, cx));
+        }
     }
 
     fn length_boxes(
@@ -327,8 +507,52 @@ impl RecordingPanel {
         }
     }
 
-    fn length_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> [Div; 2] {
+    /// The range bar between the two boxes, with what each part stands for.
+    fn window_bar(&self, cx: &Context<Self>) -> Div {
+        style::column()
+            .w(WINDOW_BAR_WIDTH)
+            .flex_none()
+            .gap_1()
+            .child(Slider::new(&self.window_bar).horizontal())
+            .child(
+                style::row()
+                    .w_full()
+                    .justify_between()
+                    .child(setting_inputs::caption("Before the fight", cx))
+                    .child(setting_inputs::caption("Fight to death", cx))
+                    .child(setting_inputs::caption("After", cx)),
+            )
+    }
+
+    fn window_setting(&self, cx: &Context<Self>) -> Setting {
+        let clips = self.clips(cx);
+        let at_first = ClipSettings::default();
+        let changed = [ClipLength::BeforeFight, ClipLength::AfterDeath]
+            .into_iter()
+            .any(|length| clips.length(length) != at_first.length(length));
+        let panel = cx.entity();
+        Setting::new(
+            "Clip window",
+            format!(
+                "Drag a side, or type seconds: before the fight, and after the death up to {} s.",
+                seconds_shown(ClipLength::AfterDeath.most_millis())
+            ),
+        )
+        .tip("A clip always starts 4 to 12 s before the death.")
+        .reset_when(changed, || {
+            reset_button("reset-clip-window").on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    for length in [ClipLength::BeforeFight, ClipLength::AfterDeath] {
+                        panel.keep_length(length, at_first.length(length), cx);
+                    }
+                });
+            })
+        })
+    }
+
+    fn window_row(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let [before, after] = self.length_boxes(window, cx);
+        self.put_bar_in_place(window, cx);
         let control = |state: &Entity<InputState>, name: &'static str| {
             NumberInput::new(state)
                 .small()
@@ -337,24 +561,69 @@ impl RecordingPanel {
                 .w(LENGTH_BOX_WIDTH)
                 .flex_none()
         };
-        [
-            style::setting_row_tip(
-                "Before the fight",
-                "Seconds before the fight.",
-                "A clip always starts 4 to 12 s before the death.",
-                control(&before, "Before the fight, in seconds"),
-                cx,
-            ),
-            style::setting_row(
-                "After the death",
-                format!(
-                    "Seconds after the death, up to {}.",
-                    seconds_shown(ClipLength::AfterDeath.most_millis())
-                ),
-                control(&after, "After the death, in seconds"),
-                cx,
-            ),
-        ]
+        let bar = self.window_bar(cx);
+        let line = style::row()
+            .w_full()
+            .gap_4()
+            .items_center()
+            .child(control(&before, "Before the fight, in seconds"))
+            .child(bar)
+            .child(control(&after, "After the death, in seconds"));
+        let setting = self.window_setting(cx);
+        setting_inputs::setting_over(setting, line, cx)
+    }
+
+    fn folder_row(&self, folder: ClipFolder, cx: &Context<Self>) -> Div {
+        let (name, id) = match folder {
+            ClipFolder::Hlae => ("HLAE folder", "hlae-folder"),
+            ClipFolder::Game => ("CS2 folder", "game-folder"),
+        };
+        let place = self.clips(cx).folder(folder).map(str::to_owned);
+        let does = match &place {
+            Some(place) => place.clone(),
+            None => "Found by itself.".to_owned(),
+        };
+        let does = if self.folder_picker_failed {
+            format!("{does} The folder picker didn't open.")
+        } else {
+            does
+        };
+        let change = style::small(style::quiet_button((id, 0usize), "Change"))
+            .on_click(cx.listener(move |panel, _, _, cx| panel.pick_folder(folder, cx)));
+        let panel = cx.entity();
+        let setting = Setting::new(name, does).reset_when(place.is_some(), || {
+            reset_button((id, 1usize)).on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(ClipChange::Folder(folder, None), cx)
+                });
+            })
+        });
+        setting_inputs::setting(setting, change, cx)
+    }
+
+    fn pick_folder(&mut self, folder: ClipFolder, cx: &mut Context<Self>) {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Use this folder".into()),
+        });
+        cx.spawn(async move |panel, cx| {
+            let picked = match picked.await {
+                Ok(Ok(None)) => return,
+                Ok(Ok(Some(folders))) => folders.into_iter().next(),
+                Ok(Err(_)) | Err(_) => None,
+            };
+            let _gone = panel.update(cx, |panel, cx| {
+                panel.folder_picker_failed = picked.is_none();
+                if let Some(picked) = picked {
+                    let place = picked.to_string_lossy().into_owned();
+                    panel.change(ClipChange::Folder(folder, Some(place)), cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 
@@ -438,15 +707,13 @@ impl RecordingPanel {
             .child(keep);
         style::setting_row("Disk space", question, control, cx)
     }
-}
 
-impl Render for RecordingPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let [before, after] = self.length_rows(window, cx);
+    fn recording_group(&self, cx: &Context<Self>) -> Div {
         let said = self
             .said
             .clone()
             .map(|said| style::group_row(cx).child(style::note(said, cx)));
+        let idle = self.records_by_itself(cx).then(|| self.idle_row(cx));
         style::settings_group(cx)
             .child(style::setting_row(
                 "Recording tools",
@@ -456,10 +723,7 @@ impl Render for RecordingPanel {
             ))
             .children(said)
             .child(self.by_itself_row(cx))
-            .child(self.stretch_row(cx))
-            .child(before)
-            .child(after)
-            .child(self.space_row(cx))
+            .children(idle)
             .child(style::setting_row(
                 "Find your clips",
                 "Open a match, then Deaths & clips (key 3).".to_owned(),
@@ -467,6 +731,71 @@ impl Render for RecordingPanel {
                 cx,
             ))
     }
+}
+
+impl Render for RecordingPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let window_row = self.window_row(window, cx);
+        let recording = self.recording_group(cx);
+        let moments = style::settings_group(cx)
+            .child(self.moments_row(cx))
+            .child(self.killer_row(cx))
+            .child(window_row);
+        let looks = style::settings_group(cx)
+            .child(self.frame_rate_row(cx))
+            .child(self.stretch_row(cx));
+        let places = style::settings_group(cx)
+            .child(self.folder_row(ClipFolder::Hlae, cx))
+            .child(self.folder_row(ClipFolder::Game, cx))
+            .child(self.space_row(cx));
+        style::column()
+            .w_full()
+            .gap_3()
+            .child(recording)
+            .child(setting_inputs::group_head("What gets clipped", cx))
+            .child(moments)
+            .child(setting_inputs::group_head("How clips look", cx))
+            .child(looks)
+            .child(setting_inputs::group_head("Folders and disk", cx))
+            .child(places)
+    }
+}
+
+fn step(name: &'static str, done: bool, cx: &App) -> Div {
+    let (mark, color) = if done {
+        (Ic::Check, style::good_color(cx))
+    } else {
+        (Ic::TriangleAlert, style::warn_color(cx))
+    };
+    style::row()
+        .gap_1()
+        .items_center()
+        .child(style::small_icon(mark, color))
+        .child(style::note(name, cx))
+}
+
+fn clip_window_bar() -> SliderState {
+    let at_first = ClipSettings::default();
+    SliderState::new()
+        .min(-seconds_of(ClipLength::BeforeFight.most_millis()))
+        .max(seconds_of(ClipLength::AfterDeath.most_millis()))
+        .step(LENGTH_STEP_SECONDS as f32)
+        .default_value(bar_value(&at_first))
+}
+
+fn bar_value(clips: &ClipSettings) -> SliderValue {
+    SliderValue::Range(
+        -seconds_of(clips.length(ClipLength::BeforeFight)),
+        seconds_of(clips.length(ClipLength::AfterDeath)),
+    )
+}
+
+fn seconds_of(millis: u32) -> f32 {
+    (f64::from(millis) / 1000.0) as f32
+}
+
+fn millis_of(seconds: f32) -> u32 {
+    (f64::from(seconds.max(0.0)) * 1000.0).round() as u32
 }
 
 /// Digits with at most one decimal point or comma, as "1,5" is typed on a

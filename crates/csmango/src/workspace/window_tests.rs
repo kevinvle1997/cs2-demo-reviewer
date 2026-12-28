@@ -3,8 +3,8 @@
 //! say, and reads what the window asked for.
 
 use csmango_engine::{
-    ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes,
-    Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
+    ClipChange, ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange,
+    Notes, Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
     WatchChange,
 };
 use csmango_feature_replay::OpenMatchController;
@@ -288,7 +288,7 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
         .collect();
     assert_eq!(
         boxes,
-        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 4)],
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 2)],
         "the screens with text boxes, and how many each has"
     );
     assert_eq!(
@@ -741,12 +741,17 @@ fn edit_puts_a_note_in_the_box_and_enter_writes_it_over(cx: &mut TestAppContext)
 /// The clip lengths asked of the store, in milliseconds, in order.
 fn clip_lengths_asked(app: &Opened) -> Vec<(ClipLength, u32)> {
     let asked = app.store.asked();
-    let lengths = asked.iter().filter_map(|ask| {
-        let StoreRequest::ChangeSettings(SettingsChange::ClipLength(length, millis)) = ask else {
-            return None;
-        };
-        Some((*length, *millis))
-    });
+    let lengths =
+        asked.iter().filter_map(|ask| {
+            let StoreRequest::ChangeSettings(SettingsChange::Clips(ClipChange::Length(
+                length,
+                millis,
+            ))) = ask
+            else {
+                return None;
+            };
+            Some((*length, *millis))
+        });
     lengths.collect()
 }
 

@@ -205,6 +205,33 @@ impl Workspace {
             .occlude()
             .child(div().text_sm().child(said.clone()))
             .child(close);
+        let place = style::row().absolute().left_0().w_full().justify_center();
+        let place = if self.undo.is_some() {
+            place.bottom_20()
+        } else {
+            place.bottom_6()
+        };
+        Some(place.child(note))
+    }
+
+    /// What a click in Settings changed, with a way to take it back.
+    pub(super) fn undo_layer(&self, cx: &Context<Self>) -> Option<Div> {
+        let offer = self.undo.as_ref()?;
+        let undo = style::small(style::quiet_button("undo-setting", "Undo"))
+            .on_click(cx.listener(|workspace, _, _, cx| workspace.take_back(cx)));
+        let note = style::surface(cx)
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .pl_4()
+            .pr_2()
+            .py_2()
+            .max_w(SAID_WIDTH)
+            .shadow_lg()
+            .occlude()
+            .child(div().text_sm().child(offer.said.clone()))
+            .child(undo);
         Some(
             style::row()
                 .absolute()

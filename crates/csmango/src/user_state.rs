@@ -18,11 +18,19 @@ pub(crate) struct SettingsChanged {
     pub(crate) before: Box<Settings>,
 }
 
+/// A change made in the app that can be taken back: what it was, and the
+/// change that puts back what it touched.
+pub(crate) struct SettingsUndoable {
+    pub(crate) change: SettingsChange,
+    pub(crate) undo: SettingsChange,
+}
+
 pub(crate) struct JudgmentsChanged;
 
 pub(crate) struct NotesChanged;
 
 impl EventEmitter<SettingsChanged> for UserState {}
+impl EventEmitter<SettingsUndoable> for UserState {}
 impl EventEmitter<JudgmentsChanged> for UserState {}
 impl EventEmitter<NotesChanged> for UserState {}
 
@@ -72,9 +80,19 @@ impl UserState {
         cx: &mut Context<Self>,
     ) {
         if !self.settings_not_read {
+            let undo = self
+                .settings
+                .group_touched_by(&change)
+                .map(|group| SettingsChange::Restore(Box::new(group)));
             let mut changed = self.settings.clone();
             changed.change(change.clone());
             self.show_settings(changed, cx);
+            if let Some(undo) = undo {
+                cx.emit(SettingsUndoable {
+                    change: change.clone(),
+                    undo,
+                });
+            }
         }
         store.ask(StoreRequest::ChangeSettings(change));
     }

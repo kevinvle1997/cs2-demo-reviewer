@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::clips::{ClipLength, ClipSettings, ClipSwitch};
+use crate::clips::{ClipChange, ClipSettings};
 use crate::driver::SettingsDriver;
 use crate::faceit::FaceitSettings;
 use crate::kept::save_kept;
@@ -67,15 +67,25 @@ pub enum SettingsChange {
         value: f32,
     },
     ResetThresholds,
-    Clips(ClipSwitch, bool),
-    /// A clip length in milliseconds; more than can be set is cut to the most.
-    ClipLength(ClipLength, u32),
+    Clips(ClipChange),
     Watch(WatchChange),
     Theme(ThemeChoice),
     Fonts(FontChoice),
     Premier(PremierChange),
     /// The FACEIT API key as typed; an empty one forgets the key.
     FaceitKey(String),
+    /// Puts one part back as it was, for an undo.
+    Restore(Box<SettingsGroup>),
+}
+
+/// One part of the settings, kept whole so an undo can put it back.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SettingsGroup {
+    Clips(ClipSettings),
+    Thresholds(Tuning),
+    Look(Look),
+    Watch(WatchSettings),
+    Premier(PremierSettings),
 }
 
 impl SettingsChange {
@@ -83,11 +93,11 @@ impl SettingsChange {
     pub fn retunes(&self) -> bool {
         match self {
             Self::Threshold { .. } | Self::ResetThresholds => true,
+            Self::Restore(group) => matches!(**group, SettingsGroup::Thresholds(_)),
             Self::Me(_)
             | Self::MeFound(_)
             | Self::NotMe
-            | Self::Clips(..)
-            | Self::ClipLength(..)
+            | Self::Clips(_)
             | Self::Watch(_)
             | Self::Theme(_)
             | Self::Fonts(_)
@@ -117,8 +127,7 @@ impl Settings {
                 self.thresholds.set(threshold, value);
             }
             SettingsChange::ResetThresholds => self.thresholds.forget(),
-            SettingsChange::Clips(switch, on) => self.clips.switch(switch, on),
-            SettingsChange::ClipLength(length, millis) => self.clips.set_length(length, millis),
+            SettingsChange::Clips(change) => self.clips.change(change),
             SettingsChange::Theme(theme) => self.look.theme = theme,
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
             SettingsChange::Premier(change) => self.premier.change(change),
@@ -126,6 +135,43 @@ impl Settings {
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
+            SettingsChange::Restore(group) => self.restore(*group),
+        }
+    }
+
+    /// The part a change touches, as it is before the change, so that an
+    /// undo can put it back. `None` for what is typed or dragged, which the
+    /// box or the slider itself takes back, and for who the player is.
+    pub fn group_touched_by(&self, change: &SettingsChange) -> Option<SettingsGroup> {
+        match change {
+            SettingsChange::Clips(ClipChange::Length(..))
+            | SettingsChange::Threshold { .. }
+            | SettingsChange::FaceitKey(_)
+            | SettingsChange::Me(_)
+            | SettingsChange::MeFound(_)
+            | SettingsChange::NotMe
+            | SettingsChange::Restore(_) => None,
+            SettingsChange::Clips(_) => Some(SettingsGroup::Clips(self.clips.clone())),
+            SettingsChange::ResetThresholds => {
+                Some(SettingsGroup::Thresholds(self.thresholds.clone()))
+            }
+            SettingsChange::Theme(_) | SettingsChange::Fonts(_) => {
+                Some(SettingsGroup::Look(self.look))
+            }
+            SettingsChange::Watch(_) => Some(SettingsGroup::Watch(self.watch.clone())),
+            SettingsChange::Premier(change) => {
+                (!change.is_typed()).then(|| SettingsGroup::Premier(self.premier.clone()))
+            }
+        }
+    }
+
+    fn restore(&mut self, group: SettingsGroup) {
+        match group {
+            SettingsGroup::Clips(clips) => self.clips = clips.within_bounds(),
+            SettingsGroup::Thresholds(thresholds) => self.thresholds = thresholds,
+            SettingsGroup::Look(look) => self.look = look,
+            SettingsGroup::Watch(watch) => self.watch = watch,
+            SettingsGroup::Premier(premier) => self.premier = premier,
         }
     }
 

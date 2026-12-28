@@ -22,6 +22,7 @@ use gpui_kit::{
 use crate::icons::{
     BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_ICON_BOX, icon_path,
 };
+use crate::setting_inputs::{Setting, setting};
 
 const SPINNER_TURN: Duration = Duration::from_millis(800);
 /// The spinner's drawing has eight spokes: a step moves each onto the next.
@@ -471,17 +472,7 @@ pub(crate) fn setting_row(
     control: impl IntoElement,
     cx: &App,
 ) -> Div {
-    group_row(cx)
-        .justify_between()
-        .child(
-            column()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(fact_name(name, cx))
-                .child(note(does, cx)),
-        )
-        .child(control)
+    setting(Setting::new(name, does), control, cx)
 }
 
 /// A setting whose short line says what it does, with the rest of the
@@ -493,23 +484,7 @@ pub(crate) fn setting_row_tip(
     control: impl IntoElement,
     cx: &App,
 ) -> Div {
-    group_row(cx)
-        .justify_between()
-        .child(
-            column()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(
-                    row()
-                        .gap_1p5()
-                        .items_center()
-                        .child(fact_name(name, cx))
-                        .child(info_mark(name, tip, cx)),
-                )
-                .child(note(does, cx)),
-        )
-        .child(control)
+    setting(Setting::new(name, does).tip(tip), control, cx)
 }
 
 /// A group label with an info mark that holds its explanation.

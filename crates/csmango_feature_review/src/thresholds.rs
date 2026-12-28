@@ -83,3 +83,44 @@ pub fn value_text(value: f32, unit: Unit) -> String {
         Unit::Share => format!("{:.0}%", value * 100.0),
     }
 }
+
+/// The number a limit's box shows, without its unit: a share as a percent.
+pub fn box_text(value: f32, unit: Unit) -> String {
+    match unit {
+        // A jiggle's three quarters of a second would round away at one
+        // place, so seconds keep a second place when they need it.
+        Unit::Seconds => {
+            let two = format!("{value:.2}");
+            two.strip_suffix('0').unwrap_or(&two).to_owned()
+        }
+        Unit::Degrees => format!("{value:.1}"),
+        Unit::Units | Unit::Count | Unit::Health => format!("{value:.0}"),
+        Unit::Share => format!("{:.0}", value * 100.0),
+    }
+}
+
+/// What goes after the number in a limit's box.
+pub fn unit_word(unit: Unit) -> &'static str {
+    match unit {
+        Unit::Seconds => "s",
+        Unit::Units => "units",
+        Unit::Count => "",
+        Unit::Health => "health",
+        Unit::Degrees => "°",
+        Unit::Share => "%",
+    }
+}
+
+/// A limit as typed in its box, within what it can be set to. A comma
+/// reads as a decimal point, as it is typed on many keyboards.
+pub fn typed_limit(text: &str, spec: &ThresholdSpec) -> Option<f32> {
+    let typed: f32 = text.trim().replace(',', ".").parse().ok()?;
+    if !typed.is_finite() {
+        return None;
+    }
+    let value = match spec.unit {
+        Unit::Share => typed / 100.0,
+        Unit::Seconds | Unit::Units | Unit::Count | Unit::Health | Unit::Degrees => typed,
+    };
+    Some(value.clamp(spec.min, spec.max))
+}

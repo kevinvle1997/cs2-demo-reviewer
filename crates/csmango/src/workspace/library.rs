@@ -20,7 +20,7 @@ use crate::store_thread::{
     RetunedFindings, StoreEvent, StoreHandle, StoreRequest, UserData,
 };
 use crate::style;
-use crate::user_state::{SettingsChanged, UserState};
+use crate::user_state::{SettingsChanged, SettingsUndoable, UserState};
 
 pub(super) struct Library {
     pub(super) store: StoreHandle,
@@ -214,8 +214,15 @@ pub(super) fn open_library(
         workspace.show_settings(Some(SettingsPart::Thresholds), cx);
     });
     to_thresholds.detach();
+    follow_settings(&library.user, window, cx);
+    Box::new(library)
+}
+
+/// What the window does when a setting changes: shows a new look, and
+/// offers to undo the change.
+fn follow_settings(user: &Entity<UserState>, window: &Window, cx: &mut Context<Workspace>) {
     let look_kept = cx.subscribe_in(
-        &library.user,
+        user,
         window,
         |_, user, changed: &SettingsChanged, window, cx| {
             let (look, before) = (user.read(cx).settings().look, changed.before.look);
@@ -228,7 +235,11 @@ pub(super) fn open_library(
         },
     );
     look_kept.detach();
-    Box::new(library)
+    let undoable = cx.subscribe(user, |workspace, _, changed: &SettingsUndoable, cx| {
+        let said = super::settings::change_said(&changed.change);
+        workspace.offer_undo(said, changed.undo.clone(), cx);
+    });
+    undoable.detach();
 }
 
 /// Well inside the 200 ms GPUI waits for quit handlers, and far longer

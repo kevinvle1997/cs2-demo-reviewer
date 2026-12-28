@@ -34,7 +34,19 @@ impl FaceitSettings {
         let key = typed.trim();
         self.api_key = (!key.is_empty()).then(|| key.to_owned());
     }
+
+    /// Whether the key kept is not shaped like a FACEIT key, which is a
+    /// UUID: hex digits grouped 8-4-4-4-12.
+    pub fn key_unreadable(&self) -> bool {
+        self.api_key.as_deref().is_some_and(|key| {
+            let hex = key.chars().all(|c| c == '-' || c.is_ascii_hexdigit());
+            !(hex && crate::premier::is_grouped(key, &FACEIT_KEY_GROUPS))
+        })
+    }
 }
+
+/// The lengths of the dash-parted groups of a UUID.
+const FACEIT_KEY_GROUPS: [usize; 5] = [8, 4, 4, 4, 12];
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct FaceitMatchId(pub String);

@@ -2,12 +2,13 @@ mod common;
 
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange,
-    HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId,
-    Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
-    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UserFile, UtcOffset, Verdict,
-    change_kept, change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept,
-    read_settings, save_kept, seconds_shown, settings_from_json, short_day,
+    ClipChange, ClipFolder, ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan,
+    FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles,
+    Judgments, Look, MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem, Reason,
+    Settings, SettingsChange, SettingsDriver, SettingsGroup, Side, SteamId, ThemeChoice, Tick,
+    UnixMillis, UserFile, UtcOffset, Verdict, change_kept, change_settings, day_name, millis_typed,
+    name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown, settings_from_json,
+    short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -588,7 +589,7 @@ fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_al
         first.clips.fill_wide,
         "clips fill 16:9 until the user says no"
     );
-    let off = SettingsChange::Clips(ClipSwitch::RecordByItself, false);
+    let off = SettingsChange::Clips(ClipChange::Switch(ClipSwitch::RecordByItself, false));
     change_settings(&kept, off).expect("kept");
     let next = read_settings(&kept).expect("the file reads back");
     assert!(!next.clips.record_by_itself, "the next run reads it");
@@ -597,9 +598,105 @@ fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_al
         next.clips.idle_minutes, first.clips.idle_minutes,
         "nothing else changes"
     );
-    let off = SettingsChange::Clips(ClipSwitch::FillWide, false);
+    let off = SettingsChange::Clips(ClipChange::Switch(ClipSwitch::FillWide, false));
     let both = change_settings(&kept, off).expect("kept");
     assert!(!both.clips.fill_wide, "the second switch turns off too");
+}
+
+#[test]
+fn the_clip_settings_once_kept_only_in_the_file_are_changed_one_at_a_time_and_kept_in_bounds() {
+    let kept = MemoryFile::default();
+    let changes = [
+        ClipChange::FramesPerSecond(60),
+        ClipChange::Switch(ClipSwitch::KillerView, false),
+        ClipChange::Trigger {
+            key: "peek",
+            on: false,
+        },
+        ClipChange::IdleMinutes(15),
+        ClipChange::Folder(ClipFolder::Game, Some("D:/Steam/cs2".to_owned())),
+    ];
+    for change in changes {
+        change_settings(&kept, SettingsChange::Clips(change)).expect("kept");
+    }
+    let read = read_settings(&kept).expect("the file reads back");
+    assert_eq!(read.clips.frames_per_second, 60, "the frame rate is kept");
+    assert!(
+        !read.clips.is_on(ClipSwitch::KillerView),
+        "the killer's view is off"
+    );
+    assert!(
+        !read.clips.clips_trigger("peek"),
+        "peeks are no longer clipped"
+    );
+    assert!(read.clips.clips_trigger("death"), "deaths still are");
+    assert_eq!(read.clips.idle_minutes, 15, "the idle wait is kept");
+    assert_eq!(
+        read.clips.folder(ClipFolder::Game),
+        Some("D:/Steam/cs2"),
+        "the CS2 folder is kept"
+    );
+    assert_eq!(
+        read.clips.folder(ClipFolder::Hlae),
+        None,
+        "HLAE is still found by itself"
+    );
+}
+
+#[test]
+fn a_clip_moment_turned_back_on_is_clipped_again_and_a_frame_rate_past_the_most_is_cut() {
+    let kept = MemoryFile::default();
+    let peek = |on| SettingsChange::Clips(ClipChange::Trigger { key: "peek", on });
+    change_settings(&kept, peek(false)).expect("kept");
+    let back_on = peek(true);
+    let too_fast = SettingsChange::Clips(ClipChange::FramesPerSecond(1_000));
+    change_settings(&kept, back_on).expect("kept");
+    let read = change_settings(&kept, too_fast).expect("kept");
+    assert!(
+        read.clips.triggers_off.is_empty(),
+        "a trigger turned back on is not listed twice or at all"
+    );
+    assert_eq!(
+        read.clips.frames_per_second, 240,
+        "more than the most is cut to the most"
+    );
+}
+
+#[test]
+fn an_undo_puts_back_the_part_a_change_touched_and_nothing_typed_is_undone() {
+    let mut settings = Settings::default();
+    let off = SettingsChange::Clips(ClipChange::Switch(ClipSwitch::FillWide, false));
+    let before = settings
+        .group_touched_by(&off)
+        .expect("a switch can be undone");
+    settings.change(off);
+    settings.change(SettingsChange::Restore(Box::new(before)));
+    assert_eq!(
+        settings,
+        Settings::default(),
+        "the undo puts the switch back"
+    );
+    let typed = SettingsChange::FaceitKey("abc".to_owned());
+    assert_eq!(
+        settings.group_touched_by(&typed),
+        None,
+        "a typed key is taken back in its box"
+    );
+    let reset = SettingsChange::ResetThresholds;
+    assert!(
+        matches!(
+            settings.group_touched_by(&reset),
+            Some(SettingsGroup::Thresholds(_))
+        ),
+        "a reset of every limit can be undone"
+    );
+    assert!(
+        SettingsChange::Restore(Box::new(SettingsGroup::Thresholds(
+            settings.thresholds.clone()
+        )))
+        .retunes(),
+        "putting limits back makes the flags again"
+    );
 }
 
 #[test]
@@ -614,9 +711,9 @@ fn clip_lengths_start_at_three_and_two_seconds_and_are_kept_cut_to_the_most() {
         (3_000, 2_000),
         "three seconds before the fight, two after the death"
     );
-    let longer = SettingsChange::ClipLength(ClipLength::BeforeFight, 6_500);
+    let longer = SettingsChange::Clips(ClipChange::Length(ClipLength::BeforeFight, 6_500));
     change_settings(&kept, longer).expect("kept");
-    let too_long = SettingsChange::ClipLength(ClipLength::AfterDeath, 60_000);
+    let too_long = SettingsChange::Clips(ClipChange::Length(ClipLength::AfterDeath, 60_000));
     let next = change_settings(&kept, too_long).expect("kept");
     let read = read_settings(&kept).expect("the file reads back");
     assert_eq!(read, next, "the next run reads what was set");

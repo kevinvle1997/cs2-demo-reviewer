@@ -3,13 +3,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use csmango_engine::{
-    ArchiveFile, ClipAnchor, ClipInput, ClipLength, ClipOutcome, ClipRequest, ClipSettings,
-    ClipView, Death, DriverError, Engagement, Evidence, EvidenceKind, FightEnd, Fighter, Finding,
-    Flag, Language, MatchId, MatchModel, Measure, Peek, PeekFight, PeekKind, PeekOutcome,
-    PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecorderStep, RecordingJob,
-    RecordingPlan, RoundFact, Settings, SettingsChange, Side, Spot, TRIGGERS, Team, Tick,
-    TriggerSource, WatchRequest, clip_file, clip_stem, plan_clips, record_clips, recording_passes,
-    recording_time_limit, rule_of, words_in,
+    ArchiveFile, ClipAnchor, ClipChange, ClipInput, ClipLength, ClipOutcome, ClipRequest,
+    ClipSettings, ClipView, Death, DriverError, Engagement, Evidence, EvidenceKind, FightEnd,
+    Fighter, Finding, Flag, Language, MatchId, MatchModel, Measure, Peek, PeekFight, PeekKind,
+    PeekOutcome, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecorderStep,
+    RecordingJob, RecordingPlan, RoundFact, Settings, SettingsChange, Side, Spot, TRIGGERS, Team,
+    Tick, TriggerSource, WatchRequest, clip_file, clip_stem, plan_clips, record_clips,
+    recording_passes, recording_time_limit, rule_of, words_in,
 };
 
 const ME: PlayerSlot = PlayerSlot(0);
@@ -570,8 +570,14 @@ fn settings_kept_before_clips_existed_load_with_the_clip_defaults() {
 
 fn lengths(before: u32, after: u32) -> ClipSettings {
     let mut settings = Settings::default();
-    settings.change(SettingsChange::ClipLength(ClipLength::BeforeFight, before));
-    settings.change(SettingsChange::ClipLength(ClipLength::AfterDeath, after));
+    settings.change(SettingsChange::Clips(ClipChange::Length(
+        ClipLength::BeforeFight,
+        before,
+    )));
+    settings.change(SettingsChange::Clips(ClipChange::Length(
+        ClipLength::AfterDeath,
+        after,
+    )));
     settings.clips
 }
 

@@ -1,4 +1,8 @@
-use csmango_engine::{MeFound, RecordingTools, Settings, SettingsChange, SteamId};
+use csmango_engine::{
+    ClipChange, ClipFolder, ClipLength, ClipSwitch, Language, MeFound, PremierChange,
+    RecordingTools, Settings, SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown,
+    trigger_name, words_in,
+};
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -12,6 +16,7 @@ use gpui_kit::{
 use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
 use crate::panels::this_build;
+use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
@@ -91,6 +96,7 @@ impl Workspace {
             |workspace, search, event: &InputEvent, _, cx| {
                 if let InputEvent::Change = event {
                     workspace.settings.query = search.read(cx).value().to_string();
+                    setting_inputs::show_setting_found(&workspace.settings.query, cx);
                     cx.notify();
                 }
             },
@@ -635,4 +641,93 @@ fn settings_not_read_banner(library: &Library, cx: &Context<Workspace>) -> Div {
             cx,
         ))
         .child(style::row().gap_2().child(open).child(start_over))
+}
+
+/// What a change did, said in the note that offers to take it back.
+pub(super) fn change_said(change: &SettingsChange) -> String {
+    match change {
+        SettingsChange::Clips(change) => clip_change_said(change),
+        SettingsChange::ResetThresholds => "Flag rules are back to their defaults.".to_owned(),
+        SettingsChange::Theme(theme) => format!("Theme: {}.", style::theme_choice_name(*theme)),
+        SettingsChange::Fonts(fonts) => format!("Font: {}.", style::font_choice_name(*fonts)),
+        SettingsChange::Watch(WatchChange::GameReplays(on)) => turned("CS2's replays folder", *on),
+        SettingsChange::Watch(WatchChange::Add(folder)) => {
+            format!("Watching {}.", folder.display())
+        }
+        SettingsChange::Watch(WatchChange::Remove(folder)) => {
+            format!("No longer watching {}.", folder.display())
+        }
+        SettingsChange::Premier(PremierChange::On(on)) => turned("Download my matches", *on),
+        SettingsChange::Premier(
+            PremierChange::WebApiKey(_) | PremierChange::AuthCode(_) | PremierChange::FirstCode(_),
+        )
+        | SettingsChange::Threshold { .. }
+        | SettingsChange::FaceitKey(_)
+        | SettingsChange::Me(_)
+        | SettingsChange::MeFound(_)
+        | SettingsChange::NotMe
+        | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+    }
+}
+
+fn clip_change_said(change: &ClipChange) -> String {
+    match change {
+        ClipChange::Switch(switch, on) => turned(clip_switch_name(*switch), *on),
+        ClipChange::Length(length, millis) => {
+            let name = match length {
+                ClipLength::BeforeFight => "Before the fight",
+                ClipLength::AfterDeath => "After the death",
+            };
+            format!("{name}: {} s.", seconds_shown(*millis))
+        }
+        ClipChange::FramesPerSecond(frames) => format!("Clips record at {frames} fps."),
+        ClipChange::Trigger { key, on } => trigger_said(key, *on),
+        ClipChange::IdleMinutes(minutes) => {
+            format!(
+                "Records after {}.",
+                style::plural(*minutes, "minute", "minutes")
+            )
+        }
+        ClipChange::Folder(folder, place) => folder_said(*folder, place.as_deref()),
+    }
+}
+
+fn trigger_said(key: &str, on: bool) -> String {
+    let words = words_in(Language::English);
+    let name = TRIGGERS
+        .iter()
+        .find(|trigger| trigger.key == key)
+        .map_or_else(|| key.to_owned(), |trigger| trigger_name(trigger, &words));
+    if on {
+        format!("{name} are clipped.")
+    } else {
+        format!("{name} are not clipped.")
+    }
+}
+
+fn folder_said(folder: ClipFolder, place: Option<&str>) -> String {
+    let name = match folder {
+        ClipFolder::Hlae => "HLAE",
+        ClipFolder::Game => "CS2",
+    };
+    match place {
+        Some(place) => format!("{name} folder: {place}."),
+        None => format!("{name} folder is found by itself."),
+    }
+}
+
+pub(crate) fn clip_switch_name(switch: ClipSwitch) -> &'static str {
+    match switch {
+        ClipSwitch::RecordByItself => "Record by itself",
+        ClipSwitch::FillWide => "Stretch to 16:9",
+        ClipSwitch::KillerView => "The killer's view",
+    }
+}
+
+fn turned(name: &str, on: bool) -> String {
+    if on {
+        format!("{name} is on.")
+    } else {
+        format!("{name} is off.")
+    }
 }

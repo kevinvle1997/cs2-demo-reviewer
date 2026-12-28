@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{
@@ -13,6 +15,7 @@ use crate::model::{Death, MatchModel};
 use crate::peeks::PeekOutcome;
 use crate::review::aim_ask;
 use crate::types::{MatchId, PlayerSlot, Tick};
+use crate::words::{Message, Words};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSource {
@@ -43,6 +46,14 @@ pub static TRIGGERS: &[ClipTrigger] = &[
     },
 ];
 
+/// A trigger's name, as Settings lists it.
+pub fn trigger_name(trigger: &ClipTrigger, words: &Words) -> String {
+    words.sentence(&Message {
+        key: format!("clip_trigger_{}", trigger.key),
+        facts: BTreeMap::new(),
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClipSettings {
@@ -62,15 +73,92 @@ pub struct ClipSettings {
 pub enum ClipSwitch {
     RecordByItself,
     FillWide,
+    KillerView,
+}
+
+/// The two folders a person can point the recorder at, when the ones it
+/// finds by itself are not the ones to use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipFolder {
+    Hlae,
+    Game,
+}
+
+/// One change to the clip settings, as made in Settings > Clips.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClipChange {
+    Switch(ClipSwitch, bool),
+    /// A clip length in milliseconds; more than can be set is cut to the most.
+    Length(ClipLength, u32),
+    FramesPerSecond(u16),
+    /// Whether the moments of the trigger with this key are clipped.
+    Trigger {
+        key: &'static str,
+        on: bool,
+    },
+    IdleMinutes(u16),
+    /// `None` goes back to the folder the recorder finds by itself.
+    Folder(ClipFolder, Option<String>),
 }
 
 impl ClipSettings {
+    pub fn change(&mut self, change: ClipChange) {
+        match change {
+            ClipChange::Switch(switch, on) => self.switch(switch, on),
+            ClipChange::Length(length, millis) => self.set_length(length, millis),
+            ClipChange::FramesPerSecond(frames) => {
+                self.frames_per_second =
+                    frames.clamp(CLIP_LEAST_FRAMES_PER_SECOND, CLIP_MOST_FRAMES_PER_SECOND);
+            }
+            ClipChange::Trigger { key, on } => self.set_trigger(key, on),
+            ClipChange::IdleMinutes(minutes) => {
+                self.idle_minutes = minutes.clamp(CLIP_LEAST_IDLE_MINUTES, CLIP_MOST_IDLE_MINUTES);
+            }
+            ClipChange::Folder(folder, place) => *self.folder_mut(folder) = place,
+        }
+    }
+
     pub fn switch(&mut self, switch: ClipSwitch, on: bool) {
         let kept = match switch {
             ClipSwitch::RecordByItself => &mut self.record_by_itself,
             ClipSwitch::FillWide => &mut self.fill_wide,
+            ClipSwitch::KillerView => &mut self.killer_view,
         };
         *kept = on;
+    }
+
+    pub fn is_on(&self, switch: ClipSwitch) -> bool {
+        match switch {
+            ClipSwitch::RecordByItself => self.record_by_itself,
+            ClipSwitch::FillWide => self.fill_wide,
+            ClipSwitch::KillerView => self.killer_view,
+        }
+    }
+
+    pub fn clips_trigger(&self, key: &str) -> bool {
+        !self.triggers_off.iter().any(|off| off == key)
+    }
+
+    fn set_trigger(&mut self, key: &str, on: bool) {
+        self.triggers_off.retain(|off| off != key);
+        if !on {
+            self.triggers_off.push(key.to_owned());
+            self.triggers_off.sort_unstable();
+        }
+    }
+
+    pub fn folder(&self, folder: ClipFolder) -> Option<&str> {
+        match folder {
+            ClipFolder::Hlae => self.hlae_folder.as_deref(),
+            ClipFolder::Game => self.game_folder.as_deref(),
+        }
+    }
+
+    fn folder_mut(&mut self, folder: ClipFolder) -> &mut Option<String> {
+        match folder {
+            ClipFolder::Hlae => &mut self.hlae_folder,
+            ClipFolder::Game => &mut self.game_folder,
+        }
     }
 
     pub fn length(&self, length: ClipLength) -> u32 {
@@ -237,10 +325,7 @@ struct Cut {
 }
 
 pub fn plan_clips(input: &ClipInput<'_>) -> RecordingPlan {
-    let is_on = |trigger: &&ClipTrigger| {
-        let off = &input.settings.triggers_off;
-        !off.iter().any(|key| key == trigger.key)
-    };
+    let is_on = |trigger: &&ClipTrigger| input.settings.clips_trigger(trigger.key);
     let mut cuts: Vec<Cut> = Vec::new();
     for trigger in TRIGGERS.iter().filter(is_on) {
         for moment in moments(trigger, input) {

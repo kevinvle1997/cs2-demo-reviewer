@@ -12,12 +12,13 @@ use csmango_engine::{
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Subscription, Window, div,
+    App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement, ParentElement as _,
+    Render, SharedString, Styled as _, Subscription, Window, div,
 };
 
 use super::library::end_chip;
 use crate::log_file::now;
+use crate::setting_inputs::paste_button;
 use crate::store_thread::{FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -293,16 +294,59 @@ impl FaceitKeyPanel {
     }
 }
 
-impl Render for FaceitKeyPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let state = self.key_box(window, cx);
-        let has_key = self.user.read(cx).settings().faceit.api_key.is_some();
-        let key = Input::new(&state)
+impl FaceitKeyPanel {
+    /// A key pasted with the button is kept at once; the box shows it
+    /// unless it is being typed into.
+    fn show_kept_key(
+        &self,
+        state: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kept = self.kept_key(cx);
+        if !state.focus_handle(cx).is_focused(window) && state.read(cx).value() != kept {
+            state.update(cx, |state, cx| state.set_value(kept, window, cx));
+        }
+    }
+
+    fn key_row(&self, state: &Entity<InputState>, cx: &mut Context<Self>) -> Div {
+        let faceit = &self.user.read(cx).settings().faceit;
+        let (has_key, key_unreadable) = (faceit.api_key.is_some(), faceit.key_unreadable());
+        let does = if key_unreadable {
+            "That isn't a key. It looks like 8-4-4-4-12 letters and digits."
+        } else {
+            "Shows new FACEIT matches on Matches."
+        };
+        let panel = cx.entity();
+        let paste = paste_button("faceit-paste", move |pasted, cx| {
+            panel.update(cx, |panel, cx| panel.keep_key(&pasted, cx));
+        });
+        let key = Input::new(state)
             .small()
             .mask_toggle()
             .w(gpui_kit::px(340.))
             .flex_none();
-        let state_pill = has_key.then(|| style::pill("Listing on Matches", style::good_color(cx)));
+        let state_pill = (has_key && !key_unreadable)
+            .then(|| style::pill("Listing on Matches", style::good_color(cx)));
+        style::setting_row_tip(
+            "API key",
+            does,
+            "Use the client-side key of an app you make on FACEIT's developer site.",
+            style::row()
+                .gap_3()
+                .items_center()
+                .children(state_pill)
+                .child(key)
+                .child(paste),
+            cx,
+        )
+    }
+}
+
+impl Render for FaceitKeyPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.key_box(window, cx);
+        self.show_kept_key(&state, window, cx);
         let get_key = style::small_button_with_icon(
             style::ButtonKind::Ghost,
             "faceit-get-key",
@@ -311,17 +355,7 @@ impl Render for FaceitKeyPanel {
         )
         .on_click(|_, _, cx| cx.open_url(KEY_PAGE));
         style::settings_group(cx)
-            .child(style::setting_row_tip(
-                "API key",
-                "Shows new FACEIT matches on Matches.",
-                "Use the client-side key of an app you make on FACEIT's developer site.",
-                style::row()
-                    .gap_3()
-                    .items_center()
-                    .children(state_pill)
-                    .child(key),
-                cx,
-            ))
+            .child(self.key_row(&state, cx))
             .child(style::setting_row_tip(
                 "No key yet?",
                 "It's free.",

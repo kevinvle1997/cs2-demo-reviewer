@@ -79,6 +79,15 @@ pub enum PremierChange {
     FirstCode(String),
 }
 
+impl PremierChange {
+    pub fn is_typed(&self) -> bool {
+        match self {
+            Self::On(_) => false,
+            Self::WebApiKey(_) | Self::AuthCode(_) | Self::FirstCode(_) => true,
+        }
+    }
+}
+
 /// What the share-code chain needs: all three, as typed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HistoryKeys {
@@ -115,6 +124,35 @@ impl PremierSettings {
     pub fn first_code_unreadable(&self) -> bool {
         !self.first_code.is_empty() && match_code(&self.first_code).is_none()
     }
+
+    /// Whether the key box holds something that is not a Steam Web API
+    /// key, which is 32 hex digits.
+    pub fn web_api_key_unreadable(&self) -> bool {
+        let key = &self.web_api_key;
+        let is_key = key.len() == WEB_API_KEY_DIGITS && key.chars().all(|c| c.is_ascii_hexdigit());
+        !key.is_empty() && !is_key
+    }
+
+    /// Whether the code box holds something that is not a game
+    /// authentication code, which Steam writes as AAAA-AAAAA-AAAA.
+    pub fn auth_code_unreadable(&self) -> bool {
+        !self.auth_code.is_empty() && !is_grouped(&self.auth_code, &AUTH_CODE_GROUPS)
+    }
+}
+
+/// Steam's Web API keys are 128 bits written in hex.
+const WEB_API_KEY_DIGITS: usize = 32;
+/// The lengths of the dash-parted groups of a game authentication code.
+const AUTH_CODE_GROUPS: [usize; 3] = [4, 5, 4];
+
+/// Whether text is letters and digits in dash-parted groups of these
+/// lengths.
+pub(crate) fn is_grouped(text: &str, lengths: &[usize]) -> bool {
+    let groups: Vec<&str> = text.split('-').collect();
+    groups.len() == lengths.len()
+        && groups.iter().zip(lengths).all(|(group, length)| {
+            group.len() == *length && group.chars().all(|c| c.is_ascii_alphanumeric())
+        })
 }
 
 /// What a match came to, once nothing more is to be done for it.
