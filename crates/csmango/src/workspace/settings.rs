@@ -1,8 +1,10 @@
+use std::rc::Rc;
+
 use csmango_engine::{
     ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange, History, ImportChange,
-    Language, MeFound, PremierChange, RecordingTools, ReviewChange, ReviewOrder, RuleWeight,
-    Settings, SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown, trigger_name,
-    words_in,
+    Language, LookChange, MeFound, PremierChange, RecordingTools, ReviewChange, ReviewOrder,
+    RuleWeight, Settings, SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown,
+    trigger_name, words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -17,7 +19,11 @@ use gpui_kit::{
 
 use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
-use crate::panels::{faceit_look_name, look_every_name, preset_name, this_build};
+use crate::accents::accent_name;
+use crate::panels::{
+    KeepLook, faceit_look_name, look_every_name, look_options, open_on_name, preset_name,
+    this_build,
+};
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
@@ -326,6 +332,21 @@ impl Workspace {
             .child(style::row().w_full().gap_3().children(theme_cards))
             .child(div().pt_2().child(style::group_label("Font", cx)))
             .child(style::row().w_full().gap_3().children(font_cards))
+            .child(
+                div()
+                    .pt_2()
+                    .child(look_options(look, &self.keep_look(cx), cx)),
+            )
+    }
+
+    fn keep_look(&self, cx: &Context<Self>) -> KeepLook {
+        let workspace = cx.entity().downgrade();
+        Rc::new(move |change, cx: &mut App| {
+            // A window that has closed keeps nothing.
+            let _ = workspace.update(cx, |workspace, cx| {
+                workspace.keep(SettingsChange::Look(change), cx);
+            });
+        })
     }
 }
 
@@ -657,6 +678,7 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         SettingsChange::Review(change) => review_change_said(change),
         SettingsChange::Theme(theme) => format!("Theme: {}.", style::theme_choice_name(*theme)),
         SettingsChange::Fonts(fonts) => format!("Font: {}.", style::font_choice_name(*fonts)),
+        SettingsChange::Look(change) => look_change_said(*change),
         SettingsChange::Watch(WatchChange::GameReplays(on)) => turned("CS2's replays folder", *on),
         SettingsChange::Watch(WatchChange::Add(folder)) => {
             format!("Watching {}.", folder.display())
@@ -684,6 +706,14 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::MeFound(_)
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+    }
+}
+
+fn look_change_said(change: LookChange) -> String {
+    match change {
+        LookChange::Accent(accent) => format!("Accent: {}.", accent_name(accent)),
+        LookChange::TextSize(size) => format!("Text size: {} px.", size.pixels()),
+        LookChange::OpenOn(screen) => format!("CsMango opens on {}.", open_on_name(screen)),
     }
 }
 

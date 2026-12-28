@@ -37,6 +37,9 @@ image = { version = "0.25", default-features = false }
 # Clip frames arrive as JPEG and are decoded straight to the pixel order
 # the GPU wants. GPUI's own JPEG reader is this same library.
 zune-jpeg = "0.5"
+# An accent colour is the theme file's colours with Mango's swapped out,
+# read through their JSON form so no colour key is left unswapped.
+serde_json.workspace = true
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["jpeg"] }

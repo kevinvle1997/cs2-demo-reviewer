@@ -10,7 +10,7 @@ mod window_tests;
 
 use std::time::Duration;
 
-use csmango_engine::{FlagTopic, Look, SettingsChange};
+use csmango_engine::{FlagTopic, Look, OpenOn, SettingsChange};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle, InteractiveElement as _,
@@ -100,7 +100,7 @@ const SETTINGS_PARTS: [PartName; 10] = [
         id: "part-appearance",
         icon: Ic::Palette,
         label: "Appearance",
-        words: "theme font look cream night dark light colours colors",
+        words: "theme font look cream night dark light colours colors accent teal berry graphite text size bigger smaller open on start screen",
     },
     PartName {
         part: SettingsPart::ThisPc,
@@ -144,6 +144,8 @@ pub(crate) struct Workspace {
     reports: Entity<ReportsPanel>,
     shows: WindowContent,
     screen: Screen,
+    /// Whether the screen Settings asks to open on has been shown.
+    opened_on: bool,
     settings: settings::SettingsPage,
     sidebar_collapsed: bool,
     /// The row of Home's newest matches that J and K have reached.
@@ -212,6 +214,7 @@ impl Workspace {
             frame_loop,
             shows,
             screen: Screen::Home,
+            opened_on: false,
             settings: settings::SettingsPage::new(),
             sidebar_collapsed: false,
             home_row: None,
@@ -339,6 +342,20 @@ impl Workspace {
     fn show_stopped(&mut self, stopped: Stopped, cx: &mut Context<Self>) {
         self.stopped = Some(stopped);
         cx.notify();
+    }
+
+    /// The screen Settings asks to open on, once: the first time the
+    /// user's settings arrive. A user who has already left Home stays put.
+    fn open_on(&mut self, open_on: OpenOn, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.opened_on, true) || self.screen != Screen::Home {
+            return;
+        }
+        let screen = match open_on {
+            OpenOn::Home => Screen::Home,
+            OpenOn::Matches => Screen::Matches,
+            OpenOn::Focus => Screen::Focus,
+        };
+        self.show_screen(screen, cx);
     }
 
     fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {

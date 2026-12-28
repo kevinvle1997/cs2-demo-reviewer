@@ -5,7 +5,7 @@ use crate::driver::SettingsDriver;
 use crate::faceit::{FaceitChange, FaceitSettings};
 use crate::import_skips::{ImportChange, ImportFilter, ImportSkips};
 use crate::kept::save_kept;
-use crate::look::{FontChoice, Look, ThemeChoice};
+use crate::look::{FontChoice, Look, LookChange, ThemeChoice};
 use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
 use crate::review_settings::{ReviewChange, ReviewSettings};
@@ -83,6 +83,7 @@ pub enum SettingsChange {
     Watch(WatchChange),
     Theme(ThemeChoice),
     Fonts(FontChoice),
+    Look(LookChange),
     Premier(PremierChange),
     /// The FACEIT API key as typed; an empty one forgets the key.
     FaceitKey(String),
@@ -122,6 +123,7 @@ impl SettingsChange {
             | Self::Watch(_)
             | Self::Theme(_)
             | Self::Fonts(_)
+            | Self::Look(_)
             | Self::Premier(_)
             | Self::FaceitKey(_)
             | Self::Faceit(_)
@@ -156,6 +158,7 @@ impl Settings {
             SettingsChange::Clips(change) => self.clips.change(change),
             SettingsChange::Theme(theme) => self.look.theme = theme,
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
+            SettingsChange::Look(change) => self.look.change(change),
             SettingsChange::Premier(change) => self.premier.change(change),
             SettingsChange::FaceitKey(typed) => self.faceit.set_key(&typed),
             SettingsChange::Faceit(change) => self.faceit.change(change),
@@ -186,7 +189,7 @@ impl Settings {
             SettingsChange::Review(_) => Some(SettingsGroup::Review(self.review.clone())),
             SettingsChange::Faceit(_) => Some(SettingsGroup::Faceit(self.faceit.clone())),
             SettingsChange::Import(_) => Some(SettingsGroup::Import(self.import)),
-            SettingsChange::Theme(_) | SettingsChange::Fonts(_) => {
+            SettingsChange::Theme(_) | SettingsChange::Fonts(_) | SettingsChange::Look(_) => {
                 Some(SettingsGroup::Look(self.look))
             }
             SettingsChange::Watch(_) => Some(SettingsGroup::Watch(self.watch.clone())),

@@ -2,14 +2,14 @@ mod common;
 
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError, Flag, FlagMark,
+    Accent, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError, Flag, FlagMark,
     FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment,
-    JudgmentFiles, Judgments, Look, MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem,
-    Reason, ReviewChange, ReviewOrder, RuleWeight, SessionSize, Settings, SettingsChange,
-    SettingsDriver, SettingsGroup, Side, SteamId, ThemeChoice, Tick, UnixMillis, UserFile,
-    UtcOffset, Verdict, change_kept, change_settings, day_name, millis_typed,
-    name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown, settings_from_json,
-    short_day,
+    JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NoteAt, NoteChange, Notes,
+    OpenMatch, OpenOn, Problem, Reason, ReviewChange, ReviewOrder, RuleWeight, SessionSize,
+    Settings, SettingsChange, SettingsDriver, SettingsGroup, Side, SteamId, TextSize, ThemeChoice,
+    Tick, UnixMillis, UserFile, UtcOffset, Verdict, change_kept, change_settings, day_name,
+    millis_typed, name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown,
+    settings_from_json, short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -802,6 +802,48 @@ fn seconds_typed_read_to_a_tenth_and_anything_else_is_not_a_length() {
 }
 
 #[test]
+fn the_accent_text_size_and_first_screen_are_kept_and_undone_together() {
+    let kept = MemoryFile::default();
+    let before = read_settings(&kept).expect("no file reads as the defaults");
+    let (accent, size, screen) = (
+        before.look.accent,
+        before.look.text_size,
+        before.look.open_on,
+    );
+    assert_eq!(
+        (accent, size, screen),
+        (Accent::Mango, TextSize::Usual, OpenOn::Home),
+        "Mango, 14 px and Home until the user picks"
+    );
+    let undo = before
+        .group_touched_by(&SettingsChange::Look(LookChange::Accent(Accent::Teal)))
+        .expect("a look change can be undone");
+    for change in [
+        LookChange::Accent(Accent::Teal),
+        LookChange::TextSize(TextSize::Larger),
+        LookChange::OpenOn(OpenOn::Matches),
+    ] {
+        change_settings(&kept, SettingsChange::Look(change)).expect("kept");
+    }
+    let next = read_settings(&kept).expect("the file reads back");
+    assert_eq!(
+        (
+            next.look.accent,
+            next.look.text_size.pixels(),
+            next.look.open_on
+        ),
+        (Accent::Teal, 16.0, OpenOn::Matches),
+        "the next run opens in teal, at 16 px, on Matches"
+    );
+    change_settings(&kept, SettingsChange::Restore(Box::new(undo))).expect("kept");
+    assert_eq!(
+        read_settings(&kept).expect("reads").look,
+        before.look,
+        "undo puts the whole look back"
+    );
+}
+
+#[test]
 fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
     let kept = MemoryFile::default();
     let first = read_settings(&kept).expect("no file reads as the defaults");
@@ -810,6 +852,7 @@ fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
         Look {
             theme: ThemeChoice::System,
             fonts: FontChoice::Figtree,
+            ..Look::default()
         },
         "the system's theme and Figtree until the user picks"
     );
@@ -821,6 +864,7 @@ fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
         Look {
             theme: ThemeChoice::Night,
             fonts: FontChoice::Geist,
+            ..Look::default()
         },
         "the next run opens in the look the user picked"
     );

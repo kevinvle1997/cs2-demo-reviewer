@@ -224,13 +224,15 @@ fn follow_settings(user: &Entity<UserState>, window: &Window, cx: &mut Context<W
     let look_kept = cx.subscribe_in(
         user,
         window,
-        |_, user, changed: &SettingsChanged, window, cx| {
+        |workspace, user, changed: &SettingsChanged, window, cx| {
             let (look, before) = (user.read(cx).settings().look, changed.before.look);
+            workspace.open_on(look.open_on, cx);
             if look.theme != before.theme {
                 style::show_theme(look.theme, window, cx);
             }
-            if look.fonts != before.fonts {
-                style::show_fonts(look.fonts, cx);
+            let (fonts, size, accent) = (look.fonts, look.text_size, look.accent);
+            if (fonts, size, accent) != (before.fonts, before.text_size, before.accent) {
+                style::show_look(look, cx);
             }
         },
     );

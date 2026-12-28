@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use csmango_engine::{GrenadeKind, Side};
+use csmango_engine::{GrenadeKind, Look, Side};
 pub(crate) use gpui_kit::assets::IconName as Ic;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::kbd::Kbd;
@@ -15,8 +15,9 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Animation, AnimationExt as _, App, Div, ElementId, FontFeatures, FontWeight, Global, Hsla,
-    InteractiveElement as _, IntoElement, ParentElement as _, Pixels, SharedString, Stateful,
-    StatefulInteractiveElement as _, Styled as _, Transformation, Window, div, percentage, px, rgb,
+    InteractiveElement as _, IntoElement, ParentElement as _, Rems, SharedString, Stateful,
+    StatefulInteractiveElement as _, Styled as _, Transformation, Window, div, percentage, px,
+    rems, rgb,
 };
 
 use crate::icons::{
@@ -101,7 +102,16 @@ const OVERLAY_OPACITY: f32 = 0.85;
 /// The smallest text in the app: captions, units, key hints. GPUI's
 /// `text_xs` is three quarters of the 14 px base (10.5 px), under the
 /// 11 px floor desktop guides give for text people read.
-pub(crate) const CAPTION: Pixels = px(11.5);
+pub(crate) const CAPTION: Rems = at_usual_size(11.5);
+
+/// The body text size the app was drawn at. Text set in rems of it grows
+/// and shrinks with Settings > Appearance > Text size.
+const USUAL_TEXT: f32 = 14.0;
+
+/// A size drawn for 14 px text, as rems, so it follows the text size.
+const fn at_usual_size(pixels: f32) -> Rems {
+    rems(pixels / USUAL_TEXT)
+}
 
 // The map stage is Mango Night's ground in both themes: a near-neutral
 // dark with only a trace of warmth, so it reads as black and not brown.
@@ -124,13 +134,27 @@ pub(crate) fn install_themes(cx: &mut App) {
     let themes = registry.themes();
     let light = themes.get(LIGHT_THEME).cloned();
     let dark = themes.get(DARK_THEME).cloned();
+    let light = light.expect("the light theme file names Mango Cream");
+    let dark = dark.expect("the dark theme file names Mango Night");
+    cx.set_global(ThemeFiles {
+        light: light.clone(),
+        dark: dark.clone(),
+    });
     Theme::update(cx, |theme| {
-        theme.light_theme = light.expect("the light theme file names Mango Cream");
-        theme.dark_theme = dark.expect("the dark theme file names Mango Night");
+        theme.light_theme = light;
+        theme.dark_theme = dark;
     });
     Theme::sync_system_appearance(None, cx);
-    show_fonts(FontChoice::default(), cx);
+    show_look(Look::default(), cx);
 }
+
+/// The two themes as their files have them, which every look is made from.
+struct ThemeFiles {
+    light: Rc<ThemeConfig>,
+    dark: Rc<ThemeConfig>,
+}
+
+impl Global for ThemeFiles {}
 
 pub(crate) fn install_fonts(cx: &mut App) {
     let fonts = FONT_FILES.iter().map(|file| Cow::Borrowed(*file)).collect();
@@ -250,21 +274,29 @@ fn numbers_font(element: Div, cx: &App) -> Div {
     }
 }
 
-pub(crate) fn show_fonts(choice: FontChoice, cx: &mut App) {
-    cx.set_global(ChosenFonts(choice));
-    let faces = typefaces(choice);
-    let with_faces = |config: &Rc<ThemeConfig>| {
-        let mut config = ThemeConfig::clone(config);
+/// The fonts, text size and accent of a look, on both themes. The theme
+/// itself (Cream, Night or the system's) is [`show_theme`]'s.
+pub(crate) fn show_look(look: Look, cx: &mut App) {
+    cx.set_global(ChosenFonts(look.fonts));
+    let faces = typefaces(look.fonts);
+    let size = look.text_size.pixels();
+    let made = |file: &Rc<ThemeConfig>, dark: bool| {
+        let mut config = ThemeConfig::clone(file);
         config.font_family = Some(faces.text.into());
         config.mono_font_family = Some(faces.numbers.into());
+        config.font_size = Some(size);
+        config.colors = crate::accents::recolored(&file.colors, look.accent, dark);
         Rc::new(config)
     };
-    Theme::update(cx, |theme| {
-        theme.light_theme = with_faces(&theme.light_theme);
-        theme.dark_theme = with_faces(&theme.dark_theme);
-        theme.font_family = faces.text.into();
-        theme.mono_font_family = faces.numbers.into();
+    let files = cx.global::<ThemeFiles>();
+    let (light, dark) = (made(&files.light, false), made(&files.dark, true));
+    let mode = Theme::update(cx, |theme| {
+        theme.light_theme = light;
+        theme.dark_theme = dark;
+        theme.mode
     });
+    // Asking for the mode it is already in loads the new file's colours.
+    Theme::change(mode, None, cx);
 }
 
 fn by_theme(on_cream: u32, on_night: u32, cx: &App) -> Hsla {
@@ -302,8 +334,10 @@ pub(crate) fn flag_color(cx: &App) -> Hsla {
     by_theme(FLAG_ON_CREAM, FLAG_ON_NIGHT, cx)
 }
 
+/// The accent's strong mark: what is picked, changed or new. In Mango it
+/// is the T orange; another accent moves it and leaves T alone.
 pub(crate) fn this_color(cx: &App) -> Hsla {
-    by_theme(T_ON_CREAM, T_ON_NIGHT, cx)
+    cx.theme().ring
 }
 
 pub(crate) fn usual_color(cx: &App) -> Hsla {
@@ -685,8 +719,8 @@ pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_size(px(22.))
-        .line_height(px(28.))
+        .text_size(at_usual_size(22.))
+        .line_height(at_usual_size(28.))
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
@@ -695,8 +729,8 @@ pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_size(px(17.))
-        .line_height(px(22.))
+        .text_size(at_usual_size(17.))
+        .line_height(at_usual_size(22.))
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
