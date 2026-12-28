@@ -1,12 +1,15 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{SettingsChange, WatchChange, watched_folders};
+use csmango_engine::{
+    ImportChange, LEAST_ROUNDS_CHOICES, SettingsChange, WatchChange, watched_folders,
+};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     App, Context, Div, Entity, ExternalPaths, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, Styled as _, Window, px,
 };
 
+use crate::setting_inputs::{Setting, choice, segmented, setting};
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -134,6 +137,54 @@ impl FoldersPanel {
     }
 }
 
+impl FoldersPanel {
+    fn change_import(&self, change: ImportChange, cx: &mut Context<Self>) {
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::Import(change), store, cx);
+        });
+    }
+
+    fn least_rounds_row(&self, cx: &Context<Self>) -> Div {
+        let least = self.user.read(cx).settings().import.least_rounds;
+        let choices = LEAST_ROUNDS_CHOICES
+            .map(|rounds| match rounds {
+                0 => choice(rounds, "Import all"),
+                rounds => choice(rounds, format!("{rounds}")),
+            })
+            .into();
+        let panel = cx.entity();
+        let pick = move |rounds, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                panel.change_import(ImportChange::LeastRounds(rounds), cx)
+            });
+        };
+        let row = Setting::new("Skip demos shorter than", "In rounds played.")
+            .tip("A skipped demo is listed in Activity, and its file is left where it is.");
+        setting(row, segmented("least-rounds", choices, least, pick, cx), cx)
+    }
+
+    fn only_mine_row(&self, cx: &Context<Self>) -> Div {
+        let settings = self.user.read(cx).settings();
+        let (on, knows_me) = (settings.import.only_mine, settings.my_steam_id.is_some());
+        let panel = cx.entity();
+        let switch = Switch::new("only-mine")
+            .checked(on)
+            .on_click(move |on, _, cx| {
+                let on = *on;
+                panel.update(cx, |panel, cx| {
+                    panel.change_import(ImportChange::OnlyMine(on), cx)
+                });
+            });
+        let does = if knows_me {
+            "Pro and friends' demos are left out."
+        } else {
+            "Waits until CsMango knows your Steam account."
+        };
+        setting(Setting::new("Skip demos I'm not in", does), switch, cx)
+    }
+}
+
 impl Render for FoldersPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let watched = self.user.read(cx).settings().watch.folders.clone();
@@ -166,5 +217,7 @@ impl Render for FoldersPanel {
                 cx,
             ))
             .children(folders)
+            .child(self.least_rounds_row(cx))
+            .child(self.only_mine_row(cx))
     }
 }

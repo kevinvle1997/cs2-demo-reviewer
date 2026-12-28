@@ -1,12 +1,14 @@
 mod common;
 
 use common::store::{
-    MemoryStore, change_manifest, drivers_of, import, import_of, match_id, stored_manifest,
+    MemoryStore, change_manifest, drivers_of, import, import_filtered, import_of, match_id,
+    stored_manifest,
 };
 use common::{eventful_demo, facts_of};
 use csmango_engine::{
-    ImportOutcome, LibraryDriver, MatchAsk, MatchId, Problem, RoundRequest, SCHEMA_VERSION,
-    TableSpec, UNTUNED, open_match, stored_match, stored_round, stored_tables, text_number,
+    ImportFilter, ImportOutcome, ImportSkips, LibraryDriver, MatchAsk, MatchId, Problem,
+    RoundRequest, SCHEMA_VERSION, SteamId, TableSpec, UNTUNED, open_match, stored_match,
+    stored_round, stored_tables, text_number,
 };
 
 #[test]
@@ -221,5 +223,56 @@ fn a_demo_this_import_stored_and_made_no_match_of_is_not_kept() {
     assert!(
         store.demos.borrow().is_empty() && store.records.borrow().is_empty(),
         "the copy it stored is removed, so no hidden demo takes the disk"
+    );
+}
+
+#[test]
+fn a_demo_shorter_than_asked_or_without_me_is_skipped_and_not_kept() {
+    let store = MemoryStore::default();
+    let rounds = facts_of(eventful_demo()).expect("sound").rounds.len();
+    let least_rounds = u16::try_from(rounds).expect("few") + 1;
+    let short = ImportFilter {
+        least_rounds,
+        only: None,
+    };
+    assert!(
+        matches!(
+            import_filtered(&store, short),
+            Err(Problem::DemoTooShort { .. })
+        ),
+        "a match shorter than asked is skipped"
+    );
+    assert!(store.demos.borrow().is_empty(), "and its copy is not kept");
+    let stranger = ImportFilter {
+        least_rounds: 0,
+        only: Some(SteamId(76_561_190_000_000_000)),
+    };
+    assert_eq!(
+        import_filtered(&store, stranger),
+        Err(Problem::DemoWithoutMe),
+        "a match the user is not in is skipped"
+    );
+    let me = facts_of(eventful_demo()).expect("sound").players[0].steam_id;
+    let mine = ImportFilter {
+        least_rounds: 0,
+        only: Some(me),
+    };
+    assert!(
+        import_filtered(&store, mine).is_ok(),
+        "a match the user played is imported"
+    );
+}
+
+#[test]
+fn skipping_matches_without_me_waits_until_the_app_knows_me() {
+    let skips = ImportSkips {
+        least_rounds: 0,
+        only_mine: true,
+    };
+    assert_eq!(skips.filter(None).only, None, "no one is known yet");
+    assert_eq!(
+        skips.filter(Some(SteamId(7))).only,
+        Some(SteamId(7)),
+        "once known, only their matches"
     );
 }

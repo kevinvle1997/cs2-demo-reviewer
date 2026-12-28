@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use crate::clips::{ClipChange, ClipSettings};
 use crate::driver::SettingsDriver;
 use crate::faceit::{FaceitChange, FaceitSettings};
+use crate::import_skips::{ImportChange, ImportFilter, ImportSkips};
 use crate::kept::save_kept;
 use crate::look::{FontChoice, Look, ThemeChoice};
 use crate::premier::{PremierChange, PremierSettings};
@@ -28,6 +29,7 @@ pub struct Settings {
     pub premier: PremierSettings,
     pub faceit: FaceitSettings,
     pub review: ReviewSettings,
+    pub import: ImportSkips,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -85,6 +87,7 @@ pub enum SettingsChange {
     /// The FACEIT API key as typed; an empty one forgets the key.
     FaceitKey(String),
     Faceit(FaceitChange),
+    Import(ImportChange),
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -99,6 +102,7 @@ pub enum SettingsGroup {
     Premier(PremierSettings),
     Review(ReviewSettings),
     Faceit(FaceitSettings),
+    Import(ImportSkips),
 }
 
 impl SettingsChange {
@@ -120,7 +124,8 @@ impl SettingsChange {
             | Self::Fonts(_)
             | Self::Premier(_)
             | Self::FaceitKey(_)
-            | Self::Faceit(_) => false,
+            | Self::Faceit(_)
+            | Self::Import(_) => false,
         }
     }
 }
@@ -154,6 +159,7 @@ impl Settings {
             SettingsChange::Premier(change) => self.premier.change(change),
             SettingsChange::FaceitKey(typed) => self.faceit.set_key(&typed),
             SettingsChange::Faceit(change) => self.faceit.change(change),
+            SettingsChange::Import(change) => self.import.change(change),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -179,6 +185,7 @@ impl Settings {
             | SettingsChange::Preset(_) => Some(SettingsGroup::Thresholds(self.thresholds.clone())),
             SettingsChange::Review(_) => Some(SettingsGroup::Review(self.review.clone())),
             SettingsChange::Faceit(_) => Some(SettingsGroup::Faceit(self.faceit.clone())),
+            SettingsChange::Import(_) => Some(SettingsGroup::Import(self.import)),
             SettingsChange::Theme(_) | SettingsChange::Fonts(_) => {
                 Some(SettingsGroup::Look(self.look))
             }
@@ -198,7 +205,13 @@ impl Settings {
             SettingsGroup::Premier(premier) => self.premier = premier,
             SettingsGroup::Review(review) => self.review = review,
             SettingsGroup::Faceit(faceit) => self.faceit = faceit,
+            SettingsGroup::Import(import) => self.import = import,
         }
+    }
+
+    /// What an import skips, as the user asked.
+    pub fn import_filter(&self) -> ImportFilter {
+        self.import.filter(self.my_steam_id)
     }
 
     fn forget_me(&mut self) {

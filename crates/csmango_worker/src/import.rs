@@ -5,8 +5,8 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DemoDriver, DemoRecord, Failed, ImportDrivers, ImportOutcome, ImportStage, Imported,
-    LibraryDriver, MatchId, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo,
+    DemoDriver, DemoRecord, Failed, ImportDrivers, ImportFilter, ImportOutcome, ImportStage,
+    Imported, LibraryDriver, MatchId, RoundRequest, StoreDrivers, TableDriver, Tuning, import_demo,
     stored_match, stored_round, unpacked_demo,
 };
 
@@ -20,6 +20,7 @@ pub(crate) struct Opened {
     pub(crate) library: Box<dyn LibraryDriver>,
     pub(crate) tables: Box<dyn TableDriver>,
     pub(crate) tuning: Tuning,
+    pub(crate) filter: ImportFilter,
 }
 
 impl Opened {
@@ -76,6 +77,7 @@ pub(crate) fn import(
         now: &|| started.elapsed(),
         stage,
         tuning: &opened.tuning,
+        filter: opened.filter,
         record: Some(&record),
     };
     let rejected = |failed| Rejection::of(failed, demo_bytes);

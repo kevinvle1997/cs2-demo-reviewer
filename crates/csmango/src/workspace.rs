@@ -65,7 +65,7 @@ const SETTINGS_PARTS: [PartName; 10] = [
         id: "part-library",
         icon: Ic::Library,
         label: "Library",
-        words: "folders watch demos replays import add folder",
+        words: "folders watch demos replays import add folder skip short rounds not in mine pro",
     },
     PartName {
         part: SettingsPart::Premier,

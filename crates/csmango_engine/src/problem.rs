@@ -82,6 +82,11 @@ pub enum Problem {
     FaceitPlayerNotFound,
     FaceitNotReached,
     FaceitAnswerUnread,
+    DemoTooShort {
+        rounds: u16,
+        least_rounds: u16,
+    },
+    DemoWithoutMe,
 }
 
 /// One of the user's files other than the settings, by what the user calls
@@ -146,6 +151,8 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
         Problem::FileNotOpened => FailureClass::NeedsUser,
         Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
+        // Skipped as Settings asks: trying again skips it again.
+        Problem::DemoTooShort { .. } | Problem::DemoWithoutMe => FailureClass::Expired,
         Problem::FaceitKeyRefused | Problem::FaceitPlayerNotFound => FailureClass::NeedsUser,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,

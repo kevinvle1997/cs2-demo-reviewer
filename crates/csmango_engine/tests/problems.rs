@@ -66,6 +66,8 @@ const KEYS_EVER_SHIPPED: &[&str] = &[
     "faceit_player_not_found",
     "faceit_not_reached",
     "faceit_answer_unread",
+    "demo_too_short",
+    "demo_without_me",
 ];
 
 #[test]

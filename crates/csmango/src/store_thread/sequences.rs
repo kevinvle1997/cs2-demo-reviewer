@@ -9,9 +9,10 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::settings_file;
 use csmango_engine::{
-    ClipOutcome, ClipQueue, ImportDrivers, JobRow, JobState, Judgments, MatchId, Problem, RULES,
-    RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick, UNTUNED, Verdict,
-    catch_up_job, demo_record, import_demo, radar_file_name, read_kept, threshold_rows, tries_of,
+    ClipOutcome, ClipQueue, ImportDrivers, ImportFilter, JobRow, JobState, Judgments, MatchId,
+    Problem, RULES, RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick,
+    UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name, read_kept,
+    threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
 use csmango_feature_review::JudgeRequest;
@@ -160,6 +161,7 @@ fn store_a_match(started: &mut Started) -> MatchId {
         now: &|| Duration::ZERO,
         stage: &|_| {},
         tuning: &started.store.tuning,
+        filter: ImportFilter::default(),
         record: None,
     };
     let imported = import_demo(b"a demo", &drivers).expect("the demo is sound");

@@ -22,6 +22,7 @@ use crate::facts::{
     fact_tables, kills_from, names_from, players_from, round_ticks_from, rounds_from,
 };
 use crate::finding::{FINDINGS, Finding, findings_from, findings_table};
+use crate::import_skips::{ImportFilter, skipped};
 use crate::jobs::ImportStage;
 use crate::metric::{METRICS, Metric, metrics_from, metrics_table};
 use crate::problem::Problem;
@@ -44,6 +45,7 @@ pub struct ImportDrivers<'a> {
     pub now: &'a dyn Fn() -> Duration,
     pub stage: &'a dyn Fn(ImportStage),
     pub tuning: &'a Tuning,
+    pub filter: ImportFilter,
     /// What to keep beside the demo if this import is the one that stores
     /// it. `None` when the demo is read from the library itself.
     pub record: Option<&'a DemoRecord>,
@@ -180,6 +182,9 @@ fn decode_and_store(run: &ImportRun<'_>, demo: &[u8]) -> Result<ImportReport, Fa
         .map_err(Failed::from)
         .and(facts)
         .and_then(|facts| {
+            if let Some(problem) = skipped(&facts, run.drivers.filter) {
+                return Err(problem.into());
+            }
             let decode = laps.lap();
             let committed = analyze_and_commit(run, &facts)?;
             Ok((facts, committed, decode))

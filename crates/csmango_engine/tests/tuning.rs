@@ -8,10 +8,10 @@ use common::store::{
 };
 use common::{Scripted, eventful_demo, facts_of};
 use csmango_engine::{
-    CatchUpOutcome, Failed, FewerFlags, ImportDrivers, MODEL_STAMP, MatchFacts, PLACES_STAMP,
-    Preset, Problem, RULES, ThresholdOf, Tuning, UNTUNED, WEAPONS_STAMP, catch_up_match,
-    is_shared_stamp, peek_limits, rule_stamps, run_rules, settings_from_json, stored_match,
-    threshold_rows,
+    CatchUpOutcome, Failed, FewerFlags, ImportDrivers, ImportFilter, MODEL_STAMP, MatchFacts,
+    PLACES_STAMP, Preset, Problem, RULES, ThresholdOf, Tuning, UNTUNED, WEAPONS_STAMP,
+    catch_up_match, is_shared_stamp, peek_limits, rule_stamps, run_rules, settings_from_json,
+    stored_match, threshold_rows,
 };
 
 fn facts() -> MatchFacts {
@@ -58,6 +58,7 @@ fn try_catch_up(store: &MemoryStore, tuning: &Tuning) -> Result<CatchUpOutcome, 
         now: &|| Duration::ZERO,
         stage: &|_| {},
         tuning,
+        filter: ImportFilter::default(),
         record: None,
     };
     catch_up_match(match_id(store), &drivers)

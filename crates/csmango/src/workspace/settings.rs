@@ -1,7 +1,8 @@
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange, History, Language,
-    MeFound, PremierChange, RecordingTools, ReviewChange, ReviewOrder, RuleWeight, Settings,
-    SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown, trigger_name, words_in,
+    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange, History, ImportChange,
+    Language, MeFound, PremierChange, RecordingTools, ReviewChange, ReviewOrder, RuleWeight,
+    Settings, SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown, trigger_name,
+    words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -667,6 +668,13 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         SettingsChange::Faceit(FaceitChange::LookEvery(every)) => {
             format!("FACEIT: {}.", faceit_look_name(*every).to_lowercase())
         }
+        SettingsChange::Import(ImportChange::LeastRounds(0)) => {
+            "Every demo is imported.".to_owned()
+        }
+        SettingsChange::Import(ImportChange::LeastRounds(rounds)) => {
+            format!("Demos under {rounds} rounds are skipped.")
+        }
+        SettingsChange::Import(ImportChange::OnlyMine(on)) => turned("Skip demos I'm not in", *on),
         SettingsChange::Faceit(FaceitChange::ListDays(days)) => {
             format!("FACEIT lists the last {} days.", days.days())
         }
