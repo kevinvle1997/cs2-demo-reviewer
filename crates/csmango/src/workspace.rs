@@ -72,14 +72,14 @@ const SETTINGS_PARTS: [PartName; 10] = [
         id: "part-premier",
         icon: Ic::Gamepad2,
         label: "Premier",
-        words: "premier competitive matchmaking valve steam download share code authentication api key boiler paste helper look now",
+        words: "premier competitive matchmaking valve steam download share code authentication api key boiler paste helper look now every hours how far back last 8 everything opens start",
     },
     PartName {
         part: SettingsPart::Faceit,
         id: "part-faceit",
         icon: Ic::Gamepad2,
         label: "FACEIT",
-        words: "faceit api key matches demos downloads get demo paste",
+        words: "faceit api key matches demos downloads get demo paste check every minutes hour days list",
     },
     PartName {
         part: SettingsPart::Clips,

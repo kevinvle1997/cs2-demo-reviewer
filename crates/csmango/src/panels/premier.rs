@@ -1,4 +1,4 @@
-use csmango_engine::{PremierChange, PremierSettings, SettingsChange};
+use csmango_engine::{History, LookEvery, PremierChange, PremierSettings, SettingsChange};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
@@ -8,7 +8,9 @@ use gpui_kit::{
 };
 
 use crate::log_file::now;
-use crate::setting_inputs::paste_button;
+use crate::setting_inputs::{
+    Setting, choice, paste_button, pick_menu, reset_button, segmented, setting,
+};
 use crate::store_thread::{PremierShown, StoreHandle, StoreRequest};
 use crate::style;
 use crate::user_state::UserState;
@@ -248,7 +250,7 @@ impl PremierPanel {
             .child(switch);
         style::setting_row_tip(
             "Download my matches",
-            "Premier and Competitive, every 3 hours and when CS2 closes.",
+            "Premier and Competitive demos, by themselves.",
             "Downloads your demos from Valve and imports them. While it checks, Steam friends \
              see you in CS2 for a few seconds.",
             control,
@@ -277,6 +279,79 @@ impl PremierPanel {
         style::small(style::main_button("premier-set-up", "Set up"))
             .on_click(cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::SetUpPremier)))
             .into_any_element()
+    }
+
+    fn look_every_row(&self, cx: &Context<Self>) -> Div {
+        let every = self.user.read(cx).settings().premier.look_every;
+        let choices = [
+            LookEvery::Hour,
+            LookEvery::ThreeHours,
+            LookEvery::SixHours,
+            LookEvery::WhenGameCloses,
+        ]
+        .map(|every| choice(every, look_every_name(every)))
+        .into();
+        let panel = cx.entity();
+        let pick = move |every, cx: &mut gpui_kit::App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(PremierChange::LookEvery(every), cx)
+            });
+        };
+        let at_first = LookEvery::default();
+        let panel = cx.entity();
+        let row = Setting::new(
+            "Look for new matches",
+            "Also a few minutes after CS2 closes.",
+        )
+        .reset_when(every != at_first, || {
+            reset_button("reset-premier-every").on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(PremierChange::LookEvery(at_first), cx)
+                });
+            })
+        });
+        setting(row, pick_menu("premier-every", choices, every, pick), cx)
+    }
+
+    fn at_start_row(&self, cx: &Context<Self>) -> Div {
+        let on = !self.user.read(cx).settings().premier.no_look_at_start;
+        let panel = cx.entity();
+        let switch = Switch::new("premier-at-start")
+            .checked(on)
+            .on_click(move |on, _, cx| {
+                let on = *on;
+                panel.update(cx, |panel, cx| {
+                    panel.change(PremierChange::LookAtStart(on), cx)
+                });
+            });
+        let row = Setting::new("Look when CsMango opens", "A minute after it starts.");
+        setting(row, switch, cx)
+    }
+
+    fn history_row(&self, cx: &Context<Self>) -> Div {
+        let history = self.user.read(cx).settings().premier.history;
+        let choices = vec![
+            choice(History::LastEight, "Last 8"),
+            choice(History::Everything, "Everything"),
+        ];
+        let panel = cx.entity();
+        let pick = move |history, cx: &mut gpui_kit::App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(PremierChange::History(history), cx)
+            });
+        };
+        let does = match history {
+            History::LastEight => "Steam's own list. No keys needed.",
+            History::Everything => "Needs the three keys below.",
+        };
+        let row = Setting::new("How far back", does).tip(
+            "Steam lists only your last 8 matches. Past them, CsMango follows your share codes.",
+        );
+        setting(
+            row,
+            segmented("premier-history", choices, history, pick, cx),
+            cx,
+        )
     }
 
     fn last_look_row(&self, cx: &Context<Self>) -> Div {
@@ -368,6 +443,16 @@ impl Render for PremierPanel {
         if !self.is_on(cx) {
             return style::column().w_full().child(on_group);
         }
+        let on_group = on_group
+            .child(self.helper_row(cx))
+            .child(self.last_look_row(cx))
+            .child(self.look_every_row(cx))
+            .child(self.at_start_row(cx))
+            .child(self.history_row(cx));
+        // Only the last 8 need no keys, so their boxes fold away.
+        if self.user.read(cx).settings().premier.history == History::LastEight {
+            return style::column().w_full().child(on_group);
+        }
         let key_rows = self.key_rows(window, cx);
         let history = style::column()
             .gap_1()
@@ -381,11 +466,7 @@ impl Render for PremierPanel {
             ));
         style::column()
             .w_full()
-            .child(
-                on_group
-                    .child(self.helper_row(cx))
-                    .child(self.last_look_row(cx)),
-            )
+            .child(on_group)
             .child(history)
             .child(style::settings_group(cx).children(key_rows))
     }
@@ -399,5 +480,14 @@ fn looked_ago(now_ms: u64, at_ms: u64) -> String {
         (0, minutes) => format!("{minutes} minutes ago."),
         (1, _) => "An hour ago.".to_owned(),
         (hours, _) => format!("{hours} hours ago."),
+    }
+}
+
+pub(crate) fn look_every_name(every: LookEvery) -> &'static str {
+    match every {
+        LookEvery::Hour => "Every hour",
+        LookEvery::ThreeHours => "Every 3 hours",
+        LookEvery::SixHours => "Every 6 hours",
+        LookEvery::WhenGameCloses => "Only after CS2 closes",
     }
 }

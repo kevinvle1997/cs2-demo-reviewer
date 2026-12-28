@@ -274,6 +274,7 @@ fn with_keys() -> PremierSettings {
         web_api_key: "ABCDEF0123456789ABCDEF0123456789".to_owned(),
         auth_code: "AAAA-BBBBB-CCCC".to_owned(),
         first_code: FIRST_CODE.to_owned(),
+        ..PremierSettings::default()
     }
 }
 

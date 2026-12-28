@@ -5,6 +5,7 @@
 
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashSet};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
@@ -26,10 +27,76 @@ const MILLIS_A_SECOND: u64 = 1000;
 #[serde(default)]
 pub struct FaceitSettings {
     pub api_key: Option<String>,
+    pub look_every: FaceitLookEvery,
+    pub list_days: ListDays,
+}
+
+/// How often FACEIT is asked for new matches.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaceitLookEvery {
+    /// FACEIT's demo is ready a few minutes after a match ends, so a look
+    /// this often lists a match about as soon as it can be fetched, at six
+    /// asks an hour, far inside what FACEIT allows a free key.
+    #[default]
+    TenMinutes,
+    Hour,
+    /// Only when the key changes or Check now is pressed.
+    WhenAsked,
+}
+
+impl FaceitLookEvery {
+    pub fn interval(self) -> Option<Duration> {
+        match self {
+            Self::TenMinutes => Some(Duration::from_secs(10 * 60)),
+            Self::Hour => Some(Duration::from_secs(60 * 60)),
+            Self::WhenAsked => None,
+        }
+    }
+}
+
+/// How far back the list of matches not yet imported reaches. FACEIT is
+/// asked for a month, the most.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ListDays {
+    Week,
+    TwoWeeks,
+    #[default]
+    Month,
+}
+
+impl ListDays {
+    pub fn days(self) -> u64 {
+        match self {
+            Self::Week => 7,
+            Self::TwoWeeks => 14,
+            Self::Month => 30,
+        }
+    }
+
+    /// Whether a match that started then is still listed now.
+    pub fn lists(self, started: UnixMillis, now: UnixMillis) -> bool {
+        let reach = self.days() * 24 * 60 * 60 * 1000;
+        now.0.saturating_sub(started.0) <= reach
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaceitChange {
+    LookEvery(FaceitLookEvery),
+    ListDays(ListDays),
 }
 
 impl FaceitSettings {
     /// Keeps a key as typed, less the spaces around it; an empty one is no key.
+    pub fn change(&mut self, change: FaceitChange) {
+        match change {
+            FaceitChange::LookEvery(every) => self.look_every = every,
+            FaceitChange::ListDays(days) => self.list_days = days,
+        }
+    }
+
     pub fn set_key(&mut self, typed: &str) {
         let key = typed.trim();
         self.api_key = (!key.is_empty()).then(|| key.to_owned());

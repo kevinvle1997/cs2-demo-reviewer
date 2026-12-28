@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
-    FaceitMatch, FaceitMatchId, FaceitResult, MatchEnd, SettingsChange, UnixMillis, WatchChange,
-    short_day,
+    FaceitChange, FaceitLookEvery, FaceitMatch, FaceitMatchId, FaceitResult, ListDays, MatchEnd,
+    SettingsChange, UnixMillis, WatchChange, short_day,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -18,7 +18,7 @@ use gpui_kit::{
 
 use super::library::end_chip;
 use crate::log_file::now;
-use crate::setting_inputs::paste_button;
+use crate::setting_inputs::{Setting, choice, paste_button, pick_menu, segmented, setting};
 use crate::store_thread::{FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -343,6 +343,60 @@ impl FaceitKeyPanel {
     }
 }
 
+impl FaceitKeyPanel {
+    fn change(&self, change: FaceitChange, cx: &mut Context<Self>) {
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::Faceit(change), store, cx);
+        });
+    }
+
+    fn look_every_row(&self, cx: &Context<Self>) -> Div {
+        let every = self.user.read(cx).settings().faceit.look_every;
+        let choices = [
+            FaceitLookEvery::TenMinutes,
+            FaceitLookEvery::Hour,
+            FaceitLookEvery::WhenAsked,
+        ]
+        .map(|every| choice(every, faceit_look_name(every)))
+        .into();
+        let panel = cx.entity();
+        let pick = move |every, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(FaceitChange::LookEvery(every), cx)
+            });
+        };
+        let row = Setting::new("Check for new matches", "And whenever the key changes.");
+        setting(row, pick_menu("faceit-every", choices, every, pick), cx)
+    }
+
+    fn list_days_row(&self, cx: &Context<Self>) -> Div {
+        let days = self.user.read(cx).settings().faceit.list_days;
+        let choices = [ListDays::Week, ListDays::TwoWeeks, ListDays::Month]
+            .map(|days| choice(days, format!("{} days", days.days())))
+            .into();
+        let panel = cx.entity();
+        let pick = move |days, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(FaceitChange::ListDays(days), cx)
+            });
+        };
+        let row = Setting::new(
+            "List matches from the last",
+            "Older ones leave New on FACEIT.",
+        );
+        setting(row, segmented("faceit-days", choices, days, pick, cx), cx)
+    }
+}
+
+pub(crate) fn faceit_look_name(every: FaceitLookEvery) -> &'static str {
+    match every {
+        FaceitLookEvery::TenMinutes => "Every 10 minutes",
+        FaceitLookEvery::Hour => "Every hour",
+        FaceitLookEvery::WhenAsked => "Only when I ask",
+    }
+}
+
 impl Render for FaceitKeyPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let state = self.key_box(window, cx);
@@ -363,5 +417,7 @@ impl Render for FaceitKeyPanel {
                 get_key,
                 cx,
             ))
+            .child(self.look_every_row(cx))
+            .child(self.list_days_row(cx))
     }
 }

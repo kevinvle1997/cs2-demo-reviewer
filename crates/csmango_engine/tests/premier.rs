@@ -2,9 +2,9 @@
 mod gc_list;
 
 use csmango_engine::{
-    ArchiveFile, ChainWalk, GcMatch, HistoryKeys, MatchCode, MatchTurn, PREMIER_LOOK_AFTER_GAME,
-    PREMIER_LOOK_EVERY, PREMIER_LOOK_SOON, PremierChange, PremierRecord, PremierSettings, Settled,
-    SteamId, gc_matches, match_code, match_turn, next_code_address, next_code_in,
+    ArchiveFile, ChainWalk, GcMatch, History, HistoryKeys, LookEvery, MatchCode, MatchTurn,
+    PREMIER_LOOK_AFTER_GAME, PREMIER_LOOK_SOON, PremierChange, PremierRecord, PremierSettings,
+    Settled, SteamId, gc_matches, match_code, match_turn, next_code_address, next_code_in,
     next_premier_look, premier_helper_files, premier_look_after_game, share_code_text,
     turn_after_no_file, valve_demo,
 };
@@ -375,9 +375,28 @@ fn the_helpers_files_for_this_system_are_taken_from_its_package() {
 fn a_look_comes_soon_while_a_demo_is_awaited_and_after_cs2_closes() {
     let at = 1_000_000;
     let ms = |time: std::time::Duration| u64::try_from(time.as_millis()).expect("small");
-    assert_eq!(next_premier_look(at, false), at + ms(PREMIER_LOOK_EVERY));
-    assert_eq!(next_premier_look(at, true), at + ms(PREMIER_LOOK_SOON));
-    let due = at + ms(PREMIER_LOOK_EVERY);
+    let every = ms(LookEvery::ThreeHours.interval().expect("a clock"));
+    assert_eq!(
+        next_premier_look(at, false, LookEvery::ThreeHours),
+        at + every,
+        "every three hours by default"
+    );
+    assert_eq!(
+        next_premier_look(at, true, LookEvery::ThreeHours),
+        at + ms(PREMIER_LOOK_SOON),
+        "a demo on its way is looked for soon"
+    );
+    assert_eq!(
+        next_premier_look(at, false, LookEvery::WhenGameCloses),
+        u64::MAX,
+        "only CS2 closing brings a look"
+    );
+    assert_eq!(
+        premier_look_after_game(at, u64::MAX),
+        at + ms(PREMIER_LOOK_AFTER_GAME),
+        "which it still does"
+    );
+    let due = at + every;
     assert_eq!(
         premier_look_after_game(at, due),
         at + ms(PREMIER_LOOK_AFTER_GAME),
@@ -416,4 +435,22 @@ fn a_key_or_code_that_is_not_shaped_like_one_is_said_before_steam_is_asked() {
         settings.auth_code_unreadable(),
         "a group too short is not a code"
     );
+}
+
+#[test]
+fn only_the_last_eight_leave_the_keys_unused() {
+    let mut settings = PremierSettings::default();
+    settings.change(PremierChange::WebApiKey(
+        "0123456789abcdef0123456789abcdef".to_owned(),
+    ));
+    settings.change(PremierChange::AuthCode("AAAA-BBBBB-CCCC".to_owned()));
+    settings.change(PremierChange::FirstCode(
+        "CSGOL9spZihuovcyhtEkxbqaFkBAA".to_owned(),
+    ));
+    assert!(
+        settings.history_keys().is_some(),
+        "everything walks the chain"
+    );
+    settings.change(PremierChange::History(History::LastEight));
+    assert_eq!(settings.history_keys(), None, "the last 8 need no chain");
 }

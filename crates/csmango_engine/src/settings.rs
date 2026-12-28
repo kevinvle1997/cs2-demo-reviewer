@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clips::{ClipChange, ClipSettings};
 use crate::driver::SettingsDriver;
-use crate::faceit::FaceitSettings;
+use crate::faceit::{FaceitChange, FaceitSettings};
 use crate::kept::save_kept;
 use crate::look::{FontChoice, Look, ThemeChoice};
 use crate::premier::{PremierChange, PremierSettings};
@@ -84,6 +84,7 @@ pub enum SettingsChange {
     Premier(PremierChange),
     /// The FACEIT API key as typed; an empty one forgets the key.
     FaceitKey(String),
+    Faceit(FaceitChange),
     /// Puts one part back as it was, for an undo.
     Restore(Box<SettingsGroup>),
 }
@@ -97,6 +98,7 @@ pub enum SettingsGroup {
     Watch(WatchSettings),
     Premier(PremierSettings),
     Review(ReviewSettings),
+    Faceit(FaceitSettings),
 }
 
 impl SettingsChange {
@@ -117,7 +119,8 @@ impl SettingsChange {
             | Self::Theme(_)
             | Self::Fonts(_)
             | Self::Premier(_)
-            | Self::FaceitKey(_) => false,
+            | Self::FaceitKey(_)
+            | Self::Faceit(_) => false,
         }
     }
 }
@@ -150,6 +153,7 @@ impl Settings {
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
             SettingsChange::Premier(change) => self.premier.change(change),
             SettingsChange::FaceitKey(typed) => self.faceit.set_key(&typed),
+            SettingsChange::Faceit(change) => self.faceit.change(change),
             SettingsChange::Watch(change) => {
                 self.watch = watch_changed(std::mem::take(&mut self.watch), change);
             }
@@ -174,6 +178,7 @@ impl Settings {
             | SettingsChange::RuleOn { .. }
             | SettingsChange::Preset(_) => Some(SettingsGroup::Thresholds(self.thresholds.clone())),
             SettingsChange::Review(_) => Some(SettingsGroup::Review(self.review.clone())),
+            SettingsChange::Faceit(_) => Some(SettingsGroup::Faceit(self.faceit.clone())),
             SettingsChange::Theme(_) | SettingsChange::Fonts(_) => {
                 Some(SettingsGroup::Look(self.look))
             }
@@ -192,6 +197,7 @@ impl Settings {
             SettingsGroup::Watch(watch) => self.watch = watch,
             SettingsGroup::Premier(premier) => self.premier = premier,
             SettingsGroup::Review(review) => self.review = review,
+            SettingsGroup::Faceit(faceit) => self.faceit = faceit,
         }
     }
 

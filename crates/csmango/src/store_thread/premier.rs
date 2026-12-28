@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 use csmango_driver_download::open_download_driver;
 use csmango_driver_os::{open_folder_driver, open_premier_record_driver, open_steam_match_driver};
 use csmango_engine::{
-    Failed, LogEvent, Need, PREMIER_FIRST_LOOK, PcNow, Problem, Reply, Settings, next_premier_look,
-    premier_look_after_game, unmet_need,
+    Failed, LogEvent, LookEvery, Need, PREMIER_FIRST_LOOK, PcNow, Problem, Reply, Settings,
+    next_premier_look, premier_look_after_game, unmet_need,
 };
 use csmango_feature_import::{
     PremierDrivers, PremierLook, PremierLookController, PremierLookRequest, PremierSetupDrivers,
@@ -76,8 +76,21 @@ impl Store {
     pub(super) fn premier_tick(&mut self, settings: &Settings) {
         let now_ms = now().0;
         let pc = self.activity.pc;
-        let first_look = now_ms + u64::try_from(PREMIER_FIRST_LOOK.as_millis()).unwrap_or(0);
+        let first_look = if settings.premier.no_look_at_start {
+            next_premier_look(now_ms, false, settings.premier.look_every)
+        } else {
+            now_ms + u64::try_from(PREMIER_FIRST_LOOK.as_millis()).unwrap_or(0)
+        };
         let mut due = self.activity.premier.next_look_ms.unwrap_or(first_look);
+        // A look made sooner by a shorter interval chosen since comes as
+        // soon as that interval says.
+        if let Some(last) = &self.activity.premier.last {
+            due = due.min(next_premier_look(
+                last.at_ms,
+                false,
+                settings.premier.look_every,
+            ));
+        }
         let game_closed = self.activity.premier.game_was_running && !pc.game_running;
         if game_closed {
             due = premier_look_after_game(now_ms, due);
@@ -147,7 +160,10 @@ impl Store {
                 (vec![sentence(&failed.problem)], false)
             }
         };
-        self.activity.premier.next_look_ms = Some(next_premier_look(now_ms, waiting));
+        let every = self
+            .settings_or_say()
+            .map_or_else(LookEvery::default, |settings| settings.premier.look_every);
+        self.activity.premier.next_look_ms = Some(next_premier_look(now_ms, waiting, every));
         self.activity.premier.last = Some(LastLook {
             at_ms: now_ms,
             said,

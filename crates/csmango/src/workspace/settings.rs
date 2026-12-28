@@ -1,7 +1,7 @@
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, Language, MeFound, PremierChange,
-    RecordingTools, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId,
-    TRIGGERS, WatchChange, seconds_shown, trigger_name, words_in,
+    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange, History, Language,
+    MeFound, PremierChange, RecordingTools, ReviewChange, ReviewOrder, RuleWeight, Settings,
+    SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
@@ -16,7 +16,7 @@ use gpui_kit::{
 
 use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
-use crate::panels::{preset_name, this_build};
+use crate::panels::{faceit_look_name, look_every_name, preset_name, this_build};
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
@@ -663,16 +663,38 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         SettingsChange::Watch(WatchChange::Remove(folder)) => {
             format!("No longer watching {}.", folder.display())
         }
-        SettingsChange::Premier(PremierChange::On(on)) => turned("Download my matches", *on),
-        SettingsChange::Premier(
-            PremierChange::WebApiKey(_) | PremierChange::AuthCode(_) | PremierChange::FirstCode(_),
-        )
-        | SettingsChange::Threshold { .. }
+        SettingsChange::Premier(change) => premier_change_said(change),
+        SettingsChange::Faceit(FaceitChange::LookEvery(every)) => {
+            format!("FACEIT: {}.", faceit_look_name(*every).to_lowercase())
+        }
+        SettingsChange::Faceit(FaceitChange::ListDays(days)) => {
+            format!("FACEIT lists the last {} days.", days.days())
+        }
+        SettingsChange::Threshold { .. }
         | SettingsChange::FaceitKey(_)
         | SettingsChange::Me(_)
         | SettingsChange::MeFound(_)
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+    }
+}
+
+fn premier_change_said(change: &PremierChange) -> String {
+    match change {
+        PremierChange::On(on) => turned("Download my matches", *on),
+        PremierChange::LookEvery(every) => {
+            format!("Premier: {}.", look_every_name(*every).to_lowercase())
+        }
+        PremierChange::LookAtStart(on) => turned("Look when CsMango opens", *on),
+        PremierChange::History(History::LastEight) => {
+            "Premier: only your last 8 matches.".to_owned()
+        }
+        PremierChange::History(History::Everything) => {
+            "Premier: every match back to your share code.".to_owned()
+        }
+        PremierChange::WebApiKey(_) | PremierChange::AuthCode(_) | PremierChange::FirstCode(_) => {
+            "Setting changed.".to_owned()
+        }
     }
 }
 

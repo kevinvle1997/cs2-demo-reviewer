@@ -151,6 +151,7 @@ impl Store {
 
     pub(super) fn change_settings(&mut self, change: SettingsChange) {
         let retunes = change.retunes();
+        let relists_faceit = matches!(change, SettingsChange::Faceit(_));
         match change_settings(self.files.settings.as_ref(), change) {
             Ok(settings) => self.settings_changed(settings),
             Err(problem) => {
@@ -161,6 +162,9 @@ impl Store {
         if retunes {
             self.catch_up.hold();
             self.retune_open_match();
+        }
+        if relists_faceit {
+            self.tell_faceit_with_the_index();
         }
     }
 
