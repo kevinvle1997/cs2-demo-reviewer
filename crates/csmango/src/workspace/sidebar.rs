@@ -13,6 +13,7 @@ use super::library::MatchName;
 use super::{Library, PanelLine, Rail, SCREENS, Screen, Workspace};
 use crate::keys::AppCommand;
 use crate::panels::library::{map_thumb, played_on};
+use crate::space;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
@@ -244,7 +245,7 @@ impl Workspace {
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .suffix(move |_, cx| {
                         style::row()
-                            .gap_2()
+                            .gap(space::S8)
                             .items_center()
                             .child(style::score(ours, theirs, cx).text_size(style::CAPTION))
                             .child(style::note(day.clone(), cx).text_size(style::CAPTION))
@@ -259,9 +260,9 @@ impl Workspace {
         let Some(name) = library.match_name(cx) else {
             return style::column()
                 .w_full()
-                .px_2()
-                .pt_1()
-                .gap_1()
+                .px(space::S8)
+                .pt(space::S4)
+                .gap(space::S4)
                 .child(style::fact_name("No match open", cx))
                 .child(style::note("Pick a match or drop a demo.", cx).text_size(style::CAPTION));
         };
@@ -273,8 +274,8 @@ impl Workspace {
         let judged = library.review.read(cx).judged_count(cx);
         style::surface(cx)
             .w_full()
-            .p_2()
-            .gap_2()
+            .p(space::S8)
+            .gap(space::S8)
             .flex()
             .flex_col()
             .child(card_head(&name, art, day, cx))
@@ -313,12 +314,12 @@ impl Workspace {
             .h_full()
             .flex_none()
             .items_center()
-            .py_3()
-            .gap_1()
+            .py(space::S12)
+            .gap(space::S4)
             .bg(cx.theme().sidebar)
             .border_r_1()
             .border_color(cx.theme().sidebar_border)
-            .child(div().pb_3().child(style::app_mark(scale)))
+            .child(div().pb(space::S12).child(style::app_mark(scale)))
             .child(self.rail_entry(home, cx))
             .child(self.rail_entry(matches, cx))
             .child(self.rail_entry(focus, cx))
@@ -329,7 +330,7 @@ impl Workspace {
             .child(div().flex_1())
             .child(search)
             .child(self.rail_entry(settings, cx))
-            .child(div().pt_2().child(toggle))
+            .child(div().pt(space::S8).child(toggle))
     }
 }
 
@@ -369,9 +370,9 @@ fn rail_item(entry: &RailEntry, on_show: bool, cx: &App) -> Stateful<Div> {
         .id(entry.id)
         .relative()
         .w(RAIL_ITEM_WIDTH)
-        .pt_2()
-        .pb_1p5()
-        .gap_1()
+        .pt(space::S8)
+        .pb(space::S6)
+        .gap(space::S4)
         .items_center()
         .rounded(cx.theme().radius_lg)
         .bg(tint)
@@ -409,7 +410,7 @@ fn card_head(
         .child(style::score(name.won, name.lost, cx).text_sm());
     style::row()
         .w_full()
-        .gap_2()
+        .gap(space::S8)
         .items_center()
         .child(map_thumb(art, MATCH_CARD_THUMB, cx).rounded(cx.theme().radius))
         .child(
@@ -451,7 +452,7 @@ fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
     };
     style::column()
         .w_full()
-        .gap_1()
+        .gap(space::S4)
         .child(bar)
         .child(style::note(words, cx).text_size(style::CAPTION))
 }

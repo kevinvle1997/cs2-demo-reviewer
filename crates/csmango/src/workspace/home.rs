@@ -17,10 +17,10 @@ use super::{Library, Screen, Workspace};
 use crate::keys::{AppCommand, ReviewCommand, key_on, with_key};
 use crate::panels::focus::{habit_line, progress_words};
 use crate::panels::library::{match_score, played_on, result, reviewed};
+use crate::space;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, Ic};
 
-const PAGE_WIDTH: f32 = 1240.0;
 const RECENT_MATCHES: usize = 20;
 pub(super) const LISTED_MATCHES: usize = 5;
 const KINDS_SHOWN: usize = 6;
@@ -94,7 +94,7 @@ impl Workspace {
         let right = style::column()
             .flex_1()
             .min_w_0()
-            .gap_4()
+            .gap(space::GRID_GAP)
             .child(trend_tile(&board, cx))
             .child(
                 tile_row()
@@ -109,20 +109,15 @@ impl Workspace {
         let bottom = tile_row()
             .child(self.bottom_left(library, &board, watched, cx))
             .children(recent);
-        let page = style::column()
-            .w_full()
-            .max_w(px(PAGE_WIDTH))
-            .gap_4()
-            .child(head(library, &board, cx))
-            .child(top)
-            .child(bottom);
-        style::column()
+        let page = style::column().child(head(library, &board, cx)).child(
+            style::column()
+                .gap(space::GRID_GAP)
+                .child(top)
+                .child(bottom),
+        );
+        style::page_frame(page, space::HOME_WIDTH)
             .id("home-screen")
-            .size_full()
             .overflow_y_scroll()
-            .items_center()
-            .p_8()
-            .child(page)
             .into_any_element()
     }
 
@@ -142,13 +137,13 @@ impl Workspace {
         };
         let about = style::column()
             .w_full()
-            .px_5()
-            .pt_4()
-            .pb_5()
-            .gap_3()
+            .px(space::INSET)
+            .pt(space::INSET)
+            .pb(space::INSET)
+            .gap(space::S12)
             .child(
                 style::row()
-                    .gap_3()
+                    .gap(space::S12)
                     .items_center()
                     .child(style::subtitle(map_title(&row.map), cx))
                     .child(result),
@@ -167,7 +162,7 @@ impl Workspace {
             cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
         );
         style::row()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .child(start)
             .child(all)
@@ -180,13 +175,13 @@ impl Workspace {
 
     fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
         let to_focus = cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Focus, cx));
-        let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
+        let tile = padded_tile(cx).flex_1().min_w_0();
         let Some(focus) = library.user.read(cx).habits().current() else {
             return tile
-                .child(style::group_label("Your focus", cx))
+                .child(tile_head(style::group_label("Your focus", cx), None::<Div>))
                 .child(style::note("Pick one thing to work on.", cx))
                 .child(
-                    style::row().pt_2().child(
+                    style::row().child(
                         style::small(style::quiet_button("home-pick-focus", "Pick a focus"))
                             .on_click(to_focus),
                     ),
@@ -196,23 +191,21 @@ impl Workspace {
             Some(progress) => Some(
                 progress_words(progress)
                     .into_iter()
-                    .fold(style::column().gap_0p5(), |lines, line| {
+                    .fold(style::column().gap(space::S2), |lines, line| {
                         lines.child(style::note(line, cx).text_size(style::CAPTION))
                     }),
             ),
             None => focus.plan.flag.map(|flag| watched_words(flag, board, cx)),
         };
         let cue = (!focus.plan.cue.is_empty()).then(|| style::note(focus.plan.cue.clone(), cx));
-        tile.child(
-            style::row()
-                .w_full()
-                .justify_between()
-                .items_center()
-                .child(style::group_label("Your focus", cx))
-                .child(
-                    style::small(style::ghost_button("home-focus", "Change")).on_click(to_focus),
-                ),
-        )
+        tile.child(tile_head(
+            style::group_label("Your focus", cx),
+            Some(
+                style::small(style::ghost_button("home-focus", "Change"))
+                    .mr(-space::ROW_BLEED)
+                    .on_click(to_focus),
+            ),
+        ))
         .child(style::fact_name(focus.plan.habit.clone(), cx).text_lg())
         .children(cue)
         .children(watched)
@@ -228,7 +221,7 @@ impl Workspace {
         style::column()
             .w_1_2()
             .flex_none()
-            .gap_4()
+            .gap(space::GRID_GAP)
             .child(mistakes_tile(board, watched, cx))
             .children(self.habits_tile(library, board, cx))
     }
@@ -257,18 +250,12 @@ impl Workspace {
                 habit_line(habit, words, cx).child(work_on)
             });
         Some(
-            tile(cx)
+            padded_tile(cx)
                 .w_full()
-                .p_5()
-                .gap_3()
-                .child(
-                    style::row()
-                        .w_full()
-                        .justify_between()
-                        .items_center()
-                        .child(style::group_label("Your habits", cx))
-                        .children(over_last_matches(board, cx)),
-                )
+                .child(tile_head(
+                    style::group_label("Your habits", cx),
+                    over_last_matches(board, cx),
+                ))
                 .children(rows),
         )
     }
@@ -292,22 +279,25 @@ impl Workspace {
                     .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
                     .child(how_it_went(row, board, cx))
             });
-        let all = style::small(style::ghost_button("home-recent-all", "All matches")).on_click(
-            cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
-        );
+        let all = style::small(style::ghost_button("home-recent-all", "All matches"))
+            .mr(-space::ROW_BLEED)
+            .on_click(
+                cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
+            );
         tile(cx)
             .flex_1()
             .min_w_0()
             .overflow_hidden()
             .child(
-                style::row()
+                div()
                     .w_full()
-                    .px_5()
-                    .py_3()
-                    .justify_between()
-                    .items_center()
-                    .child(style::group_label("Newest matches", cx))
-                    .child(all),
+                    .px(space::INSET)
+                    .pt(space::INSET)
+                    .pb(space::S12)
+                    .child(tile_head(
+                        style::group_label("Newest matches", cx),
+                        Some(all),
+                    )),
             )
             .children(rows)
     }
@@ -337,8 +327,9 @@ fn over_last_matches(board: &Board<'_>, cx: &App) -> Option<Div> {
     (counted > 0).then(|| style::note(last_matches_text(counted), cx).text_size(style::CAPTION))
 }
 
+/// Tiles side by side are one height, so their bottom edges line up too.
 fn tile_row() -> Div {
-    style::row().w_full().gap_4().items_start()
+    style::row().w_full().gap(space::GRID_GAP).items_stretch()
 }
 
 fn head(library: &Library, board: &Board<'_>, cx: &App) -> Div {
@@ -350,8 +341,7 @@ fn head(library: &Library, board: &Board<'_>, cx: &App) -> Div {
         (None, _) => "Press This is me in Review to see your progress.".to_owned(),
     };
     style::column()
-        .gap_1()
-        .pb_2()
+        .gap(space::LINE_GAP)
         .child(style::title("Home", cx))
         .child(style::note(who, cx))
 }
@@ -362,8 +352,8 @@ fn recent_row(place: usize, row: &MatchRow, cx: &App) -> gpui_kit::Stateful<Div>
         .id(("home-recent", place))
         .w_full()
         .h(px(RECENT_ROW_HEIGHT))
-        .px_5()
-        .gap_3()
+        .px(space::INSET)
+        .gap(space::S12)
         .items_center()
         .border_t_1()
         .border_color(style::line_color(cx))
@@ -386,7 +376,7 @@ fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
     };
     style::row()
         .flex_1()
-        .gap_3()
+        .gap(space::S12)
         .items_center()
         .child(result)
         .child(
@@ -399,6 +389,23 @@ fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
 
 fn tile(cx: &App) -> Div {
     style::surface(cx).flex().flex_col()
+}
+
+fn padded_tile(cx: &App) -> Div {
+    tile(cx).p(space::INSET).gap(space::S8)
+}
+
+/// A tile's label line, one height whether or not a small button sits at
+/// its end, so labels in tiles side by side line up.
+fn tile_head(label: impl IntoElement, aside: Option<impl IntoElement>) -> Div {
+    style::row()
+        .w_full()
+        .h(space::S24)
+        .flex_none()
+        .justify_between()
+        .items_center()
+        .child(label)
+        .children(aside)
 }
 
 fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
@@ -427,8 +434,8 @@ fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, me: Option<SteamId>,
 fn stage_corner(row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
     let (ours, theirs) = row.score_shown(me);
     let chip = div()
-        .px_1p5()
-        .py_0p5()
+        .px(space::S6)
+        .py(space::S2)
         .rounded(px(4.))
         .bg(style::this_color(cx).opacity(0.22))
         .text_size(style::CAPTION)
@@ -443,12 +450,16 @@ fn stage_corner(row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
         .justify_between()
         .items_center()
         .child(
-            style::row().gap_2().items_center().child(chip).child(
-                div()
-                    .text_size(style::CAPTION)
-                    .text_color(style::stage_quiet_color())
-                    .child(played_on(row)),
-            ),
+            style::row()
+                .gap(space::S8)
+                .items_center()
+                .child(chip)
+                .child(
+                    div()
+                        .text_size(style::CAPTION)
+                        .text_color(style::stage_quiet_color())
+                        .child(played_on(row)),
+                ),
         )
         .child(
             style::digits(format!("{ours} : {theirs}"), cx).text_color(style::stage_text_color()),
@@ -467,8 +478,8 @@ fn up_next_words(next: UpNext, row: &MatchRow) -> String {
 fn empty_library(cx: &App) -> Div {
     style::column()
         .w_full()
-        .p_8()
-        .gap_2()
+        .p(space::S32)
+        .gap(space::S8)
         .child(style::subtitle("No matches yet", cx))
         .child(style::note(
             "Drop a demo here, or download a match in CS2.",
@@ -479,30 +490,30 @@ fn empty_library(cx: &App) -> Div {
 fn caught_up(cx: &App) -> Div {
     style::row()
         .w_full()
-        .p_8()
-        .gap_3()
+        .p(space::S32)
+        .gap(space::S12)
         .items_center()
         .child(style::icon(Ic::CircleCheck, style::good_color(cx)))
         .child(style::note("All caught up.", cx))
 }
 
 fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
-    let tile = tile(cx).w_full().p_5().gap_3();
+    let tile = padded_tile(cx).w_full();
     let label = style::group_label("Your flags per 10 rounds", cx);
     let (Some(newest), Some(usual)) = (board.rates.last(), usual_rate(&board.rates)) else {
         return tile
-            .child(label)
+            .child(tile_head(label, None::<Div>))
             .child(style::note("Trend shows after two matches.", cx));
     };
     let now = newest.per_ten_rounds;
     let (words, color) = trend_words(now, usual, cx);
     let headline = style::row()
-        .gap_3()
+        .gap(space::S12)
         .items_end()
         .child(big_number(format!("{now:.1}"), cx))
-        .child(div().pb_1().text_sm().text_color(color).child(words));
+        .child(div().pb(space::S4).text_sm().text_color(color).child(words));
     let legend = style::row()
-        .gap_4()
+        .gap(space::S16)
         .items_center()
         .child(legend_key(style::this_color(cx), "newest match", cx))
         .child(legend_key(
@@ -510,17 +521,10 @@ fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
             format!("your usual {usual:.1}"),
             cx,
         ));
-    tile.child(
-        style::row()
-            .w_full()
-            .justify_between()
-            .items_center()
-            .child(label)
-            .child(legend),
-    )
-    .child(headline)
-    .child(trend_bars(&board.rates, usual, cx))
-    .child(trend_ends(board.rates.len(), cx))
+    tile.child(tile_head(label, Some(legend)))
+        .child(headline)
+        .child(trend_bars(&board.rates, usual, cx))
+        .child(trend_ends(board.rates.len(), cx))
 }
 
 fn trend_ends(matches: usize, cx: &App) -> Div {
@@ -593,7 +597,7 @@ fn trend_bars(rates: &[FlagRate], usual: f32, cx: &App) -> Div {
 
 fn legend_key(color: Hsla, text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
     style::row()
-        .gap_1p5()
+        .gap(space::S6)
         .items_center()
         .child(div().w(px(12.)).h(px(LINE_HEIGHT)).bg(color))
         .child(style::note(text, cx).text_size(style::CAPTION))
@@ -606,7 +610,7 @@ fn big_number(text: String, cx: &App) -> Div {
 }
 
 fn record_tile(board: &Board<'_>, cx: &App) -> Div {
-    let tile = tile(cx).flex_1().min_w_0().p_5().gap_2();
+    let tile = padded_tile(cx).flex_1().min_w_0();
     let played: Vec<MatchRow> = board
         .rows
         .iter()
@@ -615,13 +619,16 @@ fn record_tile(board: &Board<'_>, cx: &App) -> Div {
         .collect();
     let Some(record) = my_record(&played, board.me, board.judged) else {
         return tile
-            .child(style::group_label("Your record", cx))
+            .child(tile_head(
+                style::group_label("Your record", cx),
+                None::<Div>,
+            ))
             .child(style::note("Shows once you press This is me.", cx));
     };
     let kd = f64::from(record.kills) / f64::from(record.deaths.max(1));
-    tile.child(style::group_label(
-        format!("Your record · last {}", played.len()),
-        cx,
+    tile.child(tile_head(
+        style::group_label(format!("Your record · last {}", played.len()), cx),
+        None::<Div>,
     ))
     .child(big_number(format!("{} – {}", record.won, record.lost), cx))
     .child(style::note(
@@ -631,13 +638,11 @@ fn record_tile(board: &Board<'_>, cx: &App) -> Div {
 }
 
 fn mistakes_tile(board: &Board<'_>, watched: Option<Flag>, cx: &App) -> Div {
-    let tile = tile(cx).w_full().p_5().gap_3();
-    let label = style::row()
-        .w_full()
-        .justify_between()
-        .items_center()
-        .child(style::group_label("Your mistakes, by kind", cx))
-        .children(over_last_matches(board, cx));
+    let tile = padded_tile(cx).w_full();
+    let label = tile_head(
+        style::group_label("Your mistakes, by kind", cx),
+        over_last_matches(board, cx),
+    );
     let Some(top) = board.mistakes.first().map(|counted| counted.count) else {
         let mine = AppCommand::Review(ReviewCommand::Judge(Verdict::Right));
         let marked = with_key("My mistake", key_on(Screen::Review, mine));
@@ -675,7 +680,7 @@ fn kind_line(counted: &MistakeCount, words: &Words, share: f32, marked: bool, cx
     };
     style::row()
         .w_full()
-        .gap_3()
+        .gap(space::S12)
         .items_center()
         .child(
             div()

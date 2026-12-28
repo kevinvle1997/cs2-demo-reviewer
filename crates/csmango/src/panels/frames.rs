@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 
 use crate::frame_loop::{Check, FrameLoop, FrameStats};
+use crate::space;
 use crate::style;
 
 pub(crate) struct FramesPanel {
@@ -40,7 +41,7 @@ impl FramesPanel {
                 .child(style::note(saved_note(saved_to.as_deref()), cx))
                 .child(
                     style::row()
-                        .gap_2()
+                        .gap(space::S8)
                         .child(copy_button(report.clone()))
                         .child(self.run_button(cx)),
                 ),
@@ -64,7 +65,7 @@ impl FramesPanel {
 impl Render for FramesPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let readings = match self.frame_loop.read(cx).shown() {
-            Some(shown) => reading_facts(style::column().gap_2(), shown, cx),
+            Some(shown) => reading_facts(style::column().gap(space::S8), shown, cx),
             None => style::column().child(style::note("Waiting for frames", cx)),
         };
         self.check_section(style::plain_body(cx).child(readings), cx)

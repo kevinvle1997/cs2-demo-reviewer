@@ -18,6 +18,7 @@ use gpui_kit::{
 
 use crate::panels::clips::{has_recorded, is_recorded, trash_room};
 use crate::panels::{ClipsPanel, MatchOpened, ReplayPanel};
+use crate::space;
 use crate::store_thread::ClipsShown;
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -159,7 +160,7 @@ impl PeeksPanel {
             .selected(self.kind == kind)
             .on_click(cx.listener(move |panel, _, _, cx| panel.filter(kind, cx)))
         });
-        style::row().px_4().gap_1().flex_wrap().children(buttons)
+        style::row().gap(space::S4).flex_wrap().children(buttons)
     }
 
     fn head(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
@@ -177,7 +178,6 @@ impl PeeksPanel {
         });
         let clips_line = style::row()
             .w_full()
-            .px_4()
             .items_center()
             .justify_between()
             .child(style::note(
@@ -193,7 +193,7 @@ impl PeeksPanel {
         style::column()
             .w_full()
             .flex_none()
-            .gap_2()
+            .gap(space::S8)
             .child(self.filters(&all, cx))
             .child(clips_line)
             .children(said)
@@ -230,8 +230,8 @@ impl PeeksPanel {
             .on_click(cx.listener(move |panel, _, window, cx| panel.delete(&deleted, window, cx)))
         });
         style::row()
-            .pt_2()
-            .gap_2()
+            .pt(space::S8)
+            .gap(space::S8)
             .flex_wrap()
             .children(play)
             .child(watch)
@@ -254,11 +254,11 @@ impl PeeksPanel {
         style::surface(cx)
             .w_full()
             .flex_none()
-            .px_4()
-            .py_3()
+            .px(space::RAISED_ROW_PAD)
+            .py(space::S12)
             .flex()
             .flex_col()
-            .gap_1()
+            .gap(space::S4)
             .child(div().font_weight(FontWeight::SEMIBOLD).child(format!(
                 "Round {}, {} at {}",
                 row.round,
@@ -306,7 +306,7 @@ impl PeeksPanel {
             .child(row.name);
         let fight = row.fight.map(|fight| style::note(fight, cx));
         style::list_row(("peek", place), cx)
-            .gap_2()
+            .gap(space::S8)
             .child(round)
             .child(name)
             .children(fight)
@@ -318,17 +318,17 @@ impl PeeksPanel {
 
     fn list(&self, body: Div, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         if shown.clips.peeks.is_empty() {
-            return body.child(style::note("No peeks this match.", cx).px_4());
+            return body.child(style::note("No peeks this match.", cx));
         }
         let rows = self.rows(cx);
         let list = style::column()
             .id("peeks-list")
-            .w_full()
+            .mx(-space::ROW_BLEED)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .gap_1();
+            .gap(space::S4);
         let items = rows
             .into_iter()
             .enumerate()
@@ -361,7 +361,7 @@ fn has_any_view(row: &PeekRow, shown: &ClipsShown) -> bool {
 impl Render for PeeksPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let cx: &Context<Self> = cx;
-        let body = style::column().size_full().gap_3();
+        let body = style::column().size_full().gap(space::S12);
         let is_open = self.replay.borrow().is_some();
         let me = self.user.read(cx).settings().my_steam_id;
         let clips = self.clips.read(cx);

@@ -14,6 +14,7 @@ use super::{Library, Overlay, Screen, Workspace};
 use crate::key_sheet::key_sheet;
 use crate::keys::{AppCommand, key_on};
 use crate::panels::ScenePanel;
+use crate::space;
 use crate::style::{self, Ic};
 
 /// Wide enough for a flag's evidence to wrap as sentences; the rest of the
@@ -25,7 +26,6 @@ const AIM_DRAWER_HEIGHT: Pixels = px(232.);
 /// smallest window; the drawer gives way first.
 const STAGE_LEAST_HEIGHT: Pixels = px(360.);
 const CHECK_SIDE_WIDTH: Pixels = px(440.);
-const TABLE_WIDTH: Pixels = px(1040.);
 const PALETTE_WIDTH: Pixels = px(560.);
 const OVERLAY_TOP: Pixels = px(96.);
 const SAID_WIDTH: Pixels = px(520.);
@@ -108,7 +108,7 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap_4()
+            .gap(space::GRID_GAP)
             .child(stage)
             .children(aim);
         let body = style::row()
@@ -116,7 +116,7 @@ impl Workspace {
             .min_h_0()
             .w_full()
             .items_start()
-            .child(left.p_4().pr_3())
+            .child(left.p(space::INSET))
             .child(side_column(library, list, self.screen, cx));
         style::column()
             .size_full()
@@ -135,12 +135,11 @@ impl Workspace {
             .min_h_0()
             .w_full()
             .overflow_y_scroll()
-            .items_center()
-            .p_6()
+            .p(space::INSET)
             .child(
                 style::surface(cx)
                     .w_full()
-                    .max_w(TABLE_WIDTH)
+                    .max_w(space::PAGE_WIDTH)
                     .overflow_hidden()
                     .children(library.replay.read(cx).scoreboard(cx)),
             );
@@ -167,8 +166,8 @@ impl Workspace {
             .h_full()
             .flex_none()
             .overflow_y_scroll()
-            .p_5()
-            .gap_4()
+            .p(space::INSET)
+            .gap(space::S16)
             .child(style::row().child(play))
             .child(self.machine.clone())
             .child(self.frames.clone());
@@ -196,10 +195,10 @@ impl Workspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap_3()
-            .pl_4()
-            .pr_2()
-            .py_2()
+            .gap(space::S12)
+            .pl(space::S16)
+            .pr(space::S8)
+            .py(space::S8)
             .max_w(SAID_WIDTH)
             .shadow_lg()
             .occlude()
@@ -241,14 +240,14 @@ impl Workspace {
         let card = style::surface(cx)
             .flex()
             .flex_col()
-            .gap_3()
-            .p_6()
+            .gap(space::S12)
+            .p(space::S24)
             .w(STOPPED_WIDTH)
             .shadow_lg()
             .child(style::title(title, cx))
             .child(div().child(stopped.said.clone()))
             .children(where_written)
-            .child(style::row().gap_2().child(close).children(open));
+            .child(style::row().gap(space::S8).child(close).children(open));
         Some(
             style::column()
                 .absolute()
@@ -372,18 +371,27 @@ fn side_column(library: &Library, list: SideList, screen: Screen, cx: &App) -> D
         .flex_none()
         .border_l_1()
         .border_color(style::line_color(cx))
-        .child(div().flex_1().min_h_0().w_full().p_4().child(list))
         .child(
-            style::row()
+            div()
+                .flex_1()
+                .min_h_0()
                 .w_full()
-                .px_4()
-                .py_2()
-                .gap_3()
-                .flex_wrap()
-                .border_t_1()
-                .border_color(style::line_color(cx))
-                .children(hints),
+                .p(space::INSET)
+                .child(list),
         )
+        .child(key_hint_line(hints, cx))
+}
+
+fn key_hint_line(hints: impl IntoIterator<Item = Div>, cx: &App) -> Div {
+    style::row()
+        .w_full()
+        .px(space::INSET)
+        .py(space::S8)
+        .gap(space::S12)
+        .flex_wrap()
+        .border_t_1()
+        .border_color(style::line_color(cx))
+        .children(hints)
 }
 
 fn top_bar(name: &MatchName, cx: &App) -> Div {
@@ -391,8 +399,8 @@ fn top_bar(name: &MatchName, cx: &App) -> Div {
         .w_full()
         .h(TOP_BAR_HEIGHT)
         .flex_none()
-        .px_5()
-        .gap_3()
+        .px(space::INSET)
+        .gap(space::S12)
         .items_center()
         .border_b_1()
         .border_color(style::line_color(cx))
@@ -407,7 +415,7 @@ fn nothing_open(cx: &App) -> Div {
         .size_full()
         .items_center()
         .justify_center()
-        .gap_2()
+        .gap(space::S8)
         .child(style::subtitle("No match open", cx))
         .child(style::note("Pick a match or drop a demo.", cx))
 }
