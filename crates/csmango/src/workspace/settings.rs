@@ -818,6 +818,10 @@ fn clip_change_said(change: &ClipChange) -> String {
             )
         }
         ClipChange::Folder(folder, place) => folder_said(*folder, place.as_deref()),
+        ClipChange::DeleteAfterDays(0) => "Old clips are kept.".to_owned(),
+        ClipChange::DeleteAfterDays(days) => format!("Clips go after {days} days."),
+        ClipChange::KeepAtMostGb(0) => "Clips have no size limit.".to_owned(),
+        ClipChange::KeepAtMostGb(gb) => format!("Clips stay under {gb} GB."),
     }
 }
 

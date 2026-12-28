@@ -72,6 +72,30 @@ pub fn clip_space(kept: &[KeptClip]) -> ClipSpace {
     }
 }
 
+/// What Settings > Clips asks to delete by itself: clips older than
+/// `after_days`, then the oldest until the rest fit in `most_gb`. A 0
+/// asks for nothing.
+pub fn over_limits(kept: &[KeptClip], after_days: u16, most_gb: u16) -> ClipsToDelete {
+    let mut oldest_first: Vec<&KeptClip> = kept.iter().collect();
+    oldest_first.sort_by_key(|clip| std::cmp::Reverse(clip.age));
+    let too_old = Duration::from_secs(u64::from(after_days) * SECONDS_PER_DAY);
+    let most = u64::from(most_gb) * BYTES_PER_GB;
+    let mut left: u64 = kept.iter().map(|clip| clip.bytes).sum();
+    let mut over = ClipsToDelete::default();
+    for clip in oldest_first {
+        let old = after_days > 0 && clip.age > too_old;
+        let too_big = most_gb > 0 && left > most;
+        if old || too_big {
+            over.add(clip.file.clone(), clip.bytes);
+            left -= clip.bytes;
+        }
+    }
+    over
+}
+
+/// A gigabyte as Windows shows disk sizes: 1024 to the third.
+const BYTES_PER_GB: u64 = 1024 * 1024 * 1024;
+
 /// What a delete did. A file that could not be removed is counted and
 /// said, never dropped quietly.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

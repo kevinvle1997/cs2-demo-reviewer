@@ -67,7 +67,18 @@ pub struct ClipSettings {
     pub record_by_itself: bool,
     pub idle_minutes: u16,
     pub fill_wide: bool,
+    /// Clips older than this many days are deleted by themselves; 0 keeps
+    /// them until the user deletes them.
+    pub delete_after_days: u16,
+    /// The oldest clips are deleted by themselves to stay under this many
+    /// GB; 0 sets no limit.
+    pub keep_at_most_gb: u16,
 }
+
+/// "Never" and the ages Settings offers, in days.
+pub const DELETE_AFTER_DAYS_CHOICES: [u16; 4] = [0, 30, 60, 90];
+/// "No limit" and the sizes Settings offers, in GB.
+pub const KEEP_AT_MOST_GB_CHOICES: [u16; 5] = [0, 5, 10, 25, 50];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipSwitch {
@@ -99,6 +110,8 @@ pub enum ClipChange {
     IdleMinutes(u16),
     /// `None` goes back to the folder the recorder finds by itself.
     Folder(ClipFolder, Option<String>),
+    DeleteAfterDays(u16),
+    KeepAtMostGb(u16),
 }
 
 impl ClipSettings {
@@ -115,6 +128,8 @@ impl ClipSettings {
                 self.idle_minutes = minutes.clamp(CLIP_LEAST_IDLE_MINUTES, CLIP_MOST_IDLE_MINUTES);
             }
             ClipChange::Folder(folder, place) => *self.folder_mut(folder) = place,
+            ClipChange::DeleteAfterDays(days) => self.delete_after_days = days,
+            ClipChange::KeepAtMostGb(gb) => self.keep_at_most_gb = gb,
         }
     }
 
@@ -247,6 +262,8 @@ impl Default for ClipSettings {
             record_by_itself: true,
             idle_minutes: 5,
             fill_wide: true,
+            delete_after_days: 0,
+            keep_at_most_gb: 0,
         }
     }
 }

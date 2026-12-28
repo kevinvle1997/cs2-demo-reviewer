@@ -13,5 +13,5 @@ pub use record::{
 };
 pub use space::{
     ClipSpace, ClipsDeleted, ClipsToDelete, KeptClip, OLD_CLIP_DAYS, clip_space, clips_counted,
-    deleted_sentence, size_of,
+    deleted_sentence, over_limits, size_of,
 };

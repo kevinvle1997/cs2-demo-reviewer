@@ -673,6 +673,7 @@ impl Store {
         }
         self.tell_user_data();
         self.read_the_clip_queue();
+        self.tidy_clips();
         self.measure_clips();
         self.start_a_job_if_none_runs();
     }

@@ -1,6 +1,7 @@
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSettings, ClipSwitch, Language, RecordingTools,
-    SettingsChange, TRIGGERS, Words, millis_typed, seconds_shown, trigger_name, words_in,
+    ClipChange, ClipFolder, ClipLength, ClipSettings, ClipSwitch, DELETE_AFTER_DAYS_CHOICES,
+    KEEP_AT_MOST_GB_CHOICES, Language, RecordingTools, SettingsChange, TRIGGERS, Words,
+    millis_typed, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
 use gpui_kit::component::Sizable as _;
@@ -295,6 +296,56 @@ impl RecordingPanel {
                 })
             });
         sub_setting(setting_inputs::setting(setting, menu, cx))
+    }
+
+    /// A menu of a clip limit's choices, kept with a reset to "none".
+    fn limit_row(
+        &self,
+        (id, name, does): (&'static str, &'static str, &'static str),
+        (choices, now): (Vec<setting_inputs::Choice<u16>>, u16),
+        change: fn(u16) -> ClipChange,
+        cx: &Context<Self>,
+    ) -> Div {
+        let panel = cx.entity();
+        let pick = {
+            let panel = panel.clone();
+            move |value: u16, cx: &mut App| {
+                panel.update(cx, |panel, cx| panel.change(change(value), cx));
+            }
+        };
+        let menu = setting_inputs::pick_menu(id, choices, now, pick);
+        let setting = Setting::new(name, does).reset_when(now != 0, || {
+            reset_button(SharedString::from(format!("reset-{id}"))).on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| panel.change(change(0), cx));
+            })
+        });
+        setting_inputs::setting(setting, menu, cx)
+    }
+
+    fn delete_after_row(&self, cx: &Context<Self>) -> Div {
+        let days = self.clips(cx).delete_after_days;
+        let choices = DELETE_AFTER_DAYS_CHOICES
+            .map(|days| match days {
+                0 => choice(days, "Never"),
+                days => choice(days, format!("After {days} days")),
+            })
+            .into();
+        let does = "Deleted by themselves, as CsMango starts and after it records.";
+        let names = ("delete-after-days", "Delete old clips", does);
+        self.limit_row(names, (choices, days), ClipChange::DeleteAfterDays, cx)
+    }
+
+    fn keep_at_most_row(&self, cx: &Context<Self>) -> Div {
+        let gb = self.clips(cx).keep_at_most_gb;
+        let choices = KEEP_AT_MOST_GB_CHOICES
+            .map(|gb| match gb {
+                0 => choice(gb, "No limit"),
+                gb => choice(gb, format!("{gb} GB")),
+            })
+            .into();
+        let does = "The oldest clips go first to stay under it.";
+        let names = ("keep-at-most-gb", "Keep at most", does);
+        self.limit_row(names, (choices, gb), ClipChange::KeepAtMostGb, cx)
     }
 
     fn stretch_row(&self, cx: &Context<Self>) -> Div {
@@ -747,7 +798,9 @@ impl Render for RecordingPanel {
         let places = style::settings_group(cx)
             .child(self.folder_row(ClipFolder::Hlae, cx))
             .child(self.folder_row(ClipFolder::Game, cx))
-            .child(self.space_row(cx));
+            .child(self.space_row(cx))
+            .child(self.delete_after_row(cx))
+            .child(self.keep_at_most_row(cx));
         style::column()
             .w_full()
             .gap_3()
