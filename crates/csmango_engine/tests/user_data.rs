@@ -2,11 +2,12 @@ mod common;
 
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan,
-    FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles,
-    Judgments, Look, MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem, Reason,
-    Settings, SettingsChange, SettingsDriver, SettingsGroup, Side, SteamId, ThemeChoice, Tick,
-    UnixMillis, UserFile, UtcOffset, Verdict, change_kept, change_settings, day_name, millis_typed,
+    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError, Flag, FlagMark,
+    FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged, Judgment,
+    JudgmentFiles, Judgments, Look, MatchId, Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem,
+    Reason, ReviewChange, ReviewOrder, RuleWeight, SessionSize, Settings, SettingsChange,
+    SettingsDriver, SettingsGroup, Side, SteamId, ThemeChoice, Tick, UnixMillis, UserFile,
+    UtcOffset, Verdict, change_kept, change_settings, day_name, millis_typed,
     name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown, settings_from_json,
     short_day,
 };
@@ -949,4 +950,73 @@ fn a_faceit_key_is_kept_without_the_spaces_pasted_round_it_and_an_empty_one_forg
     change_settings(&kept, SettingsChange::FaceitKey("   ".to_owned())).expect("kept");
     let read = read_settings(&kept).expect("the file reads back");
     assert_eq!(read.faceit.api_key, None, "an emptied box forgets the key");
+}
+
+#[test]
+fn the_review_settings_are_kept_and_undone_and_never_make_the_flags_stale() {
+    let kept = MemoryFile::default();
+    let changes = [
+        ReviewChange::Order(ReviewOrder::MatchOrder),
+        ReviewChange::Session(SessionSize::Ten),
+        ReviewChange::ShowSetAside(true),
+        ReviewChange::Distances(Distances::Metres),
+        ReviewChange::Weight {
+            rule: "untraded_death",
+            weight: RuleWeight::High,
+        },
+    ];
+    for change in changes {
+        let change = SettingsChange::Review(change);
+        assert!(!change.retunes(), "{change:?} leaves the flags as they are");
+        change_settings(&kept, change).expect("kept");
+    }
+    let read = read_settings(&kept).expect("the file reads back");
+    let review = &read.review;
+    assert_eq!(review.order, ReviewOrder::MatchOrder, "the order is kept");
+    assert_eq!(review.session, SessionSize::Ten, "the session size is kept");
+    assert!(review.show_set_aside, "set-aside flags stay shown");
+    assert_eq!(
+        review.distances,
+        Distances::Metres,
+        "distances are in metres"
+    );
+    assert_eq!(
+        review.weight("untraded_death"),
+        RuleWeight::High,
+        "the weight is kept"
+    );
+    assert_eq!(
+        review.weight("team_flash"),
+        RuleWeight::Normal,
+        "others count as normal"
+    );
+}
+
+#[test]
+fn a_review_pick_is_undone_whole_and_a_rule_turned_off_changes_the_flags() {
+    let mut read = Settings::default();
+    read.change(SettingsChange::Review(ReviewChange::Weight {
+        rule: "untraded_death",
+        weight: RuleWeight::High,
+    }));
+    let mut settings = read.clone();
+    let back = SettingsChange::Review(ReviewChange::Weight {
+        rule: "untraded_death",
+        weight: RuleWeight::Normal,
+    });
+    let before = settings
+        .group_touched_by(&back)
+        .expect("a pick can be undone");
+    settings.change(back);
+    assert!(
+        settings.review.weights.is_empty(),
+        "normal is not written down"
+    );
+    settings.change(SettingsChange::Restore(Box::new(before)));
+    assert_eq!(settings, read, "the undo puts the weight back");
+    let off = SettingsChange::RuleOn {
+        rule: "untraded_death",
+        on: false,
+    };
+    assert!(off.retunes(), "a rule turned off changes the flags");
 }

@@ -70,6 +70,7 @@ mod rule;
 mod rules;
 
 mod review;
+mod review_settings;
 mod spotlight;
 mod tuning;
 
@@ -154,6 +155,7 @@ pub use recorder_setup::*;
 pub use recording::*;
 pub use resources::*;
 pub use review::*;
+pub use review_settings::*;
 pub use round_story::*;
 pub use round_view::*;
 pub use rule::*;

@@ -1,8 +1,9 @@
 use csmango_engine::{
-    ClipChange, ClipFolder, ClipLength, ClipSwitch, Language, MeFound, PremierChange,
-    RecordingTools, Settings, SettingsChange, SteamId, TRIGGERS, WatchChange, seconds_shown,
-    trigger_name, words_in,
+    ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, Language, MeFound, PremierChange,
+    RecordingTools, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange, SteamId,
+    TRIGGERS, WatchChange, seconds_shown, trigger_name, words_in,
 };
+use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -15,7 +16,7 @@ use gpui_kit::{
 
 use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
-use crate::panels::this_build;
+use crate::panels::{preset_name, this_build};
 use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
@@ -648,6 +649,11 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
     match change {
         SettingsChange::Clips(change) => clip_change_said(change),
         SettingsChange::ResetThresholds => "Flag rules are back to their defaults.".to_owned(),
+        SettingsChange::RuleOn { rule, on } => {
+            turned(&rule_title(rule, &words_in(Language::English)), *on)
+        }
+        SettingsChange::Preset(preset) => format!("Flag rules: {}.", preset_name(*preset)),
+        SettingsChange::Review(change) => review_change_said(change),
         SettingsChange::Theme(theme) => format!("Theme: {}.", style::theme_choice_name(*theme)),
         SettingsChange::Fonts(fonts) => format!("Font: {}.", style::font_choice_name(*fonts)),
         SettingsChange::Watch(WatchChange::GameReplays(on)) => turned("CS2's replays folder", *on),
@@ -667,6 +673,35 @@ pub(super) fn change_said(change: &SettingsChange) -> String {
         | SettingsChange::MeFound(_)
         | SettingsChange::NotMe
         | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+    }
+}
+
+fn review_change_said(change: &ReviewChange) -> String {
+    match change {
+        ReviewChange::Order(order) => {
+            let order = match order {
+                ReviewOrder::CostliestFirst => "costliest first",
+                ReviewOrder::MatchOrder => "match order",
+                ReviewOrder::ByRule => "by rule",
+            };
+            format!("Review order: {order}.")
+        }
+        ReviewChange::Session(session) => match session.flags() {
+            Some(flags) => format!("Sessions show {flags} flags."),
+            None => "Sessions show every flag.".to_owned(),
+        },
+        ReviewChange::ShowSetAside(show) => turned("Hide flags marked Not on me", !*show),
+        ReviewChange::Distances(Distances::GameUnits) => "Distances in game units.".to_owned(),
+        ReviewChange::Distances(Distances::Metres) => "Distances in metres.".to_owned(),
+        ReviewChange::Weight { rule, weight } => {
+            let weight = match weight {
+                RuleWeight::Low => "low",
+                RuleWeight::Normal => "normal",
+                RuleWeight::High => "high",
+            };
+            let title = rule_title(rule, &words_in(Language::English));
+            format!("{title} counts {weight}.")
+        }
     }
 }
 

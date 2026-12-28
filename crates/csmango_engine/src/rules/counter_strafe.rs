@@ -7,7 +7,9 @@ use crate::finding::{
 };
 use crate::metric::{Metric, MetricKind, metric_per_player};
 use crate::model::{LostDuel, MatchModel};
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 use crate::weapons::WeaponClass;
@@ -25,6 +27,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 0.2,
         max: 0.6,
         unit: Unit::Share,
+        fewer_flags: FewerFlags::Higher,
     },
     // Half the bullets of a lost fight fired on the move is a habit of
     // that fight, where one late bullet while backing off is not.
@@ -34,6 +37,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 0.25,
         max: 1.0,
         unit: Unit::Share,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 

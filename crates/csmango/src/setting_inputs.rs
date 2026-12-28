@@ -9,8 +9,8 @@ use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _};
 use gpui_kit::{
-    App, Div, ElementId, Global, IntoElement, ParentElement as _, Pixels, SharedString,
-    Styled as _, div, px,
+    App, Div, ElementId, Global, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
+    SharedString, Stateful, Styled as _, div, px,
 };
 
 use crate::style::{self, Ic};
@@ -167,17 +167,18 @@ pub(crate) fn choice<T>(value: T, label: impl Into<SharedString>) -> Choice<T> {
 
 /// Up to five choices side by side, the picked one raised.
 pub(crate) fn segmented<T: Copy + PartialEq + 'static>(
-    id: &'static str,
+    id: impl Into<ElementId>,
     choices: Vec<Choice<T>>,
     picked: T,
     pick: impl Fn(T, &mut App) + 'static,
     cx: &App,
-) -> Div {
+) -> Stateful<Div> {
     let pick = Rc::new(pick);
     let raised = cx.theme().background;
     let buttons = choices.into_iter().enumerate().map(|(place, choice)| {
         let (pick, value, on) = (pick.clone(), choice.value, choice.value == picked);
-        let button = Button::new((id, place))
+        // Named within the tray, which has the id.
+        let button = Button::new(place)
             .ghost()
             .small()
             .label(choice.label)
@@ -190,6 +191,7 @@ pub(crate) fn segmented<T: Copy + PartialEq + 'static>(
         }
     });
     style::row()
+        .id(id)
         .flex_none()
         .p(SEGMENT_INSET)
         .gap(SEGMENT_INSET)

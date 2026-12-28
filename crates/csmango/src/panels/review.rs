@@ -29,7 +29,7 @@ use crate::panels::peek_table::peek_table;
 use crate::panels::{FindingsChanged, MatchOpened, ReplayPanel};
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
-use crate::user_state::{JudgmentsChanged, UserState};
+use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
 
 pub(crate) struct ReviewPanel {
     store: StoreHandle,
@@ -105,6 +105,10 @@ impl ReviewPanel {
             review.judgments_changed(cx);
         })
         .detach();
+        cx.subscribe(&user, |review, _, _: &SettingsChanged, cx| {
+            review.review_settings_changed(cx);
+        })
+        .detach();
         cx.subscribe(&replay_panel, |review, _, _: &MatchOpened, cx| {
             review.show_match(cx);
         })
@@ -160,6 +164,18 @@ impl ReviewPanel {
             queue.findings_changed(replay.open());
         }
         self.refresh_set_aside(cx);
+        cx.notify();
+    }
+
+    /// The queue's order, length and greyed flags follow the review
+    /// settings at once; the flags themselves are not touched.
+    fn review_settings_changed(&mut self, cx: &mut Context<Self>) {
+        let review = self.user.read(cx).settings().review.clone();
+        let replay = self.replay.borrow();
+        let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
+            return;
+        };
+        queue.set_review(&review, replay.open());
         cx.notify();
     }
 

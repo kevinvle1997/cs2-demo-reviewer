@@ -8,9 +8,10 @@ use common::store::{
 };
 use common::{Scripted, eventful_demo, facts_of};
 use csmango_engine::{
-    CatchUpOutcome, Failed, ImportDrivers, MODEL_STAMP, MatchFacts, PLACES_STAMP, Problem, RULES,
-    ThresholdOf, Tuning, UNTUNED, WEAPONS_STAMP, catch_up_match, is_shared_stamp, peek_limits,
-    rule_stamps, run_rules, settings_from_json, stored_match, threshold_rows,
+    CatchUpOutcome, Failed, FewerFlags, ImportDrivers, MODEL_STAMP, MatchFacts, PLACES_STAMP,
+    Preset, Problem, RULES, ThresholdOf, Tuning, UNTUNED, WEAPONS_STAMP, catch_up_match,
+    is_shared_stamp, peek_limits, rule_stamps, run_rules, settings_from_json, stored_match,
+    threshold_rows,
 };
 
 fn facts() -> MatchFacts {
@@ -370,4 +371,79 @@ fn a_match_another_decode_version_made_opens_as_it_is_and_is_decoded_again() {
         "and nothing of the bundle before is left"
     );
     assert_eq!(catch_up(&store, &tuning), CatchUpOutcome::AlreadyCurrent);
+}
+
+#[test]
+fn a_rule_turned_off_flags_nothing_but_still_measures_and_its_stored_flags_go_stale() {
+    let facts = facts();
+    let all = run_rules(RULES, &facts, &UNTUNED);
+    let flagged = all.findings.first().expect("the demo raises a flag").flag;
+    let rule = csmango_engine::rule_of(flagged, RULES).expect("a rule raises it");
+    let mut off = Tuning::default();
+    off.turn(rule, false);
+    assert!(!off.is_on(rule), "the rule reads as off");
+    let without = run_rules(RULES, &facts, &off);
+    assert!(
+        without
+            .findings
+            .iter()
+            .all(|finding| csmango_engine::rule_of(finding.flag, RULES) != Some(rule)),
+        "a rule turned off raises no flag"
+    );
+    assert_eq!(
+        without.metrics, all.metrics,
+        "its numbers are still measured"
+    );
+    assert_ne!(
+        rule_stamps(RULES, &off),
+        rule_stamps(RULES, &UNTUNED),
+        "flags stored with it on are stale"
+    );
+    off.turn(rule, true);
+    assert!(off.is_untuned(), "turned back on, nothing is kept");
+}
+
+#[test]
+fn a_preset_moves_every_limit_the_way_that_flags_less_or_more_and_is_read_back() {
+    let rows = threshold_rows(RULES, &UNTUNED);
+    let mut tuning = Tuning::default();
+    assert_eq!(
+        tuning.preset(RULES),
+        Some(Preset::Standard),
+        "the defaults are Standard"
+    );
+    for preset in [Preset::Relaxed, Preset::Strict] {
+        tuning.apply(preset, RULES);
+        assert_eq!(tuning.preset(RULES), Some(preset), "{preset:?} reads back");
+        for row in &rows {
+            let value = tuning.value(row.rule, row.spec);
+            assert!(
+                (row.spec.min..=row.spec.max).contains(&value),
+                "{} stays in its range under {preset:?}",
+                row.spec.key
+            );
+            let fewer = match (row.spec.fewer_flags, preset) {
+                (FewerFlags::Neither, _) => continue,
+                // A default already at an end of its range stays there.
+                (FewerFlags::Higher, Preset::Relaxed) | (FewerFlags::Lower, Preset::Strict) => {
+                    value > row.spec.default || row.spec.default >= row.spec.max
+                }
+                (FewerFlags::Lower, Preset::Relaxed) | (FewerFlags::Higher, Preset::Strict) => {
+                    value < row.spec.default || row.spec.default <= row.spec.min
+                }
+                (FewerFlags::Higher | FewerFlags::Lower, Preset::Standard) => continue,
+            };
+            assert!(
+                fewer,
+                "{} moves off its default the right way",
+                row.spec.key
+            );
+        }
+    }
+    tuning.set(first_threshold(), first_threshold().spec.max);
+    assert_eq!(
+        tuning.preset(RULES),
+        None,
+        "a limit of the user's own is Custom"
+    );
 }

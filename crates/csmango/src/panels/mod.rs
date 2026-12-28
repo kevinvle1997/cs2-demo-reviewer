@@ -20,6 +20,7 @@ mod replay_canvas;
 mod replay_side;
 mod reports;
 pub(crate) mod review;
+mod review_options;
 mod scene;
 mod scoreboard;
 mod thresholds;
@@ -43,5 +44,5 @@ pub(crate) use replay::{FindingsChanged, MatchOpened, ReplayPanel, SPEEDS, speed
 pub(crate) use reports::ReportsPanel;
 pub(crate) use review::ReviewPanel;
 pub(crate) use scene::ScenePanel;
-pub(crate) use thresholds::ThresholdsPanel;
+pub(crate) use thresholds::{ThresholdsPanel, preset_name};
 pub(crate) use updates::{UpdatesPanel, this_build};

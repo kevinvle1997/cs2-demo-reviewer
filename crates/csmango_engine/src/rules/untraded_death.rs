@@ -5,7 +5,9 @@ use crate::finding::{
     units_measure,
 };
 use crate::model::Death;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::scoreboard::traded_within;
 use crate::table::TableSpec;
 
@@ -20,6 +22,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 2.0,
         max: 8.0,
         unit: Unit::Seconds,
+        fewer_flags: FewerFlags::Higher,
     },
     // About two seconds of running with a rifle out (215 units a second):
     // a teammate farther away than this could not have swung in time.
@@ -29,6 +32,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 300.0,
         max: 1500.0,
         unit: Unit::Units,
+        fewer_flags: FewerFlags::Neither,
     },
 ];
 

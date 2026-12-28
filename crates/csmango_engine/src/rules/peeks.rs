@@ -5,7 +5,7 @@ use crate::facts::{KILLS, PLAYERS, ROUNDS, TICKS};
 use crate::finding::Finding;
 use crate::metric::{Metric, MetricKind, PEEK_KINDS, PeekMeasure, metric_per_player};
 use crate::peeks::{PeekKind, PeekLimits, PeekOutcome};
-use crate::rule::{Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FewerFlags, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 use crate::tuning::{Tuning, rule_limits};
 
@@ -25,6 +25,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 40.0,
         max: 200.0,
         unit: Unit::Units,
+        fewer_flags: FewerFlags::Neither,
     },
     // A jiggle is out and straight back in: three quarters of a second is
     // the time to see and not be seen for long.
@@ -34,6 +35,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 0.25,
         max: 1.5,
         unit: Unit::Seconds,
+        fewer_flags: FewerFlags::Neither,
     },
 ];
 

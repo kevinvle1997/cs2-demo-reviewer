@@ -9,6 +9,7 @@ use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence};
 use crate::metric::Metric;
 use crate::model::match_model;
 use crate::playback::share_of_round;
+use crate::review_settings::{ReviewOrder, ReviewSettings};
 use crate::round_view::{MarkerKind, RoundMarker};
 use crate::rule::{FlagKind, FlagSpec, Rule, RuleInput, RuleSpec};
 use crate::rules::RULES;
@@ -19,10 +20,24 @@ use crate::types::{PlayerSlot, Tick};
 use crate::weapons::weapons_version;
 
 pub fn rule_stamps(rules: &[&dyn Rule], tuning: &Tuning) -> Vec<RuleStamp> {
-    let stamp = |rule: &&dyn Rule| RuleStamp {
-        key: rule.spec().key.to_owned(),
-        version: u32::from(rule.spec().version),
-        limits: rule_limits(*rule, tuning),
+    // A rule turned off flags nothing, so its flags stored before are
+    // stale as a new version's would be.
+    let stamp = |rule: &&dyn Rule| {
+        let key = rule.spec().key;
+        let on = tuning.is_on(key);
+        RuleStamp {
+            key: if on {
+                key.to_owned()
+            } else {
+                format!("{key} off")
+            },
+            version: u32::from(rule.spec().version),
+            limits: if on {
+                rule_limits(*rule, tuning)
+            } else {
+                Vec::new()
+            },
+        }
     };
     let mut stamps: Vec<RuleStamp> = rules.iter().map(stamp).collect();
     stamps.extend(shared_stamps(tuning));
@@ -167,7 +182,13 @@ pub fn run_rules(rules: &[&dyn Rule], facts: &MatchFacts, tuning: &Tuning) -> Ru
         let limits = rule_limits(*rule, tuning);
         // Caught apart: a rule that breaks while it measures keeps the
         // flags it found, and the other way round.
-        let found = caught(|| rule.run(&input, &limits));
+        // A rule turned off still measures: its numbers are stats, not
+        // flags.
+        let found = if tuning.is_on(rule.spec().key) {
+            caught(|| rule.run(&input, &limits))
+        } else {
+            Some(Vec::new())
+        };
         let found = found.and_then(|found| declared(rule.spec(), found));
         let measured = caught(|| rule.measure(&input, &limits));
         if found.is_none() || measured.is_none() {
@@ -275,17 +296,40 @@ pub fn shows(filter: &FindingFilter, finding: &Finding) -> bool {
             .is_none_or(|topic| Some(topic) == flag_topic(finding.flag))
 }
 
-pub fn queue_order(findings: &[Finding], filter: &FindingFilter) -> Vec<usize> {
+/// The findings a filter shows, in the order the user's review asks for.
+pub fn queue_order(
+    findings: &[Finding],
+    filter: &FindingFilter,
+    review: &ReviewSettings,
+) -> Vec<usize> {
     let mut order: Vec<usize> = (0..findings.len())
         .filter(|at| shows(filter, &findings[*at]))
         .collect();
+    let rule_place = |finding: &Finding| {
+        RULES
+            .iter()
+            .position(|rule| rule.spec().flag(finding.flag).is_some())
+    };
+    let cost = |finding: &Finding| {
+        let weight = rule_of(finding.flag, RULES).map_or(1.0, |rule| review.weight(rule).factor());
+        finding.severity * weight
+    };
+    let costlier = |one: &Finding, other: &Finding| {
+        cost(other)
+            .partial_cmp(&cost(one))
+            .unwrap_or(Ordering::Equal)
+    };
     order.sort_by(|one, other| {
         let (one, other) = (&findings[*one], &findings[*other]);
-        other
-            .severity
-            .partial_cmp(&one.severity)
-            .unwrap_or(Ordering::Equal)
-            .then(one.tick.cmp(&other.tick))
+        let in_match = one.tick.cmp(&other.tick);
+        match review.order {
+            ReviewOrder::CostliestFirst => costlier(one, other).then(in_match),
+            ReviewOrder::MatchOrder => in_match,
+            ReviewOrder::ByRule => rule_place(one)
+                .cmp(&rule_place(other))
+                .then(costlier(one, other))
+                .then(in_match),
+        }
     });
     order
 }

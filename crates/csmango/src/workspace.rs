@@ -93,7 +93,7 @@ const SETTINGS_PARTS: [PartName; 10] = [
         id: "part-rules",
         icon: Ic::Inbox,
         label: "Flag rules",
-        words: "thresholds rules sliders limits trade crosshair moving flags reset default",
+        words: "thresholds rules sliders limits trade crosshair moving flags reset default preset relaxed standard strict custom on off low normal high weight review order session costliest not on me metres meters distance units",
     },
     PartName {
         part: SettingsPart::Appearance,

@@ -1,10 +1,8 @@
 use csmango_engine::{
-    Finding, FindingFilter, Flag, FlagTopic, ListStep, Message, OpenMatch, PlayerSlot, Settings,
-    Words, clock_text, finding_place, flag_title, mistake_flags, place_after, place_title,
-    queue_order,
+    Finding, FindingFilter, Flag, FlagTopic, ListStep, Message, OpenMatch, PlayerSlot,
+    ReviewSettings, Settings, Words, clock_text, finding_place, flag_title, mistake_flags,
+    place_after, place_title, queue_order,
 };
-
-use crate::constants::SHORT_LIST;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ReviewQueue {
@@ -13,6 +11,7 @@ pub struct ReviewQueue {
     selected: Option<usize>,
     set_aside: Vec<usize>,
     shows_set_aside: bool,
+    review: ReviewSettings,
 }
 
 impl ReviewQueue {
@@ -21,17 +20,31 @@ impl ReviewQueue {
             player: me_in(open, settings),
             ..FindingFilter::default()
         };
+        let review = settings.review.clone();
         Self {
             filter,
-            order: queue_order(&open.findings, &filter),
+            order: queue_order(&open.findings, &filter, &review),
             selected: None,
             set_aside: Vec::new(),
-            shows_set_aside: false,
+            shows_set_aside: review.show_set_aside,
+            review,
         }
     }
 
+    /// Lays the queue out again after the review settings changed.
+    pub fn set_review(&mut self, review: &ReviewSettings, open: &OpenMatch) {
+        if *review == self.review {
+            return;
+        }
+        if review.show_set_aside != self.review.show_set_aside {
+            self.shows_set_aside = review.show_set_aside;
+        }
+        self.review = review.clone();
+        self.set_filter(self.filter, open);
+    }
+
     fn order_of(&self, filter: &FindingFilter, open: &OpenMatch) -> Vec<usize> {
-        let mut order = queue_order(&open.findings, filter);
+        let mut order = queue_order(&open.findings, filter, &self.review);
         if !self.shows_set_aside {
             order.retain(|finding| !self.set_aside.contains(finding));
         }
@@ -94,7 +107,7 @@ impl ReviewQueue {
     }
 
     pub fn set_aside_count(&self, open: &OpenMatch) -> usize {
-        let shown = queue_order(&open.findings, &self.filter);
+        let shown = queue_order(&open.findings, &self.filter, &self.review);
         shown
             .iter()
             .filter(|finding| self.set_aside.contains(finding))
@@ -144,15 +157,18 @@ impl ReviewQueue {
         self.order.iter().position(|shown| *shown == selected)
     }
 
-    /// The flags a list shows: the gravest few until the user asks for
+    /// The flags a list shows: a session's few until the user asks for
     /// the whole queue, and the whole queue too once the selected flag
     /// lies past the few, so that stepping never leaves the list.
     pub fn listed(&self, whole: bool) -> &[usize] {
-        let selected_lies_past = self.place().is_some_and(|place| place >= SHORT_LIST);
+        let Some(few) = self.review.session.flags() else {
+            return &self.order;
+        };
+        let selected_lies_past = self.place().is_some_and(|place| place >= few);
         if whole || selected_lies_past {
             return &self.order;
         }
-        &self.order[..SHORT_LIST.min(self.order.len())]
+        &self.order[..few.min(self.order.len())]
     }
 
     pub fn step(&mut self, step: ListStep) -> Option<usize> {

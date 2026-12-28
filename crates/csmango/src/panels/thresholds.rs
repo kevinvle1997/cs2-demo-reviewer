@@ -2,23 +2,26 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use csmango_engine::{
-    Language, RULES, SettingsChange, ThresholdOf, Tuning, UNTUNED, Words, threshold_rows, words_in,
+    Distances, Language, PRESETS, Preset, RULES, ReviewChange, RuleWeight, SettingsChange,
+    ThresholdOf, Tuning, UNTUNED, Words, threshold_rows, words_in,
 };
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    RuleThresholds, ThresholdLine, box_text, rule_thresholds, threshold_step, typed_limit,
-    unit_word,
+    RuleThresholds, ThresholdLine, ThresholdsAsked, box_step, box_text, raises_flags,
+    rule_thresholds, threshold_step, typed_limit, unit_word,
 };
 use gpui_kit::component::input::{InputEvent, InputState, MaskPattern, NumberInput};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement, ParentElement as _,
-    Render, Styled as _, Subscription, Window, div, px,
+    Render, Stateful, Styled as _, Subscription, Window, div, px,
 };
 
+use crate::panels::review_options::review_options;
 use crate::panels::{FindingsChanged, ReplayPanel};
-use crate::setting_inputs::reset_button;
+use crate::setting_inputs::{Choice, choice, reset_button, segmented};
 use crate::store_thread::StoreHandle;
 use crate::style;
 use crate::user_state::UserState;
@@ -40,6 +43,8 @@ pub(crate) struct ThresholdsPanel {
     /// One box per slider, made at the first draw, which has the window a
     /// text box needs.
     boxes: Vec<Entity<InputState>>,
+    /// What the boxes were made to show distances in: their step follows.
+    boxes_in: Distances,
     words: Words,
     _moved: Vec<Subscription>,
     _typed: Vec<Subscription>,
@@ -80,6 +85,7 @@ impl ThresholdsPanel {
             sliders,
             sliders_are_stale: true,
             boxes: Vec::new(),
+            boxes_in: Distances::GameUnits,
             words: words_in(Language::English),
             _moved: moved,
             _typed: Vec::new(),
@@ -109,10 +115,18 @@ impl ThresholdsPanel {
             .update(cx, |user, cx| user.change_settings(change, store, cx));
     }
 
+    fn distances(&self, cx: &App) -> Distances {
+        self.user.read(cx).settings().review.distances
+    }
+
     fn make_boxes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.boxes.is_empty() {
+        let distances = self.distances(cx);
+        if !self.boxes.is_empty() && self.boxes_in == distances {
             return;
         }
+        self.boxes.clear();
+        self._typed.clear();
+        self.boxes_in = distances;
         let thresholds: Vec<ThresholdOf> =
             self.sliders.iter().map(|slider| slider.threshold).collect();
         for threshold in thresholds {
@@ -121,7 +135,7 @@ impl ThresholdsPanel {
                 // for a point, as the number mask would not.
                 InputState::new(window, cx)
                     .mask_pattern(MaskPattern::None)
-                    .step(f64::from(threshold_step(threshold.spec.unit)))
+                    .step(f64::from(box_step(threshold.spec.unit, distances)))
             });
             let typed = cx.subscribe_in(
                 &state,
@@ -129,7 +143,7 @@ impl ThresholdsPanel {
                 move |panel, state, event: &InputEvent, _, cx| {
                     if let InputEvent::Change = event {
                         let text = state.read(cx).value();
-                        if let Some(value) = typed_limit(&text, threshold.spec) {
+                        if let Some(value) = typed_limit(&text, threshold.spec, distances) {
                             panel.sliders_are_stale = true;
                             panel.moved(threshold, value, cx);
                         }
@@ -148,6 +162,7 @@ impl ThresholdsPanel {
             let kept = box_text(
                 self.tuning(cx).value(slider.threshold.rule, spec),
                 spec.unit,
+                self.boxes_in,
             );
             let typing = state.focus_handle(cx).is_focused(window);
             if !typing && state.read(cx).value() != kept.as_str() {
@@ -172,22 +187,27 @@ impl ThresholdsPanel {
     }
 
     fn rule_block(&self, rule: &RuleThresholds, cx: &Context<Self>) -> Div {
-        let count = rule.flags_in_match.map(|flags| {
+        let count = rule.flags_in_match.filter(|_| rule.on).map(|flags| {
             style::row()
                 .gap_1()
                 .items_center()
                 .child(style::count(flags, cx).text_sm())
                 .child(style::note("this match", cx).text_size(style::CAPTION))
         });
+        let flags = raises_flags(rule.rule);
         let head = style::row()
             .w_full()
             .items_center()
             .gap_3()
             .child(style::fact_name(rule.title.clone(), cx).flex_1())
-            .children(count);
+            .children(count)
+            .children((flags && rule.on).then(|| self.weight_pick(rule.rule, cx)))
+            .children(flags.then(|| self.rule_switch(rule, cx)));
+        // A rule turned off folds its limits away: they change nothing.
         let lines = rule
             .thresholds
             .iter()
+            .filter(|_| rule.on)
             .map(|line| self.threshold_row(rule.rule, line, cx));
         style::column()
             .w_full()
@@ -200,6 +220,57 @@ impl ThresholdsPanel {
             .children(lines)
     }
 
+    fn rule_switch(&self, rule: &RuleThresholds, cx: &Context<Self>) -> Switch {
+        let (key, on) = (rule.rule, rule.on);
+        let panel = cx.entity();
+        Switch::new(("rule-on", rule_place(key)))
+            .checked(on)
+            .on_click(move |on, _, cx| {
+                let on = *on;
+                panel.update(cx, |panel, cx| {
+                    panel.change(SettingsChange::RuleOn { rule: key, on }, cx);
+                });
+            })
+    }
+
+    /// How much the rule's flags count in the costliest-first order.
+    fn weight_pick(&self, rule: &'static str, cx: &Context<Self>) -> Stateful<Div> {
+        let picked = self.user.read(cx).settings().review.weight(rule);
+        let choices = vec![
+            choice(RuleWeight::Low, "Low"),
+            choice(RuleWeight::Normal, "Normal"),
+            choice(RuleWeight::High, "High"),
+        ];
+        let panel = cx.entity();
+        let pick = move |weight, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                let change = ReviewChange::Weight { rule, weight };
+                panel.change(SettingsChange::Review(change), cx);
+            });
+        };
+        segmented(("rule-weight", rule_place(rule)), choices, picked, pick, cx)
+    }
+
+    fn preset_pick(&self, cx: &Context<Self>) -> Stateful<Div> {
+        let picked = self.tuning(cx).preset(RULES);
+        let choices: Vec<Choice<Option<Preset>>> = PRESETS
+            .into_iter()
+            .map(|preset| choice(Some(preset), preset_name(preset)))
+            .chain([choice(None, "Custom")])
+            .collect();
+        let panel = cx.entity();
+        let pick = move |preset: Option<Preset>, cx: &mut App| {
+            let Some(preset) = preset else {
+                return;
+            };
+            panel.update(cx, |panel, cx| {
+                panel.sliders_are_stale = true;
+                panel.change(SettingsChange::Preset(preset), cx);
+            });
+        };
+        segmented("rule-preset", choices, picked, pick, cx)
+    }
+
     fn threshold_row(&self, rule: &'static str, line: &ThresholdLine, cx: &Context<Self>) -> Div {
         let place = self.sliders.iter().position(|slider| {
             slider.threshold.rule == rule && slider.threshold.spec.key == line.spec.key
@@ -210,7 +281,7 @@ impl ThresholdsPanel {
         let value = typed.map(|state| {
             NumberInput::new(state)
                 .small()
-                .suffix(style::note(unit_word(spec.unit), cx))
+                .suffix(style::note(unit_word(spec.unit, self.boxes_in), cx))
                 .accessibility_label(line.meaning.clone())
                 .w(px(VALUE_WIDTH))
                 .flex_none()
@@ -286,7 +357,12 @@ impl Render for ThresholdsPanel {
             let findings = replay
                 .as_ref()
                 .map(|replay| replay.open().findings.as_slice());
-            rule_thresholds(self.tuning(cx), findings, &self.words)
+            rule_thresholds(&ThresholdsAsked {
+                tuning: self.tuning(cx),
+                findings,
+                words: &self.words,
+                distances: self.distances(cx),
+            })
         };
         let blocks: Vec<Div> = rules.iter().map(|rule| self.rule_block(rule, cx)).collect();
         let head = style::row()
@@ -298,13 +374,36 @@ impl Render for ThresholdsPanel {
                 "Updates this match now, others when you leave.",
                 cx,
             ))
-            .child(self.reset_button(cx));
+            .child(
+                style::row()
+                    .gap_2()
+                    .items_center()
+                    .child(self.preset_pick(cx))
+                    .child(self.reset_button(cx)),
+            );
         style::column()
             .w_full()
             .gap_3()
             .child(head)
             .child(style::settings_group(cx).children(blocks))
+            .child(review_options(&self.user, &self.store, cx))
     }
+}
+
+pub(crate) fn preset_name(preset: Preset) -> &'static str {
+    match preset {
+        Preset::Relaxed => "Relaxed",
+        Preset::Standard => "Standard",
+        Preset::Strict => "Strict",
+    }
+}
+
+/// Where the rule stands in the list, which tells its controls apart.
+fn rule_place(rule: &str) -> usize {
+    RULES
+        .iter()
+        .position(|known| known.spec().key == rule)
+        .unwrap_or_default()
 }
 
 /// One slider for every limit of every rule, at its default until the

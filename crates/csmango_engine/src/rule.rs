@@ -14,6 +14,30 @@ pub enum Unit {
     Share,
 }
 
+impl Unit {
+    /// The smallest move of a limit worth making in this unit.
+    pub fn step(self) -> f32 {
+        match self {
+            Self::Seconds => 0.1,
+            Self::Units => 10.0,
+            Self::Count | Self::Health => 1.0,
+            Self::Degrees => 0.5,
+            Self::Share => 0.01,
+        }
+    }
+}
+
+/// Which way a limit moves to flag less, so a preset can loosen or tighten
+/// every rule at once.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FewerFlags {
+    Higher,
+    Lower,
+    /// The limit sorts what is flagged, or measures, and flags no less
+    /// either way.
+    Neither,
+}
+
 /// A number a rule compares against, declared so that it can be shown,
 /// explained and later tuned without touching the rule.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -23,6 +47,7 @@ pub struct ThresholdSpec {
     pub min: f32,
     pub max: f32,
     pub unit: Unit,
+    pub fewer_flags: FewerFlags,
 }
 
 /// What a flag says of a play, which decides where it goes. A mistake is

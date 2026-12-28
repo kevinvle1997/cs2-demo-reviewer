@@ -7,8 +7,10 @@ use crate::kept::save_kept;
 use crate::look::{FontChoice, Look, ThemeChoice};
 use crate::premier::{PremierChange, PremierSettings};
 use crate::problem::Problem;
+use crate::review_settings::{ReviewChange, ReviewSettings};
+use crate::rules::RULES;
 use crate::steam_account::MeGuess;
-use crate::tuning::{ThresholdOf, Tuning};
+use crate::tuning::{Preset, ThresholdOf, Tuning};
 use crate::types::SteamId;
 use crate::watch::{WatchChange, WatchSettings, watch_changed};
 
@@ -25,6 +27,7 @@ pub struct Settings {
     pub look: Look,
     pub premier: PremierSettings,
     pub faceit: FaceitSettings,
+    pub review: ReviewSettings,
 }
 
 /// Settings that do not read are an error, never the defaults: the next
@@ -67,6 +70,13 @@ pub enum SettingsChange {
         value: f32,
     },
     ResetThresholds,
+    RuleOn {
+        rule: &'static str,
+        on: bool,
+    },
+    /// Moves every limit to a preset, leaving which rules are on.
+    Preset(Preset),
+    Review(ReviewChange),
     Clips(ClipChange),
     Watch(WatchChange),
     Theme(ThemeChoice),
@@ -86,18 +96,23 @@ pub enum SettingsGroup {
     Look(Look),
     Watch(WatchSettings),
     Premier(PremierSettings),
+    Review(ReviewSettings),
 }
 
 impl SettingsChange {
     /// Whether the rules' findings change with it.
     pub fn retunes(&self) -> bool {
         match self {
-            Self::Threshold { .. } | Self::ResetThresholds => true,
+            Self::Threshold { .. }
+            | Self::ResetThresholds
+            | Self::RuleOn { .. }
+            | Self::Preset(_) => true,
             Self::Restore(group) => matches!(**group, SettingsGroup::Thresholds(_)),
             Self::Me(_)
             | Self::MeFound(_)
             | Self::NotMe
             | Self::Clips(_)
+            | Self::Review(_)
             | Self::Watch(_)
             | Self::Theme(_)
             | Self::Fonts(_)
@@ -127,6 +142,9 @@ impl Settings {
                 self.thresholds.set(threshold, value);
             }
             SettingsChange::ResetThresholds => self.thresholds.forget(),
+            SettingsChange::RuleOn { rule, on } => self.thresholds.turn(rule, on),
+            SettingsChange::Preset(preset) => self.thresholds.apply(preset, RULES),
+            SettingsChange::Review(change) => self.review.change(change),
             SettingsChange::Clips(change) => self.clips.change(change),
             SettingsChange::Theme(theme) => self.look.theme = theme,
             SettingsChange::Fonts(fonts) => self.look.fonts = fonts,
@@ -152,9 +170,10 @@ impl Settings {
             | SettingsChange::NotMe
             | SettingsChange::Restore(_) => None,
             SettingsChange::Clips(_) => Some(SettingsGroup::Clips(self.clips.clone())),
-            SettingsChange::ResetThresholds => {
-                Some(SettingsGroup::Thresholds(self.thresholds.clone()))
-            }
+            SettingsChange::ResetThresholds
+            | SettingsChange::RuleOn { .. }
+            | SettingsChange::Preset(_) => Some(SettingsGroup::Thresholds(self.thresholds.clone())),
+            SettingsChange::Review(_) => Some(SettingsGroup::Review(self.review.clone())),
             SettingsChange::Theme(_) | SettingsChange::Fonts(_) => {
                 Some(SettingsGroup::Look(self.look))
             }
@@ -172,6 +191,7 @@ impl Settings {
             SettingsGroup::Look(look) => self.look = look,
             SettingsGroup::Watch(watch) => self.watch = watch,
             SettingsGroup::Premier(premier) => self.premier = premier,
+            SettingsGroup::Review(review) => self.review = review,
         }
     }
 

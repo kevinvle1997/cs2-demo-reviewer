@@ -2,7 +2,6 @@
 //! match, the evidence behind each flag, whose flags it opens on, what
 //! the rules measured, and the user's word on whether a flag was right.
 
-mod constants;
 mod detail;
 mod judge;
 mod measures;
@@ -18,6 +17,6 @@ pub use queue::{
     Pattern, QueueLine, ReviewQueue, flag_after, flagged_rounds, player_after, queue_line,
 };
 pub use thresholds::{
-    RuleThresholds, ThresholdLine, box_text, rule_thresholds, threshold_step, typed_limit,
-    unit_word, value_text,
+    RuleThresholds, ThresholdLine, ThresholdsAsked, box_step, box_text, raises_flags,
+    rule_thresholds, rule_title, threshold_step, typed_limit, unit_word, value_text,
 };

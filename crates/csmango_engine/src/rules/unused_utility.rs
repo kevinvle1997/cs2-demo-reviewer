@@ -5,7 +5,9 @@ use crate::finding::{EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, 
 use crate::gear::real_purchases;
 use crate::model::Death;
 use crate::round_view::of_round;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::table::TableSpec;
 
 pub(crate) struct UnusedUtility;
@@ -21,6 +23,7 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
         min: 1.0,
         max: 4.0,
         unit: Unit::Count,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 
