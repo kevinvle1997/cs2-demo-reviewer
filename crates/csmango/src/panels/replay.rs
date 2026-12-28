@@ -32,6 +32,7 @@ use crate::panels::replay_side::{
 };
 use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::{decode_png_then, placeholder_radar};
+use crate::space;
 use crate::store_thread::{OpenedMatch, RetunedFindings, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -681,7 +682,7 @@ impl ReplayPanel {
         style::row()
             .w_full()
             .items_center()
-            .gap_1()
+            .gap(space::S4)
             .child(Self::icon_command(
                 "previous-round",
                 Ic::SkipBack,
@@ -766,8 +767,8 @@ impl ReplayPanel {
         style::column()
             .w_full()
             .flex_none()
-            .pt_3()
-            .gap_2()
+            .pt(space::S12)
+            .gap(space::S8)
             .child(self.round_strip(replay, cx))
             .child(scrub)
             .child(self.transport(replay, cx))

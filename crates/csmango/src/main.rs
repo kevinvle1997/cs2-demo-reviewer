@@ -14,6 +14,7 @@ mod panics;
 mod perf_reports;
 mod perf_watch;
 mod radar_image;
+mod space;
 mod store_thread;
 mod style;
 mod user_state;

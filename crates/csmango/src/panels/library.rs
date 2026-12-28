@@ -20,13 +20,13 @@ use gpui_kit::{
 use super::FaceitPanel;
 use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::radar_image::decode_small_then;
+use crate::space;
 use crate::store_thread::{CatchUpShown, FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
 
 const SENTENCES_SHOWN: usize = 3;
-const PAGE_WIDTH: f32 = 1040.0;
 /// The table's columns after the map, which takes what is left. Room for
 /// "13 : 16" and for the longest numbers, so the columns line up.
 const RESULT_COLUMN_WIDTH: f32 = 100.0;
@@ -189,7 +189,7 @@ impl LibraryPanel {
         let text = format!("Updating {left} {matches} ({doing}).");
         Some(
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(style::spinner())
                 .child(style::note(text, cx)),
@@ -271,10 +271,10 @@ impl LibraryPanel {
                 .flex()
                 .flex_row()
                 .items_center()
-                .gap_3()
-                .pl_4()
-                .pr_2()
-                .py_2()
+                .gap(space::S12)
+                .pl(space::S16)
+                .pr(space::S8)
+                .py(space::S8)
                 .shadow_lg()
                 .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
                 .child(div().text_sm().child(text))
@@ -301,20 +301,20 @@ impl LibraryPanel {
         let about = style::column()
             .flex_1()
             .min_w_0()
-            .gap_1()
+            .gap(space::S4)
             .child(style::group_label(label, cx))
             .child(
                 style::row()
-                    .gap_3()
+                    .gap(space::S12)
                     .items_center()
                     .child(style::subtitle(map_title(&row.map), cx))
                     .child(result),
             )
             .child(style::note(format!("{} · {left}", played_on(row)), cx));
-        let card = style::surface(cx).w_full().p_4().flex().flex_row();
+        let card = style::surface(cx).w_full().p(space::S16).flex().flex_row();
         Some(
             card.items_center()
-                .gap_5()
+                .gap(space::S20)
                 .child(thumb)
                 .child(about)
                 .child(start),
@@ -340,7 +340,7 @@ impl LibraryPanel {
             });
         Some(
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(style::note(text, cx))
                 .child(not_me),
@@ -381,8 +381,8 @@ impl LibraryPanel {
                 .on_click(cx.listener(move |panel, _, _, cx| panel.dismiss_sentence(place, cx)));
             style::row()
                 .items_center()
-                .gap_2()
-                .child(style::said_note(said.clone(), cx).mx_0().flex_1())
+                .gap(space::S8)
+                .child(style::said_note(said.clone(), cx).flex_1())
                 .child(close)
         };
         self.said.iter().enumerate().map(line).collect()
@@ -391,12 +391,12 @@ impl LibraryPanel {
     fn drop_card(cx: &Context<Self>) -> Div {
         style::surface(cx)
             .w_full()
-            .py_12()
+            .py(space::S48)
             .border_dashed()
             .flex()
             .flex_col()
             .items_center()
-            .gap_2()
+            .gap(space::S8)
             .child(style::large_icon(Ic::Upload, style::quiet_color(cx)))
             .child(style::fact_name("Drop a demo here", cx))
             .child(style::note("Anywhere on this window.", cx))
@@ -464,9 +464,9 @@ impl LibraryPanel {
         let head = |column: SortColumn, width: f32| cell(width).child(self.sort_head(column, cx));
         style::row()
             .w_full()
-            .px_4()
-            .py_2()
-            .gap_3()
+            .px(space::S16)
+            .py(space::S8)
+            .gap(space::S12)
             .items_center()
             .border_b_1()
             .border_color(style::line_color(cx))
@@ -506,7 +506,7 @@ impl LibraryPanel {
     fn list(&self, cx: &Context<Self>) -> Stateful<Div> {
         let body = if self.shown.is_empty() {
             div()
-                .p_6()
+                .p(space::S24)
                 .child(style::note("No matches. Clear the filters.", cx))
                 .into_any_element()
         } else {
@@ -529,7 +529,7 @@ impl LibraryPanel {
         style::row()
             .w_full()
             .items_center()
-            .gap_3()
+            .gap(space::S12)
             .child(style::title("Matches", cx))
             .children((count > 0).then(|| style::count(count, cx).text_sm()))
             .child(div().flex_1())
@@ -558,7 +558,7 @@ impl LibraryPanel {
         Some(
             style::row()
                 .w_full()
-                .gap_3()
+                .gap(space::S12)
                 .child(ends_tile(&record, cx))
                 .child(tile(
                     kills_deaths(record.kills, record.deaths, cx).text_2xl(),
@@ -597,7 +597,7 @@ impl LibraryPanel {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowActivity)));
         Some(
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(lead)
                 .child(style::note(text, cx))
@@ -637,12 +637,12 @@ fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
 fn caught_up_card(cx: &App) -> Div {
     style::surface(cx)
         .w_full()
-        .px_5()
-        .py_4()
+        .px(space::INSET)
+        .py(space::S16)
         .flex()
         .flex_row()
         .items_center()
-        .gap_3()
+        .gap(space::S12)
         .child(style::icon(Ic::Check, style::good_color(cx)))
         .child(style::note("All caught up.", cx))
 }
@@ -717,10 +717,7 @@ impl Render for LibraryPanel {
         let filters = self.filters(window, cx);
         let said = self.said_lines(cx);
         let page = style::column()
-            .w_full()
             .h_full()
-            .max_w(px(PAGE_WIDTH))
-            .gap_5()
             .child(self.head(cx))
             .children(self.who_line(cx))
             .children(self.up_next_card(cx))
@@ -731,12 +728,7 @@ impl Render for LibraryPanel {
             .child(self.faceit.clone())
             .children(filters)
             .child(self.body(cx));
-        style::column()
-            .size_full()
-            .items_center()
-            .px_10()
-            .py_8()
-            .child(page)
+        style::page_frame(page, space::PAGE_WIDTH)
     }
 }
 
@@ -744,18 +736,18 @@ fn tile(value: Div, label: String, cx: &App) -> Div {
     style::surface(cx)
         .flex_1()
         .min_w_0()
-        .px_4()
-        .py_3()
+        .px(space::S16)
+        .py(space::S12)
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(space::S4)
         .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
         .child(style::note(label, cx).text_size(style::CAPTION))
 }
 
 fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     let mut value = style::row()
-        .gap_1()
+        .gap(space::S4)
         .items_center()
         .child(style::digits(record.won.to_string(), cx).text_2xl())
         .child(
@@ -766,10 +758,14 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
         .child(style::digits(record.lost.to_string(), cx).text_2xl());
     if record.tied > 0 {
         let tied = format!("{} tied", record.tied);
-        value = value.child(style::note(tied, cx).text_size(style::CAPTION).ml_1());
+        value = value.child(
+            style::note(tied, cx)
+                .text_size(style::CAPTION)
+                .ml(space::S4),
+        );
     }
     let ends = record.ends.iter().take(ENDS_SHOWN).rev();
-    let chips = style::row().gap_1().children(ends.map(|end| {
+    let chips = style::row().gap(space::S4).children(ends.map(|end| {
         div()
             .size(px(8.0))
             .flex_none()
@@ -778,7 +774,7 @@ fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     }));
     let head = style::row()
         .items_center()
-        .gap_3()
+        .gap(space::S12)
         .child(value)
         .child(div().flex_1())
         .child(chips);
@@ -820,7 +816,7 @@ fn adr_text(adr: f32) -> String {
 
 fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
     style::row()
-        .gap_1()
+        .gap(space::S4)
         .text_sm()
         .child(style::digits(kills.to_string(), cx))
         .child(style::digits("–".to_owned(), cx).text_color(style::quiet_color(cx)))
@@ -866,7 +862,7 @@ pub(crate) fn match_score(row: &MatchRow, cx: &App) -> Div {
 pub(crate) fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
     let (ours, theirs) = row.score_shown(Some(line.steam_id));
     style::row()
-        .gap_2()
+        .gap(space::S8)
         .items_center()
         .child(end_chip(row.end_for(line.team), cx))
         .child(style::score(ours, theirs, cx).text_sm())
@@ -900,7 +896,7 @@ pub(crate) fn reviewed(judged: u16, flags: u16, cx: &App) -> Div {
     } else {
         format!("{judged}/{flags}")
     };
-    style::row().gap_2().items_center().child(bar).child(
+    style::row().gap(space::S8).items_center().child(bar).child(
         style::digits(text, cx)
             .text_size(style::CAPTION)
             .text_color(style::quiet_color(cx)),
@@ -933,9 +929,9 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
         .w_full()
-        .px_4()
-        .py_2p5()
-        .gap_3()
+        .px(space::S16)
+        .py(space::S10)
+        .gap(space::S12)
         .items_center()
         .text_color(style::text_color(cx))
 }

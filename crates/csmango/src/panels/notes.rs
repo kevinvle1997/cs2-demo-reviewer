@@ -15,6 +15,7 @@ use gpui_kit::{
 
 use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::panels::{MatchOpened, ReplayPanel};
+use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{NotesChanged, UserState};
@@ -222,12 +223,10 @@ impl NotesPanel {
             // The Bookmark button above says how to add one.
             return style::column();
         }
-        lines
-            .into_iter()
-            .enumerate()
-            .fold(style::column().w_full().gap_1(), |list, (index, line)| {
-                list.child(self.moment_row(index, line, cx))
-            })
+        lines.into_iter().enumerate().fold(
+            style::column().mx(-space::ROW_BLEED).gap(space::S4),
+            |list, (index, line)| list.child(self.moment_row(index, line, cx)),
+        )
     }
 }
 
@@ -260,12 +259,12 @@ impl Render for NotesPanel {
         style::column()
             .id("notes")
             .size_full()
-            .gap_3()
+            .gap(space::S12)
             .overflow_y_scroll()
             .child(Input::new(&input))
             .child(
                 style::row()
-                    .gap_2()
+                    .gap(space::S8)
                     .child(bookmark)
                     .child(save)
                     .children(cancel),

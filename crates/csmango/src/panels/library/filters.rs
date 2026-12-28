@@ -11,6 +11,7 @@ use gpui_kit::{
 };
 
 use super::LibraryPanel;
+use crate::space;
 use crate::style::{self, Ic};
 
 const SEARCH_WIDTH: f32 = 240.0;
@@ -93,7 +94,7 @@ impl LibraryPanel {
         });
         let head = style::row()
             .id(sort.id)
-            .gap_1()
+            .gap(space::S4)
             .items_center()
             .child(style::group_label(sort.name, cx))
             .children(arrow);
@@ -151,7 +152,7 @@ impl LibraryPanel {
         Some(
             style::row()
                 .w_full()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(div().w(px(SEARCH_WIDTH)).child(Input::new(&search).small()))
                 .child(self.map_menu(cx))

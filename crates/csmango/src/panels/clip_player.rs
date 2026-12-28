@@ -21,6 +21,7 @@ use crate::draw_pace::pace_now;
 use crate::keys::{AppCommand, ClipsCommand, key_on, with_key};
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading, Video};
 use crate::perf_watch;
+use crate::space;
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
 use crate::workspace::Screen;
@@ -748,7 +749,7 @@ impl ClipPlayer {
         style::row()
             .w_full()
             .items_center()
-            .gap_2()
+            .gap(space::S8)
             .child(
                 div()
                     .flex_1()
@@ -777,9 +778,12 @@ impl ClipPlayer {
                 .on_click(cx.listener(move |player, _, _, cx| player.show_view(place, cx)))
         });
         style::row()
-            .gap_1()
+            .gap(space::S4)
             .items_center()
-            .children(self.step_note().map(|note| style::note(note, cx).pr_2()))
+            .children(
+                self.step_note()
+                    .map(|note| style::note(note, cx).pr(space::S8)),
+            )
             .children(buttons)
     }
 
@@ -804,15 +808,15 @@ impl ClipPlayer {
             .on_click(cx.listener(|player, _, _, cx| player.step(1, cx)));
         let transport = style::row()
             .items_center()
-            .gap_1()
+            .gap(space::S4)
             .child(restart)
             .child(back)
             .child(play)
             .child(on)
-            .child(style::note(self.clock_words(), cx).pl_2());
+            .child(style::note(self.clock_words(), cx).pl(space::S8));
         let speeds = style::row()
             .items_center()
-            .gap_1()
+            .gap(space::S4)
             .children(SPEEDS.map(|speed| self.speed_button(speed, cx)));
         // In a narrow player the speeds go to a line of their own rather
         // than past its edge.
@@ -821,7 +825,7 @@ impl ClipPlayer {
             .items_center()
             .justify_between()
             .flex_wrap()
-            .gap_1()
+            .gap(space::S4)
             .child(transport)
             .child(speeds)
     }
@@ -867,7 +871,7 @@ impl ClipPlayer {
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap_1()
+            .gap(space::S4)
             .children(label)
             .child(div().flex_1().min_h_0().child(picture))
     }
@@ -931,9 +935,9 @@ impl Render for ClipPlayer {
             .map(|(_, view)| self.view(view, loading_note, cx));
         style::column()
             .size_full()
-            .px_5()
-            .py_4()
-            .gap_3()
+            .px(space::INSET)
+            .py(space::S16)
+            .gap(space::S12)
             .child(self.top(cx))
             .child(
                 style::row()

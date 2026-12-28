@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 
 use crate::keys::{AppCommand, key_label};
+use crate::space;
 use crate::style;
 use crate::workspace::Workspace;
 
@@ -89,7 +90,7 @@ fn line(entry: &PaletteEntry) -> CommandItem {
             let key = keys.map(|keys| Kbd::label(key_label(keys)));
             style::row()
                 .w_full()
-                .gap_3()
+                .gap(space::S12)
                 .items_center()
                 .child(div().flex_1().min_w_0().truncate().child(label.clone()))
                 .children(key)

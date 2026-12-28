@@ -3,6 +3,7 @@ use csmango_feature_replay::Replay;
 use csmango_feature_review::peek_counts;
 use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
 
+use crate::space;
 use crate::style;
 
 /// Wide enough for "100.0" and for the widest column title.
@@ -50,9 +51,9 @@ fn team_band(side: Side, won: u16, cx: &App) -> Div {
         .child(
             style::row()
                 .flex_1()
-                .px_4()
-                .py_2p5()
-                .gap_3()
+                .px(space::S16)
+                .py(space::S10)
+                .gap(space::S12)
                 .items_center()
                 .child(style::group_label(started, cx).text_color(color))
                 .child(
@@ -85,8 +86,8 @@ fn number(text: String, cx: &App) -> Div {
 fn title_row(cx: &App) -> Div {
     let row = style::row()
         .w_full()
-        .px_4()
-        .py_1p5()
+        .px(space::S16)
+        .py(space::S6)
         .border_b_1()
         .border_color(style::line_color(cx))
         .child(div().flex_1().child(style::group_label("Player", cx)));
@@ -112,7 +113,7 @@ fn player_row(
     let name = style::row()
         .flex_1()
         .min_w_0()
-        .gap_2()
+        .gap(space::S8)
         .child(
             div()
                 .min_w_0()
@@ -135,8 +136,8 @@ fn player_row(
     ];
     let row = style::row()
         .w_full()
-        .px_4()
-        .py_2()
+        .px(space::S16)
+        .py(space::S8)
         .border_b_1()
         .border_color(style::line_color(cx))
         .child(name);

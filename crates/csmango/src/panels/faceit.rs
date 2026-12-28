@@ -18,6 +18,7 @@ use gpui_kit::{
 
 use super::library::end_chip;
 use crate::log_file::now;
+use crate::space;
 use crate::store_thread::{FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -79,7 +80,7 @@ impl FaceitPanel {
         let new = self.shown.new.len();
         let check = if self.shown.looking {
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(style::spinner())
                 .child(style::note("Checking…", cx))
@@ -101,7 +102,7 @@ impl FaceitPanel {
             .map(|at| style::note(checked_words(at), cx).text_size(style::CAPTION));
         style::row()
             .w_full()
-            .gap_3()
+            .gap(space::S12)
             .items_center()
             .child(style::subtitle("New on FACEIT", cx))
             .children((new > 0).then(|| style::count(new, cx)))
@@ -139,13 +140,13 @@ impl FaceitPanel {
         let waiting = opened.then(|| style::pill("Waiting for the file", style::this_color(cx)));
         style::group_row(cx)
             .min_h(gpui_kit::px(48.))
-            .gap_3()
+            .gap(space::S12)
             .children(chip)
             .child(
                 style::column()
                     .flex_1()
                     .min_w_0()
-                    .gap_0p5()
+                    .gap(space::S2)
                     .child(style::fact_name(opponents, cx).truncate())
                     .child(style::note(about, cx).text_size(style::CAPTION)),
             )
@@ -172,7 +173,7 @@ impl FaceitPanel {
             ),
         };
         style::group_row(cx)
-            .gap_2()
+            .gap(space::S8)
             .child(style::small_icon(Ic::Check, style::good_color(cx)))
             .child(style::note(words, cx))
     }
@@ -182,7 +183,7 @@ impl FaceitPanel {
         if let Some(said) = &self.shown.said {
             lines.push(
                 style::group_row(cx)
-                    .gap_2()
+                    .gap(space::S8)
                     .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
                     .child(style::note(said.clone(), cx)),
             );

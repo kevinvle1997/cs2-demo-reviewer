@@ -21,6 +21,7 @@ use gpui_kit::{
 use crate::icons::{
     BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_ICON_BOX, icon_path,
 };
+use crate::space;
 
 const SPINNER_TURN: Duration = Duration::from_millis(800);
 /// The spinner's drawing has eight spokes: a step moves each onto the next.
@@ -410,9 +411,21 @@ pub(crate) fn row() -> Div {
     h_flex()
 }
 
+/// The frame of a page that reads top to bottom: its blocks in one column
+/// `width` wide, centred, with the same margins on every screen.
+pub(crate) fn page_frame(blocks: Div, width: Pixels) -> Div {
+    column()
+        .size_full()
+        .items_center()
+        .px(space::PAGE_SIDE)
+        .pt(space::PAGE_TOP)
+        .pb(space::PAGE_BOTTOM)
+        .child(blocks.w_full().max_w(width).gap(space::SECTION_GAP))
+}
+
 pub(crate) fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .pt_2()
+        .pt(space::S8)
         .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(cx.theme().foreground)
@@ -445,9 +458,9 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .id(id)
         .w_full()
         .flex_none()
-        .px_3()
-        .py_1p5()
-        .gap_3()
+        .px(space::ROW_BLEED)
+        .py(space::S6)
+        .gap(space::S12)
         .items_center()
         .rounded(cx.theme().radius)
         .cursor_pointer()
@@ -456,9 +469,8 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
 
 pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .mx_4()
-        .px_3()
-        .py_2()
+        .px(space::S12)
+        .py(space::S8)
         .rounded(cx.theme().radius)
         .bg(cx.theme().sidebar_accent)
         .child(note(said, cx))
@@ -514,7 +526,7 @@ pub(crate) fn setting_row_tip(
 /// A group label with an info mark that holds its explanation.
 pub(crate) fn group_label_tip(text: &'static str, tip: impl Into<SharedString>, cx: &App) -> Div {
     row()
-        .gap_1p5()
+        .gap(space::S6)
         .items_center()
         .child(group_label(text, cx))
         .child(info_mark(text, tip, cx))
@@ -559,8 +571,8 @@ pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .flex_none()
         .h(px(20.))
-        .px_1p5()
-        .gap_1()
+        .px(space::S6)
+        .gap(space::S4)
         .items_center()
         .rounded(px(4.))
         .bg(color.opacity(0.12))
@@ -574,7 +586,7 @@ pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>
     h_flex()
         .w_full()
         .justify_between()
-        .gap_4()
+        .gap(space::S16)
         .child(
             div()
                 .text_color(cx.theme().muted_foreground)
@@ -590,7 +602,7 @@ pub(crate) fn fact(name: impl Into<SharedString>, value: impl Into<SharedString>
 
 pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
-        .gap_2()
+        .gap(space::S8)
         .items_center()
         .child(div().size(px(8.)).rounded_full().bg(color))
         .child(
@@ -667,7 +679,7 @@ pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
     };
     numbers_font(h_flex(), cx)
         .flex_none()
-        .gap_1()
+        .gap(space::S4)
         .child(div().text_color(first).child(won.to_string()))
         .child(div().text_color(cx.theme().muted_foreground).child(":"))
         .child(div().text_color(second).child(lost.to_string()))
@@ -676,7 +688,7 @@ pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
 pub(crate) fn measure(value: &str, cx: &App) -> Div {
     let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
     h_flex()
-        .gap_1()
+        .gap(space::S4)
         .items_center()
         .child(
             digits(number.to_owned(), cx)
@@ -866,7 +878,7 @@ pub(crate) fn count(count: usize, cx: &App) -> Div {
 
 pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
     numbers_font(div(), cx)
-        .px_1p5()
+        .px(space::S6)
         .rounded(px(4.))
         .bg(cx.theme().selection)
         .text_size(CAPTION)
@@ -875,7 +887,10 @@ pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
 }
 
 pub(crate) fn plain_body(cx: &App) -> Div {
-    v_flex().w_full().gap_2().text_color(cx.theme().foreground)
+    v_flex()
+        .w_full()
+        .gap(space::S8)
+        .text_color(cx.theme().foreground)
 }
 
 #[cfg(test)]
