@@ -96,7 +96,8 @@ impl KeyBox {
             Self::WebApiKey => (
                 settings.web_api_key_unreadable(),
                 "That isn't a key. It's 32 letters and digits.",
-                "Free from Steam.",
+                // The Get one button beside it says where it comes from.
+                "",
             ),
             Self::AuthCode => (
                 settings.auth_code_unreadable(),

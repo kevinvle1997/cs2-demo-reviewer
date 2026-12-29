@@ -194,7 +194,7 @@ impl Workspace {
             .gap(space::LINE_GAP)
             .pb(space::S20)
             .child(style::title("Settings", cx))
-            .child(style::note(self.saved_note(cx), cx));
+            .children(self.saved_note(cx).map(|note| style::note(note, cx)));
         style::column()
             .w(PANEL_WIDTH)
             .h_full()
@@ -210,14 +210,13 @@ impl Workspace {
             .children(items)
     }
 
-    fn saved_note(&self, cx: &App) -> &'static str {
+    /// Only a problem is worth a line: settings saving as they change is
+    /// what anyone expects.
+    fn saved_note(&self, cx: &App) -> Option<&'static str> {
         let not_read = self
             .library()
             .is_some_and(|library| library.user.read(cx).settings_not_read());
-        if not_read {
-            return "Not saved: the file can't be read.";
-        }
-        "Saved as you go."
+        not_read.then_some("Not saved: the file can't be read.")
     }
 
     fn overview_tiles(&self, library: &Library, cx: &Context<Self>) -> Div {
@@ -407,15 +406,35 @@ fn who_i_am(settings: &Settings, me: SteamId) -> (String, &'static str) {
     (name, how)
 }
 
-type OverviewFact = (&'static str, &'static str, String, String, SettingsPart);
+/// A tile's id, label, value, the line under the value when it adds
+/// something, and the part it opens.
+type OverviewFact = (
+    &'static str,
+    &'static str,
+    String,
+    Option<String>,
+    SettingsPart,
+);
+
+/// Only an unknown account needs a line: how to set it.
+fn account_fact(settings: &Settings) -> (String, Option<String>) {
+    match settings.my_steam_id {
+        Some(me) => (who_i_am(settings, me).0, None),
+        None => (
+            "Not set".to_owned(),
+            Some("Press This is me in Review".to_owned()),
+        ),
+    }
+}
+
+fn watched_line(folders: usize) -> String {
+    format!("{} watched", style::plural(folders, "folder", "folders"))
+}
 
 fn overview_facts(library: &Library, cx: &App) -> [OverviewFact; 4] {
     let list = library.list.read(cx);
     let settings = library.user.read(cx).settings();
-    let (who, how) = match settings.my_steam_id {
-        Some(me) => who_i_am(settings, me),
-        None => ("Not set".to_owned(), "Press This is me in Review"),
-    };
+    let (who, how) = account_fact(settings);
     let matches = list.matches().len();
     let folders = library.folders.read(cx).watched_count(cx);
     let (clips, clips_said) = clips_state(library.recording.read(cx), cx);
@@ -424,14 +443,14 @@ fn overview_facts(library: &Library, cx: &App) -> [OverviewFact; 4] {
             "tile-account",
             "Steam account",
             who,
-            how.to_owned(),
+            how,
             SettingsPart::Account,
         ),
         (
             "tile-library",
             "Library",
             style::plural(matches, "match", "matches"),
-            format!("{} watched", style::plural(folders, "folder", "folders")),
+            Some(watched_line(folders)),
             SettingsPart::Library,
         ),
         (
@@ -445,29 +464,19 @@ fn overview_facts(library: &Library, cx: &App) -> [OverviewFact; 4] {
             "tile-updates",
             "CsMango",
             this_build(),
-            "Get the newest build below".to_owned(),
+            None,
             SettingsPart::Updates,
         ),
     ]
 }
 
-fn clips_state(recording: &crate::panels::RecordingPanel, cx: &App) -> (String, String) {
+/// The value says what is missing; only a ready recorder needs the line
+/// under it, to say when it records.
+fn clips_state(recording: &crate::panels::RecordingPanel, cx: &App) -> (String, Option<String>) {
     match recording.tools() {
-        RecordingTools::NeedsWindows => {
-            return (
-                "Needs Windows".to_owned(),
-                "Clips record on Windows".to_owned(),
-            );
-        }
-        RecordingTools::NotDownloaded => {
-            return ("Not set up".to_owned(), "Set up recording below".to_owned());
-        }
-        RecordingTools::GameNotFound => {
-            return (
-                "CS2 not found".to_owned(),
-                "Install CS2 to record".to_owned(),
-            );
-        }
+        RecordingTools::NeedsWindows => return ("Needs Windows".to_owned(), None),
+        RecordingTools::NotDownloaded => return ("Not set up".to_owned(), None),
+        RecordingTools::GameNotFound => return ("CS2 not found".to_owned(), None),
         RecordingTools::Ready => {}
     }
     let when = match recording.waiting() {
@@ -475,7 +484,7 @@ fn clips_state(recording: &crate::panels::RecordingPanel, cx: &App) -> (String, 
         None if recording.records_by_itself(cx) => "Records when CS2 closes".to_owned(),
         None => "Records when you ask".to_owned(),
     };
-    ("Ready".to_owned(), when)
+    ("Ready".to_owned(), Some(when))
 }
 
 fn account_badge(cx: &App) -> Div {
@@ -525,7 +534,7 @@ fn overview_tile(
     id: &'static str,
     label: &'static str,
     value: String,
-    said: String,
+    said: Option<String>,
     cx: &App,
 ) -> Stateful<Div> {
     let under_pointer = style::tint_color(cx);
@@ -542,7 +551,7 @@ fn overview_tile(
         .hover(move |tile| tile.bg(under_pointer))
         .child(style::group_label(label, cx))
         .child(style::subtitle(value, cx).truncate())
-        .child(style::note(said, cx).text_size(style::CAPTION).truncate())
+        .children(said.map(|said| style::note(said, cx).text_size(style::CAPTION).truncate()))
 }
 
 fn facts_card(cx: &App) -> Div {
