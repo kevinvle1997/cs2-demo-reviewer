@@ -4,6 +4,7 @@
 use csmango_feature_review::{PEEK_HEADINGS, PeekLine};
 use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
 
+use crate::space;
 use crate::style;
 
 /// Wide enough for "Shot at" in caption type and for "12/14", narrow
@@ -47,8 +48,8 @@ pub(crate) fn peek_table(lines: &[PeekLine], cx: &App) -> Option<Div> {
     Some(
         style::column()
             .w_full()
-            .gap_1p5()
-            .pt_3()
+            .gap(space::S6)
+            .pt(space::S12)
             .child(head)
             .children(rows),
     )

@@ -5,15 +5,14 @@ use gpui_kit::{
 };
 
 use csmango_driver_os::show_file;
-use csmango_engine::{ListStep, PlaybackCommand};
 use gpui_kit::base::actions::Cancel;
 
 use super::library::MatchName;
 use super::sidebar::SidebarView;
 use super::{Library, Overlay, Screen, Workspace};
 use crate::key_sheet::key_sheet;
-use crate::keys::{AppCommand, key_on};
 use crate::panels::ScenePanel;
+use crate::space;
 use crate::style::{self, Ic};
 
 /// Wide enough for a flag's evidence to wrap as sentences; the rest of the
@@ -25,7 +24,6 @@ const AIM_DRAWER_HEIGHT: Pixels = px(232.);
 /// smallest window; the drawer gives way first.
 const STAGE_LEAST_HEIGHT: Pixels = px(360.);
 const CHECK_SIDE_WIDTH: Pixels = px(440.);
-const TABLE_WIDTH: Pixels = px(1040.);
 const PALETTE_WIDTH: Pixels = px(560.);
 const OVERLAY_TOP: Pixels = px(96.);
 const SAID_WIDTH: Pixels = px(520.);
@@ -37,53 +35,6 @@ pub(super) enum SideList {
     Deaths,
     Peeks,
     Notes,
-}
-
-struct KeyHint {
-    run: AppCommand,
-    does: &'static str,
-}
-
-/// What the line under a side list hints at. A screen shows the hints
-/// whose command has a key there, with that key.
-const MATCH_HINTS: [KeyHint; 4] = [
-    KeyHint {
-        run: AppCommand::Row(ListStep::Next),
-        does: "next",
-    },
-    KeyHint {
-        run: AppCommand::Row(ListStep::Previous),
-        does: "back",
-    },
-    KeyHint {
-        run: AppCommand::Playback(PlaybackCommand::TogglePlaying),
-        does: "play",
-    },
-    KeyHint {
-        run: AppCommand::KeySheet,
-        does: "all keys",
-    },
-];
-
-/// The hints that step through a list, left out while it has no row.
-const STEP_HINTS: [&str; 2] = ["next", "back"];
-
-/// Deaths & clips has no row with nobody picked as me, or no death.
-fn has_rows(library: &Library, list: SideList, cx: &App) -> bool {
-    match list {
-        SideList::Deaths => {
-            let shown = library.clips.read(cx).shown();
-            shown.is_some_and(|shown| !shown.clips.plan.clips.is_empty())
-        }
-        SideList::Peeks | SideList::Flags | SideList::Notes => true,
-    }
-}
-
-/// The hints for one screen: each key as shown, and what it does.
-fn hints_on(screen: Screen) -> impl Iterator<Item = (String, &'static str)> {
-    MATCH_HINTS
-        .iter()
-        .filter_map(move |hint| Some((key_on(screen, hint.run)?, hint.does)))
 }
 
 impl Workspace {
@@ -108,7 +59,7 @@ impl Workspace {
             .flex_1()
             .min_w_0()
             .h_full()
-            .gap_4()
+            .gap(space::GRID_GAP)
             .child(stage)
             .children(aim);
         let body = style::row()
@@ -116,8 +67,8 @@ impl Workspace {
             .min_h_0()
             .w_full()
             .items_start()
-            .child(left.p_4().pr_3())
-            .child(side_column(library, list, self.screen, cx));
+            .child(left.p(space::INSET))
+            .child(side_column(library, list, cx));
         style::column()
             .size_full()
             .child(top_bar(&name, cx))
@@ -135,12 +86,11 @@ impl Workspace {
             .min_h_0()
             .w_full()
             .overflow_y_scroll()
-            .items_center()
-            .p_6()
+            .p(space::INSET)
             .child(
                 style::surface(cx)
                     .w_full()
-                    .max_w(TABLE_WIDTH)
+                    .max_w(space::PAGE_WIDTH)
                     .overflow_hidden()
                     .children(library.replay.read(cx).scoreboard(cx)),
             );
@@ -167,8 +117,8 @@ impl Workspace {
             .h_full()
             .flex_none()
             .overflow_y_scroll()
-            .p_5()
-            .gap_4()
+            .p(space::INSET)
+            .gap(space::S16)
             .child(style::row().child(play))
             .child(self.machine.clone())
             .child(self.frames.clone());
@@ -196,10 +146,10 @@ impl Workspace {
             .flex()
             .flex_row()
             .items_center()
-            .gap_3()
-            .pl_4()
-            .pr_2()
-            .py_2()
+            .gap(space::S12)
+            .pl(space::S16)
+            .pr(space::S8)
+            .py(space::S8)
             .max_w(SAID_WIDTH)
             .shadow_lg()
             .occlude()
@@ -268,14 +218,14 @@ impl Workspace {
         let card = style::surface(cx)
             .flex()
             .flex_col()
-            .gap_3()
-            .p_6()
+            .gap(space::S12)
+            .p(space::S24)
             .w(STOPPED_WIDTH)
             .shadow_lg()
             .child(style::title(title, cx))
             .child(div().child(stopped.said.clone()))
             .children(where_written)
-            .child(style::row().gap_2().child(close).children(open));
+            .child(style::row().gap(space::S8).child(close).children(open));
         Some(
             style::column()
                 .absolute()
@@ -373,11 +323,10 @@ impl Workspace {
     }
 }
 
-fn side_column(library: &Library, list: SideList, screen: Screen, cx: &App) -> Div {
+fn side_column(library: &Library, list: SideList, cx: &App) -> Div {
     // Cached: a playing replay draws every frame, and the flag list, at a
     // hundred rows, cost more than the map. Each panel tells when it
     // changes.
-    let steps = has_rows(library, list, cx);
     let full = || {
         let mut laid = StyleRefinement::default();
         laid.size.width = Some(relative(1.).into());
@@ -390,26 +339,19 @@ fn side_column(library: &Library, list: SideList, screen: Screen, cx: &App) -> D
         SideList::Flags => library.review.clone().cached(full()).into_any_element(),
         SideList::Notes => library.notes.clone().cached(full()).into_any_element(),
     };
-    let hints = hints_on(screen)
-        .filter(|(_, does)| steps || !STEP_HINTS.contains(does))
-        .map(|(key, does)| style::key_hint(key, does, cx));
     style::column()
         .w(SIDE_COLUMN_WIDTH)
         .h_full()
         .flex_none()
         .border_l_1()
         .border_color(style::line_color(cx))
-        .child(div().flex_1().min_h_0().w_full().p_4().child(list))
         .child(
-            style::row()
+            div()
+                .flex_1()
+                .min_h_0()
                 .w_full()
-                .px_4()
-                .py_2()
-                .gap_3()
-                .flex_wrap()
-                .border_t_1()
-                .border_color(style::line_color(cx))
-                .children(hints),
+                .p(space::INSET)
+                .child(list),
         )
 }
 
@@ -418,8 +360,8 @@ fn top_bar(name: &MatchName, cx: &App) -> Div {
         .w_full()
         .h(TOP_BAR_HEIGHT)
         .flex_none()
-        .px_5()
-        .gap_3()
+        .px(space::INSET)
+        .gap(space::S12)
         .items_center()
         .border_b_1()
         .border_color(style::line_color(cx))
@@ -434,36 +376,7 @@ fn nothing_open(cx: &App) -> Div {
         .size_full()
         .items_center()
         .justify_center()
-        .gap_2()
+        .gap(space::S8)
         .child(style::subtitle("No match open", cx))
         .child(style::note("Pick a match or drop a demo.", cx))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::hints_on;
-    use crate::workspace::Screen;
-
-    fn hinted(screen: Screen) -> Vec<String> {
-        hints_on(screen)
-            .map(|(key, does)| format!("{key} {does}"))
-            .collect()
-    }
-
-    #[test]
-    fn each_side_list_hints_at_the_keys_that_work_on_its_screen() {
-        let with_n_and_p = ["N next", "P back", "Space play", "? all keys"];
-        assert_eq!(hinted(Screen::Review), with_n_and_p);
-        assert_eq!(hinted(Screen::Deaths), with_n_and_p);
-        assert_eq!(
-            hinted(Screen::Peeks),
-            with_n_and_p,
-            "Peeks steps with N and P, as the lists one click away do"
-        );
-        assert_eq!(
-            hinted(Screen::Notes),
-            ["Space play", "? all keys"],
-            "no key steps through the notes"
-        );
-    }
 }

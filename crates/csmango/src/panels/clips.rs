@@ -15,6 +15,7 @@ use gpui_kit::{
 use crate::panels::{
     ClipToPlay, ClipsToPlay, FindingsChanged, MatchOpened, PlayerStart, ReplayPanel,
 };
+use crate::space;
 use crate::store_thread::{ClipsShown, RecorderShown, StoreHandle, StoreRequest, WatchMoment};
 use crate::style::{self, Ic};
 use crate::user_state::{SettingsChanged, UserState};
@@ -291,23 +292,22 @@ impl ClipsPanel {
         Some(deaths_in(&clip_lines(&shown.clips)))
     }
 
-    fn head(&self, shown: &ClipsShown, deaths: usize, cx: &Context<Self>) -> Div {
+    fn head(&self, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let recorded = shown.kept.iter().flatten().count();
         let action = self.head_action(shown, cx);
         let trash = (recorded > 0 && !shown.recording).then(|| {
             style::small_icon_button("delete-match-clips", Ic::Trash, "Delete this match's clips")
                 .on_click(cx.listener(|panel, _, _, cx| panel.ask_to_delete(true, cx)))
         });
-        let counted = count_text(deaths, recorded, shown.clips.plan.clips.len());
+        let counted = count_text(recorded, shown.clips.plan.clips.len());
         let line = style::row()
             .w_full()
-            .px_4()
             .items_center()
             .justify_between()
             .child(style::note(counted, cx))
             .child(
                 style::row()
-                    .gap_2()
+                    .gap(space::S8)
                     .items_center()
                     .child(action)
                     .children(trash),
@@ -315,16 +315,19 @@ impl ClipsPanel {
         let asking =
             (self.asking_to_delete && recorded > 0).then(|| self.delete_question(shown, cx));
         let said = self.said.clone().map(|said| style::said_note(said, cx));
-        let waiting = self.recorder.waiting.clone();
+        // Off Windows the head already says clips need Windows.
+        let waiting = (self.recorder.tools != RecordingTools::NeedsWindows)
+            .then(|| self.recorder.waiting.clone())
+            .flatten();
         let gave_up = shown.gave_up.as_deref().map(gave_up_text);
         style::column()
             .w_full()
             .flex_none()
-            .gap_2()
+            .gap(space::S8)
             .child(line)
             .children(asking)
-            .children(gave_up.map(|gave_up| style::note(gave_up, cx).px_4()))
-            .children(waiting.map(|waiting| style::note(waiting, cx).px_4()))
+            .children(gave_up.map(|gave_up| style::note(gave_up, cx)))
+            .children(waiting.map(|waiting| style::note(waiting, cx)))
             .children(said)
     }
 
@@ -343,7 +346,13 @@ impl ClipsPanel {
         .on_click(cx.listener(|panel, _, window, cx| panel.delete_all(window, cx)));
         let keep = style::small(style::ghost_button("keep-match-clips", "Keep"))
             .on_click(cx.listener(|panel, _, _, cx| panel.ask_to_delete(false, cx)));
-        style::said_note(question, cx).child(style::row().pt_2().gap_2().child(delete).child(keep))
+        style::said_note(question, cx).child(
+            style::row()
+                .pt(space::S8)
+                .gap(space::S8)
+                .child(delete)
+                .child(keep),
+        )
     }
 
     fn trash_button(
@@ -529,8 +538,8 @@ impl ClipsPanel {
             }))
         });
         style::row()
-            .pt_2()
-            .gap_2()
+            .pt(space::S8)
+            .gap(space::S8)
             .flex_wrap()
             .children(play)
             .children(self.clip_button("open-own-clip", "My view", line.own, shown))
@@ -570,8 +579,8 @@ impl ClipsPanel {
         style::surface(cx)
             .w_full()
             .flex_none()
-            .px_4()
-            .py_3()
+            .px(space::RAISED_ROW_PAD)
+            .py(space::S12)
             .flex()
             .flex_col()
             .child(
@@ -617,17 +626,17 @@ impl ClipsPanel {
     fn rows(&self, body: Div, shown: &ClipsShown, cx: &Context<Self>) -> Div {
         let lines = clip_lines(&shown.clips);
         if lines.is_empty() {
-            return body.child(style::note("No deaths this match.", cx).px_4());
+            return body.child(style::note("No deaths this match.", cx));
         }
-        let head = self.head(shown, deaths_in(&lines), cx);
+        let head = self.head(shown, cx);
         let list = style::column()
             .id("clips-list")
-            .w_full()
+            .mx(-space::ROW_BLEED)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .gap_1();
+            .gap(space::S4);
         let rows = lines.into_iter().enumerate().map(|(place, line)| {
             if self.selected == Some(place) {
                 return self.open_row(&line, shown, cx).into_any_element();
@@ -722,12 +731,12 @@ pub(crate) fn is_recorded(clip: usize, shown: &ClipsShown) -> bool {
     shown.kept.get(clip).copied().flatten().is_some()
 }
 
-fn count_text(deaths: usize, recorded: usize, planned: usize) -> String {
-    let deaths = style::plural(deaths, "death", "deaths");
+/// The sidebar already counts the deaths, so this counts only clips.
+fn count_text(recorded: usize, planned: usize) -> String {
     if recorded == 0 {
-        return format!("{deaths} \u{b7} no clips yet");
+        return "No clips yet".to_owned();
     }
-    format!("{deaths} \u{b7} {recorded} of {planned} clips")
+    format!("{recorded} of {planned} clips")
 }
 
 /// Shown until the match is recorded by hand, which takes it out of the
@@ -743,7 +752,7 @@ fn deaths_in(lines: &[ClipLine]) -> usize {
 
 impl Render for ClipsPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let body = style::column().size_full().gap_3();
+        let body = style::column().size_full().gap(space::S12);
         let is_open = self.replay.borrow().is_some();
         match (
             &self.shown,

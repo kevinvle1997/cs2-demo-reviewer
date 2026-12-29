@@ -27,6 +27,7 @@ use gpui_kit::{
 use crate::keys::{AppCommand, ReviewCommand, Scope, key_in, with_key};
 use crate::panels::peek_table::peek_table;
 use crate::panels::{FindingsChanged, MatchOpened, ReplayPanel};
+use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
@@ -623,8 +624,9 @@ impl ReviewPanel {
         let tip = said_with_key(does, ReviewCommand::OneAtATime);
         let view = style::small_icon_button("toggle-one-at-a-time", icon, tip)
             .on_click(cx.listener(|panel, _, _, cx| panel.toggle_one_at_a_time(cx)));
+        // Ghost menus: their words, not their boxes, line up with the list.
         style::row()
-            .w_full()
+            .mx(-space::ROW_BLEED)
             .flex_none()
             .items_center()
             .child(self.filter_menu("filter-player", self.player_choices(filter, open, cx), cx))
@@ -652,7 +654,7 @@ impl ReviewPanel {
 
     fn verdict_marks(&self, said: Option<Verdict>, cx: &Context<Self>) -> Div {
         style::row()
-            .gap_1()
+            .gap(space::S4)
             .items_center()
             .child(self.verdict_button(Verdict::Right, said, cx))
             .child(self.verdict_button(Verdict::Wrong, said, cx))
@@ -666,7 +668,7 @@ impl ReviewPanel {
     fn open_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
         let actions = style::row()
             .w_full()
-            .pt_2()
+            .pt(space::S8)
             .items_center()
             .child(self.verdict_marks(flag.said, cx))
             .child(div().flex_1())
@@ -674,14 +676,17 @@ impl ReviewPanel {
         let body = style::column()
             .flex_1()
             .min_w_0()
-            .px_3()
-            .py_3()
-            .gap_1()
-            .child(
+            .pl(space::ROW_BLEED - px(FLAG_BAR) - px(1.))
+            .pr(space::RAISED_ROW_PAD)
+            .py(space::S12)
+            .gap(space::S4)
+            .child(titled(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(flag.line.title.clone()),
-            )
+                &flag.detail,
+                cx,
+            ))
             .child(style::note(byline(&flag.line), cx))
             .child(detail(&flag.detail, cx))
             .child(actions);
@@ -712,8 +717,6 @@ impl ReviewPanel {
     fn closed_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Stateful<Div> {
         let index = flag.index;
         style::list_row(("flag", index), cx)
-            .px_2()
-            .py_1p5()
             .text_sm()
             .child(
                 style::digits(format!("R{}", flag.line.round), cx)
@@ -757,14 +760,14 @@ impl ReviewPanel {
     fn list(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Stateful<Div> {
         let list = style::column()
             .id("review-list")
-            .w_full()
+            .mx(-space::ROW_BLEED)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .gap_0p5();
+            .gap(space::S2);
         if queue.order().is_empty() {
-            return list.child(style::note("Nothing flagged.", cx).px_4());
+            return list.child(style::note("Nothing flagged.", cx).px(space::ROW_BLEED));
         }
         let listed = queue.listed(self.lists_all);
         let mut kind_before = None;
@@ -785,7 +788,7 @@ impl ReviewPanel {
                 .on_click(cx.listener(|panel, _, _, cx| panel.list_all(cx)))
         });
         list.children(rows)
-            .children(more.map(|more| style::row().px_1().pt_1().child(more)))
+            .children(more.map(|more| style::row().pt(space::S4).child(more)))
     }
 
     fn group_header(
@@ -802,10 +805,10 @@ impl ReviewPanel {
         let mark_all = (pattern.count >= 2).then(|| self.mark_all_menu(kind, cx));
         style::row()
             .w_full()
-            .px_2()
-            .pt_3()
-            .pb_1()
-            .gap_2()
+            .px(space::ROW_BLEED)
+            .pt(space::S12)
+            .pb(space::S4)
+            .gap(space::S8)
             .items_center()
             .child(
                 div()
@@ -851,7 +854,7 @@ impl ReviewPanel {
             .on_click(cx.listener(|panel, _, _, cx| panel.undo_last(cx)));
         let head = style::row()
             .w_full()
-            .gap_2()
+            .gap(space::S8)
             .items_center()
             .child(style::small_icon(Ic::Undo2, style::quiet_color(cx)))
             .child(style::note(what, cx).flex_1().min_w_0().truncate())
@@ -863,11 +866,11 @@ impl ReviewPanel {
             style::surface(cx)
                 .w_full()
                 .flex_none()
-                .px_3()
-                .py_2()
+                .px(space::S12)
+                .py(space::S8)
                 .flex()
                 .flex_col()
-                .gap_1p5()
+                .gap(space::S6)
                 .child(head)
                 .children(reasons)
                 .children(tune),
@@ -883,7 +886,7 @@ impl ReviewPanel {
             Some(key) => format!("Pick a flag first. {key} goes to the next one."),
             None => "Pick a flag first.".to_owned(),
         };
-        Some(style::note(words, cx).px_1())
+        Some(style::note(words, cx))
     }
 
     /// Before the first flag: how much there is, what the rules measured,
@@ -893,23 +896,22 @@ impl ReviewPanel {
         let measures =
             player.map_or_else(Vec::new, |player| metric_lines(open, player, &self.words));
         let peeks = player.map_or_else(Vec::new, |player| peek_lines(open, player, &self.words));
-        let facts = measures
-            .into_iter()
-            .fold(style::column().w_full().gap_2().pt_2(), |facts, line| {
-                facts.child(style::fact(line.name, line.value, cx))
-            });
+        let facts = measures.into_iter().fold(
+            style::column().w_full().gap(space::S8).pt(space::S8),
+            |facts, line| facts.child(style::fact(line.name, line.value, cx)),
+        );
         let total = queue.order().len();
         flag_card(cx)
-            .p_5()
-            .gap_2()
+            .p(space::INSET)
+            .gap(space::S8)
             .child(style::subtitle(moments_to_review(total), cx))
             .child(style::note("Biggest mistakes first.", cx))
             .child(facts)
             .children(peek_table(&peeks, cx))
-            .child(style::note(self.judged_line(queue, open, cx), cx).pt_2())
+            .child(style::note(self.judged_line(queue, open, cx), cx).pt(space::S8))
             .child(
                 div()
-                    .pt_2()
+                    .pt(space::S8)
                     .child(Self::next_button("start-review", "Start review", cx).w_full()),
             )
     }
@@ -924,27 +926,31 @@ impl ReviewPanel {
             .on_click(cx.listener(|panel, _, _, cx| panel.step(ListStep::Previous, cx)));
         let actions = style::row()
             .w_full()
-            .pt_4()
-            .gap_2()
+            .pt(space::S16)
+            .gap(space::S8)
             .items_center()
             .child(self.verdict_marks(flag.said, cx))
             .child(div().flex_1())
             .child(back)
             .child(Self::next_button("next-flag", "Next", cx));
         flag_card(cx)
-            .p_5()
-            .gap_1()
-            .child(style::subtitle(flag.line.title.clone(), cx))
+            .p(space::INSET)
+            .gap(space::S4)
+            .child(titled(
+                style::subtitle(flag.line.title.clone(), cx),
+                &flag.detail,
+                cx,
+            ))
             .child(style::note(byline(&flag.line), cx))
-            .child(detail(&flag.detail, cx).pt_2())
+            .child(detail(&flag.detail, cx).pt(space::S8))
             .child(actions)
     }
 
     fn walk(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &Context<Self>) -> Div {
-        let column = style::column().w_full().flex_1().min_h_0().gap_4();
+        let column = style::column().w_full().flex_1().min_h_0().gap(space::S16);
         let total = queue.order().len();
         if total == 0 {
-            return column.child(style::note("Nothing flagged.", cx).px_4());
+            return column.child(style::note("Nothing flagged.", cx));
         }
         let on_show = queue.place().zip(queue.selected());
         let Some((place, index)) = on_show else {
@@ -972,9 +978,9 @@ impl ReviewPanel {
             style::surface(cx)
                 .w_full()
                 .flex_none()
-                .px_4()
-                .py_3()
-                .gap_1()
+                .px(space::S16)
+                .py(space::S12)
+                .gap(space::S4)
                 .flex()
                 .flex_col()
                 .child(style::fact_name("Your focus", cx))
@@ -1018,8 +1024,8 @@ impl ReviewPanel {
             style::row()
                 .w_full()
                 .flex_none()
-                .px_1()
-                .gap_2()
+                .px(space::S4)
+                .gap(space::S8)
                 .items_center()
                 .child(style::note(format!("{count} marked not on me"), cx))
                 .child(toggle),
@@ -1031,10 +1037,10 @@ impl ReviewPanel {
     fn reasons_row(&self, open: &OpenMatch, finding: usize, cx: &Context<Self>) -> Div {
         let said = reason_of(self.user.read(cx).judgments(), open, finding);
         let lead = style::row()
-            .gap_1()
+            .gap(space::S4)
             .items_center()
             .flex_wrap()
-            .child(style::note("Why?", cx).pr_1());
+            .child(style::note("Why?", cx).pr(space::S4));
         NOT_ON_ME.iter().fold(lead, |row, reason| {
             let reason = *reason;
             let id = SharedString::from(format!("reason-{}", reason_name(reason)));
@@ -1054,7 +1060,7 @@ impl ReviewPanel {
             .on_click(cx.listener(|_, _, _, cx| cx.emit(OpenThresholds)));
         Some(
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(style::note(format!("Marked wrong {wrong} times."), cx))
                 .child(open_thresholds),
@@ -1115,18 +1121,27 @@ fn topic_color(topic: Option<FlagTopic>, cx: &App) -> Hsla {
     }
 }
 
+/// The flag's name with its why line behind an info mark: the tiles under it
+/// already show what happened.
+fn titled(title: Div, detail: &FlagDetail, cx: &App) -> Div {
+    style::row()
+        .gap(space::S6)
+        .items_center()
+        .child(title)
+        .child(style::info_mark("flag-why", detail.why.clone(), cx))
+}
+
 fn detail(detail: &FlagDetail, cx: &App) -> Div {
-    let rows =
-        detail
-            .tiles
-            .chunks(TILES_A_ROW)
-            .fold(style::column().w_full().gap_1p5(), |rows, chunk| {
-                let row = chunk.iter().fold(
-                    style::row().w_full().items_stretch().gap_1p5(),
-                    |row, tile| row.child(evidence_tile(tile, cx)),
-                );
-                rows.child(row)
-            });
+    let rows = detail.tiles.chunks(TILES_A_ROW).fold(
+        style::column().w_full().gap(space::S6),
+        |rows, chunk| {
+            let row = chunk.iter().fold(
+                style::row().w_full().items_stretch().gap(space::S6),
+                |row, tile| row.child(evidence_tile(tile, cx)),
+            );
+            rows.child(row)
+        },
+    );
     let lines = detail
         .lines
         .iter()
@@ -1135,9 +1150,8 @@ fn detail(detail: &FlagDetail, cx: &App) -> Div {
         });
     style::column()
         .w_full()
-        .gap_2()
-        .pt_1()
-        .child(style::note(detail.why.clone(), cx))
+        .gap(space::S8)
+        .pt(space::S4)
         .child(rows)
         .child(lines)
 }
@@ -1146,8 +1160,8 @@ fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
     style::column()
         .flex_1()
         .min_w_0()
-        .px_2()
-        .py_1p5()
+        .px(space::S8)
+        .py(space::S6)
         .rounded(px(6.0))
         .bg(style::tint_color(cx))
         .child(style::measure(&tile.value, cx))
@@ -1184,7 +1198,7 @@ fn progress(at: usize, total: usize, cx: &App) -> Div {
     let percent = at as f32 / total as f32 * 100.0;
     style::row()
         .w_full()
-        .gap_3()
+        .gap(space::S12)
         .items_center()
         .child(style::mono(format!("{at} of {total}"), cx))
         .child(
@@ -1198,7 +1212,7 @@ impl Render for ReviewPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let replay = self.replay.clone();
         let replay = replay.borrow();
-        let body = style::column().size_full().gap_3();
+        let body = style::column().size_full().gap(space::S12);
         let (Some(replay), Some(queue)) = (replay.as_ref(), &self.queue) else {
             return body.child(style::note("Open a match to review it.", cx));
         };

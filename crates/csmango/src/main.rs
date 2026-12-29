@@ -16,6 +16,7 @@ mod perf_reports;
 mod perf_watch;
 mod radar_image;
 mod setting_inputs;
+mod space;
 mod store_thread;
 mod style;
 mod user_state;

@@ -7,6 +7,7 @@ use gpui_kit::{
 use crate::keys::{
     AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, key_in, key_label, keys_now, scope_name,
 };
+use crate::space;
 use crate::style;
 
 const SHEET_WIDTH: f32 = 760.0;
@@ -22,14 +23,14 @@ fn scope_keys(scope: Scope, cx: &App) -> Div {
                 .map(|keys| Kbd::label(key_label(&keys)));
             style::row()
                 .w_full()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(div().flex_1().min_w_0().child(shortcut.does))
                 .children(keys)
         });
     style::column()
         .w_full()
-        .gap_2()
+        .gap(space::S8)
         .child(
             div()
                 .text_size(style::CAPTION)
@@ -42,7 +43,11 @@ fn scope_keys(scope: Scope, cx: &App) -> Div {
 
 fn column(scopes: &[Scope], cx: &App) -> Div {
     let groups = scopes.iter().map(|scope| scope_keys(*scope, cx));
-    style::column().flex_1().min_w_0().gap_5().children(groups)
+    style::column()
+        .flex_1()
+        .min_w_0()
+        .gap(space::S20)
+        .children(groups)
 }
 
 /// The sheet is as tall as its keys, and no taller than the room under the
@@ -53,17 +58,17 @@ pub(crate) fn key_sheet(cx: &App) -> Div {
         .w(px(SHEET_WIDTH))
         .max_h_full()
         .min_h_0()
-        .p_6()
+        .p(space::S24)
         .flex()
         .flex_col()
-        .gap_5()
+        .gap(space::S20)
         .text_sm()
         .child(
             style::row()
                 .w_full()
                 .flex_none()
                 .items_center()
-                .gap_3()
+                .gap(space::S12)
                 .child(style::subtitle("Keys", cx))
                 .children(
                     key_in(Scope::Anywhere, AppCommand::Palette)
@@ -77,7 +82,7 @@ pub(crate) fn key_sheet(cx: &App) -> Div {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .gap_8()
+                .gap(space::S32)
                 .items_start()
                 .child(column(left, cx))
                 .child(column(right, cx)),

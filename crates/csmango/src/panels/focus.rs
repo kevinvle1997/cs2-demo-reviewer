@@ -17,12 +17,14 @@ use gpui_kit::{
 };
 
 use crate::panels::LibraryPanel;
+use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
 use crate::user_state::UserState;
 
-/// Wide enough for a habit in a sentence, narrow enough to read at a glance.
-const FOCUS_WIDTH: f32 = 640.0;
+/// The goal and cue boxes: wide enough for a habit in a sentence, narrow
+/// enough to read at a glance.
+const FORM_WIDTH: f32 = 640.0;
 const HABITS_LISTED: usize = 5;
 const SINCE_BAR_HEIGHT: f32 = 36.0;
 const SINCE_BAR_WIDTH: f32 = 14.0;
@@ -216,7 +218,7 @@ impl FocusPanel {
             cx,
         ))
         .children(progress.map(|progress| progress_block(progress, cx)))
-        .child(style::row().pt_2().child(end))
+        .child(style::row().pt(space::S8).child(end))
     }
 
     fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
@@ -242,7 +244,7 @@ impl FocusPanel {
                 .child(style::subtitle(suggestion.plan.habit.clone(), cx))
                 .child(style::note(suggestion.why.clone(), cx))
                 .child(style::note(format!("Cue: {}", suggestion.plan.cue), cx))
-                .child(style::row().pt_2().child(take)),
+                .child(style::row().pt(space::S8).child(take)),
         )
     }
 
@@ -288,18 +290,24 @@ impl FocusPanel {
                     cx.notify();
                 }));
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(style::note(format!("At {}", spot_title(spot)), cx))
                 .child(anywhere)
         });
         card(cx)
             .child(style::fact_name("A new focus", cx))
-            .child(Input::new(&habit))
-            .child(Input::new(&cue))
+            .child(
+                style::column()
+                    .w_full()
+                    .max_w(px(FORM_WIDTH))
+                    .gap(space::S8)
+                    .child(Input::new(&habit))
+                    .child(Input::new(&cue)),
+            )
             .child(
                 style::row()
-                    .gap_2()
+                    .gap(space::S8)
                     .items_center()
                     .child(style::note("Track with flag:", cx))
                     .child(self.flag_menu(cx)),
@@ -317,8 +325,8 @@ impl FocusPanel {
         let goal_missing = still_missing
             .then(|| style::note("Write a goal first.", cx).text_color(style::warn_color(cx)));
         style::row()
-            .pt_2()
-            .gap_3()
+            .pt(space::S8)
+            .gap(space::S12)
             .items_center()
             .child(start)
             .children(goal_missing)
@@ -329,7 +337,7 @@ impl FocusPanel {
         past.peek()?;
         let card = card(cx).child(style::fact_name("Before", cx));
         Some(past.fold(card, |card, focus: &Focus| {
-            card.child(lines_of(focus_lines(focus, &self.words, &utc_offset_at), cx).pt_2())
+            card.child(lines_of(focus_lines(focus, &self.words, &utc_offset_at), cx).pt(space::S8))
         }))
     }
 }
@@ -338,7 +346,7 @@ impl FocusPanel {
 pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
     style::row()
         .w_full()
-        .gap_3()
+        .gap(space::S12)
         .items_center()
         .child(
             style::column()
@@ -386,7 +394,10 @@ fn progress_block(progress: &FocusProgress, cx: &App) -> Div {
         .fold(0.0_f32, f32::max);
     let bars = (top > 0.0 && !progress.each_since.is_empty()).then(|| {
         progress.each_since.iter().fold(
-            style::row().gap_1().items_end().h(px(SINCE_BAR_HEIGHT)),
+            style::row()
+                .gap(space::S4)
+                .items_end()
+                .h(px(SINCE_BAR_HEIGHT)),
             |row, rate| {
                 row.child(
                     div()
@@ -408,14 +419,19 @@ fn progress_block(progress: &FocusProgress, cx: &App) -> Div {
         }
     });
     style::column()
-        .pt_2()
-        .gap_1()
+        .pt(space::S8)
+        .gap(space::S4)
         .children(lines)
         .children(bars)
 }
 
 fn card(cx: &App) -> Div {
-    style::surface(cx).w_full().p_5().gap_2().flex().flex_col()
+    style::surface(cx)
+        .w_full()
+        .p(space::INSET)
+        .gap(space::S8)
+        .flex()
+        .flex_col()
 }
 
 fn lines_of(lines: FocusLines, cx: &App) -> Div {
@@ -427,7 +443,7 @@ fn lines_of(lines: FocusLines, cx: &App) -> Div {
         .spot
         .map(|spot| style::note(format!("At: {spot}"), cx));
     style::column()
-        .gap_1()
+        .gap(space::S4)
         .child(style::subtitle(lines.habit, cx))
         .children(cue)
         .children(watches)
@@ -439,24 +455,15 @@ impl Render for FocusPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let reading = self.reading(cx);
         let form = self.form(window, cx);
-        style::column()
+        let page = style::column()
+            .child(style::title("Focus", cx))
+            .child(self.current(reading.progress.as_ref(), cx))
+            .children(self.suggestion(reading.suggestion.as_ref(), cx))
+            .children(self.habit_list(&reading.habits, cx))
+            .child(form)
+            .children(self.history(cx));
+        style::page_frame(page, space::PAGE_WIDTH)
             .id("focus-screen")
-            .size_full()
             .overflow_y_scroll()
-            .px_10()
-            .py_8()
-            .items_center()
-            .child(
-                style::column()
-                    .w_full()
-                    .max_w(px(FOCUS_WIDTH))
-                    .gap_5()
-                    .child(style::title("Focus", cx))
-                    .child(self.current(reading.progress.as_ref(), cx))
-                    .children(self.suggestion(reading.suggestion.as_ref(), cx))
-                    .children(self.habit_list(&reading.habits, cx))
-                    .child(form)
-                    .children(self.history(cx)),
-            )
     }
 }

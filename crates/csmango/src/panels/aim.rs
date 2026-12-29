@@ -15,6 +15,7 @@ use crate::panels::aim_canvas::{
     AimPaintJob, ERROR_SHARE, KEYS_SHARE, SPEED_SHARE, error_top, paint_aim_charts, paint_spray,
     speed_top,
 };
+use crate::space;
 use crate::style::{self, Ic};
 
 /// Wide enough for the longest strip label.
@@ -80,7 +81,7 @@ impl AimPanel {
         style::row()
             .w_full()
             .flex_none()
-            .gap_3()
+            .gap(space::S12)
             .items_center()
             .child(style::fact_name(title, cx))
             .child(end.text_sm())
@@ -112,7 +113,7 @@ impl AimPanel {
             .w_full()
             .flex_1()
             .min_h_0()
-            .gap_2()
+            .gap(space::S8)
             .child(labels)
             .child(div().flex_1().h_full().min_w_0().child(chart))
             .child(
@@ -120,7 +121,7 @@ impl AimPanel {
                     .w(px(SPRAY_SIDE))
                     .h_full()
                     .flex_none()
-                    .gap_1()
+                    .gap(space::S4)
                     .child(style::group_label("Spray", cx))
                     .child(div().flex_1().min_h_0().child(spray)),
             )
@@ -131,7 +132,7 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
     let label = |name: &'static str, scale: String, share: f32| {
         style::column()
             .h(relative(share))
-            .gap_0p5()
+            .gap(space::S2)
             .child(style::group_label(name, cx))
             .child(style::mono(scale, cx).text_size(style::CAPTION))
     };
@@ -196,7 +197,11 @@ impl Render for AimPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let replay = self.replay.clone();
         let replay = replay.borrow();
-        let body = style::column().size_full().px_5().py_3().gap_2();
+        let body = style::column()
+            .size_full()
+            .px(space::INSET)
+            .py(space::S12)
+            .gap(space::S8);
         let Some((replay, view)) = replay
             .as_ref()
             .and_then(|replay| Some((replay, replay.aim_view()?)))

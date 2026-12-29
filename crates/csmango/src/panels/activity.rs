@@ -1,14 +1,14 @@
 use csmango_engine::{JobRow, JobState, JobWait, Problem, RetryWhen, job_wait};
 use gpui_kit::{
     AnyElement, App, Context, Div, InteractiveElement as _, IntoElement, ParentElement as _,
-    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div, px,
+    Render, Stateful, StatefulInteractiveElement as _, Styled as _, Window, div,
 };
 
 use super::library::stage_name;
+use crate::space;
 use crate::store_thread::{ActivityShown, Ended, LOOK_EVERY, StoreHandle, StoreRequest, sentence};
 use crate::style::{self, Ic};
 
-const PAGE_WIDTH: f32 = 880.0;
 const IN_LINE_SHOWN: usize = 20;
 const MINUTE_MS: u64 = 60_000;
 /// A demo whose match the library held already, decoded by this build.
@@ -66,17 +66,17 @@ impl ActivityPanel {
         };
         let game = self.shown.pc.game_running.then(|| {
             style::row()
-                .gap_2()
+                .gap(space::S8)
                 .items_center()
                 .child(style::small_icon(Ic::Gamepad2, style::flag_color(cx)))
                 .child(style::note("CS2 is open. Found demos wait.", cx))
         });
         style::column()
-            .gap_2()
+            .gap(space::S8)
             .child(style::note(text, cx))
             .children(folders.iter().map(|folder| {
                 style::row()
-                    .gap_2()
+                    .gap(space::S8)
                     .items_center()
                     .child(style::small_icon(Ic::Folder, style::quiet_color(cx)))
                     .child(style::mono(folder.display().to_string(), cx).text_size(style::CAPTION))
@@ -181,34 +181,26 @@ impl ActivityPanel {
 
 impl Render for ActivityPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let quiet = self
-            .jobs
-            .is_empty()
+        let lately = self.lately(cx);
+        // An empty page needs saying; a Recent list already says it.
+        let quiet = (self.jobs.is_empty() && lately.is_none())
             .then(|| style::note("Nothing to import.", cx));
         let page = style::column()
-            .w_full()
-            .max_w(px(PAGE_WIDTH))
-            .gap_6()
             .child(style::title("Activity", cx))
             .child(self.watching(cx))
             .children(quiet)
             .children(self.needs_you(cx))
             .children(self.in_line(cx))
-            .children(self.lately(cx));
-        style::column()
+            .children(lately);
+        style::page_frame(page, space::PAGE_WIDTH)
             .id("activity-screen")
-            .size_full()
             .overflow_y_scroll()
-            .items_center()
-            .px_10()
-            .py_8()
-            .child(page)
     }
 }
 
 fn section(name: &'static str, count: usize, rows: Vec<Stateful<Div>>, cx: &App) -> Div {
     let head = style::row()
-        .gap_2()
+        .gap(space::S8)
         .items_center()
         .child(style::heading(name, cx))
         .child(style::count(count, cx));
@@ -225,16 +217,20 @@ fn section(name: &'static str, count: usize, rows: Vec<Stateful<Div>>, cx: &App)
                 .map(|row| row.border_b_1().border_color(line)),
         )
         .children(last);
-    style::column().w_full().gap_2().child(head).child(list)
+    style::column()
+        .w_full()
+        .gap(space::LABEL_GAP)
+        .child(head)
+        .child(list)
 }
 
 fn activity_row(id: impl Into<gpui_kit::ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
         .w_full()
-        .px_4()
-        .py_2p5()
-        .gap_3()
+        .px(space::S16)
+        .py(space::S10)
+        .gap(space::S12)
         .items_center()
         .text_color(style::text_color(cx))
 }
@@ -244,7 +240,7 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .child(style::fact_name(name, cx))
-        .child(style::note(note, cx).text_size(style::CAPTION))
+        .children((!note.is_empty()).then(|| style::note(note, cx).text_size(style::CAPTION)))
 }
 
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
@@ -260,8 +256,9 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             already_there: false,
             ..
         } => (
+            // The check says it worked.
             style::small_icon(Ic::Check, style::good_color(cx)).into_any_element(),
-            "Done".to_owned(),
+            String::new(),
         ),
         JobState::Failed { problem } => (
             style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element(),
