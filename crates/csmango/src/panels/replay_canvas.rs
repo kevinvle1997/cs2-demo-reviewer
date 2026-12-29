@@ -3,8 +3,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use csmango_engine::{
-    BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, PanelSize, PlayerSlot,
-    ScreenPos, Side, SpotMarks, stack_labels,
+    BombMark, BombShown, DotMark, DrawList, GrenadeMark, LabelBox, NamesShown, PanelSize,
+    PlayerSlot, ReplaySettings, ScreenPos, Side, SpotMarks, stack_labels,
 };
 use csmango_feature_replay::Replay;
 use gpui_kit::{
@@ -60,6 +60,8 @@ pub(crate) struct ReplayPaintJob {
     pub(crate) me: Option<PlayerSlot>,
     pub(crate) label: Hsla,
     pub(crate) label_back: Hsla,
+    /// What Settings > Replay asks the map to draw.
+    pub(crate) drawn: ReplaySettings,
 }
 
 pub(crate) fn paint_replay(
@@ -194,8 +196,13 @@ fn paint_names(
     window: &mut Window,
     cx: &mut App,
 ) {
-    let named =
-        |dot: &&DotMark| stands_out(list.spot.as_ref(), dot.slot) || job.me == Some(dot.slot);
+    let named = |dot: &&DotMark| match job.drawn.names {
+        NamesShown::Everyone => true,
+        NamesShown::MeAndTheFight => {
+            stands_out(list.spot.as_ref(), dot.slot) || job.me == Some(dot.slot)
+        }
+        NamesShown::Nobody => false,
+    };
     let mut labels: Vec<NameLabel<'_>> = list
         .dots
         .iter()
@@ -284,17 +291,22 @@ fn paint_own_ring(job: &ReplayPaintJob, dot: &DotMark, origin: Point<Pixels>, wi
 }
 
 fn paint_marks(job: &ReplayPaintJob, list: &DrawList, origin: Point<Pixels>, window: &mut Window) {
-    for mark in list.grenades.iter().filter(|mark| !mark.flying) {
+    let grenades: &[_] = if job.drawn.grenades {
+        &list.grenades
+    } else {
+        &[]
+    };
+    for mark in grenades.iter().filter(|mark| !mark.flying) {
         paint_grenade(job, mark, origin, window);
     }
     for dot in &list.dots {
         let dimmed = !stands_out(list.spot.as_ref(), dot.slot);
         paint_dot(job, (dot, dimmed), origin, window);
     }
-    for mark in list.grenades.iter().filter(|mark| mark.flying) {
+    for mark in grenades.iter().filter(|mark| mark.flying) {
         paint_grenade(job, mark, origin, window);
     }
-    if let Some(bomb) = &list.bomb {
+    if let (true, Some(bomb)) = (job.drawn.bomb, &list.bomb) {
         paint_bomb(job, bomb, origin, window);
     }
 }

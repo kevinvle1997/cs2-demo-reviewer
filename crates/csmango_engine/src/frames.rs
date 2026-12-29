@@ -33,13 +33,6 @@ pub fn plan_frames(refresh: Duration, cost_p99: Duration) -> FramePlan {
     FramePlan { budget, redraw }
 }
 
-/// A replay or clip left playing behind the game draws this often: about 30
-/// times a second, still smooth to watch on a second monitor, and an eighth
-/// of what a 240 Hz display asks for. It is the rate GPUI itself holds a
-/// window to that is not in front, which the app turns off for when no game
-/// runs.
-pub const DRAW_BEHIND_THE_GAME_EVERY: Duration = Duration::from_millis(33);
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DrawPace {
     WithTheDisplay,

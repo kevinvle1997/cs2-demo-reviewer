@@ -3,8 +3,10 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use csmango_driver_library::open_library;
-use csmango_engine::{Bytes, DemoPacking, DriverError, LibraryDriver, Reason, packing_of};
+use csmango_driver_library::{open_library, open_library_packing};
+use csmango_engine::{
+    Bytes, DemoPacking, DriverError, LibraryDriver, PackLevel, Reason, packing_of,
+};
 
 fn library(test: &str) -> (Box<dyn LibraryDriver>, PathBuf) {
     let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test);
@@ -542,5 +544,29 @@ fn staging_another_process_left_a_minute_ago_is_removed_when_asked() {
     assert!(
         own_staging(&root).exists(),
         "and so does this process's own"
+    );
+}
+
+#[test]
+fn every_pack_level_reads_back_the_same_demo_and_smallest_is_no_bigger_than_fast() {
+    let demo = demo_bytes();
+    let sizes: Vec<u64> = [PackLevel::Fast, PackLevel::Smallest]
+        .into_iter()
+        .map(|level| {
+            let root = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("pack_{level:?}"));
+            let _ = fs::remove_dir_all(&root);
+            let library = open_library_packing(&root, level).expect("opens");
+            let id = library.match_id(&demo);
+            let stored = library.store_demo(id, &demo).expect("stored");
+            let read = library.stored_demo(id).expect("reads back");
+            assert_eq!(read, demo, "{level:?} gives back the very bytes");
+            stored.size.0
+        })
+        .collect();
+    assert!(
+        sizes[1] <= sizes[0],
+        "Smallest {} vs Fast {}",
+        sizes[1],
+        sizes[0]
     );
 }

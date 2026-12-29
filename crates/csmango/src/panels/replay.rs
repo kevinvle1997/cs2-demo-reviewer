@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    DRAW_BEHIND_THE_GAME_EVERY, DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw,
-    RosterLine, RoundFact, RoundRequest, RoundTicks, Side, Speed, Tick, clock_text,
-    lower_level_top, round_share, round_time,
+    DrawList, FindingFilter, PlaybackCommand, PlayerSlot, Redraw, RosterLine, RoundFact,
+    RoundRequest, RoundTicks, Side, Speed, Tick, clock_text, lower_level_top, round_share,
+    round_time,
 };
 use csmango_feature_replay::{Replay, ReplayMoment};
 use gpui_kit::component::Selectable as _;
@@ -20,6 +20,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Window, canvas, div, fill, px,
 };
 
+use crate::draw_pace::behind_the_game_every;
 use crate::frame_loop::FrameLoop;
 use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::panels::clip_frames::Video;
@@ -61,11 +62,15 @@ pub(crate) struct MatchOpened;
 /// The open match's flags were made again with other limits.
 pub(crate) struct FindingsChanged;
 
+/// A death's clips played to their end, and Settings asks for the next.
+pub(crate) struct ClipsEnded;
+
 // The one writer of the shared replay says when it has written a new
 // match or new flags. A panel that shows either hears it here, where it
 // is made, and no list of such panels is kept.
 impl EventEmitter<MatchOpened> for ReplayPanel {}
 impl EventEmitter<FindingsChanged> for ReplayPanel {}
+impl EventEmitter<ClipsEnded> for ReplayPanel {}
 
 pub(crate) struct ReplayPanel {
     frame_loop: Entity<FrameLoop>,
@@ -151,7 +156,12 @@ impl ReplayPanel {
         self.scrub_is_stale = true;
         self.clip_player = None;
         self.clips_read_early.forget();
-        *self.replay.borrow_mut() = Replay::new(opened.opened);
+        let mut replay = Replay::new(opened.opened);
+        let start_speed = self.user.read(cx).settings().replay.start_speed;
+        if let Some(replay) = replay.as_mut() {
+            replay.command(PlaybackCommand::SetSpeed(start_speed));
+        }
+        *self.replay.borrow_mut() = replay;
         cx.emit(MatchOpened);
         cx.notify();
     }
@@ -234,10 +244,16 @@ impl ReplayPanel {
         if self.is_playing() {
             self.command(PlaybackCommand::TogglePlaying, cx);
         }
+        let full = play.start.full;
         let player = cx.new(|cx| ClipPlayer::new(play, handed, cx));
+        if full && !player.read(cx).is_full() {
+            player.update(cx, |player, cx| player.toggle_full(window, cx));
+        }
         let closed = cx.subscribe(&player, |panel, _, event: &ClipPlayerEvent, cx| {
-            if matches!(event, ClipPlayerEvent::Closed) {
-                panel.clip_player = None;
+            match event {
+                ClipPlayerEvent::Closed => panel.clip_player = None,
+                ClipPlayerEvent::Ended => cx.emit(ClipsEnded),
+                ClipPlayerEvent::FullScreen => {}
             }
             cx.notify();
         });
@@ -499,10 +515,9 @@ impl ReplayPanel {
     /// asking for the next frame would draw the whole window at each of
     /// the display's refreshes.
     fn tick_after_a_wait(&self, window: &Window, cx: &mut Context<Self>) {
+        let wait = behind_the_game_every(cx);
         cx.spawn_in(window, async move |panel, cx| {
-            cx.background_executor()
-                .timer(DRAW_BEHIND_THE_GAME_EVERY)
-                .await;
+            cx.background_executor().timer(wait).await;
             let _gone = panel.update_in(cx, |panel, window, cx| panel.tick(window, cx));
         })
         .detach();
@@ -730,6 +745,7 @@ impl ReplayPanel {
             me: my_place.and_then(|place| u8::try_from(place).ok().map(PlayerSlot)),
             label: style::stage_text_color(),
             label_back: style::stage_overlay_color(),
+            drawn: self.user.read(cx).settings().replay,
         };
         let background = style::stage_color();
         canvas(

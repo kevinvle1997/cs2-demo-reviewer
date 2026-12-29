@@ -6,7 +6,9 @@ use crate::finding::{
 };
 use crate::model::Death;
 use crate::round_view::of_round;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::table::TableSpec;
 
 pub(crate) struct DiedFlashed;
@@ -22,6 +24,7 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
         min: 0.1,
         max: 2.0,
         unit: Unit::Seconds,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 

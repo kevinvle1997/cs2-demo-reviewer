@@ -82,6 +82,14 @@ pub enum Problem {
     FaceitPlayerNotFound,
     FaceitNotReached,
     FaceitAnswerUnread,
+    DemoTooShort {
+        rounds: u16,
+        least_rounds: u16,
+    },
+    DemoWithoutMe,
+    DemoOnSkippedMap {
+        map: String,
+    },
 }
 
 /// One of the user's files other than the settings, by what the user calls
@@ -109,6 +117,7 @@ pub(crate) enum FailureClass {
     Unsupported,
     Corrupt,
     /// What was asked for is no longer there, so no later try finds it.
+    /// A demo skipped as Settings asks is one: trying again skips it again.
     Expired,
     Bug,
 }
@@ -118,12 +127,11 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::DownloadFailed | Problem::RadarImagesNotFetched => FailureClass::Transient,
         Problem::RecorderSetupFailed | Problem::FaceitNotReached => FailureClass::Transient,
         Problem::PremierHelperFailed | Problem::PremierSetupFailed => FailureClass::Transient,
-        Problem::GameCoordinatorBusy => FailureClass::NotReady,
+        Problem::GameCoordinatorBusy | Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::PremierListUnreadable => FailureClass::Unsupported,
         Problem::SteamSignedOut | Problem::PremierHelperMissing => FailureClass::NeedsUser,
         Problem::SteamKeyRefused | Problem::ShareCodeRefused => FailureClass::NeedsUser,
         Problem::GameIsOpen | Problem::SteamNotRunning => FailureClass::NotReady,
-        Problem::AlreadyRecording => FailureClass::NotReady,
         Problem::DemoFailedChecks | Problem::ClipsNeedWindows => FailureClass::Unsupported,
         Problem::UpdaterMissing | Problem::FaceitAnswerUnread => FailureClass::Unsupported,
         Problem::RecorderDownloadUnexpected => FailureClass::Unsupported,
@@ -146,6 +154,8 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
         Problem::FileNotOpened => FailureClass::NeedsUser,
         Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
+        Problem::DemoTooShort { .. } | Problem::DemoOnSkippedMap { .. } => FailureClass::Expired,
+        Problem::DemoWithoutMe => FailureClass::Expired,
         Problem::FaceitKeyRefused | Problem::FaceitPlayerNotFound => FailureClass::NeedsUser,
         Problem::DataFolderMissing | Problem::DiskNotFound => FailureClass::Bug,
         Problem::Unexpected | Problem::StoredMatchDiffers => FailureClass::Bug,

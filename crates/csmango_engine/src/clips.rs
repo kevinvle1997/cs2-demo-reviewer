@@ -1,3 +1,6 @@
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::constants::{
@@ -13,6 +16,8 @@ use crate::model::{Death, MatchModel};
 use crate::peeks::PeekOutcome;
 use crate::review::aim_ask;
 use crate::types::{MatchId, PlayerSlot, Tick};
+use crate::video::PlayerSpeed;
+use crate::words::{Message, Words};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TriggerSource {
@@ -43,6 +48,14 @@ pub static TRIGGERS: &[ClipTrigger] = &[
     },
 ];
 
+/// A trigger's name, as Settings lists it.
+pub fn trigger_name(trigger: &ClipTrigger, words: &Words) -> String {
+    words.sentence(&Message {
+        key: format!("clip_trigger_{}", trigger.key),
+        facts: BTreeMap::new(),
+    })
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ClipSettings {
@@ -56,21 +69,135 @@ pub struct ClipSettings {
     pub record_by_itself: bool,
     pub idle_minutes: u16,
     pub fill_wide: bool,
+    /// Clips older than this many days are deleted by themselves; 0 keeps
+    /// them until the user deletes them.
+    pub delete_after_days: u16,
+    /// The oldest clips are deleted by themselves to stay under this many
+    /// GB; 0 sets no limit.
+    pub keep_at_most_gb: u16,
+    /// At the end of a death's clips on Deaths, the next death's play.
+    pub play_next: bool,
+    /// A clip opens full screen, not beside the replay.
+    pub open_full: bool,
+    /// The speed a clip opens at.
+    pub start_speed: PlayerSpeed,
+    /// The most moments one match records, the ones more triggers asked
+    /// for first; 0 sets no limit.
+    pub most_moments: u16,
 }
+
+/// "Never" and the ages Settings offers, in days.
+pub const DELETE_AFTER_DAYS_CHOICES: [u16; 4] = [0, 30, 60, 90];
+/// "No limit" and the counts Settings offers. A match of 24 rounds has
+/// at most 24 of my deaths, so 40 holds nearly any match with its flags.
+pub const MOST_MOMENTS_CHOICES: [u16; 4] = [0, 10, 20, 40];
+/// "No limit" and the sizes Settings offers, in GB.
+pub const KEEP_AT_MOST_GB_CHOICES: [u16; 5] = [0, 5, 10, 25, 50];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClipSwitch {
     RecordByItself,
     FillWide,
+    KillerView,
+    PlayNext,
+    OpenFull,
+}
+
+/// The two folders a person can point the recorder at, when the ones it
+/// finds by itself are not the ones to use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClipFolder {
+    Hlae,
+    Game,
+}
+
+/// One change to the clip settings, as made in Settings > Clips.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClipChange {
+    Switch(ClipSwitch, bool),
+    /// A clip length in milliseconds; more than can be set is cut to the most.
+    Length(ClipLength, u32),
+    FramesPerSecond(u16),
+    /// Whether the moments of the trigger with this key are clipped.
+    Trigger {
+        key: &'static str,
+        on: bool,
+    },
+    IdleMinutes(u16),
+    /// `None` goes back to the folder the recorder finds by itself.
+    Folder(ClipFolder, Option<String>),
+    DeleteAfterDays(u16),
+    KeepAtMostGb(u16),
+    StartSpeed(PlayerSpeed),
+    MostMoments(u16),
 }
 
 impl ClipSettings {
+    pub fn change(&mut self, change: ClipChange) {
+        match change {
+            ClipChange::Switch(switch, on) => self.switch(switch, on),
+            ClipChange::Length(length, millis) => self.set_length(length, millis),
+            ClipChange::FramesPerSecond(frames) => {
+                self.frames_per_second =
+                    frames.clamp(CLIP_LEAST_FRAMES_PER_SECOND, CLIP_MOST_FRAMES_PER_SECOND);
+            }
+            ClipChange::Trigger { key, on } => self.set_trigger(key, on),
+            ClipChange::IdleMinutes(minutes) => {
+                self.idle_minutes = minutes.clamp(CLIP_LEAST_IDLE_MINUTES, CLIP_MOST_IDLE_MINUTES);
+            }
+            ClipChange::Folder(folder, place) => *self.folder_mut(folder) = place,
+            ClipChange::DeleteAfterDays(days) => self.delete_after_days = days,
+            ClipChange::KeepAtMostGb(gb) => self.keep_at_most_gb = gb,
+            ClipChange::StartSpeed(speed) => self.start_speed = speed,
+            ClipChange::MostMoments(most) => self.most_moments = most,
+        }
+    }
+
     pub fn switch(&mut self, switch: ClipSwitch, on: bool) {
         let kept = match switch {
             ClipSwitch::RecordByItself => &mut self.record_by_itself,
             ClipSwitch::FillWide => &mut self.fill_wide,
+            ClipSwitch::KillerView => &mut self.killer_view,
+            ClipSwitch::PlayNext => &mut self.play_next,
+            ClipSwitch::OpenFull => &mut self.open_full,
         };
         *kept = on;
+    }
+
+    pub fn is_on(&self, switch: ClipSwitch) -> bool {
+        match switch {
+            ClipSwitch::RecordByItself => self.record_by_itself,
+            ClipSwitch::FillWide => self.fill_wide,
+            ClipSwitch::KillerView => self.killer_view,
+            ClipSwitch::PlayNext => self.play_next,
+            ClipSwitch::OpenFull => self.open_full,
+        }
+    }
+
+    pub fn clips_trigger(&self, key: &str) -> bool {
+        !self.triggers_off.iter().any(|off| off == key)
+    }
+
+    fn set_trigger(&mut self, key: &str, on: bool) {
+        self.triggers_off.retain(|off| off != key);
+        if !on {
+            self.triggers_off.push(key.to_owned());
+            self.triggers_off.sort_unstable();
+        }
+    }
+
+    pub fn folder(&self, folder: ClipFolder) -> Option<&str> {
+        match folder {
+            ClipFolder::Hlae => self.hlae_folder.as_deref(),
+            ClipFolder::Game => self.game_folder.as_deref(),
+        }
+    }
+
+    fn folder_mut(&mut self, folder: ClipFolder) -> &mut Option<String> {
+        match folder {
+            ClipFolder::Hlae => &mut self.hlae_folder,
+            ClipFolder::Game => &mut self.game_folder,
+        }
     }
 
     pub fn length(&self, length: ClipLength) -> u32 {
@@ -159,6 +286,12 @@ impl Default for ClipSettings {
             record_by_itself: true,
             idle_minutes: 5,
             fill_wide: true,
+            delete_after_days: 0,
+            keep_at_most_gb: 0,
+            play_next: true,
+            open_full: false,
+            start_speed: PlayerSpeed::Normal,
+            most_moments: 0,
         }
     }
 }
@@ -237,10 +370,7 @@ struct Cut {
 }
 
 pub fn plan_clips(input: &ClipInput<'_>) -> RecordingPlan {
-    let is_on = |trigger: &&ClipTrigger| {
-        let off = &input.settings.triggers_off;
-        !off.iter().any(|key| key == trigger.key)
-    };
+    let is_on = |trigger: &&ClipTrigger| input.settings.clips_trigger(trigger.key);
     let mut cuts: Vec<Cut> = Vec::new();
     for trigger in TRIGGERS.iter().filter(is_on) {
         for moment in moments(trigger, input) {
@@ -251,12 +381,29 @@ pub fn plan_clips(input: &ClipInput<'_>) -> RecordingPlan {
             }
         }
     }
+    keep_most_asked(&mut cuts, usize::from(input.settings.most_moments));
     cuts.sort_by_key(|cut| (cut.own.first, cut.own.round));
     let clips = cuts
         .iter()
         .flat_map(|cut| views(cut, input.settings))
         .collect();
     RecordingPlan { clips }
+}
+
+/// Cuts down to `most` moments, keeping those more triggers asked for and,
+/// among equals, the earlier; 0 keeps them all.
+fn keep_most_asked(cuts: &mut Vec<Cut>, most: usize) {
+    if most == 0 || cuts.len() <= most {
+        return;
+    }
+    cuts.sort_by_key(|cut| {
+        (
+            Reverse(cut.own.triggers.len()),
+            cut.own.first,
+            cut.own.round,
+        )
+    });
+    cuts.truncate(most);
 }
 
 fn moments(trigger: &ClipTrigger, input: &ClipInput<'_>) -> Vec<Moment> {

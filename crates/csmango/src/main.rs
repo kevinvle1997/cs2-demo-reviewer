@@ -1,5 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod accents;
 mod build_identity;
 mod draw_pace;
 mod frame_loop;
@@ -14,6 +15,7 @@ mod panics;
 mod perf_reports;
 mod perf_watch;
 mod radar_image;
+mod setting_inputs;
 mod space;
 mod store_thread;
 mod style;

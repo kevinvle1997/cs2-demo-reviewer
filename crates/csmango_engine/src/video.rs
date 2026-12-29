@@ -81,7 +81,8 @@ pub trait VideoDriver: Send + Sync {
     fn open(&self, ask: &VideoAsk<'_>) -> Result<Box<dyn FrameStream>, DriverError>;
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum PlayerSpeed {
     Quarter,
     Half,

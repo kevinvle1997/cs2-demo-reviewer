@@ -5,7 +5,9 @@ use crate::finding::{
     EvidenceKind, Finding, Flag, FlagTopic, Measure, evidence, evidence_against, seconds_measure,
 };
 use crate::model::LostDuel;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::table::TableSpec;
 
 pub(crate) struct WhiffedDuel;
@@ -18,6 +20,7 @@ static THRESHOLDS: [ThresholdSpec; 1] = [ThresholdSpec {
     min: 1.0,
     max: 10.0,
     unit: Unit::Count,
+    fewer_flags: FewerFlags::Higher,
 }];
 
 static SPEC: RuleSpec = RuleSpec {

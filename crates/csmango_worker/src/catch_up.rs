@@ -3,8 +3,8 @@ use std::io::{self, Write};
 use std::time::Instant;
 
 use csmango_engine::{
-    Analysis, CatchUpOutcome, Failed, ImportDrivers, LogEvent, MatchId, Problem, WorkerLine,
-    catch_up_match, write_log_line,
+    Analysis, CatchUpOutcome, Failed, ImportDrivers, ImportFilter, LogEvent, MatchId, Problem,
+    WorkerLine, catch_up_match, write_log_line,
 };
 
 use crate::import::Opened;
@@ -75,6 +75,8 @@ fn caught_up_with_stages(
             }
         },
         tuning: &opened.tuning,
+        // A match already stored is caught up whatever is skipped now.
+        filter: ImportFilter::default(),
         record: None,
     };
     let caught_up = catch_up_match(match_id, &drivers);

@@ -5,14 +5,15 @@ mod common;
 
 use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, MatchId, Metric, MetricKind,
-    OpenMatch, PeekKind, PeekMeasure, PlayerSlot, RULES, Settings, SteamId, TICKS_PER_SECOND, Tick,
-    Verdict, change_kept, read_kept, words_in,
+    Distances, FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, MatchId, Metric,
+    MetricKind, OpenMatch, PeekKind, PeekMeasure, PlayerSlot, RULES, ReviewOrder, ReviewSettings,
+    SessionSize, Settings, SteamId, TICKS_PER_SECOND, Tick, Unit, Verdict, change_kept, read_kept,
+    words_in,
 };
 use csmango_feature_review::{
-    EvidenceTile, MetricLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge,
-    judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after, queue_line,
-    set_aside_findings, verdict_of,
+    EvidenceTile, MetricLine, ReviewQueue, box_text, flag_after, flag_detail, flagged_rounds,
+    judge, judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after,
+    queue_line, set_aside_findings, typed_limit, unit_word, verdict_of,
 };
 
 fn i_am(steam_id: u64) -> Settings {
@@ -343,6 +344,38 @@ fn a_list_opens_on_the_gravest_five_and_holds_the_whole_queue_when_asked_or_step
 }
 
 #[test]
+fn a_session_shows_as_many_flags_as_asked_in_the_order_asked() {
+    let mut open = opened_with_seven_flags();
+    for (at, finding) in open.findings.iter_mut().enumerate() {
+        finding.severity = at as f32;
+        finding.tick = Tick(1_000 * (7 - at as i32));
+    }
+    let mut queue = ReviewQueue::new(&open, &Settings::default());
+    assert_eq!(
+        queue.order()[0],
+        6,
+        "costliest first leads with the gravest"
+    );
+    let mut review = ReviewSettings {
+        session: SessionSize::All,
+        ..ReviewSettings::default()
+    };
+    queue.set_review(&review, &open);
+    assert_eq!(
+        queue.listed(false).len(),
+        7,
+        "a session of all lists every flag"
+    );
+    review.order = ReviewOrder::MatchOrder;
+    queue.set_review(&review, &open);
+    assert_eq!(
+        queue.order(),
+        &[6, 5, 4, 3, 2, 1, 0][..],
+        "match order goes by when each happened"
+    );
+}
+
+#[test]
 fn the_strip_of_rounds_marks_the_rounds_of_the_flags_a_list_holds() {
     let open = opened_with_seven_flags();
     let queue = ReviewQueue::new(&open, &Settings::default());
@@ -422,4 +455,57 @@ fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
     queue.toggle_set_aside(&open);
     assert!(queue.shows_set_aside());
     assert_eq!(queue.order(), &[0][..], "shown again when asked for");
+}
+
+#[test]
+fn a_limit_typed_in_its_box_reads_in_its_unit_and_stays_within_what_it_can_be_set_to() {
+    let specs = RULES.iter().flat_map(|rule| rule.spec().thresholds.iter());
+    for (spec, distances) in specs.flat_map(|spec| DISTANCES.map(|distances| (spec, distances))) {
+        let shown = box_text(spec.default, spec.unit, distances);
+        let read = typed_limit(&shown, spec, distances).expect("what a box shows reads back");
+        assert!(
+            (read - spec.default).abs() <= 0.05 * spec.default.abs().max(1.0),
+            "{} reads back near its default in {distances:?}",
+            spec.key
+        );
+        assert_eq!(
+            typed_limit("100000", spec, distances),
+            Some(spec.max),
+            "{} is cut to its most",
+            spec.key
+        );
+        assert_eq!(
+            typed_limit("-5", spec, distances),
+            Some(spec.min),
+            "{} is raised to its least",
+            spec.key
+        );
+        assert_eq!(
+            typed_limit("fast", spec, distances),
+            None,
+            "{} takes only numbers",
+            spec.key
+        );
+    }
+}
+
+const DISTANCES: [Distances; 2] = [Distances::GameUnits, Distances::Metres];
+
+#[test]
+fn a_distance_shown_in_metres_is_typed_back_in_metres() {
+    let spec = RULES
+        .iter()
+        .flat_map(|rule| rule.spec().thresholds.iter())
+        .find(|spec| spec.unit == Unit::Units)
+        .expect("a rule has a distance");
+    assert_eq!(
+        unit_word(spec.unit, Distances::Metres),
+        "m",
+        "metres say so"
+    );
+    let read = typed_limit("10", spec, Distances::Metres).expect("ten metres read");
+    assert!(
+        (read - 10.0 / 0.0254).abs() < 1.0,
+        "ten metres are about 394 units, read {read}"
+    );
 }

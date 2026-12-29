@@ -3,8 +3,8 @@
 //! say, and reads what the window asked for.
 
 use csmango_engine::{
-    ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange, Notes,
-    Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
+    ClipChange, ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange,
+    Notes, Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
     WatchChange,
 };
 use csmango_feature_replay::OpenMatchController;
@@ -286,9 +286,11 @@ fn typing_into_any_text_box_runs_no_shortcut(cx: &mut TestAppContext) {
         .map(|row| (row.log_name, type_into_every_box_of(row.screen, &app, cx)))
         .filter(|(_, boxes)| *boxes > 0)
         .collect();
+    // Only the boxes drawn on the first screenful count: on Settings that
+    // is Find a setting, with the Library rows now above the key boxes.
     assert_eq!(
         boxes,
-        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 4)],
+        [("matches", 1), ("notes", 1), ("focus", 2), ("settings", 1)],
         "the screens with text boxes, and how many each has"
     );
     assert_eq!(
@@ -741,12 +743,17 @@ fn edit_puts_a_note_in_the_box_and_enter_writes_it_over(cx: &mut TestAppContext)
 /// The clip lengths asked of the store, in milliseconds, in order.
 fn clip_lengths_asked(app: &Opened) -> Vec<(ClipLength, u32)> {
     let asked = app.store.asked();
-    let lengths = asked.iter().filter_map(|ask| {
-        let StoreRequest::ChangeSettings(SettingsChange::ClipLength(length, millis)) = ask else {
-            return None;
-        };
-        Some((*length, *millis))
-    });
+    let lengths =
+        asked.iter().filter_map(|ask| {
+            let StoreRequest::ChangeSettings(SettingsChange::Clips(ClipChange::Length(
+                length,
+                millis,
+            ))) = ask
+            else {
+                return None;
+            };
+            Some((*length, *millis))
+        });
     lengths.collect()
 }
 

@@ -34,9 +34,6 @@ const MOST_PLAYERS_IN_WINGMAN: usize = 4;
 /// The first look waits until the app has opened its window and listed
 /// the library.
 pub const PREMIER_FIRST_LOOK: Duration = Duration::from_secs(60);
-/// With nothing waiting for its demo. Each look shows the player in CS2
-/// to Steam friends for a few seconds, so not often.
-pub const PREMIER_LOOK_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
 /// A match that has no demo yet usually has one within the hour.
 pub const PREMIER_LOOK_SOON: Duration = Duration::from_secs(20 * 60);
 /// After CS2 closes: long enough for the last match's demo to be uploaded.
@@ -69,14 +66,67 @@ pub struct PremierSettings {
     /// A share code of one of the player's own matches, where the chain
     /// starts.
     pub first_code: String,
+    pub look_every: LookEvery,
+    /// The first look waits for CS2 to close, or the clock, instead of
+    /// coming a minute after the app opens.
+    pub no_look_at_start: bool,
+    pub history: History,
+}
+
+/// How often the matches are looked for, besides after CS2 closes. Each
+/// look shows the player in CS2 to Steam friends for a few seconds, so not
+/// often by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LookEvery {
+    Hour,
+    #[default]
+    ThreeHours,
+    SixHours,
+    /// Only after CS2 closes, and soon again for a demo still on its way.
+    WhenGameCloses,
+}
+
+impl LookEvery {
+    pub fn interval(self) -> Option<Duration> {
+        let hours = |hours: u64| Some(Duration::from_secs(hours * 60 * 60));
+        match self {
+            Self::Hour => hours(1),
+            Self::ThreeHours => hours(3),
+            Self::SixHours => hours(6),
+            Self::WhenGameCloses => None,
+        }
+    }
+}
+
+/// How far back the matches are downloaded.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum History {
+    /// Only the last 8 Steam lists, so no key or share code is used.
+    LastEight,
+    #[default]
+    Everything,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PremierChange {
     On(bool),
+    LookEvery(LookEvery),
+    LookAtStart(bool),
+    History(History),
     WebApiKey(String),
     AuthCode(String),
     FirstCode(String),
+}
+
+impl PremierChange {
+    pub fn is_typed(&self) -> bool {
+        match self {
+            Self::On(_) | Self::LookEvery(_) | Self::LookAtStart(_) | Self::History(_) => false,
+            Self::WebApiKey(_) | Self::AuthCode(_) | Self::FirstCode(_) => true,
+        }
+    }
 }
 
 /// What the share-code chain needs: all three, as typed.
@@ -91,6 +141,9 @@ impl PremierSettings {
     pub fn change(&mut self, change: PremierChange) {
         match change {
             PremierChange::On(on) => self.on = on,
+            PremierChange::LookEvery(every) => self.look_every = every,
+            PremierChange::LookAtStart(at_start) => self.no_look_at_start = !at_start,
+            PremierChange::History(history) => self.history = history,
             PremierChange::WebApiKey(key) => self.web_api_key = key.trim().to_owned(),
             PremierChange::AuthCode(code) => self.auth_code = code.trim().to_owned(),
             PremierChange::FirstCode(code) => {
@@ -102,6 +155,9 @@ impl PremierSettings {
     /// The keys for matches before the last eight, once all three are
     /// given and the share code reads as one.
     pub fn history_keys(&self) -> Option<HistoryKeys> {
+        if self.history == History::LastEight {
+            return None;
+        }
         let given = !self.web_api_key.is_empty() && !self.auth_code.is_empty();
         let first_code = share_code_text(&self.first_code)?;
         given.then(|| HistoryKeys {
@@ -115,6 +171,35 @@ impl PremierSettings {
     pub fn first_code_unreadable(&self) -> bool {
         !self.first_code.is_empty() && match_code(&self.first_code).is_none()
     }
+
+    /// Whether the key box holds something that is not a Steam Web API
+    /// key, which is 32 hex digits.
+    pub fn web_api_key_unreadable(&self) -> bool {
+        let key = &self.web_api_key;
+        let is_key = key.len() == WEB_API_KEY_DIGITS && key.chars().all(|c| c.is_ascii_hexdigit());
+        !key.is_empty() && !is_key
+    }
+
+    /// Whether the code box holds something that is not a game
+    /// authentication code, which Steam writes as AAAA-AAAAA-AAAA.
+    pub fn auth_code_unreadable(&self) -> bool {
+        !self.auth_code.is_empty() && !is_grouped(&self.auth_code, &AUTH_CODE_GROUPS)
+    }
+}
+
+/// Steam's Web API keys are 128 bits written in hex.
+const WEB_API_KEY_DIGITS: usize = 32;
+/// The lengths of the dash-parted groups of a game authentication code.
+const AUTH_CODE_GROUPS: [usize; 3] = [4, 5, 4];
+
+/// Whether text is letters and digits in dash-parted groups of these
+/// lengths.
+pub(crate) fn is_grouped(text: &str, lengths: &[usize]) -> bool {
+    let groups: Vec<&str> = text.split('-').collect();
+    groups.len() == lengths.len()
+        && groups.iter().zip(lengths).all(|(group, length)| {
+            group.len() == *length && group.chars().all(|c| c.is_ascii_alphanumeric())
+        })
 }
 
 /// What a match came to, once nothing more is to be done for it.
@@ -370,13 +455,14 @@ pub fn premier_helper_files(package: Vec<ArchiveFile>, platform: &str) -> Vec<Ar
 }
 
 /// When the next look is due, in milliseconds since 1970.
-pub fn next_premier_look(looked_ms: u64, waiting_for_demos: bool) -> u64 {
+/// When to look next; `u64::MAX` when only CS2 closing brings a look.
+pub fn next_premier_look(looked_ms: u64, waiting_for_demos: bool, every: LookEvery) -> u64 {
     let after = if waiting_for_demos {
-        PREMIER_LOOK_SOON
+        Some(PREMIER_LOOK_SOON)
     } else {
-        PREMIER_LOOK_EVERY
+        every.interval()
     };
-    looked_ms + millis_of(after)
+    after.map_or(u64::MAX, |after| looked_ms.saturating_add(millis_of(after)))
 }
 
 /// CS2 just closed: the match played is looked for soon, if no look was

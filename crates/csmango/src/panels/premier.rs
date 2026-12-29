@@ -1,4 +1,4 @@
-use csmango_engine::{PremierChange, PremierSettings, SettingsChange};
+use csmango_engine::{History, LookEvery, PremierChange, PremierSettings, SettingsChange};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
@@ -8,6 +8,9 @@ use gpui_kit::{
 };
 
 use crate::log_file::now;
+use crate::setting_inputs::{
+    Setting, choice, paste_button, pick_menu, reset_button, segmented, setting,
+};
 use crate::store_thread::{PremierShown, StoreHandle, StoreRequest};
 use crate::style;
 use crate::user_state::UserState;
@@ -19,6 +22,8 @@ const AUTH_CODE_PAGE: &str =
     "https://help.steampowered.com/en/wizard/HelpWithGameIssue/?appid=730&issueid=128";
 /// Wide enough for a share code, the longest of the three.
 const KEY_BOX_WIDTH: Pixels = px(300.);
+/// Wide enough for "Open page", the longer of the two page buttons.
+const PAGE_BUTTON_WIDTH: Pixels = px(84.);
 const MINUTE_MS: u64 = 60 * 1000;
 const HOUR_MS: u64 = 60 * MINUTE_MS;
 
@@ -66,6 +71,52 @@ impl KeyBox {
             Self::WebApiKey => "32 letters and digits",
             Self::AuthCode => "AAAA-AAAAA-AAAA",
             Self::FirstCode => "CSGO-xxxxx-xxxxx-xxxxx-xxxxx-xxxxx",
+        }
+    }
+
+    fn name_and_tip(self) -> (&'static str, &'static str) {
+        match self {
+            Self::WebApiKey => ("Steam Web API key", "Any domain name works."),
+            Self::AuthCode => (
+                "Game authentication code",
+                "Lets CsMango read your match history.",
+            ),
+            Self::FirstCode => (
+                "A share code",
+                "Any match of yours from the last month. Steam's help page shows your last one.",
+            ),
+        }
+    }
+
+    /// The line under the name: what to paste, or what is wrong with what
+    /// was pasted.
+    fn says(self, settings: &PremierSettings) -> &'static str {
+        let (unreadable, wrong, right) = match self {
+            Self::WebApiKey => (
+                settings.web_api_key_unreadable(),
+                "That isn't a key. It's 32 letters and digits.",
+                "Free from Steam.",
+            ),
+            Self::AuthCode => (
+                settings.auth_code_unreadable(),
+                "That isn't a code. It looks like AAAA-AAAAA-AAAA.",
+                "From Steam's help page.",
+            ),
+            Self::FirstCode => (
+                settings.first_code_unreadable(),
+                "That isn't a share code. It starts with CSGO-.",
+                "Any recent match of yours.",
+            ),
+        };
+        if unreadable { wrong } else { right }
+    }
+
+    /// The button beside the box that opens the page to get it.
+    fn page(self) -> Option<(&'static str, &'static str, &'static str)> {
+        match self {
+            Self::WebApiKey => Some(("premier-key-page", "Get one", API_KEY_PAGE)),
+            Self::AuthCode => Some(("premier-auth-page", "Open page", AUTH_CODE_PAGE)),
+            Self::FirstCode => None,
         }
     }
 
@@ -199,7 +250,7 @@ impl PremierPanel {
             .child(switch);
         style::setting_row_tip(
             "Download my matches",
-            "Premier and Competitive, every 3 hours and when CS2 closes.",
+            "Premier and Competitive demos, by themselves.",
             "Downloads your demos from Valve and imports them. While it checks, Steam friends \
              see you in CS2 for a few seconds.",
             control,
@@ -230,6 +281,79 @@ impl PremierPanel {
             .into_any_element()
     }
 
+    fn look_every_row(&self, cx: &Context<Self>) -> Div {
+        let every = self.user.read(cx).settings().premier.look_every;
+        let choices = [
+            LookEvery::Hour,
+            LookEvery::ThreeHours,
+            LookEvery::SixHours,
+            LookEvery::WhenGameCloses,
+        ]
+        .map(|every| choice(every, look_every_name(every)))
+        .into();
+        let panel = cx.entity();
+        let pick = move |every, cx: &mut gpui_kit::App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(PremierChange::LookEvery(every), cx)
+            });
+        };
+        let at_first = LookEvery::default();
+        let panel = cx.entity();
+        let row = Setting::new(
+            "Look for new matches",
+            "Also a few minutes after CS2 closes.",
+        )
+        .reset_when(every != at_first, || {
+            reset_button("reset-premier-every").on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.change(PremierChange::LookEvery(at_first), cx)
+                });
+            })
+        });
+        setting(row, pick_menu("premier-every", choices, every, pick), cx)
+    }
+
+    fn at_start_row(&self, cx: &Context<Self>) -> Div {
+        let on = !self.user.read(cx).settings().premier.no_look_at_start;
+        let panel = cx.entity();
+        let switch = Switch::new("premier-at-start")
+            .checked(on)
+            .on_click(move |on, _, cx| {
+                let on = *on;
+                panel.update(cx, |panel, cx| {
+                    panel.change(PremierChange::LookAtStart(on), cx)
+                });
+            });
+        let row = Setting::new("Look when CsMango opens", "A minute after it starts.");
+        setting(row, switch, cx)
+    }
+
+    fn history_row(&self, cx: &Context<Self>) -> Div {
+        let history = self.user.read(cx).settings().premier.history;
+        let choices = vec![
+            choice(History::LastEight, "Last 8"),
+            choice(History::Everything, "Everything"),
+        ];
+        let panel = cx.entity();
+        let pick = move |history, cx: &mut gpui_kit::App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(PremierChange::History(history), cx)
+            });
+        };
+        let does = match history {
+            History::LastEight => "Steam's own list. No keys needed.",
+            History::Everything => "Needs the three keys below.",
+        };
+        let row = Setting::new("How far back", does).tip(
+            "Steam lists only your last 8 matches. Past them, CsMango follows your share codes.",
+        );
+        setting(
+            row,
+            segmented("premier-history", choices, history, pick, cx),
+            cx,
+        )
+    }
+
     fn last_look_row(&self, cx: &Context<Self>) -> Div {
         let said = match &self.shown.last {
             Some(last) => format!(
@@ -256,63 +380,79 @@ impl PremierPanel {
         style::setting_row("Last look", said, control, cx)
     }
 
-    fn key_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> [Div; 3] {
-        let [api, auth, code] = self.key_boxes(window, cx);
-        let unreadable = self
-            .user
-            .read(cx)
-            .settings()
-            .premier
-            .first_code_unreadable();
-        let code_says = if unreadable {
-            "That isn't a share code. It starts with CSGO-."
-        } else {
-            "Any recent match of yours."
-        };
-        [
-            style::setting_row_tip(
-                "Steam Web API key",
-                "Free from Steam.",
-                "Any domain name works.",
-                with_page(&api, ("premier-key-page", "Get one", API_KEY_PAGE)),
-                cx,
-            ),
-            style::setting_row_tip(
-                "Game authentication code",
-                "From Steam's help page.",
-                "Lets CsMango read your match history.",
-                with_page(&auth, ("premier-auth-page", "Open page", AUTH_CODE_PAGE)),
-                cx,
-            ),
-            style::setting_row_tip(
-                "A share code",
-                code_says,
-                "Any match of yours from the last month. Steam's help page shows your last one.",
-                key_input(&code),
-                cx,
-            ),
-        ]
+    fn key_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<Div> {
+        let states = self.key_boxes(window, cx);
+        let panel = cx.entity();
+        let premier = self.user.read(cx).settings().premier.clone();
+        let rows = states.into_iter().zip(KEY_BOXES).map(|(state, which)| {
+            let control = KeyRow {
+                state,
+                which,
+                panel: panel.clone(),
+            }
+            .control(which.page());
+            let (name, tip) = which.name_and_tip();
+            style::setting_row_tip(name, which.says(&premier), tip, control, cx)
+        });
+        rows.collect()
     }
 }
 
-fn key_input(state: &Entity<InputState>) -> Input {
-    Input::new(state).small().w(KEY_BOX_WIDTH).flex_none()
+/// A key's box, with Paste beside it.
+struct KeyRow {
+    state: Entity<InputState>,
+    which: KeyBox,
+    panel: Entity<PremierPanel>,
 }
 
-/// A text box with a button beside it that opens the page to get its key.
-fn with_page(state: &Entity<InputState>, page: (&'static str, &'static str, &'static str)) -> Div {
-    let (id, label, url) = page;
-    let open =
-        style::small(style::ghost_button(id, label)).on_click(move |_, _, cx| cx.open_url(url));
-    style::row()
-        .gap_2()
-        .items_center()
-        .child(key_input(state))
-        .child(open)
+impl KeyRow {
+    /// The box and Paste, then the button that opens the page to get the
+    /// key, in a slot of its own width so the boxes line up.
+    fn control(self, page: Option<(&'static str, &'static str, &'static str)>) -> Div {
+        let input = Input::new(&self.state).small().w(KEY_BOX_WIDTH).flex_none();
+        let input = if self.which.is_secret() {
+            input.mask_toggle()
+        } else {
+            input
+        };
+        let (panel, which) = (self.panel, self.which);
+        let paste = paste_button(("premier-paste", which as usize), move |pasted, cx| {
+            panel.update(cx, |panel, cx| panel.change(which.change(pasted), cx));
+        });
+        let open = page.map(|(id, label, url)| {
+            style::small(style::ghost_button(id, label)).on_click(move |_, _, cx| cx.open_url(url))
+        });
+        let page_slot = style::row()
+            .w(PAGE_BUTTON_WIDTH)
+            .justify_end()
+            .children(open);
+        style::row()
+            .gap_2()
+            .items_center()
+            .child(input)
+            .child(paste)
+            .child(page_slot)
+    }
 }
 
 impl Render for PremierPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let on_group = style::settings_group(cx).child(self.on_row(cx));
+        // Everything under the main switch is about downloading, so it
+        // folds away while downloading is off.
+        if !self.is_on(cx) {
+            return style::column().w_full().child(on_group);
+        }
+        let on_group = on_group
+            .child(self.helper_row(cx))
+            .child(self.last_look_row(cx))
+            .child(self.look_every_row(cx))
+            .child(self.at_start_row(cx))
+            .child(self.history_row(cx));
+        // Only the last 8 need no keys, so their boxes fold away.
+        if self.user.read(cx).settings().premier.history == History::LastEight {
+            return style::column().w_full().child(on_group);
+        }
         let key_rows = self.key_rows(window, cx);
         let history = style::column()
             .gap_1()
@@ -326,12 +466,7 @@ impl Render for PremierPanel {
             ));
         style::column()
             .w_full()
-            .child(
-                style::settings_group(cx)
-                    .child(self.on_row(cx))
-                    .child(self.helper_row(cx))
-                    .child(self.last_look_row(cx)),
-            )
+            .child(on_group)
             .child(history)
             .child(style::settings_group(cx).children(key_rows))
     }
@@ -345,5 +480,14 @@ fn looked_ago(now_ms: u64, at_ms: u64) -> String {
         (0, minutes) => format!("{minutes} minutes ago."),
         (1, _) => "An hour ago.".to_owned(),
         (hours, _) => format!("{hours} hours ago."),
+    }
+}
+
+pub(crate) fn look_every_name(every: LookEvery) -> &'static str {
+    match every {
+        LookEvery::Hour => "Every hour",
+        LookEvery::ThreeHours => "Every 3 hours",
+        LookEvery::SixHours => "Every 6 hours",
+        LookEvery::WhenGameCloses => "Only after CS2 closes",
     }
 }

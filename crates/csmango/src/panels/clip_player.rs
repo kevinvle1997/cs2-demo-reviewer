@@ -5,9 +5,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use csmango_engine::{
-    ClipClock, DRAW_BEHIND_THE_GAME_EVERY, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH,
-    FramesHeld, ListStep, PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlaybackCommand,
-    PlayerSpeed, ReadFor, TimeTaken, player_height, player_width,
+    ClipClock, DrawPace, FULL_PLAYER_HEIGHT, FULL_PLAYER_WIDTH, FramesHeld, ListStep,
+    PLAYER_FRAMES_PER_SECOND, PLAYER_HEIGHT, PLAYER_WIDTH, PlaybackCommand, PlayerSpeed, ReadFor,
+    TimeTaken, player_height, player_width,
 };
 use gpui_kit::component::Selectable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
@@ -17,7 +17,7 @@ use gpui_kit::{
     canvas, div, fill, point, px, size,
 };
 
-use crate::draw_pace::pace_now;
+use crate::draw_pace::{behind_the_game_every, pace_now};
 use crate::keys::{AppCommand, ClipsCommand, key_on, with_key};
 use crate::panels::clip_frames::{Decoded, Decoder, FrameSize, Jpeg, Reading, Video};
 use crate::perf_watch;
@@ -149,6 +149,7 @@ pub(crate) struct ClipsToPlay {
     /// The screen whose list plays them. Its keys are the ones the player
     /// names.
     pub(crate) list: Screen,
+    pub(crate) start: PlayerStart,
 }
 
 /// What a player leaves to the one that takes its place: whether it was
@@ -157,6 +158,8 @@ pub(crate) struct ClipsToPlay {
 pub(crate) struct HandedOn {
     full: Option<usize>,
     readings: Vec<Reading>,
+    /// The speed it played at, so N and the next death keep it.
+    speed: Option<PlayerSpeed>,
 }
 
 impl HandedOn {
@@ -200,6 +203,25 @@ impl ClipsReadEarly {
 pub(crate) enum ClipPlayerEvent {
     Closed,
     FullScreen,
+    /// Every view played to its end, and Settings asks for the next.
+    Ended,
+}
+
+pub(crate) fn player_speed_label(speed: PlayerSpeed) -> &'static str {
+    match speed {
+        PlayerSpeed::Quarter => "0.25x",
+        PlayerSpeed::Half => "0.5x",
+        PlayerSpeed::Normal => "1x",
+    }
+}
+
+/// How Settings > Clips asks a player to start.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct PlayerStart {
+    pub(crate) speed: PlayerSpeed,
+    pub(crate) full: bool,
+    /// The next death plays at the end, where there is one.
+    pub(crate) then_next: bool,
 }
 
 struct OnShow {
@@ -402,6 +424,7 @@ pub(crate) struct ClipPlayer {
     views: Vec<View>,
     video: Video,
     next_clip: Vec<PathBuf>,
+    then_next: bool,
     list: Screen,
     spare: Vec<Reading>,
     full: bool,
@@ -424,6 +447,8 @@ impl ClipPlayer {
     pub(crate) fn new(play: ClipsToPlay, handed: HandedOn, cx: &App) -> Self {
         let mut clock = ClipClock::new(PLAYER_FRAMES_PER_SECOND);
         clock.playing = true;
+        clock.speed = handed.speed.unwrap_or(play.start.speed);
+        let then_next = play.start.then_next && !play.next_clip.is_empty();
         let full = handed.full.is_some();
         let size = size_for(full, cx);
         let mut readings = handed.readings;
@@ -444,6 +469,7 @@ impl ClipPlayer {
             views,
             video: play.video,
             next_clip: play.next_clip,
+            then_next,
             list: play.list,
             spare,
             full,
@@ -552,6 +578,7 @@ impl ClipPlayer {
         HandedOn {
             full: self.full.then_some(self.shown),
             readings,
+            speed: Some(self.clock.speed),
         }
     }
 
@@ -583,10 +610,9 @@ impl ClipPlayer {
         if pace_now(window, cx) == DrawPace::BehindTheGame {
             // A tick at each of the display's refreshes wakes the window
             // up to 240 times a second for a clip nobody may be watching.
+            let wait = behind_the_game_every(cx);
             cx.spawn_in(window, async move |player, cx| {
-                cx.background_executor()
-                    .timer(DRAW_BEHIND_THE_GAME_EVERY)
-                    .await;
+                cx.background_executor().timer(wait).await;
                 let _gone = player.update_in(cx, |player, window, cx| player.tick(window, cx));
             })
             .detach();
@@ -621,6 +647,11 @@ impl ClipPlayer {
             news |= view.bring_up(frame, ahead, &mut self.stale);
         }
         news |= frame != frame_before || playing_before != self.clock.playing;
+        if playing_before && !self.clock.playing && self.then_next {
+            // Played to the end by itself: a pause leaves the clock where
+            // it was, and never gets here.
+            cx.emit(ClipPlayerEvent::Ended);
+        }
         self.read_at_the_size_drawn(cx);
         self.read_ahead(cx);
         self.free_stale(window);
@@ -831,12 +862,12 @@ impl ClipPlayer {
     }
 
     fn speed_button(&self, speed: PlayerSpeed, cx: &Context<Self>) -> Button {
-        let (id, label) = match speed {
-            PlayerSpeed::Quarter => ("clip-speed-quarter", "0.25x"),
-            PlayerSpeed::Half => ("clip-speed-half", "0.5x"),
-            PlayerSpeed::Normal => ("clip-speed-normal", "1x"),
+        let id = match speed {
+            PlayerSpeed::Quarter => "clip-speed-quarter",
+            PlayerSpeed::Half => "clip-speed-half",
+            PlayerSpeed::Normal => "clip-speed-normal",
         };
-        style::ghost_button(id, label)
+        style::ghost_button(id, player_speed_label(speed))
             .selected(self.clock.speed == speed)
             .on_click(cx.listener(move |player, _, _, cx| player.set_speed(speed, cx)))
     }

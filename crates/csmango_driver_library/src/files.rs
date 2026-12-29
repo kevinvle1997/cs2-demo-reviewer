@@ -4,16 +4,23 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use csmango_engine::{Bytes, DriverError, FileFacts, MatchId};
+use csmango_engine::{Bytes, DriverError, FileFacts, MatchId, PackLevel};
 
 use crate::failure::{damaged, read_failed, stored_demo_unread, write_failed};
 
 /// Packing the demo is the largest share of an import's work, half of it
-/// at level 9, the spec's first pick. Level 6 does a third less of that
-/// work with half the working memory, for a file 2% larger: 1.1 MB on an
-/// 84 MB demo that packs to 51 MB. Demos packed at either level read the
-/// same.
-const DEMO_COMPRESSION_LEVEL: i32 = 6;
+/// at level 9, the spec's first pick. Level 6, Balanced, does a third less
+/// of that work with half the working memory, for a file 2% larger: 1.1 MB
+/// on an 84 MB demo that packs to 51 MB. Level 3 is zstd's own default and
+/// faster again; 12 is where its gains flatten before the slow levels.
+/// Demos packed at any level read the same.
+pub(crate) fn zstd_level(level: PackLevel) -> i32 {
+    match level {
+        PackLevel::Fast => 3,
+        PackLevel::Balanced => 6,
+        PackLevel::Smallest => 12,
+    }
+}
 
 /// Compression splits a demo into pieces and packs them on this many threads
 /// at most, with the same level and nearly the same size as on one thread.
@@ -128,10 +135,10 @@ pub(crate) fn write_file(file: &Path, contents: &[u8]) -> Result<(), DriverError
     written.map_err(|error| write_failed(file, &error))
 }
 
-pub(crate) fn compress_demo(demo: &[u8], file: &Path) -> Result<(), DriverError> {
+pub(crate) fn compress_demo(demo: &[u8], file: &Path, level: PackLevel) -> Result<(), DriverError> {
     let compressed = File::create(file)
         .and_then(|out| {
-            let mut encoder = zstd::stream::Encoder::new(out, DEMO_COMPRESSION_LEVEL)?;
+            let mut encoder = zstd::stream::Encoder::new(out, zstd_level(level))?;
             encoder.multithread(compression_threads())?;
             encoder.write_all(demo)?;
             encoder.finish()

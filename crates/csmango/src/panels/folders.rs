@@ -1,12 +1,18 @@
 use std::path::{Path, PathBuf};
 
-use csmango_engine::{SettingsChange, WatchChange, watched_folders};
+use csmango_engine::{
+    ImportChange, LEAST_ROUNDS_CHOICES, PACK_LEVELS, PackLevel, SKIPPABLE_MAPS, SettingsChange,
+    WatchChange, map_title, watched_folders,
+};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     App, Context, Div, Entity, ExternalPaths, InteractiveElement as _, IntoElement,
     ParentElement as _, PathPromptOptions, Render, Styled as _, Window, px,
 };
 
+use crate::setting_inputs::{Setting, choice, segmented, setting, setting_over};
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -134,6 +140,103 @@ impl FoldersPanel {
     }
 }
 
+impl FoldersPanel {
+    fn change_import(&self, change: ImportChange, cx: &mut Context<Self>) {
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::Import(change), store, cx);
+        });
+    }
+
+    fn least_rounds_row(&self, cx: &Context<Self>) -> Div {
+        let least = self.user.read(cx).settings().import.least_rounds;
+        let choices = LEAST_ROUNDS_CHOICES
+            .map(|rounds| match rounds {
+                0 => choice(rounds, "Import all"),
+                rounds => choice(rounds, format!("{rounds}")),
+            })
+            .into();
+        let panel = cx.entity();
+        let pick = move |rounds, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                panel.change_import(ImportChange::LeastRounds(rounds), cx)
+            });
+        };
+        let row = Setting::new("Skip demos shorter than", "In rounds played.")
+            .tip("A skipped demo is listed in Activity, and its file is left where it is.");
+        setting(row, segmented("least-rounds", choices, least, pick, cx), cx)
+    }
+
+    fn only_mine_row(&self, cx: &Context<Self>) -> Div {
+        let settings = self.user.read(cx).settings();
+        let (on, knows_me) = (settings.import.only_mine, settings.my_steam_id.is_some());
+        let panel = cx.entity();
+        let switch = Switch::new("only-mine")
+            .checked(on)
+            .on_click(move |on, _, cx| {
+                let on = *on;
+                panel.update(cx, |panel, cx| {
+                    panel.change_import(ImportChange::OnlyMine(on), cx)
+                });
+            });
+        let does = if knows_me {
+            "Pro and friends' demos are left out."
+        } else {
+            "Waits until CsMango knows your Steam account."
+        };
+        setting(Setting::new("Skip demos I'm not in", does), switch, cx)
+    }
+
+    fn pack_row(&self, cx: &Context<Self>) -> Div {
+        let level = self.user.read(cx).settings().pack_level;
+        let choices = PACK_LEVELS
+            .map(|level| match level {
+                PackLevel::Fast => choice(level, "Fast"),
+                PackLevel::Balanced => choice(level, "Balanced"),
+                PackLevel::Smallest => choice(level, "Smallest"),
+            })
+            .into();
+        let (user, store) = (self.user.clone(), self.store.clone());
+        let pick = move |level, cx: &mut App| {
+            user.update(cx, |user, cx| {
+                user.change_settings(SettingsChange::PackLevel(level), &store, cx);
+            });
+        };
+        let row = Setting::new("Pack demos", "How the library keeps a copy of each demo.")
+            .tip("Fast imports sooner, Smallest takes the least disk. Demos already kept stay as they are.");
+        setting(row, segmented("pack-level", choices, level, pick, cx), cx)
+    }
+
+    /// A chip per map: a picked one is skipped.
+    fn skip_maps_row(&self, cx: &Context<Self>) -> Div {
+        let skipped = self.user.read(cx).settings().import.skip_maps;
+        let chips = SKIPPABLE_MAPS.iter().enumerate().map(|(place, map)| {
+            let (map, on) = (*map, skipped.skips(map));
+            let panel = cx.entity();
+            let chip = Button::new(place).small().label(map_title(map));
+            // A skipped map is filled, so the picked few stand out of nine.
+            let chip = if on { chip.primary() } else { chip.outline() };
+            chip.on_click(move |_, _, cx| {
+                panel.update(cx, |panel, cx| {
+                    panel.change_import(ImportChange::SkipMap(map, !on), cx)
+                });
+            })
+        });
+        let does = match skipped.count() {
+            0 => "Pick maps to leave out.".to_owned(),
+            1 => "1 map is left out.".to_owned(),
+            count => format!("{count} maps are left out."),
+        };
+        let row = Setting::new("Skip maps", does);
+        let chips = style::row()
+            .id("skip-maps")
+            .flex_wrap()
+            .gap_1p5()
+            .children(chips);
+        setting_over(row, chips, cx)
+    }
+}
+
 impl Render for FoldersPanel {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let watched = self.user.read(cx).settings().watch.folders.clone();
@@ -166,5 +269,9 @@ impl Render for FoldersPanel {
                 cx,
             ))
             .children(folders)
+            .child(self.least_rounds_row(cx))
+            .child(self.only_mine_row(cx))
+            .child(self.skip_maps_row(cx))
+            .child(self.pack_row(cx))
     }
 }

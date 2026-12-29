@@ -10,7 +10,7 @@ mod window_tests;
 
 use std::time::Duration;
 
-use csmango_engine::{FlagTopic, Look, SettingsChange};
+use csmango_engine::{FlagTopic, Look, OpenOn, SettingsChange};
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{
     App, AppContext as _, Context, Entity, ExternalPaths, FocusHandle, InteractiveElement as _,
@@ -38,9 +38,12 @@ pub(crate) enum SettingsPart {
     Faceit,
     Clips,
     Thresholds,
+    Replay,
     Appearance,
     ThisPc,
     Performance,
+    Data,
+    Keys,
     Updates,
 }
 
@@ -52,62 +55,69 @@ struct PartName {
     words: &'static str,
 }
 
-const SETTINGS_PARTS: [PartName; 10] = [
+const SETTINGS_PARTS: [PartName; 13] = [
     PartName {
         part: SettingsPart::Account,
         id: "part-account",
         icon: Ic::CircleUser,
         label: "Steam account",
-        words: "me player who this is me not you steam id",
+        words: "me player who this is me not you steam id find me by itself sign in",
     },
     PartName {
         part: SettingsPart::Library,
         id: "part-library",
         icon: Ic::Library,
         label: "Library",
-        words: "folders watch demos replays import add folder",
+        words: "folders watch demos replays import add folder skip short rounds not in mine pro pack fast balanced smallest compress maps ancient anubis dust2 inferno mirage nuke overpass train vertigo",
     },
     PartName {
         part: SettingsPart::Premier,
         id: "part-premier",
         icon: Ic::Gamepad2,
         label: "Premier",
-        words: "premier competitive matchmaking valve steam download share code authentication api key boiler",
+        words: "premier competitive matchmaking valve steam download share code authentication api key boiler paste helper look now every hours how far back last 8 everything opens start",
     },
     PartName {
         part: SettingsPart::Faceit,
         id: "part-faceit",
         icon: Ic::Gamepad2,
         label: "FACEIT",
-        words: "faceit api key matches demos downloads get demo",
+        words: "faceit api key matches demos downloads get demo paste check every minutes hour days list",
     },
     PartName {
         part: SettingsPart::Clips,
         id: "part-clips",
         icon: Ic::Video,
         label: "Clips",
-        words: "recording record hlae ffmpeg video fill 16:9 stretch idle length seconds before after fight death",
+        words: "recording record hlae ffmpeg video fill 16:9 4:3 stretch idle minutes most moments limit per match length seconds before after fight death window frame rate fps killer view moments whiffed duel peek folder game cs2 delete old keep at most gb disk space limit player speed slow next death full screen",
     },
     PartName {
         part: SettingsPart::Thresholds,
         id: "part-rules",
         icon: Ic::Inbox,
         label: "Flag rules",
-        words: "thresholds rules sliders trade crosshair moving flags reset",
+        words: "thresholds rules sliders limits trade crosshair moving flags reset default preset relaxed standard strict custom on off low normal high weight review order session costliest not on me metres meters distance units weekly goal week matches reviewed",
+    },
+    PartName {
+        part: SettingsPart::Replay,
+        id: "part-replay",
+        icon: Ic::Play,
+        label: "Replay",
+        words: "replay speed start names map grenades nades bomb draw",
     },
     PartName {
         part: SettingsPart::Appearance,
         id: "part-appearance",
         icon: Ic::Palette,
         label: "Appearance",
-        words: "theme font look cream night dark light colours colors",
+        words: "theme font look cream night dark light colours colors accent teal berry graphite text size bigger smaller open on start screen",
     },
     PartName {
         part: SettingsPart::ThisPc,
         id: "part-this-pc",
         icon: Ic::Cpu,
         label: "This PC",
-        words: "memory threads disk workers cache machine",
+        words: "memory threads disk workers cache machine import while playing cs2 runs fps behind game performance reports",
     },
     PartName {
         part: SettingsPart::Performance,
@@ -115,6 +125,20 @@ const SETTINGS_PARTS: [PartName; 10] = [
         icon: Ic::ChartPie,
         label: "Performance",
         words: "frames fps refresh frame time check budget report log speed",
+    },
+    PartName {
+        part: SettingsPart::Data,
+        id: "part-data",
+        icon: Ic::Folder,
+        label: "Data",
+        words: "data backups backup daily days verdicts notes keep folder",
+    },
+    PartName {
+        part: SettingsPart::Keys,
+        id: "part-keys",
+        icon: Ic::Keyboard,
+        label: "Keys",
+        words: "keys shortcuts keyboard hotkeys bind rebind move press key",
     },
     PartName {
         part: SettingsPart::Updates,
@@ -128,6 +152,8 @@ const SETTINGS_PARTS: [PartName; 10] = [
 /// Long enough to read a sentence about something that just failed, on
 /// whichever screen it failed.
 const SAID_SHOWN_FOR: Duration = Duration::from_secs(12);
+/// Long enough to see what a click changed and take it back.
+const UNDO_SHOWN_FOR: Duration = Duration::from_secs(6);
 
 enum Overlay {
     Palette(Palette),
@@ -142,6 +168,8 @@ pub(crate) struct Workspace {
     reports: Entity<ReportsPanel>,
     shows: WindowContent,
     screen: Screen,
+    /// Whether the screen Settings asks to open on has been shown.
+    opened_on: bool,
     settings: settings::SettingsPage,
     sidebar_collapsed: bool,
     /// The row of Home's newest matches that J and K have reached.
@@ -153,7 +181,16 @@ pub(crate) struct Workspace {
     /// The store's newest sentence, and which one it is of those shown.
     said: Option<(String, u32)>,
     sentences_said: u32,
+    /// The newest change to the settings that can be taken back.
+    undo: Option<UndoOffer>,
+    undos_offered: u32,
     stopped: Option<Stopped>,
+}
+
+struct UndoOffer {
+    said: String,
+    undo: SettingsChange,
+    which: u32,
 }
 
 enum WindowContent {
@@ -201,6 +238,7 @@ impl Workspace {
             frame_loop,
             shows,
             screen: Screen::Home,
+            opened_on: false,
             settings: settings::SettingsPage::new(),
             sidebar_collapsed: false,
             home_row: None,
@@ -209,6 +247,8 @@ impl Workspace {
             sidebar_view: None,
             said: None,
             sentences_said: 0,
+            undo: None,
+            undos_offered: 0,
             stopped: None,
         }
     }
@@ -288,6 +328,36 @@ impl Workspace {
         cx.notify();
     }
 
+    fn offer_undo(&mut self, said: String, undo: SettingsChange, cx: &mut Context<Self>) {
+        self.undos_offered += 1;
+        let which = self.undos_offered;
+        self.undo = Some(UndoOffer { said, undo, which });
+        cx.spawn(async move |workspace, cx| {
+            cx.background_executor().timer(UNDO_SHOWN_FOR).await;
+            let _gone = workspace.update(cx, |workspace, cx| {
+                let still_offered = workspace
+                    .undo
+                    .as_ref()
+                    .is_some_and(|offer| offer.which == which);
+                if still_offered {
+                    workspace.undo = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
+    fn take_back(&mut self, cx: &mut Context<Self>) {
+        let (Some(offer), Some(library)) = (self.undo.take(), self.library()) else {
+            return;
+        };
+        let (user, store) = (library.user.clone(), library.store.clone());
+        user.update(cx, |user, cx| user.change_settings(offer.undo, &store, cx));
+        cx.notify();
+    }
+
     fn dismiss_said(&mut self, cx: &mut Context<Self>) {
         self.said = None;
         cx.notify();
@@ -296,6 +366,20 @@ impl Workspace {
     fn show_stopped(&mut self, stopped: Stopped, cx: &mut Context<Self>) {
         self.stopped = Some(stopped);
         cx.notify();
+    }
+
+    /// The screen Settings asks to open on, once: the first time the
+    /// user's settings arrive. A user who has already left Home stays put.
+    fn open_on(&mut self, open_on: OpenOn, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.opened_on, true) || self.screen != Screen::Home {
+            return;
+        }
+        let screen = match open_on {
+            OpenOn::Home => Screen::Home,
+            OpenOn::Matches => Screen::Matches,
+            OpenOn::Focus => Screen::Focus,
+        };
+        self.show_screen(screen, cx);
     }
 
     fn show_screen(&mut self, screen: Screen, cx: &mut Context<Self>) {
@@ -425,6 +509,7 @@ impl Render for Workspace {
             .children(self.arrival_layer(cx))
             .children(self.full_clips_layer(cx))
             .children(self.said_layer(cx))
+            .children(self.undo_layer(cx))
             .children(self.overlay_layer(cx))
             .children(self.stopped_layer(cx))
     }

@@ -1490,6 +1490,7 @@ dependencies = [
  "futures-channel",
  "gpui-kit",
  "image",
+ "serde_json",
  "strum 0.28.0",
  "zune-jpeg",
 ]

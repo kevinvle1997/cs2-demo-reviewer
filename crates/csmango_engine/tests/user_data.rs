@@ -1,13 +1,18 @@
 mod common;
 
+use std::time::Duration;
+
 use common::store::{MemoryFile, MemoryIndex, opened};
 use csmango_engine::{
-    ClipLength, ClipSwitch, DriverError, Flag, FlagMark, FocusPlan, FontChoice, HabitChange,
-    HabitChangeAt, Habits, IndexDriver, Judged, Judgment, JudgmentFiles, Judgments, Look, MatchId,
-    Moment, NoteAt, NoteChange, Notes, OpenMatch, Problem, Reason, Settings, SettingsChange,
-    SettingsDriver, Side, SteamId, ThemeChoice, Tick, UnixMillis, UserFile, UtcOffset, Verdict,
-    change_kept, change_settings, day_name, millis_typed, name_judgments_by_tick, read_kept,
-    read_settings, save_kept, seconds_shown, settings_from_json, short_day,
+    Accent, BackupDays, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, DriverError,
+    Flag, FlagMark, FocusPlan, FontChoice, HabitChange, HabitChangeAt, Habits, IndexDriver, Judged,
+    Judgment, JudgmentFiles, Judgments, Look, LookChange, MatchId, Moment, NamesShown, NoteAt,
+    NoteChange, Notes, OpenMatch, OpenOn, PcChange, Problem, Reason, ReplayChange, ReplaySettings,
+    ReviewChange, ReviewOrder, RuleWeight, SessionSize, Settings, SettingsChange, SettingsDriver,
+    SettingsGroup, Side, Speed, SteamId, TextSize, ThemeChoice, Tick, UnixMillis, UserFile,
+    UtcOffset, Verdict, backup_plan, change_kept, change_settings, day_name, millis_typed,
+    name_judgments_by_tick, read_kept, read_settings, save_kept, seconds_shown, settings_from_json,
+    short_day,
 };
 
 fn judged(open: &OpenMatch, finding: usize) -> Judged<'_> {
@@ -577,6 +582,11 @@ fn saying_who_i_am_is_kept_for_the_next_run_and_can_be_taken_back() {
     );
     let not_me = change_settings(&kept, SettingsChange::NotMe).expect("kept");
     assert!(not_me.me_guess_off, "and the app stops guessing");
+    let again = change_settings(&kept, SettingsChange::FindMe(true)).expect("kept");
+    assert!(
+        !again.me_guess_off,
+        "Find me by itself turns guessing back on"
+    );
 }
 
 #[test]
@@ -588,7 +598,7 @@ fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_al
         first.clips.fill_wide,
         "clips fill 16:9 until the user says no"
     );
-    let off = SettingsChange::Clips(ClipSwitch::RecordByItself, false);
+    let off = SettingsChange::Clips(ClipChange::Switch(ClipSwitch::RecordByItself, false));
     change_settings(&kept, off).expect("kept");
     let next = read_settings(&kept).expect("the file reads back");
     assert!(!next.clips.record_by_itself, "the next run reads it");
@@ -597,9 +607,105 @@ fn recording_by_itself_and_filling_to_wide_are_on_at_first_and_each_turns_off_al
         next.clips.idle_minutes, first.clips.idle_minutes,
         "nothing else changes"
     );
-    let off = SettingsChange::Clips(ClipSwitch::FillWide, false);
+    let off = SettingsChange::Clips(ClipChange::Switch(ClipSwitch::FillWide, false));
     let both = change_settings(&kept, off).expect("kept");
     assert!(!both.clips.fill_wide, "the second switch turns off too");
+}
+
+#[test]
+fn the_clip_settings_once_kept_only_in_the_file_are_changed_one_at_a_time_and_kept_in_bounds() {
+    let kept = MemoryFile::default();
+    let changes = [
+        ClipChange::FramesPerSecond(60),
+        ClipChange::Switch(ClipSwitch::KillerView, false),
+        ClipChange::Trigger {
+            key: "peek",
+            on: false,
+        },
+        ClipChange::IdleMinutes(15),
+        ClipChange::Folder(ClipFolder::Game, Some("D:/Steam/cs2".to_owned())),
+    ];
+    for change in changes {
+        change_settings(&kept, SettingsChange::Clips(change)).expect("kept");
+    }
+    let read = read_settings(&kept).expect("the file reads back");
+    assert_eq!(read.clips.frames_per_second, 60, "the frame rate is kept");
+    assert!(
+        !read.clips.is_on(ClipSwitch::KillerView),
+        "the killer's view is off"
+    );
+    assert!(
+        !read.clips.clips_trigger("peek"),
+        "peeks are no longer clipped"
+    );
+    assert!(read.clips.clips_trigger("death"), "deaths still are");
+    assert_eq!(read.clips.idle_minutes, 15, "the idle wait is kept");
+    assert_eq!(
+        read.clips.folder(ClipFolder::Game),
+        Some("D:/Steam/cs2"),
+        "the CS2 folder is kept"
+    );
+    assert_eq!(
+        read.clips.folder(ClipFolder::Hlae),
+        None,
+        "HLAE is still found by itself"
+    );
+}
+
+#[test]
+fn a_clip_moment_turned_back_on_is_clipped_again_and_a_frame_rate_past_the_most_is_cut() {
+    let kept = MemoryFile::default();
+    let peek = |on| SettingsChange::Clips(ClipChange::Trigger { key: "peek", on });
+    change_settings(&kept, peek(false)).expect("kept");
+    let back_on = peek(true);
+    let too_fast = SettingsChange::Clips(ClipChange::FramesPerSecond(1_000));
+    change_settings(&kept, back_on).expect("kept");
+    let read = change_settings(&kept, too_fast).expect("kept");
+    assert!(
+        read.clips.triggers_off.is_empty(),
+        "a trigger turned back on is not listed twice or at all"
+    );
+    assert_eq!(
+        read.clips.frames_per_second, 240,
+        "more than the most is cut to the most"
+    );
+}
+
+#[test]
+fn an_undo_puts_back_the_part_a_change_touched_and_nothing_typed_is_undone() {
+    let mut settings = Settings::default();
+    let off = SettingsChange::Clips(ClipChange::Switch(ClipSwitch::FillWide, false));
+    let before = settings
+        .group_touched_by(&off)
+        .expect("a switch can be undone");
+    settings.change(off);
+    settings.change(SettingsChange::Restore(Box::new(before)));
+    assert_eq!(
+        settings,
+        Settings::default(),
+        "the undo puts the switch back"
+    );
+    let typed = SettingsChange::FaceitKey("abc".to_owned());
+    assert_eq!(
+        settings.group_touched_by(&typed),
+        None,
+        "a typed key is taken back in its box"
+    );
+    let reset = SettingsChange::ResetThresholds;
+    assert!(
+        matches!(
+            settings.group_touched_by(&reset),
+            Some(SettingsGroup::Thresholds(_))
+        ),
+        "a reset of every limit can be undone"
+    );
+    assert!(
+        SettingsChange::Restore(Box::new(SettingsGroup::Thresholds(
+            settings.thresholds.clone()
+        )))
+        .retunes(),
+        "putting limits back makes the flags again"
+    );
 }
 
 #[test]
@@ -614,9 +720,9 @@ fn clip_lengths_start_at_three_and_two_seconds_and_are_kept_cut_to_the_most() {
         (3_000, 2_000),
         "three seconds before the fight, two after the death"
     );
-    let longer = SettingsChange::ClipLength(ClipLength::BeforeFight, 6_500);
+    let longer = SettingsChange::Clips(ClipChange::Length(ClipLength::BeforeFight, 6_500));
     change_settings(&kept, longer).expect("kept");
-    let too_long = SettingsChange::ClipLength(ClipLength::AfterDeath, 60_000);
+    let too_long = SettingsChange::Clips(ClipChange::Length(ClipLength::AfterDeath, 60_000));
     let next = change_settings(&kept, too_long).expect("kept");
     let read = read_settings(&kept).expect("the file reads back");
     assert_eq!(read, next, "the next run reads what was set");
@@ -704,6 +810,48 @@ fn seconds_typed_read_to_a_tenth_and_anything_else_is_not_a_length() {
 }
 
 #[test]
+fn the_accent_text_size_and_first_screen_are_kept_and_undone_together() {
+    let kept = MemoryFile::default();
+    let before = read_settings(&kept).expect("no file reads as the defaults");
+    let (accent, size, screen) = (
+        before.look.accent,
+        before.look.text_size,
+        before.look.open_on,
+    );
+    assert_eq!(
+        (accent, size, screen),
+        (Accent::Mango, TextSize::Usual, OpenOn::Home),
+        "Mango, 14 px and Home until the user picks"
+    );
+    let undo = before
+        .group_touched_by(&SettingsChange::Look(LookChange::Accent(Accent::Teal)))
+        .expect("a look change can be undone");
+    for change in [
+        LookChange::Accent(Accent::Teal),
+        LookChange::TextSize(TextSize::Larger),
+        LookChange::OpenOn(OpenOn::Matches),
+    ] {
+        change_settings(&kept, SettingsChange::Look(change)).expect("kept");
+    }
+    let next = read_settings(&kept).expect("the file reads back");
+    assert_eq!(
+        (
+            next.look.accent,
+            next.look.text_size.pixels(),
+            next.look.open_on
+        ),
+        (Accent::Teal, 16.0, OpenOn::Matches),
+        "the next run opens in teal, at 16 px, on Matches"
+    );
+    change_settings(&kept, SettingsChange::Restore(Box::new(undo))).expect("kept");
+    assert_eq!(
+        read_settings(&kept).expect("reads").look,
+        before.look,
+        "undo puts the whole look back"
+    );
+}
+
+#[test]
 fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
     let kept = MemoryFile::default();
     let first = read_settings(&kept).expect("no file reads as the defaults");
@@ -712,6 +860,7 @@ fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
         Look {
             theme: ThemeChoice::System,
             fonts: FontChoice::Figtree,
+            ..Look::default()
         },
         "the system's theme and Figtree until the user picks"
     );
@@ -723,6 +872,7 @@ fn the_theme_and_font_chosen_are_kept_for_the_next_run() {
         Look {
             theme: ThemeChoice::Night,
             fonts: FontChoice::Geist,
+            ..Look::default()
         },
         "the next run opens in the look the user picked"
     );
@@ -852,4 +1002,175 @@ fn a_faceit_key_is_kept_without_the_spaces_pasted_round_it_and_an_empty_one_forg
     change_settings(&kept, SettingsChange::FaceitKey("   ".to_owned())).expect("kept");
     let read = read_settings(&kept).expect("the file reads back");
     assert_eq!(read.faceit.api_key, None, "an emptied box forgets the key");
+}
+
+#[test]
+fn the_review_settings_are_kept_and_undone_and_never_make_the_flags_stale() {
+    let kept = MemoryFile::default();
+    let changes = [
+        ReviewChange::Order(ReviewOrder::MatchOrder),
+        ReviewChange::Session(SessionSize::Ten),
+        ReviewChange::ShowSetAside(true),
+        ReviewChange::Distances(Distances::Metres),
+        ReviewChange::Weight {
+            rule: "untraded_death",
+            weight: RuleWeight::High,
+        },
+    ];
+    for change in changes {
+        let change = SettingsChange::Review(change);
+        assert!(!change.retunes(), "{change:?} leaves the flags as they are");
+        change_settings(&kept, change).expect("kept");
+    }
+    let read = read_settings(&kept).expect("the file reads back");
+    let review = &read.review;
+    assert_eq!(review.order, ReviewOrder::MatchOrder, "the order is kept");
+    assert_eq!(review.session, SessionSize::Ten, "the session size is kept");
+    assert!(review.show_set_aside, "set-aside flags stay shown");
+    assert_eq!(
+        review.distances,
+        Distances::Metres,
+        "distances are in metres"
+    );
+    assert_eq!(
+        review.weight("untraded_death"),
+        RuleWeight::High,
+        "the weight is kept"
+    );
+    assert_eq!(
+        review.weight("team_flash"),
+        RuleWeight::Normal,
+        "others count as normal"
+    );
+}
+
+#[test]
+fn a_review_pick_is_undone_whole_and_a_rule_turned_off_changes_the_flags() {
+    let mut read = Settings::default();
+    read.change(SettingsChange::Review(ReviewChange::Weight {
+        rule: "untraded_death",
+        weight: RuleWeight::High,
+    }));
+    let mut settings = read.clone();
+    let back = SettingsChange::Review(ReviewChange::Weight {
+        rule: "untraded_death",
+        weight: RuleWeight::Normal,
+    });
+    let before = settings
+        .group_touched_by(&back)
+        .expect("a pick can be undone");
+    settings.change(back);
+    assert!(
+        settings.review.weights.is_empty(),
+        "normal is not written down"
+    );
+    settings.change(SettingsChange::Restore(Box::new(before)));
+    assert_eq!(settings, read, "the undo puts the weight back");
+    let off = SettingsChange::RuleOn {
+        rule: "untraded_death",
+        on: false,
+    };
+    assert!(off.retunes(), "a rule turned off changes the flags");
+}
+
+#[test]
+fn settings_from_before_this_pc_options_keep_reports_on_and_found_demos_waiting() {
+    let old = settings_from_json(r#"{"my_steam_id": 7}"#).expect("an older file reads");
+    assert!(old.pc.write_reports, "reports stay on until turned off");
+    assert!(
+        !old.pc.import_while_playing,
+        "found demos still wait for CS2 to close"
+    );
+    assert_eq!(
+        old.pc.behind_the_game.every(),
+        Duration::from_millis(33),
+        "replays behind the game keep about 30 a second"
+    );
+    let kept = MemoryFile::default();
+    change_settings(&kept, SettingsChange::Pc(PcChange::WriteReports(false))).expect("kept");
+    assert!(
+        !read_settings(&kept).expect("reads").pc.write_reports,
+        "turned off, they stay off"
+    );
+}
+
+#[test]
+fn replays_draw_everything_at_1x_until_settings_say_otherwise() {
+    let old = settings_from_json(r#"{"my_steam_id": 7}"#).expect("an older file reads");
+    assert_eq!(
+        old.replay,
+        ReplaySettings {
+            start_speed: Speed::Normal,
+            names: NamesShown::MeAndTheFight,
+            grenades: true,
+            bomb: true,
+        },
+        "an older file opens replays as they always opened"
+    );
+    let kept = MemoryFile::default();
+    for change in [
+        ReplayChange::StartSpeed(Speed::Double),
+        ReplayChange::Names(NamesShown::Everyone),
+        ReplayChange::Grenades(false),
+    ] {
+        change_settings(&kept, SettingsChange::Replay(change)).expect("kept");
+    }
+    let next = read_settings(&kept).expect("reads").replay;
+    assert_eq!(
+        (next.start_speed, next.names, next.grenades, next.bomb),
+        (Speed::Double, NamesShown::Everyone, false, true),
+        "each change is kept, and only it"
+    );
+}
+
+#[test]
+fn backups_are_kept_for_as_many_days_as_settings_say() {
+    let days: Vec<String> = (1..=20).map(|day| format!("2026-11-{day:02}")).collect();
+    let week = backup_plan(&days, "2026-11-21", BackupDays::Seven);
+    assert_eq!(
+        week.remove.len(),
+        14,
+        "a week keeps the 7 newest, today's among them"
+    );
+    let month = backup_plan(&days, "2026-11-21", BackupDays::Thirty);
+    assert!(month.remove.is_empty(), "30 days keeps all 21");
+    assert_eq!(
+        month.make.as_deref(),
+        Some("2026-11-21"),
+        "and still makes today's"
+    );
+}
+
+#[test]
+fn a_week_runs_monday_to_sunday_on_the_users_own_clock() {
+    use csmango_engine::{UnixMillis, UtcOffset, same_week};
+    const HOUR: u64 = 60 * 60 * 1000;
+    // 2026-12-28 was a Monday; midnight UTC.
+    let monday = UnixMillis(1_798_416_000_000);
+    let utc = UtcOffset(0);
+    assert!(
+        same_week(
+            monday,
+            UnixMillis(monday.0 + 6 * 24 * HOUR + 23 * HOUR),
+            utc
+        ),
+        "Sunday night is the same week"
+    );
+    assert!(
+        !same_week(monday, UnixMillis(monday.0 - 1), utc),
+        "the Sunday before is the last week"
+    );
+    let chicago = UtcOffset(-6 * 60 * 60);
+    let (sunday_late, monday_early) = (
+        UnixMillis(monday.0 + 5 * HOUR),
+        UnixMillis(monday.0 + 7 * HOUR),
+    );
+    assert!(
+        same_week(sunday_late, monday_early, utc),
+        "5 and 7 AM UTC Monday are one week in UTC"
+    );
+    assert!(
+        !same_week(sunday_late, monday_early, chicago),
+        "but 11 PM Sunday and 1 AM Monday in Chicago"
+    );
 }

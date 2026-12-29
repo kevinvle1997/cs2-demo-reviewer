@@ -6,7 +6,7 @@ use crate::finding::{
     evidence_against, seconds_measure,
 };
 use crate::model::GrenadeEffect;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
 pub(crate) struct NoEffectUtility;
@@ -20,6 +20,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 0.1,
         max: 3.0,
         unit: Unit::Seconds,
+        fewer_flags: FewerFlags::Lower,
     },
     ThresholdSpec {
         key: "he_damage",
@@ -27,6 +28,7 @@ static THRESHOLDS: [ThresholdSpec; 2] = [
         min: 1.0,
         max: 50.0,
         unit: Unit::Health,
+        fewer_flags: FewerFlags::Lower,
     },
 ];
 

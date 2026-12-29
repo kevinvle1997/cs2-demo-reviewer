@@ -3,7 +3,9 @@ use crate::finding::{
     EvidenceKind, Finding, Flag, FlagTopic, Measure, count_measure, evidence, evidence_against,
 };
 use crate::model::Death;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::table::TableSpec;
 
 /// A player dying in the same spot to the same angle again and again
@@ -23,6 +25,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         min: 100.0,
         max: 600.0,
         unit: Unit::Units,
+        fewer_flags: FewerFlags::Lower,
     },
     // The killer may hold the angle from a little nearer or farther each
     // time, so the killer's spot is given more room than the victim's.
@@ -32,6 +35,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         min: 100.0,
         max: 1000.0,
         unit: Unit::Units,
+        fewer_flags: FewerFlags::Lower,
     },
     ThresholdSpec {
         key: "repeat_deaths",
@@ -39,6 +43,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         min: 2.0,
         max: 6.0,
         unit: Unit::Count,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 

@@ -1,7 +1,16 @@
-use csmango_engine::{MeFound, RecordingTools, Settings, SettingsChange, SteamId};
+use std::rc::Rc;
+
+use csmango_engine::{
+    BehindTheGame, ClipChange, ClipFolder, ClipLength, ClipSwitch, Distances, FaceitChange,
+    History, ImportChange, Language, LookChange, MeFound, PackLevel, PcChange, PremierChange,
+    RecordingTools, ReplayChange, ReviewChange, ReviewOrder, RuleWeight, Settings, SettingsChange,
+    SteamId, TRIGGERS, WatchChange, map_title, seconds_shown, trigger_name, words_in,
+};
+use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, FontWeight, InteractiveElement as _,
     IntoElement, ParentElement as _, Pixels, ScrollHandle, SharedString, Stateful,
@@ -11,7 +20,13 @@ use gpui_kit::{
 
 use super::sidebar::PANEL_WIDTH;
 use super::{Library, SETTINGS_PARTS, SettingsPart, Workspace};
-use crate::panels::this_build;
+use crate::accents::accent_name;
+use crate::panels::{
+    KeepLook, data_options, faceit_look_name, look_every_name, look_options, names_shown_name,
+    open_on_name, pc_options, player_speed_label, preset_name, replay_options, speed_label,
+    this_build,
+};
+use crate::setting_inputs;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
@@ -91,6 +106,7 @@ impl Workspace {
             |workspace, search, event: &InputEvent, _, cx| {
                 if let InputEvent::Change = event {
                     workspace.settings.query = search.read(cx).value().to_string();
+                    setting_inputs::show_setting_found(&workspace.settings.query, cx);
                     cx.notify();
                 }
             },
@@ -225,23 +241,7 @@ impl Workspace {
             .iter()
             .find(|named| named.part == part)
             .expect("every part shown is one of SETTINGS_PARTS");
-        let body: AnyElement = match part {
-            SettingsPart::Account => self.account_group(library, cx).into_any_element(),
-            SettingsPart::Library => library.folders.clone().into_any_element(),
-            SettingsPart::Premier => library.premier.clone().into_any_element(),
-            SettingsPart::Faceit => library.faceit_key.clone().into_any_element(),
-            SettingsPart::Clips => library.recording.clone().into_any_element(),
-            SettingsPart::Thresholds => library.thresholds.clone().into_any_element(),
-            SettingsPart::Appearance => self.appearance(cx).into_any_element(),
-            SettingsPart::ThisPc => facts_card(cx)
-                .child(self.machine.clone())
-                .into_any_element(),
-            SettingsPart::Performance => style::column()
-                .child(facts_card(cx).child(self.frames.clone()))
-                .child(self.reports.clone())
-                .into_any_element(),
-            SettingsPart::Updates => self.updates.clone().into_any_element(),
-        };
+        let body = self.section_body(library, part, cx);
         let head = style::row()
             .gap_2p5()
             .items_center()
@@ -256,16 +256,55 @@ impl Workspace {
             .child(body)
     }
 
+    fn section_body(
+        &self,
+        library: &Library,
+        part: SettingsPart,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        match part {
+            SettingsPart::Account => self.account_group(library, cx).into_any_element(),
+            SettingsPart::Library => library.folders.clone().into_any_element(),
+            SettingsPart::Premier => library.premier.clone().into_any_element(),
+            SettingsPart::Faceit => library.faceit_key.clone().into_any_element(),
+            SettingsPart::Clips => library.recording.clone().into_any_element(),
+            SettingsPart::Thresholds => library.thresholds.clone().into_any_element(),
+            SettingsPart::Replay => {
+                replay_options(&library.user, &library.store, cx).into_any_element()
+            }
+            SettingsPart::Appearance => self.appearance(cx).into_any_element(),
+            SettingsPart::ThisPc => style::column()
+                .w_full()
+                .gap_6()
+                .child(facts_card(cx).child(self.machine.clone()))
+                .child(pc_options(&library.user, &library.store, cx))
+                .into_any_element(),
+            SettingsPart::Performance => style::column()
+                .child(facts_card(cx).child(self.frames.clone()))
+                .child(self.reports.clone())
+                .into_any_element(),
+            SettingsPart::Data => {
+                data_options(&library.user, &library.store, cx).into_any_element()
+            }
+            SettingsPart::Keys => library.keys.clone().into_any_element(),
+            SettingsPart::Updates => self.updates.clone().into_any_element(),
+        }
+    }
+
     fn account_group(&self, library: &Library, cx: &Context<Self>) -> Div {
+        let group = style::settings_group(cx).child(self.who_row(library, cx));
+        group.child(find_me_row(library, cx))
+    }
+
+    fn who_row(&self, library: &Library, cx: &Context<Self>) -> Div {
         let settings = library.user.read(cx).settings();
-        let group = style::settings_group(cx);
         let Some(me) = settings.my_steam_id else {
-            return group.child(style::setting_row(
+            return style::setting_row(
                 "Not set",
                 "Press This is me in Review. Stats and clips follow that player.",
                 div(),
                 cx,
-            ));
+            );
         };
         let (name, how) = who_i_am(settings, me);
         let (user, store) = (library.user.clone(), library.store.clone());
@@ -276,22 +315,20 @@ impl Workspace {
                 });
             },
         );
-        group.child(
-            style::group_row(cx)
-                .child(account_badge(cx))
-                .child(
-                    style::column()
-                        .flex_1()
-                        .min_w_0()
-                        .gap_1()
-                        .child(style::fact_name(name, cx))
-                        .child(style::note(
-                            format!("{how}. Stats and clips follow this player."),
-                            cx,
-                        )),
-                )
-                .child(not_me),
-        )
+        style::group_row(cx)
+            .child(account_badge(cx))
+            .child(
+                style::column()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_1()
+                    .child(style::fact_name(name, cx))
+                    .child(style::note(
+                        format!("{how}. Stats and clips follow this player."),
+                        cx,
+                    )),
+            )
+            .child(not_me)
     }
 
     fn appearance(&self, cx: &Context<Self>) -> Div {
@@ -318,7 +355,41 @@ impl Workspace {
             .child(style::row().w_full().gap_3().children(theme_cards))
             .child(div().pt_2().child(style::group_label("Font", cx)))
             .child(style::row().w_full().gap_3().children(font_cards))
+            .child(
+                div()
+                    .pt_2()
+                    .child(look_options(look, &self.keep_look(cx), cx)),
+            )
     }
+
+    fn keep_look(&self, cx: &Context<Self>) -> KeepLook {
+        let workspace = cx.entity().downgrade();
+        Rc::new(move |change, cx: &mut App| {
+            // A window that has closed keeps nothing.
+            let _ = workspace.update(cx, |workspace, cx| {
+                workspace.keep(SettingsChange::Look(change), cx);
+            });
+        })
+    }
+}
+
+fn find_me_row(library: &Library, cx: &App) -> Div {
+    let on = !library.user.read(cx).settings().me_guess_off;
+    let (user, store) = (library.user.clone(), library.store.clone());
+    let switch = Switch::new("find-me")
+        .checked(on)
+        .on_click(move |on, _, cx| {
+            let on = *on;
+            user.update(cx, |user, cx| {
+                user.change_settings(SettingsChange::FindMe(on), &store, cx);
+            });
+        });
+    let row = setting_inputs::Setting::new(
+        "Find me by itself",
+        "From Steam on this PC, or the player in every demo.",
+    )
+    .tip("Not you? turns this off, so the wrong player isn't picked again.");
+    setting_inputs::setting(row, switch, cx)
 }
 
 fn who_i_am(settings: &Settings, me: SteamId) -> (String, &'static str) {
@@ -635,4 +706,228 @@ fn settings_not_read_banner(library: &Library, cx: &Context<Workspace>) -> Div {
             cx,
         ))
         .child(style::row().gap_2().child(open).child(start_over))
+}
+
+/// What a change did, said in the note that offers to take it back.
+pub(super) fn change_said(change: &SettingsChange) -> String {
+    match change {
+        SettingsChange::Clips(change) => clip_change_said(change),
+        SettingsChange::ResetThresholds => "Flag rules are back to their defaults.".to_owned(),
+        SettingsChange::RuleOn { rule, on } => {
+            turned(&rule_title(rule, &words_in(Language::English)), *on)
+        }
+        SettingsChange::Preset(preset) => format!("Flag rules: {}.", preset_name(*preset)),
+        SettingsChange::Review(change) => review_change_said(change),
+        SettingsChange::Theme(theme) => format!("Theme: {}.", style::theme_choice_name(*theme)),
+        SettingsChange::Fonts(fonts) => format!("Font: {}.", style::font_choice_name(*fonts)),
+        SettingsChange::Look(change) => look_change_said(*change),
+        SettingsChange::Pc(change) => pc_change_said(*change),
+        SettingsChange::Replay(change) => replay_change_said(*change),
+        SettingsChange::Watch(WatchChange::GameReplays(on)) => turned("CS2's replays folder", *on),
+        SettingsChange::Watch(WatchChange::Add(folder)) => {
+            format!("Watching {}.", folder.display())
+        }
+        SettingsChange::Watch(WatchChange::Remove(folder)) => {
+            format!("No longer watching {}.", folder.display())
+        }
+        SettingsChange::Premier(change) => premier_change_said(change),
+        SettingsChange::Faceit(change) => faceit_change_said(*change),
+        SettingsChange::Import(change) => import_change_said(*change),
+        SettingsChange::Threshold { .. }
+        | SettingsChange::FaceitKey(_)
+        | SettingsChange::Me(_)
+        | SettingsChange::MeFound(_)
+        | SettingsChange::NotMe
+        | SettingsChange::Restore(_) => "Setting changed.".to_owned(),
+        SettingsChange::FindMe(on) => turned("Find me by itself", *on),
+        SettingsChange::BackupDays(days) => format!("Backups are kept {} days.", days.days()),
+        SettingsChange::Key { shortcut, keys } => key_said(shortcut, keys.as_deref()),
+        SettingsChange::PackLevel(level) => {
+            format!("New demos are packed {}.", pack_level_said(*level))
+        }
+    }
+}
+
+fn key_said(shortcut: &str, keys: Option<&str>) -> String {
+    let does = crate::keys::shortcut_named(shortcut).map_or(shortcut, |named| named.does);
+    match keys {
+        Some(keys) => format!("{does}: {}.", crate::keys::key_label(keys)),
+        None => format!("{does} has its own key again."),
+    }
+}
+
+fn pack_level_said(level: PackLevel) -> &'static str {
+    match level {
+        PackLevel::Fast => "fast",
+        PackLevel::Balanced => "balanced",
+        PackLevel::Smallest => "smallest",
+    }
+}
+
+fn faceit_change_said(change: FaceitChange) -> String {
+    match change {
+        FaceitChange::LookEvery(every) => {
+            format!("FACEIT: {}.", faceit_look_name(every).to_lowercase())
+        }
+        FaceitChange::ListDays(days) => format!("FACEIT lists the last {} days.", days.days()),
+    }
+}
+
+fn import_change_said(change: ImportChange) -> String {
+    match change {
+        ImportChange::LeastRounds(0) => "Every demo is imported.".to_owned(),
+        ImportChange::LeastRounds(rounds) => format!("Demos under {rounds} rounds are skipped."),
+        ImportChange::OnlyMine(on) => turned("Skip demos I'm not in", on),
+        ImportChange::SkipMap(map, true) => format!("{} demos are skipped.", map_title(map)),
+        ImportChange::SkipMap(map, false) => format!("{} demos are imported.", map_title(map)),
+    }
+}
+
+fn replay_change_said(change: ReplayChange) -> String {
+    match change {
+        ReplayChange::StartSpeed(speed) => format!("Replays start at {}.", speed_label(speed)),
+        ReplayChange::Names(names) => format!("Names on the map: {}.", names_shown_name(names)),
+        ReplayChange::Grenades(on) => turned("Grenades on the map", on),
+        ReplayChange::Bomb(on) => turned("The bomb on the map", on),
+    }
+}
+
+fn pc_change_said(change: PcChange) -> String {
+    match change {
+        PcChange::ImportWhilePlaying(on) => turned("Import while CS2 runs", on),
+        PcChange::BehindTheGame(BehindTheGame::Thirty) => "Replays behind CS2: 30 fps.".to_owned(),
+        PcChange::BehindTheGame(BehindTheGame::Ten) => "Replays behind CS2: 10 fps.".to_owned(),
+        PcChange::WriteReports(on) => turned("Performance reports", on),
+    }
+}
+
+fn look_change_said(change: LookChange) -> String {
+    match change {
+        LookChange::Accent(accent) => format!("Accent: {}.", accent_name(accent)),
+        LookChange::TextSize(size) => format!("Text size: {} px.", size.pixels()),
+        LookChange::OpenOn(screen) => format!("CsMango opens on {}.", open_on_name(screen)),
+    }
+}
+
+fn premier_change_said(change: &PremierChange) -> String {
+    match change {
+        PremierChange::On(on) => turned("Download my matches", *on),
+        PremierChange::LookEvery(every) => {
+            format!("Premier: {}.", look_every_name(*every).to_lowercase())
+        }
+        PremierChange::LookAtStart(on) => turned("Look when CsMango opens", *on),
+        PremierChange::History(History::LastEight) => {
+            "Premier: only your last 8 matches.".to_owned()
+        }
+        PremierChange::History(History::Everything) => {
+            "Premier: every match back to your share code.".to_owned()
+        }
+        PremierChange::WebApiKey(_) | PremierChange::AuthCode(_) | PremierChange::FirstCode(_) => {
+            "Setting changed.".to_owned()
+        }
+    }
+}
+
+fn review_change_said(change: &ReviewChange) -> String {
+    match change {
+        ReviewChange::Order(order) => {
+            let order = match order {
+                ReviewOrder::CostliestFirst => "costliest first",
+                ReviewOrder::MatchOrder => "match order",
+                ReviewOrder::ByRule => "by rule",
+            };
+            format!("Review order: {order}.")
+        }
+        ReviewChange::Session(session) => match session.flags() {
+            Some(flags) => format!("Sessions show {flags} flags."),
+            None => "Sessions show every flag.".to_owned(),
+        },
+        ReviewChange::ShowSetAside(show) => turned("Hide flags marked Not on me", !*show),
+        ReviewChange::Distances(Distances::GameUnits) => "Distances in game units.".to_owned(),
+        ReviewChange::Distances(Distances::Metres) => "Distances in metres.".to_owned(),
+        ReviewChange::WeeklyGoal(goal) => match goal.matches() {
+            Some(matches) => format!("Weekly goal: {matches} matches."),
+            None => "Weekly goal off.".to_owned(),
+        },
+        ReviewChange::Weight { rule, weight } => {
+            let weight = match weight {
+                RuleWeight::Low => "low",
+                RuleWeight::Normal => "normal",
+                RuleWeight::High => "high",
+            };
+            let title = rule_title(rule, &words_in(Language::English));
+            format!("{title} counts {weight}.")
+        }
+    }
+}
+
+fn clip_change_said(change: &ClipChange) -> String {
+    match change {
+        ClipChange::Switch(switch, on) => turned(clip_switch_name(*switch), *on),
+        ClipChange::Length(length, millis) => {
+            let name = match length {
+                ClipLength::BeforeFight => "Before the fight",
+                ClipLength::AfterDeath => "After the death",
+            };
+            format!("{name}: {} s.", seconds_shown(*millis))
+        }
+        ClipChange::FramesPerSecond(frames) => format!("Clips record at {frames} fps."),
+        ClipChange::Trigger { key, on } => trigger_said(key, *on),
+        ClipChange::IdleMinutes(minutes) => {
+            format!(
+                "Records after {}.",
+                style::plural(*minutes, "minute", "minutes")
+            )
+        }
+        ClipChange::Folder(folder, place) => folder_said(*folder, place.as_deref()),
+        ClipChange::DeleteAfterDays(0) => "Old clips are kept.".to_owned(),
+        ClipChange::DeleteAfterDays(days) => format!("Clips go after {days} days."),
+        ClipChange::MostMoments(0) => "Every moment is recorded.".to_owned(),
+        ClipChange::MostMoments(most) => format!("At most {most} moments a match."),
+        ClipChange::KeepAtMostGb(0) => "Clips have no size limit.".to_owned(),
+        ClipChange::KeepAtMostGb(gb) => format!("Clips stay under {gb} GB."),
+        ClipChange::StartSpeed(speed) => format!("Clips start at {}.", player_speed_label(*speed)),
+    }
+}
+
+fn trigger_said(key: &str, on: bool) -> String {
+    let words = words_in(Language::English);
+    let name = TRIGGERS
+        .iter()
+        .find(|trigger| trigger.key == key)
+        .map_or_else(|| key.to_owned(), |trigger| trigger_name(trigger, &words));
+    if on {
+        format!("{name} are clipped.")
+    } else {
+        format!("{name} are not clipped.")
+    }
+}
+
+fn folder_said(folder: ClipFolder, place: Option<&str>) -> String {
+    let name = match folder {
+        ClipFolder::Hlae => "HLAE",
+        ClipFolder::Game => "CS2",
+    };
+    match place {
+        Some(place) => format!("{name} folder: {place}."),
+        None => format!("{name} folder is found by itself."),
+    }
+}
+
+pub(crate) fn clip_switch_name(switch: ClipSwitch) -> &'static str {
+    match switch {
+        ClipSwitch::RecordByItself => "Record by itself",
+        ClipSwitch::FillWide => "Stretch to 16:9",
+        ClipSwitch::KillerView => "The killer's view",
+        ClipSwitch::PlayNext => "Play the next death",
+        ClipSwitch::OpenFull => "Open clips full screen",
+    }
+}
+
+fn turned(name: &str, on: bool) -> String {
+    if on {
+        format!("{name} is on.")
+    } else {
+        format!("{name} is off.")
+    }
 }

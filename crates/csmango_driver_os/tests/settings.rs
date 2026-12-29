@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::PathBuf;
 
-use csmango_driver_os::{back_up_user_data, open_notes_driver, open_settings_driver};
+use csmango_driver_os::{BackupAsk, back_up_user_data, open_notes_driver, open_settings_driver};
 use csmango_engine::{
-    MatchId, Moment, NoteChange, Notes, Problem, Settings, SteamId, Tick, UserFile, change_kept,
-    is_kept_text, read_kept, read_settings, save_kept,
+    BackupDays, MatchId, Moment, NoteChange, Notes, Problem, Settings, SteamId, Tick, UserFile,
+    change_kept, is_kept_text, read_kept, read_settings, save_kept,
 };
 
 #[test]
@@ -105,9 +105,9 @@ fn the_user_files_are_copied_once_a_day_and_a_week_of_copies_is_kept() {
     save_kept(&notes, open_notes_driver(&folder).as_ref()).expect("kept");
     for day in 1..=8 {
         let today = format!("2026-12-{day:02}");
-        let plan = back_up_user_data(&folder, &today, &is_kept_text).expect("backed up");
+        let plan = back_up_user_data(&folder, &week(&today)).expect("backed up");
         assert_eq!(plan.make, Some(today.clone()));
-        let again = back_up_user_data(&folder, &today, &is_kept_text).expect("backed up");
+        let again = back_up_user_data(&folder, &week(&today)).expect("backed up");
         assert_eq!(again.make, None, "one copy a day");
     }
     let mut days: Vec<String> = fs::read_dir(folder.join("backups"))
@@ -140,11 +140,11 @@ fn a_file_that_no_longer_reads_is_not_copied_over_the_last_copy_that_did() {
         ..Settings::default()
     };
     save_kept(&mine, open_settings_driver(&folder).as_ref()).expect("kept");
-    back_up_user_data(&folder, "2026-12-01", &is_kept_text).expect("backed up");
+    back_up_user_data(&folder, &week("2026-12-01")).expect("backed up");
     let kept = fs::read_to_string(folder.join("settings.json")).expect("the settings read");
     fs::write(folder.join("settings.json"), [0_u8; 64]).expect("a crash left zeros");
     for day in ["2026-12-02", "2026-12-03"] {
-        back_up_user_data(&folder, day, &is_kept_text).expect("backed up");
+        back_up_user_data(&folder, &week(day)).expect("backed up");
         assert_eq!(
             fs::read_to_string(folder.join("backups").join(day).join("settings.json")).ok(),
             Some(kept.clone()),
@@ -185,4 +185,12 @@ fn a_notes_file_that_does_not_read_is_set_aside_whole_and_the_new_note_is_kept()
     );
     let read = read_kept::<Notes>(driver.as_ref()).expect("the new file reads");
     assert_eq!(read, changed.value, "the note typed is kept");
+}
+
+fn week(today: &str) -> BackupAsk<'_> {
+    BackupAsk {
+        today,
+        kept: BackupDays::Seven,
+        reads: &is_kept_text,
+    }
 }

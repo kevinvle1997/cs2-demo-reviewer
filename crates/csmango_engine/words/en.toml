@@ -65,6 +65,9 @@ faceit_key_refused = "FACEIT refused the API key. Check it in Settings > FACEIT.
 faceit_player_not_found = "No FACEIT account uses your Steam account."
 faceit_not_reached = "Couldn't reach FACEIT. Retrying soon."
 faceit_answer_unread = "Can't read FACEIT's reply. Try after an update."
+demo_too_short = "Skipped: {rounds} rounds, under the {least_rounds} Settings asks for."
+demo_without_me = "Skipped: you're not in this match."
+demo_on_skipped_map = "Skipped: Settings skips {map}."
 
 # The review queue. A rule, each flag it raises (with why it matters), each
 # threshold it compares against and each kind of evidence has a sentence.

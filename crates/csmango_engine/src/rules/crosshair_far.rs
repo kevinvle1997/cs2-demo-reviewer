@@ -4,7 +4,9 @@ use crate::finding::{
     EvidenceKind, Finding, Flag, FlagTopic, degrees_measure, evidence_against, player_evidence,
 };
 use crate::model::LostDuel;
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding};
+use crate::rule::{
+    FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit, death_finding,
+};
 use crate::table::TableSpec;
 
 pub(crate) struct CrosshairFar;
@@ -22,6 +24,7 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
         min: 15.0,
         max: 120.0,
         unit: Unit::Degrees,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 

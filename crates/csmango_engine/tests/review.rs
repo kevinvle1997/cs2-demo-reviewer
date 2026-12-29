@@ -5,9 +5,9 @@ use common::{eventful_demo, facts_of, kill, round, samples, two_round_demo};
 use csmango_engine::{
     Column, Death, DecodedDemo, DecodedKill, Finding, FindingFilter, Flag, FlagSpec, FlagTopic,
     ImportOutcome, LibraryDriver, MarkerKind, MatchFacts, Metric, MetricKind, PlayerSlot, RULES,
-    Rule, RuleInput, RuleSpec, Side, SteamId, Tick, UNTUNED, finding_key, finding_place,
-    flag_markers, flag_spec, flag_start, flag_topic, manifest_from_json, manifest_json,
-    match_joins, mistake_flags, queue_order, run_rules, shows,
+    ReviewSettings, Rule, RuleInput, RuleSpec, Side, SteamId, Tick, UNTUNED, finding_key,
+    finding_place, flag_markers, flag_spec, flag_start, flag_topic, manifest_from_json,
+    manifest_json, match_joins, mistake_flags, queue_order, run_rules, shows,
 };
 
 fn facts(demo: DecodedDemo) -> MatchFacts {
@@ -430,7 +430,7 @@ fn the_queue_puts_a_flag_from_a_lost_round_above_the_same_flag_from_a_won_one() 
     let facts = two_deaths();
     let found = run_rules(RULES, &facts, &UNTUNED).findings;
     let everything = FindingFilter::default();
-    let queue: Vec<_> = queue_order(&found, &everything)
+    let queue: Vec<_> = queue_order(&found, &everything, &ReviewSettings::default())
         .into_iter()
         .filter_map(|at| found.get(at))
         .map(|finding| (finding.player, finding.severity))
@@ -450,7 +450,7 @@ fn a_player_or_flag_filter_shows_those_flags_alone() {
         ..FindingFilter::default()
     };
     assert_eq!(
-        queue_order(&found, &only_the_ct).len(),
+        queue_order(&found, &only_the_ct, &ReviewSettings::default()).len(),
         1,
         "a player filter shows that player's flags alone"
     );
@@ -459,7 +459,7 @@ fn a_player_or_flag_filter_shows_those_flags_alone() {
         ..FindingFilter::default()
     };
     assert_eq!(
-        queue_order(&found, &only_untraded).len(),
+        queue_order(&found, &only_untraded, &ReviewSettings::default()).len(),
         2,
         "a flag filter shows both deaths with that flag"
     );
@@ -484,12 +484,17 @@ fn a_topic_filter_shows_the_flags_on_that_topic_alone() {
         ..FindingFilter::default()
     };
     assert_eq!(
-        queue_order(&found, &on(FlagTopic::Positioning)).len(),
+        queue_order(
+            &found,
+            &on(FlagTopic::Positioning),
+            &ReviewSettings::default()
+        )
+        .len(),
         2,
         "both untraded deaths are about positioning"
     );
     assert!(
-        queue_order(&found, &on(FlagTopic::Aim)).is_empty(),
+        queue_order(&found, &on(FlagTopic::Aim), &ReviewSettings::default()).is_empty(),
         "and neither is about aim"
     );
     assert_eq!(

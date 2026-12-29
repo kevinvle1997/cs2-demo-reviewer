@@ -4,9 +4,10 @@
 use std::cell::RefCell;
 
 use csmango_engine::{
-    ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FaceitAsk, FaceitMatch,
-    FaceitMatchId, FaceitResult, GameBuild, MatchId, MatchRow, PlayerLine, Problem, Reason, Score,
-    SteamId, Team, UnixMillis, faceit_matches, faceit_not_imported,
+    ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError, FaceitAsk, FaceitChange,
+    FaceitLookEvery, FaceitMatch, FaceitMatchId, FaceitResult, FaceitSettings, GameBuild, ListDays,
+    MatchId, MatchRow, PlayerLine, Problem, Reason, Score, SteamId, Team, UnixMillis,
+    faceit_matches, faceit_not_imported,
 };
 
 const PLAYER: &str = include_str!("faceit/player.json");
@@ -280,5 +281,45 @@ fn one_stored_demo_stands_for_one_faceit_match() {
         ids,
         ["1-first"],
         "of two matches with the same players and one demo, the newer is taken as imported"
+    );
+}
+
+#[test]
+fn a_faceit_key_that_is_not_shaped_like_one_is_said() {
+    let mut settings = FaceitSettings::default();
+    assert!(!settings.key_unreadable(), "no key is not a wrong key");
+    settings.set_key(KEY);
+    assert!(!settings.key_unreadable(), "a UUID is shaped like a key");
+    settings.set_key("0c4b1e9e3f2a4d7b9a616f0e2d8c1b55");
+    assert!(
+        settings.key_unreadable(),
+        "a key without its dashes is said"
+    );
+    settings.set_key("zc4b1e9e-3f2a-4d7b-9a61-6f0e2d8c1b55");
+    assert!(settings.key_unreadable(), "a letter past F is said");
+}
+
+#[test]
+fn a_match_is_listed_while_it_is_within_the_days_asked_for() {
+    let day = 24 * 60 * 60 * 1000;
+    let now = UnixMillis(100 * day);
+    let ago = |days: u64| UnixMillis(now.0 - days * day);
+    assert!(
+        ListDays::Week.lists(ago(6), now),
+        "six days ago is this week"
+    );
+    assert!(!ListDays::Week.lists(ago(8), now), "eight days ago is not");
+    assert!(
+        ListDays::Month.lists(ago(29), now),
+        "a month reaches 29 days"
+    );
+    let mut settings = FaceitSettings::default();
+    settings.change(FaceitChange::ListDays(ListDays::TwoWeeks));
+    settings.change(FaceitChange::LookEvery(FaceitLookEvery::WhenAsked));
+    assert_eq!(settings.list_days, ListDays::TwoWeeks, "the days are kept");
+    assert_eq!(
+        settings.look_every.interval(),
+        None,
+        "only asked looks come when the user asks"
     );
 }

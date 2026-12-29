@@ -6,18 +6,19 @@ use std::path::PathBuf;
 
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
-    FaceitMatch, FaceitMatchId, FaceitResult, MatchEnd, SettingsChange, UnixMillis, WatchChange,
-    short_day,
+    FaceitChange, FaceitLookEvery, FaceitMatch, FaceitMatchId, FaceitResult, ListDays, MatchEnd,
+    SettingsChange, UnixMillis, WatchChange, short_day,
 };
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
-    App, AppContext as _, Context, Div, Entity, IntoElement, ParentElement as _, Render,
-    SharedString, Styled as _, Subscription, Window, div,
+    App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement, ParentElement as _,
+    Render, SharedString, Styled as _, Subscription, Window, div,
 };
 
 use super::library::end_chip;
 use crate::log_file::now;
+use crate::setting_inputs::{Setting, choice, paste_button, pick_menu, segmented, setting};
 use crate::space;
 use crate::store_thread::{FaceitShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
@@ -294,16 +295,113 @@ impl FaceitKeyPanel {
     }
 }
 
-impl Render for FaceitKeyPanel {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let state = self.key_box(window, cx);
-        let has_key = self.user.read(cx).settings().faceit.api_key.is_some();
-        let key = Input::new(&state)
+impl FaceitKeyPanel {
+    /// A key pasted with the button is kept at once; the box shows it
+    /// unless it is being typed into.
+    fn show_kept_key(
+        &self,
+        state: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let kept = self.kept_key(cx);
+        if !state.focus_handle(cx).is_focused(window) && state.read(cx).value() != kept {
+            state.update(cx, |state, cx| state.set_value(kept, window, cx));
+        }
+    }
+
+    fn key_row(&self, state: &Entity<InputState>, cx: &mut Context<Self>) -> Div {
+        let faceit = &self.user.read(cx).settings().faceit;
+        let (has_key, key_unreadable) = (faceit.api_key.is_some(), faceit.key_unreadable());
+        let does = if key_unreadable {
+            "That isn't a key. It looks like 8-4-4-4-12 letters and digits."
+        } else {
+            "Shows new FACEIT matches on Matches."
+        };
+        let panel = cx.entity();
+        let paste = paste_button("faceit-paste", move |pasted, cx| {
+            panel.update(cx, |panel, cx| panel.keep_key(&pasted, cx));
+        });
+        let key = Input::new(state)
             .small()
             .mask_toggle()
             .w(gpui_kit::px(340.))
             .flex_none();
-        let state_pill = has_key.then(|| style::pill("Listing on Matches", style::good_color(cx)));
+        let state_pill = (has_key && !key_unreadable)
+            .then(|| style::pill("Listing on Matches", style::good_color(cx)));
+        style::setting_row_tip(
+            "API key",
+            does,
+            "Use the client-side key of an app you make on FACEIT's developer site.",
+            style::row()
+                .gap_3()
+                .items_center()
+                .children(state_pill)
+                .child(key)
+                .child(paste),
+            cx,
+        )
+    }
+}
+
+impl FaceitKeyPanel {
+    fn change(&self, change: FaceitChange, cx: &mut Context<Self>) {
+        let store = &self.store;
+        self.user.update(cx, |user, cx| {
+            user.change_settings(SettingsChange::Faceit(change), store, cx);
+        });
+    }
+
+    fn look_every_row(&self, cx: &Context<Self>) -> Div {
+        let every = self.user.read(cx).settings().faceit.look_every;
+        let choices = [
+            FaceitLookEvery::TenMinutes,
+            FaceitLookEvery::Hour,
+            FaceitLookEvery::WhenAsked,
+        ]
+        .map(|every| choice(every, faceit_look_name(every)))
+        .into();
+        let panel = cx.entity();
+        let pick = move |every, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(FaceitChange::LookEvery(every), cx)
+            });
+        };
+        let row = Setting::new("Check for new matches", "And whenever the key changes.");
+        setting(row, pick_menu("faceit-every", choices, every, pick), cx)
+    }
+
+    fn list_days_row(&self, cx: &Context<Self>) -> Div {
+        let days = self.user.read(cx).settings().faceit.list_days;
+        let choices = [ListDays::Week, ListDays::TwoWeeks, ListDays::Month]
+            .map(|days| choice(days, format!("{} days", days.days())))
+            .into();
+        let panel = cx.entity();
+        let pick = move |days, cx: &mut App| {
+            panel.update(cx, |panel, cx| {
+                panel.change(FaceitChange::ListDays(days), cx)
+            });
+        };
+        let row = Setting::new(
+            "List matches from the last",
+            "Older ones leave New on FACEIT.",
+        );
+        setting(row, segmented("faceit-days", choices, days, pick, cx), cx)
+    }
+}
+
+pub(crate) fn faceit_look_name(every: FaceitLookEvery) -> &'static str {
+    match every {
+        FaceitLookEvery::TenMinutes => "Every 10 minutes",
+        FaceitLookEvery::Hour => "Every hour",
+        FaceitLookEvery::WhenAsked => "Only when I ask",
+    }
+}
+
+impl Render for FaceitKeyPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let state = self.key_box(window, cx);
+        self.show_kept_key(&state, window, cx);
         let get_key = style::small_button_with_icon(
             style::ButtonKind::Ghost,
             "faceit-get-key",
@@ -312,17 +410,7 @@ impl Render for FaceitKeyPanel {
         )
         .on_click(|_, _, cx| cx.open_url(KEY_PAGE));
         style::settings_group(cx)
-            .child(style::setting_row_tip(
-                "API key",
-                "Shows new FACEIT matches on Matches.",
-                "Use the client-side key of an app you make on FACEIT's developer site.",
-                style::row()
-                    .gap_3()
-                    .items_center()
-                    .children(state_pill)
-                    .child(key),
-                cx,
-            ))
+            .child(self.key_row(&state, cx))
             .child(style::setting_row_tip(
                 "No key yet?",
                 "It's free.",
@@ -330,5 +418,7 @@ impl Render for FaceitKeyPanel {
                 get_key,
                 cx,
             ))
+            .child(self.look_every_row(cx))
+            .child(self.list_days_row(cx))
     }
 }

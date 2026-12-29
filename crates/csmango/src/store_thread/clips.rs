@@ -12,7 +12,8 @@ use csmango_engine::{
 };
 use csmango_feature_clips::{
     ClipsDeleted, KeptClip, MatchClips, PlanClipsController, PlanRequest, RecordClipsController,
-    RecordRequest, WatchClipController, WatchInGame, clip_space, deleted_sentence, unpacked_demo,
+    RecordRequest, WatchClipController, WatchInGame, clip_space, deleted_sentence, over_limits,
+    unpacked_demo,
 };
 use futures_channel::mpsc::UnboundedSender;
 
@@ -134,6 +135,7 @@ impl Store {
             None => self.clips_done_for(recorded.clips.match_id),
         }
         self.tell_clips(recorded.clips);
+        self.tidy_clips();
         self.measure_clips();
         match recorded.takes {
             Ok(reply) => reply
@@ -194,6 +196,27 @@ impl Store {
 }
 
 impl Store {
+    /// Deletes what Settings > Clips asks to go by itself: clips past an
+    /// age, then the oldest past a size. Run as the app starts and after a
+    /// recording, never during one.
+    pub(super) fn tidy_clips(&mut self) {
+        let Some(settings) = self.settings_or_say() else {
+            return;
+        };
+        let (days, gb) = (
+            settings.clips.delete_after_days,
+            settings.clips.keep_at_most_gb,
+        );
+        if (days, gb) == (0, 0) || self.recorder.recording {
+            return;
+        }
+        let kept = kept_clips(&self.data_folder.join(CLIPS_FOLDER));
+        let over = over_limits(&kept, days, gb);
+        if !over.is_empty() {
+            self.delete_clips(&over.files);
+        }
+    }
+
     pub(super) fn measure_clips(&self) {
         let kept = kept_clips(&self.data_folder.join(CLIPS_FOLDER));
         self.tell(StoreEvent::ClipSpace(Box::new(clip_space(&kept))));

@@ -1,4 +1,6 @@
-use csmango_engine::{DrawPace, WindowPlace, draw_pace};
+use std::time::Duration;
+
+use csmango_engine::{BehindTheGame, DrawPace, WindowPlace, draw_pace};
 use gpui_kit::{App, Global, Window};
 
 use crate::store_thread::StoreEvent;
@@ -35,4 +37,21 @@ pub(crate) fn pace_now(window: &Window, cx: &App) -> DrawPace {
         .try_global::<GameSeen>()
         .is_some_and(|seen| seen.running || seen.recording);
     draw_pace(window_place(window), game_running)
+}
+
+/// How often a replay or a clip draws behind the game, as Settings > This
+/// PC asks.
+#[derive(Default)]
+struct BehindTheGameSet(BehindTheGame);
+
+impl Global for BehindTheGameSet {}
+
+pub(crate) fn set_behind_the_game(pace: BehindTheGame, cx: &mut App) {
+    cx.set_global(BehindTheGameSet(pace));
+}
+
+pub(crate) fn behind_the_game_every(cx: &App) -> Duration {
+    cx.try_global::<BehindTheGameSet>()
+        .map_or(BehindTheGame::default(), |set| set.0)
+        .every()
 }

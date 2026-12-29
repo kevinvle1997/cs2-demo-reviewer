@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use csmango_engine::{
     Bytes, Column, DecodedDemo, DemoPacking, DemoRecord, DriverError, FileFacts, FileSeen,
-    FlagMark, Groups, ImportDrivers, ImportOutcome, IndexDriver, JobId, JobRow, LibraryDriver,
-    Manifest, MatchAsk, MatchId, MatchRow, MatchStats, OpenMatch, Problem, Reason, RowGroup,
-    SettingsDriver, StatTotal, SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead,
+    FlagMark, Groups, ImportDrivers, ImportFilter, ImportOutcome, IndexDriver, JobId, JobRow,
+    LibraryDriver, Manifest, MatchAsk, MatchId, MatchRow, MatchStats, OpenMatch, Problem, Reason,
+    RowGroup, SettingsDriver, StatTotal, SteamId, StoreDrivers, StoredDemo, TableDriver, TableRead,
     TableWrite, Tuning, UNTUNED, import_demo, manifest_from_json, manifest_json, open_match,
     packing_of,
 };
@@ -234,14 +234,34 @@ pub(crate) fn import_of(
     demo: DecodedDemo,
     driver_version: &'static str,
 ) -> Result<ImportOutcome, Problem> {
-    let driver = Scripted(demo, driver_version);
+    import_with(
+        store,
+        &Scripted(demo, driver_version),
+        ImportFilter::default(),
+    )
+}
+
+/// The eventful demo, imported with what the user asked to skip.
+pub(crate) fn import_filtered(
+    store: &MemoryStore,
+    filter: ImportFilter,
+) -> Result<ImportOutcome, Problem> {
+    import_with(store, &Scripted(eventful_demo(), "1"), filter)
+}
+
+fn import_with(
+    store: &MemoryStore,
+    driver: &Scripted,
+    filter: ImportFilter,
+) -> Result<ImportOutcome, Problem> {
     let arriving = store.arriving.borrow().clone();
     let drivers = ImportDrivers {
-        demo: &driver,
+        demo: driver,
         store: drivers_of(store),
         now: &|| Duration::ZERO,
         stage: &|_| {},
         tuning: &UNTUNED,
+        filter,
         record: arriving.as_ref(),
     };
     import_demo(DEMO, &drivers)

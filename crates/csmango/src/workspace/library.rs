@@ -1,26 +1,29 @@
 use std::time::Duration;
 
-use csmango_engine::{JobRow, Judgments, MatchId, MatchRow, Settings, SteamId, map_title, score};
+use csmango_engine::{
+    JobRow, Judgments, ListStep, MatchId, MatchRow, Settings, SteamId, map_title, score,
+};
 use csmango_feature_clips::ClipSpace;
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
 use super::{Screen, SettingsPart, Workspace, listen_to_the_store};
 use crate::Launch;
+use crate::draw_pace;
 use crate::frame_loop::FrameLoop;
 use crate::panels::library::{AddDemosAsked, ShowActivity};
 use crate::panels::review::OpenThresholds;
 use crate::panels::{
-    ActivityPanel, AimPanel, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel, LibraryPanel,
-    NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel, ReviewPanel,
-    ThresholdsPanel,
+    ActivityPanel, AimPanel, ClipsEnded, ClipsPanel, FaceitKeyPanel, FocusPanel, FoldersPanel,
+    KeyOptions, LibraryPanel, NotesPanel, PeeksPanel, PremierPanel, RecordingPanel, ReplayPanel,
+    ReviewPanel, ThresholdsPanel,
 };
 use crate::store_thread::{
     ActivityShown, CatchUpShown, ClipsShown, FaceitShown, OpenedMatch, PremierShown, RecorderShown,
     RetunedFindings, StoreEvent, StoreHandle, StoreRequest, UserData,
 };
 use crate::style;
-use crate::user_state::{SettingsChanged, UserState};
+use crate::user_state::{SettingsChanged, SettingsUndoable, UserState};
 
 pub(super) struct Library {
     pub(super) store: StoreHandle,
@@ -39,6 +42,7 @@ pub(super) struct Library {
     pub(super) folders: Entity<FoldersPanel>,
     pub(super) premier: Entity<PremierPanel>,
     pub(super) faceit_key: Entity<FaceitKeyPanel>,
+    pub(super) keys: Entity<KeyOptions>,
 }
 
 impl Library {
@@ -211,21 +215,56 @@ pub(super) fn open_library(
         workspace.show_settings(Some(SettingsPart::Thresholds), cx);
     });
     to_thresholds.detach();
-    let look_kept = cx.subscribe_in(
-        &library.user,
+    follow_settings(&library.user, window, cx);
+    play_on(&library, window, cx);
+    Box::new(library)
+}
+
+/// The next death's clips, once a death's have played to their end on
+/// Deaths: the same step N takes.
+fn play_on(library: &Library, window: &Window, cx: &mut Context<Workspace>) {
+    let clips = library.clips.clone();
+    let next = cx.subscribe_in(
+        &library.replay,
         window,
-        |_, user, changed: &SettingsChanged, window, cx| {
-            let (look, before) = (user.read(cx).settings().look, changed.before.look);
+        move |workspace, _, _: &ClipsEnded, window, cx| {
+            if workspace.screen == Screen::Deaths {
+                clips.update(cx, |clips, cx| {
+                    clips.step_and_play(ListStep::Next, window, cx)
+                });
+            }
+        },
+    );
+    next.detach();
+}
+
+/// What the window does when a setting changes: shows a new look, and
+/// offers to undo the change.
+fn follow_settings(user: &Entity<UserState>, window: &Window, cx: &mut Context<Workspace>) {
+    let look_kept = cx.subscribe_in(
+        user,
+        window,
+        |workspace, user, changed: &SettingsChanged, window, cx| {
+            let (look, pc) = (user.read(cx).settings().look, user.read(cx).settings().pc);
+            crate::keys::follow_moved_keys(&user.read(cx).settings().keys.clone(), cx);
+            draw_pace::set_behind_the_game(pc.behind_the_game, cx);
+            let before = changed.before.look;
+            workspace.open_on(look.open_on, cx);
             if look.theme != before.theme {
                 style::show_theme(look.theme, window, cx);
             }
-            if look.fonts != before.fonts {
-                style::show_fonts(look.fonts, cx);
+            let (fonts, size, accent) = (look.fonts, look.text_size, look.accent);
+            if (fonts, size, accent) != (before.fonts, before.text_size, before.accent) {
+                style::show_look(look, cx);
             }
         },
     );
     look_kept.detach();
-    Box::new(library)
+    let undoable = cx.subscribe(user, |workspace, _, changed: &SettingsUndoable, cx| {
+        let said = super::settings::change_said(&changed.change);
+        workspace.offer_undo(said, changed.undo.clone(), cx);
+    });
+    undoable.detach();
 }
 
 /// The Matches page asks for Activity and for the add-demos picker.
@@ -288,6 +327,7 @@ fn open_library_panels(
         folders: cx.new(|cx| FoldersPanel::new(user.clone(), store.clone(), cx)),
         premier: cx.new(|cx| PremierPanel::new(user.clone(), store.clone(), cx)),
         faceit_key: cx.new(|cx| FaceitKeyPanel::new(user.clone(), store.clone(), cx)),
+        keys: cx.new(|_| KeyOptions::new(user.clone(), store.clone())),
         replay,
         user,
         store,

@@ -2,7 +2,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use csmango_feature_clips::{
-    ClipsDeleted, ClipsToDelete, KeptClip, OLD_CLIP_DAYS, clip_space, deleted_sentence, size_of,
+    ClipsDeleted, ClipsToDelete, KeptClip, OLD_CLIP_DAYS, clip_space, deleted_sentence,
+    over_limits, size_of,
 };
 
 const DAY: u64 = 24 * 60 * 60;
@@ -73,5 +74,35 @@ fn a_delete_says_what_it_freed_and_what_stayed() {
     assert_eq!(
         deleted_sentence(&stuck),
         "No clips deleted. 1 clip couldn't be deleted. Close the player and retry."
+    );
+}
+
+#[test]
+fn the_limits_delete_clips_past_the_age_then_the_oldest_past_the_size() {
+    let clips = [
+        kept("new.mp4", 3 * 1024, 1),
+        kept("week.mp4", 3 * 1024, 7),
+        kept("month.mp4", 3 * 1024, 31),
+        kept("year.mp4", 1, 365),
+    ];
+    assert!(
+        over_limits(&clips, 0, 0).is_empty(),
+        "with no limit, nothing goes"
+    );
+    let old = over_limits(&clips, 30, 0);
+    assert_eq!(
+        old.files,
+        [PathBuf::from("year.mp4"), PathBuf::from("month.mp4")],
+        "past 30 days, oldest first"
+    );
+    let big = over_limits(&clips, 0, 6);
+    assert_eq!(
+        big.files,
+        [PathBuf::from("year.mp4"), PathBuf::from("month.mp4")],
+        "the oldest go until the rest fit in 6 GB"
+    );
+    assert!(
+        clips.iter().map(|clip| clip.bytes).sum::<u64>() - big.bytes <= 6 * 1024 * MEGABYTE,
+        "and what is left fits"
     );
 }

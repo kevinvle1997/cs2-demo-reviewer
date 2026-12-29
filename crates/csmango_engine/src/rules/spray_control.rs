@@ -5,7 +5,7 @@ use crate::finding::{
     evidence_against, player_evidence,
 };
 use crate::metric::{Metric, MetricKind, metric_per_player};
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::shots::Shot;
 use crate::table::TableSpec;
 
@@ -22,6 +22,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         min: 4.0,
         max: 12.0,
         unit: Unit::Count,
+        fewer_flags: FewerFlags::Higher,
     },
     // A body is 32 units wide: 1.5 degrees to each side of its middle at
     // the 600 units of a usual rifle fight.
@@ -31,6 +32,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         min: 0.5,
         max: 3.0,
         unit: Unit::Degrees,
+        fewer_flags: FewerFlags::Lower,
     },
     // Twice as far off as on target: the bullets pass a body's width
     // beside the enemy.
@@ -40,6 +42,7 @@ static THRESHOLDS: [ThresholdSpec; 3] = [
         min: 1.5,
         max: 8.0,
         unit: Unit::Degrees,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 

@@ -4,7 +4,9 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, div, px,
 };
 
-use crate::keys::{AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, key_in, key_label, scope_name};
+use crate::keys::{
+    AppCommand, SHEET_SCOPES, SHORTCUTS, Scope, key_in, key_label, keys_now, scope_name,
+};
 use crate::space;
 use crate::style;
 
@@ -16,7 +18,9 @@ fn scope_keys(scope: Scope, cx: &App) -> Div {
         .iter()
         .filter(|shortcut| shortcut.scope == scope)
         .map(|shortcut| {
-            let keys = shortcut.keys.iter().map(|keys| Kbd::label(key_label(keys)));
+            let keys = keys_now(shortcut)
+                .into_iter()
+                .map(|keys| Kbd::label(key_label(&keys)));
             style::row()
                 .w_full()
                 .gap(space::S8)

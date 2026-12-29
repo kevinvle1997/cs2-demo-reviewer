@@ -3,13 +3,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use csmango_engine::{
-    ArchiveFile, ClipAnchor, ClipInput, ClipLength, ClipOutcome, ClipRequest, ClipSettings,
-    ClipView, Death, DriverError, Engagement, Evidence, EvidenceKind, FightEnd, Fighter, Finding,
-    Flag, Language, MatchId, MatchModel, Measure, Peek, PeekFight, PeekKind, PeekOutcome,
-    PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecorderStep, RecordingJob,
-    RecordingPlan, RoundFact, Settings, SettingsChange, Side, Spot, TRIGGERS, Team, Tick,
-    TriggerSource, WatchRequest, clip_file, clip_stem, plan_clips, record_clips, recording_passes,
-    recording_time_limit, rule_of, words_in,
+    ArchiveFile, ClipAnchor, ClipChange, ClipInput, ClipLength, ClipOutcome, ClipRequest,
+    ClipSettings, ClipView, Death, DriverError, Engagement, Evidence, EvidenceKind, FightEnd,
+    Fighter, Finding, Flag, Language, MatchId, MatchModel, Measure, Peek, PeekFight, PeekKind,
+    PeekOutcome, PlayerSlot, Problem, RULES, RecorderDriver, RecorderFacts, RecorderStep,
+    RecordingJob, RecordingPlan, RoundFact, Settings, SettingsChange, Side, Spot, TRIGGERS, Team,
+    Tick, TriggerSource, WatchRequest, clip_file, clip_stem, plan_clips, record_clips,
+    recording_passes, recording_time_limit, rule_of, words_in,
 };
 
 const ME: PlayerSlot = PlayerSlot(0);
@@ -570,8 +570,14 @@ fn settings_kept_before_clips_existed_load_with_the_clip_defaults() {
 
 fn lengths(before: u32, after: u32) -> ClipSettings {
     let mut settings = Settings::default();
-    settings.change(SettingsChange::ClipLength(ClipLength::BeforeFight, before));
-    settings.change(SettingsChange::ClipLength(ClipLength::AfterDeath, after));
+    settings.change(SettingsChange::Clips(ClipChange::Length(
+        ClipLength::BeforeFight,
+        before,
+    )));
+    settings.change(SettingsChange::Clips(ClipChange::Length(
+        ClipLength::AfterDeath,
+        after,
+    )));
     settings.clips
 }
 
@@ -589,5 +595,35 @@ fn the_seconds_set_before_the_fight_and_after_the_death_cut_the_clip() {
         (most[0].first, most[0].last),
         (Tick(DEATH - 768), Tick(DEATH)),
         "a clip still starts at most 12 seconds before the death, and can end on it"
+    );
+}
+
+#[test]
+fn a_limit_on_moments_keeps_the_ones_more_triggers_asked_for() {
+    let at = |tick: i32| Death {
+        tick: Tick(tick),
+        ..death()
+    };
+    let model = model(vec![at(2_400), at(DEATH), at(7_600)], Vec::new());
+    let one = ClipSettings {
+        most_moments: 1,
+        killer_view: false,
+        ..ClipSettings::default()
+    };
+    let clips = planned(&model, &[whiffed_duel()], &one);
+    let triggers: Vec<_> = clips.iter().map(|clip| clip.triggers.clone()).collect();
+    assert_eq!(
+        triggers,
+        [["death", "whiffed_duel"]],
+        "the death that was also a whiffed duel is the one kept"
+    );
+    let all = ClipSettings {
+        killer_view: false,
+        ..ClipSettings::default()
+    };
+    assert_eq!(
+        planned(&model, &[whiffed_duel()], &all).len(),
+        3,
+        "with no limit every death is recorded"
     );
 }

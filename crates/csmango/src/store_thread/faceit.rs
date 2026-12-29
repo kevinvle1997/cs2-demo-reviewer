@@ -4,17 +4,12 @@ use std::time::{Duration, Instant};
 use csmango_driver_download::open_download_driver;
 use csmango_driver_os::downloads_folder;
 use csmango_engine::{
-    FaceitAsk, FaceitMatch, Failed, LogEvent, MatchRow, Problem, Settings, SteamId, UnixMillis,
-    faceit_matches, faceit_not_imported,
+    FaceitAsk, FaceitMatch, Failed, ListDays, LogEvent, MatchRow, Problem, Settings, SteamId,
+    UnixMillis, faceit_matches, faceit_not_imported, read_settings,
 };
 
 use super::{Store, StoreEvent, StoreMessage, keep_its_words, now, sentence};
 use crate::log_file::append_log;
-
-/// FACEIT's demo is ready a few minutes after a match ends, so a look this
-/// often lists a match about as soon as it can be fetched, at six asks an
-/// hour, far inside what FACEIT allows a free key.
-const FACEIT_LOOK_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// What the Matches screen shows of the user's FACEIT matches.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -84,17 +79,19 @@ fn asked_of(settings: &Settings) -> Option<Asked> {
 }
 
 impl Store {
-    /// Looks at once when the key or the player changed, and every ten
-    /// minutes after.
+    /// Looks at once when the key or the player changed, and as often as
+    /// the user asked after.
     pub(super) fn faceit_tick(&mut self, settings: &Settings) {
         let Some(asked) = asked_of(settings) else {
             return self.forget_faceit();
         };
         let is_another = self.faceit.last_asked.as_ref() != Some(&asked);
-        let is_due = self
-            .faceit
-            .last_try
-            .is_none_or(|tried| tried.elapsed() >= FACEIT_LOOK_EVERY);
+        let every = settings.faceit.look_every.interval();
+        let is_due = match (self.faceit.last_try, every) {
+            (None, _) => true,
+            (Some(tried), Some(every)) => tried.elapsed() >= every,
+            (Some(_), None) => false,
+        };
         if is_another || is_due {
             self.look_at_faceit(asked);
         }
@@ -195,9 +192,23 @@ impl Store {
         }
     }
 
-    fn tell_faceit_with_the_index(&self) {
+    pub(super) fn tell_faceit_with_the_index(&self) {
         let rows = self.index.matches().unwrap_or_default();
         self.tell_faceit(&rows);
+    }
+
+    /// The matches found that started within the days the user lists.
+    fn faceit_listed(&self) -> Vec<FaceitMatch> {
+        let days = read_settings(self.files.settings.as_ref()).map_or_else(
+            |_| ListDays::default(),
+            |settings| settings.faceit.list_days,
+        );
+        let now = now();
+        let found = self.faceit.found.iter();
+        found
+            .filter(|found| days.lists(found.started, now))
+            .cloned()
+            .collect()
     }
 
     /// Told again whenever the list of matches changes, so a match drops
@@ -206,7 +217,7 @@ impl Store {
         let faceit = &self.faceit;
         self.tell(StoreEvent::Faceit(Box::new(FaceitShown {
             looking: faceit.looking,
-            new: faceit_not_imported(&faceit.found, rows),
+            new: faceit_not_imported(&self.faceit_listed(), rows),
             found: faceit.found.len(),
             looked_at: faceit.looked_at,
             said: faceit.said.clone(),

@@ -238,6 +238,7 @@ pub(crate) const FREE: RunConditions<'static> = RunConditions {
     },
     now_ms: 1_000_000,
     app_version: "0.1.0",
+    import_while_playing: false,
 };
 
 /// The same PC with CS2 open.

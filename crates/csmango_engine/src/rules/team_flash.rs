@@ -7,7 +7,7 @@ use crate::finding::{
     player_evidence, seconds_measure,
 };
 use crate::model::{Blinded, Death, GrenadeEffect};
-use crate::rule::{FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
+use crate::rule::{FewerFlags, FlagSpec, Rule, RuleInput, RuleSpec, ThresholdSpec, Unit};
 use crate::table::TableSpec;
 
 pub(crate) struct TeamFlash;
@@ -25,6 +25,7 @@ static THRESHOLDS: [ThresholdSpec; 1] = [
         min: 0.5,
         max: 3.0,
         unit: Unit::Seconds,
+        fewer_flags: FewerFlags::Higher,
     },
 ];
 

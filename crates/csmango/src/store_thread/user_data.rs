@@ -1,8 +1,8 @@
-use csmango_driver_os::{back_up_user_data, utc_offset_at};
+use csmango_driver_os::{BackupAsk, back_up_user_data, utc_offset_at};
 use csmango_engine::{
     HabitChange, HabitChangeAt, Habits, JudgmentFiles, Judgments, KeptRead, LogEvent, NoteChange,
     Notes, Problem, change_kept, day_name, is_kept_text, name_judgments_by_tick,
-    read_kept_or_set_aside,
+    read_kept_or_set_aside, read_settings,
 };
 
 use super::{Store, StoreEvent, UserData, now};
@@ -92,7 +92,16 @@ impl Store {
     pub(super) fn back_up(&self) {
         let now = now();
         let today = day_name(now, utc_offset_at(now));
-        if let Err(error) = back_up_user_data(&self.data_folder, &today, &is_kept_text) {
+        // Settings that do not read keep a week, as before the setting.
+        let kept = read_settings(self.files.settings.as_ref())
+            .map(|settings| settings.backup_days)
+            .unwrap_or_default();
+        let ask = BackupAsk {
+            today: &today,
+            kept,
+            reads: &is_kept_text,
+        };
+        if let Err(error) = back_up_user_data(&self.data_folder, &ask) {
             self.say_failed(error);
         }
     }
