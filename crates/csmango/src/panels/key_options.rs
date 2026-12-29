@@ -12,6 +12,7 @@ use crate::keys::{
     spelled,
 };
 use crate::setting_inputs::{self, Setting, reset_button, setting};
+use crate::space;
 use crate::store_thread::StoreHandle;
 use crate::style;
 use crate::user_state::UserState;
@@ -145,10 +146,13 @@ impl Render for KeyOptions {
                 .map(|place| self.row(place, cx));
             style::column()
                 .w_full()
-                .gap_3()
+                .gap(space::LABEL_GAP)
                 .child(setting_inputs::group_head(scope_name(*scope), cx))
                 .child(style::settings_group(cx).children(rows))
         });
-        style::column().w_full().gap_6().children(groups)
+        style::column()
+            .w_full()
+            .gap(space::SECTION_GAP)
+            .children(groups)
     }
 }

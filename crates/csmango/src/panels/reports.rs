@@ -9,6 +9,7 @@ use gpui_kit::{
 
 use crate::perf_reports::{REPORTS_FOLDER, write_report};
 use crate::perf_watch;
+use crate::space;
 use crate::store_thread::sentence;
 use crate::style::{self, Ic};
 
@@ -110,7 +111,7 @@ impl Render for ReportsPanel {
             .clone()
             .map(|said| style::group_row(cx).child(style::note(said, cx)));
         style::settings_group(cx)
-            .mt_4()
+            .mt(space::S16)
             .child(style::setting_row_tip(
                 "Performance reports",
                 "Written each time CsMango starts.",

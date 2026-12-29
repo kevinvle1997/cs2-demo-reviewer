@@ -27,11 +27,13 @@ use crate::panels::{
     this_build,
 };
 use crate::setting_inputs;
+use crate::space;
 use crate::store_thread::StoreRequest;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
 const NAV_ITEM_HEIGHT: Pixels = px(34.);
-const SECTION_WIDTH: Pixels = px(920.);
+/// Settings reads top to bottom like the other pages, at their width.
+const SECTION_WIDTH: Pixels = space::PAGE_WIDTH;
 const SWATCH_HEIGHT: Pixels = px(84.);
 const SWATCH_SIDE: Pixels = px(20.);
 /// The sample of a font choice: big enough to see the letters' shapes.
@@ -157,9 +159,9 @@ impl Workspace {
             .h_full()
             .overflow_y_scroll()
             .items_center()
-            .px_10()
-            .pt_8()
-            .pb_10()
+            .px(space::PAGE_SIDE)
+            .pt(space::PAGE_TOP)
+            .pb(space::PAGE_BOTTOM)
             .children(not_read)
             .children(tiles)
             .children(sections)
@@ -189,22 +191,22 @@ impl Workspace {
                 )
             });
         let head = style::column()
-            .gap_1()
-            .pb_5()
+            .gap(space::LINE_GAP)
+            .pb(space::S20)
             .child(style::title("Settings", cx))
             .children(self.saved_note(cx).map(|note| style::note(note, cx)));
         style::column()
             .w(PANEL_WIDTH)
             .h_full()
             .flex_none()
-            .px_3()
-            .pt_8()
-            .gap_0p5()
+            .px(space::S12)
+            .pt(space::PAGE_TOP)
+            .gap(space::S2)
             .bg(style::background_color(cx))
             .border_r_1()
             .border_color(cx.theme().sidebar_border)
             .child(head)
-            .children(search.map(|search| div().pb_3().child(search)))
+            .children(search.map(|search| div().pb(space::S12).child(search)))
             .children(items)
     }
 
@@ -230,8 +232,8 @@ impl Workspace {
         style::row()
             .w_full()
             .max_w(SECTION_WIDTH)
-            .gap_3()
-            .pb_8()
+            .gap(space::S12)
+            .pb(space::S32)
             .children(tiles)
     }
 
@@ -242,15 +244,15 @@ impl Workspace {
             .expect("every part shown is one of SETTINGS_PARTS");
         let body = self.section_body(library, part, cx);
         let head = style::row()
-            .gap_2p5()
+            .gap(space::S10)
             .items_center()
             .child(style::icon(named.icon, style::text_color(cx)))
             .child(style::heading(named.label, cx).pt_0().text_lg());
         style::column()
             .w_full()
             .max_w(SECTION_WIDTH)
-            .gap_3()
-            .pb_8()
+            .gap(space::S12)
+            .pb(space::S32)
             .child(head)
             .child(body)
     }
@@ -274,7 +276,7 @@ impl Workspace {
             SettingsPart::Appearance => self.appearance(cx).into_any_element(),
             SettingsPart::ThisPc => style::column()
                 .w_full()
-                .gap_6()
+                .gap(space::SECTION_GAP)
                 .child(facts_card(cx).child(self.machine.clone()))
                 .child(pc_options(&library.user, &library.store, cx))
                 .into_any_element(),
@@ -320,7 +322,7 @@ impl Workspace {
                 style::column()
                     .flex_1()
                     .min_w_0()
-                    .gap_1()
+                    .gap(space::LINE_GAP)
                     .child(style::fact_name(name, cx))
                     .child(style::note(
                         format!("{how}. Stats and clips follow this player."),
@@ -350,13 +352,13 @@ impl Workspace {
         });
         style::column()
             .w_full()
-            .gap_3()
-            .child(style::row().w_full().gap_3().children(theme_cards))
-            .child(div().pt_2().child(style::group_label("Font", cx)))
-            .child(style::row().w_full().gap_3().children(font_cards))
+            .gap(space::S12)
+            .child(style::row().w_full().gap(space::S12).children(theme_cards))
+            .child(div().pt(space::S8).child(style::group_label("Font", cx)))
+            .child(style::row().w_full().gap(space::S12).children(font_cards))
             .child(
                 div()
-                    .pt_2()
+                    .pt(space::S8)
                     .child(look_options(look, &self.keep_look(cx), cx)),
             )
     }
@@ -509,8 +511,8 @@ fn nav_item(
         .id(id)
         .w_full()
         .h(NAV_ITEM_HEIGHT)
-        .px_2p5()
-        .gap_2p5()
+        .px(space::S10)
+        .gap(space::S10)
         .items_center()
         .rounded(cx.theme().radius)
         .cursor_pointer()
@@ -540,11 +542,11 @@ fn overview_tile(
         .id(id)
         .flex_1()
         .min_w_0()
-        .px_4()
-        .py_3()
+        .px(space::INSET)
+        .py(space::S12)
         .flex()
         .flex_col()
-        .gap_1()
+        .gap(space::LINE_GAP)
         .cursor_pointer()
         .hover(move |tile| tile.bg(under_pointer))
         .child(style::group_label(label, cx))
@@ -553,7 +555,11 @@ fn overview_tile(
 }
 
 fn facts_card(cx: &App) -> Div {
-    style::surface(cx).w_full().p_5().flex().flex_col()
+    style::surface(cx)
+        .w_full()
+        .p(space::INSET)
+        .flex()
+        .flex_col()
 }
 
 fn theme_card(theme: ThemeChoice, chosen: bool, cx: &App) -> Stateful<Div> {
@@ -607,25 +613,25 @@ fn swatch_page(colors: &style::ThemeSwatch) -> Div {
     style::column()
         .flex_1()
         .h_full()
-        .p_2()
-        .gap_1p5()
+        .p(space::S8)
+        .gap(space::S6)
         .child(
             style::row()
                 .flex_1()
-                .gap_1p5()
+                .gap(space::S6)
                 .child(block(style::stage_color()).flex_1())
                 .child(raised().w(px(56.))),
         )
         .child(
             style::row()
                 .flex_1()
-                .gap_1p5()
+                .gap(space::S6)
                 .child(
                     raised()
                         .flex_1()
                         .flex()
                         .items_end()
-                        .p_1()
+                        .p(space::S4)
                         .child(div().w(px(48.)).h(px(4.)).rounded(px(2.)).bg(colors.mark)),
                 )
                 .child(block(colors.button).w(px(56.))),
@@ -634,14 +640,14 @@ fn swatch_page(colors: &style::ThemeSwatch) -> Div {
 
 fn font_card(fonts: style::FontChoice, chosen: bool, cx: &App) -> Stateful<Div> {
     let sample = style::row()
-        .gap_2()
+        .gap(space::ITEM_GAP)
         .items_end()
         .font_family(style::font_choice_heading(fonts))
         .font_weight(FontWeight::SEMIBOLD)
         .child(div().text_size(FONT_SAMPLE_SIZE).child("Aa"))
         .child(
             div()
-                .pb_0p5()
+                .pb(space::S2)
                 .text_size(FONT_DIGITS_SIZE)
                 .text_color(style::quiet_color(cx))
                 .child("13:10"),
@@ -662,10 +668,10 @@ fn choice_card(id: (&'static str, usize), chosen: bool, cx: &App) -> Stateful<Di
         .id(id)
         .flex_1()
         .min_w_0()
-        .p_2p5()
+        .p(space::S10)
         .flex()
         .flex_col()
-        .gap_2()
+        .gap(space::ITEM_GAP)
         .rounded(cx.theme().radius_lg)
         .bg(cx.theme().group_box)
         .border_2()
@@ -697,14 +703,14 @@ fn settings_not_read_banner(library: &Library, cx: &Context<Workspace>) -> Div {
     style::surface(cx)
         .w_full()
         .max_w(SECTION_WIDTH)
-        .mb_6()
-        .p_4()
-        .gap_3()
+        .mb(space::SECTION_GAP)
+        .p(space::INSET)
+        .gap(space::S12)
         .flex()
         .flex_col()
         .child(
             style::row()
-                .gap_2()
+                .gap(space::ITEM_GAP)
                 .items_center()
                 .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
                 .child(style::fact_name("Your settings file can't be read", cx)),
@@ -714,7 +720,12 @@ fn settings_not_read_banner(library: &Library, cx: &Context<Workspace>) -> Div {
              or start over: the file is kept beside, ending in .damaged.",
             cx,
         ))
-        .child(style::row().gap_2().child(open).child(start_over))
+        .child(
+            style::row()
+                .gap(space::ITEM_GAP)
+                .child(open)
+                .child(start_over),
+        )
 }
 
 /// What a change did, said in the note that offers to take it back.

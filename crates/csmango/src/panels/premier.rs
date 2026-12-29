@@ -11,6 +11,7 @@ use crate::log_file::now;
 use crate::setting_inputs::{
     Setting, choice, paste_button, pick_menu, reset_button, segmented, setting,
 };
+use crate::space;
 use crate::store_thread::{PremierShown, StoreHandle, StoreRequest};
 use crate::style;
 use crate::user_state::UserState;
@@ -245,7 +246,7 @@ impl PremierPanel {
             .filter(|_| on && self.shown.set_up)
             .map(|waiting| style::pill(waiting, style::this_color(cx)));
         let control = style::row()
-            .gap_3()
+            .gap(space::S12)
             .items_center()
             .children(pill)
             .child(switch);
@@ -366,7 +367,7 @@ impl PremierPanel {
         };
         let control: AnyElement = if self.shown.looking {
             style::row()
-                .gap_2()
+                .gap(space::ITEM_GAP)
                 .items_center()
                 .child(style::spinner())
                 .child(style::note("Looking", cx))
@@ -428,7 +429,7 @@ impl KeyRow {
             .justify_end()
             .children(open);
         style::row()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .child(input)
             .child(paste)
@@ -456,9 +457,9 @@ impl Render for PremierPanel {
         }
         let key_rows = self.key_rows(window, cx);
         let history = style::column()
-            .gap_1()
-            .pt_4()
-            .pb_1()
+            .gap(space::LINE_GAP)
+            .pt(space::S16)
+            .pb(space::S4)
             .child(style::group_label_tip(
                 "Matches before your last 8",
                 "Steam lists only your last 8 matches. With these three, CsMango follows your \

@@ -14,6 +14,7 @@ use gpui_kit::{
 
 use crate::accents::{accent_mark, accent_name};
 use crate::setting_inputs::{self, Setting, choice, reset_button, segmented, setting};
+use crate::space;
 use crate::style;
 
 /// What keeps a look change, from any row's control.
@@ -33,7 +34,7 @@ fn reset_to(keep: &KeepLook, id: &'static str, change: LookChange) -> Button {
 pub(crate) fn look_options(look: Look, keep: &KeepLook, cx: &App) -> Div {
     style::column()
         .w_full()
-        .gap_3()
+        .gap(space::LABEL_GAP)
         .child(setting_inputs::group_head("More", cx))
         .child(
             style::settings_group(cx)
@@ -73,7 +74,11 @@ fn accent_row(look: Look, keep: &KeepLook, cx: &App) -> Div {
         .reset_when(look.accent != at_first, || {
             reset_to(keep, "reset-accent", LookChange::Accent(at_first))
         });
-    setting(row, style::row().gap_1().children(swatches), cx)
+    setting(
+        row,
+        style::row().gap(space::LINE_GAP).children(swatches),
+        cx,
+    )
 }
 
 fn hex_of(mark: &str) -> u32 {

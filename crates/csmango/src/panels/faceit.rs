@@ -334,7 +334,7 @@ impl FaceitKeyPanel {
             does,
             "Use the client-side key of an app you make on FACEIT's developer site.",
             style::row()
-                .gap_3()
+                .gap(space::S12)
                 .items_center()
                 .children(state_pill)
                 .child(key)

@@ -13,6 +13,7 @@ use gpui_kit::{
     SharedString, Stateful, Styled as _, div, px,
 };
 
+use crate::space;
 use crate::style::{self, Ic};
 
 /// The changed mark: small enough to sit beside a name without moving it.
@@ -81,7 +82,7 @@ pub(crate) fn setting(setting: Setting, control: impl IntoElement, cx: &App) -> 
     let (row, words, reset) = parts_of(setting, cx);
     let controls = style::row()
         .flex_none()
-        .gap_2()
+        .gap(space::ITEM_GAP)
         .items_center()
         .children(reset)
         .child(control);
@@ -94,14 +95,14 @@ pub(crate) fn setting_over(setting: Setting, control: impl IntoElement, cx: &App
     let (row, words, reset) = parts_of(setting, cx);
     let head = style::row()
         .w_full()
-        .gap_2()
+        .gap(space::ITEM_GAP)
         .items_center()
         .justify_between()
         .child(words)
         .children(reset);
     row.flex_col()
         .items_start()
-        .gap_3()
+        .gap(space::S12)
         .child(head)
         .child(control)
 }
@@ -115,7 +116,7 @@ fn parts_of(setting: Setting, cx: &App) -> (Div, Div, Option<Button>) {
     } = setting;
     let changed = reset.is_some().then(|| changed_dot(cx));
     let head = style::row()
-        .gap_1p5()
+        .gap(space::S6)
         .items_center()
         .child(style::fact_name(name, cx))
         .children(tip.map(|tip| style::info_mark(name, tip, cx)))
@@ -123,7 +124,7 @@ fn parts_of(setting: Setting, cx: &App) -> (Div, Div, Option<Button>) {
     let words = style::column()
         .flex_1()
         .min_w_0()
-        .gap_1()
+        .gap(space::LINE_GAP)
         .child(head)
         .children((!does.is_empty()).then(|| style::note(does, cx)));
     let row = style::group_row(cx);
@@ -255,7 +256,7 @@ pub(crate) fn ticks(
             .count
             .map(|count| style::note(count.to_string(), cx).text_size(style::CAPTION));
         style::row()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .child(
                 Checkbox::new(tick.id)
@@ -265,12 +266,15 @@ pub(crate) fn ticks(
             )
             .children(count)
     });
-    style::column().gap_2().items_start().children(boxes)
+    style::column()
+        .gap(space::ITEM_GAP)
+        .items_start()
+        .children(boxes)
 }
 
 /// A small label over a group of settings within a section.
 pub(crate) fn group_head(text: &'static str, cx: &App) -> Div {
-    style::group_label(text, cx).pt_2()
+    style::group_label(text, cx).pt(space::S8)
 }
 
 pub(crate) fn caption(text: &'static str, cx: &App) -> Div {
