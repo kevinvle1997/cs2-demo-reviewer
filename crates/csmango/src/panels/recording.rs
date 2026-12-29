@@ -16,6 +16,7 @@ use gpui_kit::{
 
 use crate::panels::{ReplayPanel, player_speed_label};
 use crate::setting_inputs::{self, Setting, Tick, choice, reset_button, segmented, sub_setting};
+use crate::space;
 use crate::store_thread::{RecorderShown, StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -192,12 +193,12 @@ impl RecordingPanel {
             }
             RecordingTools::NotDownloaded => self.set_up_button(cx),
             RecordingTools::GameNotFound => style::row()
-                .gap_2()
+                .gap(space::ITEM_GAP)
                 .child(step("HLAE and FFmpeg", true, cx))
                 .child(step("CS2 not found", false, cx))
                 .into_any_element(),
             RecordingTools::Ready => style::row()
-                .gap_2()
+                .gap(space::ITEM_GAP)
                 .child(step("HLAE and FFmpeg", true, cx))
                 .child(step("CS2 found", true, cx))
                 .into_any_element(),
@@ -256,7 +257,7 @@ impl RecordingPanel {
             None => does,
         };
         let control = style::row()
-            .gap_3()
+            .gap(space::S12)
             .items_center()
             .children(pill)
             .child(switch);
@@ -457,7 +458,7 @@ impl RecordingPanel {
             }
         };
         let control = style::row()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .child(segmented("frame-rate", choices, frames, pick, cx))
             .child(style::note("fps", cx));
@@ -631,7 +632,7 @@ impl RecordingPanel {
         style::column()
             .w(WINDOW_BAR_WIDTH)
             .flex_none()
-            .gap_1()
+            .gap(space::LINE_GAP)
             .child(Slider::new(&self.window_bar).horizontal())
             .child(
                 style::row()
@@ -683,7 +684,7 @@ impl RecordingPanel {
         let bar = self.window_bar(cx);
         let line = style::row()
             .w_full()
-            .gap_4()
+            .gap(space::S16)
             .items_center()
             .child(control(&before, "Before the fight, in seconds"))
             .child(bar)
@@ -772,7 +773,7 @@ impl RecordingPanel {
             .on_click(cx.listener(|panel, _, _, cx| panel.ask(Some(Sweep::All), cx)))
         });
         let control = style::row()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .children(old_button)
             .children(all_button);
@@ -820,7 +821,7 @@ impl RecordingPanel {
         let keep = style::small(style::ghost_button("keep-clips", "Keep"))
             .on_click(cx.listener(|panel, _, _, cx| panel.ask(None, cx)));
         let control = style::row()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .child(delete)
             .child(keep);
@@ -872,7 +873,7 @@ impl Render for RecordingPanel {
             .child(self.keep_at_most_row(cx));
         style::column()
             .w_full()
-            .gap_3()
+            .gap(space::S12)
             .child(recording)
             .child(setting_inputs::group_head("What gets clipped", cx))
             .child(moments)
@@ -892,7 +893,7 @@ fn step(name: &'static str, done: bool, cx: &App) -> Div {
         (Ic::TriangleAlert, style::warn_color(cx))
     };
     style::row()
-        .gap_1()
+        .gap(space::LINE_GAP)
         .items_center()
         .child(style::small_icon(mark, color))
         .child(style::note(name, cx))

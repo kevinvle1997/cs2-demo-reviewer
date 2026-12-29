@@ -9,6 +9,7 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::{App, Div, Entity, ParentElement as _, Styled as _};
 
 use crate::setting_inputs::{self, Setting, choice, pick_menu, reset_button, segmented, setting};
+use crate::space;
 use crate::store_thread::StoreHandle;
 use crate::style;
 use crate::user_state::UserState;
@@ -43,7 +44,7 @@ pub(crate) fn review_options(user: &Entity<UserState>, store: &StoreHandle, cx: 
     };
     style::column()
         .w_full()
-        .gap_3()
+        .gap(space::LABEL_GAP)
         .child(setting_inputs::group_head("Review", cx))
         .child(
             style::settings_group(cx)

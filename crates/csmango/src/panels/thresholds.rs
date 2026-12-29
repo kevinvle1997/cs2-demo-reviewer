@@ -22,6 +22,7 @@ use gpui_kit::{
 use crate::panels::review_options::review_options;
 use crate::panels::{FindingsChanged, ReplayPanel};
 use crate::setting_inputs::{Choice, choice, reset_button, segmented};
+use crate::space;
 use crate::store_thread::StoreHandle;
 use crate::style;
 use crate::user_state::UserState;
@@ -189,7 +190,7 @@ impl ThresholdsPanel {
     fn rule_block(&self, rule: &RuleThresholds, cx: &Context<Self>) -> Div {
         let count = rule.flags_in_match.filter(|_| rule.on).map(|flags| {
             style::row()
-                .gap_1()
+                .gap(space::LINE_GAP)
                 .items_center()
                 .child(style::count(flags, cx).text_sm())
                 .child(style::note("this match", cx).text_size(style::CAPTION))
@@ -198,7 +199,7 @@ impl ThresholdsPanel {
         let head = style::row()
             .w_full()
             .items_center()
-            .gap_3()
+            .gap(space::S12)
             .child(style::fact_name(rule.title.clone(), cx).flex_1())
             .children(count)
             .children((flags && rule.on).then(|| self.weight_pick(rule.rule, cx)))
@@ -211,9 +212,9 @@ impl ThresholdsPanel {
             .map(|line| self.threshold_row(rule.rule, line, cx));
         style::column()
             .w_full()
-            .px_5()
-            .py_4()
-            .gap_3()
+            .px(space::INSET)
+            .py(space::S16)
+            .gap(space::S12)
             .border_t_1()
             .border_color(style::line_color(cx))
             .child(head)
@@ -289,7 +290,7 @@ impl ThresholdsPanel {
         let after = self.reset_slot(ThresholdOf { rule, spec }, line, place, cx);
         let control = style::row()
             .flex_none()
-            .gap_3()
+            .gap(space::S12)
             .items_center()
             .children(slider.map(|slider| {
                 div()
@@ -300,7 +301,7 @@ impl ThresholdsPanel {
             .child(after);
         style::row()
             .w_full()
-            .gap_6()
+            .gap(space::SECTION_GAP)
             .items_center()
             .child(style::note(line.meaning.clone(), cx).flex_1().min_w_0())
             .child(control)
@@ -333,7 +334,7 @@ impl ThresholdsPanel {
         style::row()
             .w(px(DEFAULT_WIDTH))
             .flex_none()
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .items_center()
             .children(reset)
             .children(default)
@@ -367,7 +368,7 @@ impl Render for ThresholdsPanel {
         let blocks: Vec<Div> = rules.iter().map(|rule| self.rule_block(rule, cx)).collect();
         let head = style::row()
             .w_full()
-            .gap_4()
+            .gap(space::S16)
             .items_center()
             .justify_between()
             .child(style::note(
@@ -376,14 +377,14 @@ impl Render for ThresholdsPanel {
             ))
             .child(
                 style::row()
-                    .gap_2()
+                    .gap(space::ITEM_GAP)
                     .items_center()
                     .child(self.preset_pick(cx))
                     .child(self.reset_button(cx)),
             );
         style::column()
             .w_full()
-            .gap_3()
+            .gap(space::S12)
             .child(head)
             .child(style::settings_group(cx).children(blocks))
             .child(review_options(&self.user, &self.store, cx))

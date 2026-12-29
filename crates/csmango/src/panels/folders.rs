@@ -13,6 +13,7 @@ use gpui_kit::{
 };
 
 use crate::setting_inputs::{Setting, choice, segmented, setting, setting_over};
+use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
@@ -113,7 +114,7 @@ impl FoldersPanel {
                 });
             });
         let control = style::row()
-            .gap_3()
+            .gap(space::S12)
             .items_center()
             .children(state)
             .child(switch);
@@ -128,7 +129,7 @@ impl FoldersPanel {
             }));
         style::group_row(cx)
             .min_h(px(44.))
-            .gap_2()
+            .gap(space::ITEM_GAP)
             .child(style::icon(Ic::Folder, style::quiet_color(cx)))
             .child(
                 style::mono(folder.display().to_string(), cx)
@@ -231,7 +232,7 @@ impl FoldersPanel {
         let chips = style::row()
             .id("skip-maps")
             .flex_wrap()
-            .gap_1p5()
+            .gap(space::S6)
             .children(chips);
         setting_over(row, chips, cx)
     }
