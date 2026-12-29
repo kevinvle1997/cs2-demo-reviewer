@@ -413,7 +413,7 @@ impl Render for FaceitKeyPanel {
             .child(self.key_row(&state, cx))
             .child(style::setting_row_tip(
                 "No key yet?",
-                "It's free.",
+                "",
                 "Sign in with your FACEIT account, make an app, then open API keys.",
                 get_key,
                 cx,
