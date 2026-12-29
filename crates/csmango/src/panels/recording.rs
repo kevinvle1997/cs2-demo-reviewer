@@ -11,7 +11,7 @@ use gpui_kit::component::switch::Switch;
 use gpui_kit::{
     AnyElement, App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement,
     ParentElement as _, PathPromptOptions, Pixels, Render, SharedString, Styled as _, Subscription,
-    Window, div, px,
+    Window, px,
 };
 
 use crate::panels::{ReplayPanel, player_speed_label};
@@ -843,12 +843,6 @@ impl RecordingPanel {
             .children(said)
             .child(self.by_itself_row(cx))
             .children(idle)
-            .child(style::setting_row(
-                "Find your clips",
-                "Open a match, then Deaths & clips (key 3).".to_owned(),
-                div(),
-                cx,
-            ))
     }
 }
 
