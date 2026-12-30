@@ -1,4 +1,5 @@
 mod failure;
+mod resume;
 mod unpack;
 
 use csmango_engine::{ApiRequest, ArchiveFile, ArchiveRequest, DownloadDriver, DriverError};
@@ -42,7 +43,7 @@ impl DownloadDriver for HttpsDownloads {
     }
 
     fn file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
-        downloaded(&self.agent, request)
+        resume::downloaded(&self.agent, request)
     }
 
     fn api_text(&self, request: ApiRequest<'_>) -> Result<String, DriverError> {
@@ -65,24 +66,8 @@ impl DownloadDriver for HttpsDownloads {
     }
 
     fn plain_http_file(&self, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
-        downloaded(&self.plain_agent, request)
+        resume::downloaded(&self.plain_agent, request)
     }
-}
-
-fn downloaded(agent: &Agent, request: ArchiveRequest<'_>) -> Result<Vec<u8>, DriverError> {
-    let mut response = agent
-        .get(request.url)
-        .config()
-        .timeout_global(Some(request.time_limit))
-        .build()
-        .call()
-        .map_err(|error| not_downloaded(&error))?;
-    response
-        .body_mut()
-        .with_config()
-        .limit(request.limit.0)
-        .read_to_vec()
-        .map_err(|error| not_downloaded(&error))
 }
 
 /// Unpacks an archive that is already in memory, as a download would be.
