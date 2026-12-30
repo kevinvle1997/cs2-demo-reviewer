@@ -11,7 +11,7 @@ use csmango_engine::{
     DriverError, FileSeen, FlagMark, IndexDriver, JobId, JobRow, MatchId, MatchRow, MatchStats,
     Reason, StatTotal, SteamId,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags};
 
 use crate::failure::{failed, not_set_aside};
 
@@ -25,8 +25,19 @@ pub fn open_index(file: &Path) -> Result<Box<dyn IndexDriver>, DriverError> {
         });
     }
     schema::prepare(&connection).map_err(|error| failed("preparing the index", &error))?;
-    schema::check_whole(&connection)?;
     Ok(Box::new(SqliteIndex { connection }))
+}
+
+/// Reads every page of the index once, on a connection of its own, and
+/// says whether SQLite found one damaged. It reads the whole file, about
+/// 470 MB at 5,000 matches, so `open_index` does not, and the app runs it
+/// beside the store. It may run while the store writes: in WAL mode a
+/// reader sees the index as of the last commit before it began.
+pub fn check_index(file: &Path) -> Result<(), DriverError> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let connection = Connection::open_with_flags(file, flags)
+        .map_err(|error| failed("opening the index to check it", &error))?;
+    schema::check_whole(&connection)
 }
 
 /// The suffix a damaged index is kept under, beside where it was, for a

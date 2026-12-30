@@ -9,15 +9,16 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::settings_file;
 use csmango_engine::{
-    ClipOutcome, ClipQueue, ImportDrivers, ImportFilter, JobRow, JobState, Judgments, MatchId,
-    Problem, RULES, RecordingPlan, Reply, Settings, SettingsChange, SteamId, ThresholdOf, Tick,
-    UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name, read_kept,
-    threshold_rows, tries_of,
+    ClipOutcome, ClipQueue, DriverError, ImportDrivers, ImportFilter, JobRow, JobState, Judgments,
+    MatchId, Problem, RULES, Reason, RecordingPlan, Reply, Settings, SettingsChange, SteamId,
+    ThresholdOf, Tick, UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name,
+    read_kept, threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
 use csmango_feature_review::JudgeRequest;
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 
+use super::index_check::IndexChecked;
 use super::radar::PNG_END;
 use super::{
     CLIPS_FOLDER, MAPS_FOLDER, Recorded, Store, StoreEvent, StoreMessage, StorePlaces,
@@ -99,23 +100,34 @@ fn a_store_after(name: &str, before: impl FnOnce(&std::path::Path)) -> Started {
     let no_guess = r#"{"me_guess_off":true}"#;
     std::fs::write(settings_file(&folder), no_guess).expect("the temp folder is writable");
     before(&folder);
+    started_in(OwnFolder(folder))
+}
+
+fn started_in(folder: OwnFolder) -> Started {
     let (work, from_jobs) = channel();
     let (tell, told) = unbounded();
     let places = StorePlaces {
-        data_folder: folder.clone(),
-        worker: folder.join("no worker here"),
+        data_folder: folder.0.clone(),
+        worker: folder.0.join("no worker here"),
     };
-    let mut store = Store::open(places, work, tell).expect("a store opens in an empty folder");
+    let mut store = Store::open(places, work, tell).expect("a store opens in its folder");
     store.start();
     let mut started = Started {
         store,
         from_jobs,
         told,
         at_start: Vec::new(),
-        folder: OwnFolder(folder),
+        folder,
     };
     started.at_start = names(&started.told());
     started
+}
+
+/// The app closed and started again on the same folder.
+fn started_again(started: Started) -> Started {
+    let Started { store, folder, .. } = started;
+    drop(store);
+    started_in(folder)
 }
 
 fn names(told: &[StoreEvent]) -> Vec<&'static str> {
@@ -250,6 +262,110 @@ fn a_damaged_index_is_set_aside_and_the_store_starts_and_says_so() {
         matches.iter().any(|row| row.match_id == id)
     });
     assert!(listed, "the new index is filled from the library");
+}
+
+#[test]
+fn the_first_list_of_a_run_tells_again_only_what_changed_since_the_start() {
+    let mut started = a_store("first-list");
+    let first = store_a_match(&mut started);
+    let mut started = started_again(started);
+    assert_eq!(
+        started.at_start[..2],
+        ["matches", "marks"],
+        "the start tells what the index holds"
+    );
+    started.ask(StoreRequest::ListMatches);
+    let told = names(&started.told());
+    assert!(
+        !told.contains(&"matches") && !told.contains(&"marks"),
+        "a library in line with the index is not told again, got {told:?}"
+    );
+    let mut started = started_again(started);
+    let bundles = started.folder.0.join(super::LIBRARY_FOLDER).join("bundles");
+    for shard in std::fs::read_dir(bundles).expect("the library has its bundles") {
+        let shard = shard.expect("the bundles folder reads").path();
+        std::fs::remove_dir_all(shard).expect("the match's bundle is removed");
+    }
+    started.ask(StoreRequest::ListMatches);
+    let listed = started.told().into_iter().find_map(|event| {
+        let StoreEvent::Matches { matches, .. } = event else {
+            return None;
+        };
+        Some(matches.iter().map(|row| row.match_id).collect::<Vec<_>>())
+    });
+    assert_eq!(
+        listed,
+        Some(Vec::new()),
+        "a match removed from the library since the start, {first:?}, is told gone"
+    );
+}
+
+#[test]
+fn an_index_the_check_finds_damaged_is_set_aside_and_filled_again_from_the_library() {
+    let mut started = a_store("checked-damaged");
+    let id = store_a_match(&mut started);
+    started.told();
+    let damaged = DriverError {
+        reason: Reason::IndexDamaged("database disk image is malformed".to_owned()),
+    };
+    started
+        .store
+        .handle(StoreMessage::IndexChecked(IndexChecked {
+            checked: Err(damaged),
+            ran: Duration::from_millis(5),
+            of_index: 0,
+        }));
+    let told = started.told();
+    assert_eq!(
+        names(&told)[..2],
+        ["said", "imports"],
+        "the store says the list is made again, got {:?}",
+        names(&told)
+    );
+    let listed = told.iter().any(|event| {
+        let StoreEvent::Matches { matches, .. } = event else {
+            return false;
+        };
+        matches.iter().any(|row| row.match_id == id)
+    });
+    assert!(listed, "the new index is filled from the library");
+    assert!(
+        started.folder.0.join("index.sqlite.damaged").exists(),
+        "the damaged index is kept beside, for a look later"
+    );
+    let log = std::fs::read_to_string(log_file_of(&started.folder.0));
+    assert!(
+        log.expect("the store keeps a log")
+            .contains(r#""event":"index_checked","ran_ms":5,"problem":{"key":"index_damaged"}"#),
+        "the log has the check and what it found"
+    );
+}
+
+#[test]
+fn damage_a_query_runs_into_sets_the_index_aside_once_a_run() {
+    let mut started = a_store("damaged-twice");
+    store_a_match(&mut started);
+    started.told();
+    // What the store sends itself when a query of its index meets damage.
+    started.store.handle(StoreMessage::IndexDamaged(0));
+    let told = names(&started.told());
+    assert_eq!(
+        told.get(..3),
+        Some(&["said", "imports", "matches"][..]),
+        "the index is set aside and filled again, got {told:?}"
+    );
+    started.store.handle(StoreMessage::IndexDamaged(0));
+    assert_eq!(
+        names(&started.told()),
+        Vec::<&str>::new(),
+        "damage found in the index set aside says nothing of the new one"
+    );
+    started.store.handle(StoreMessage::IndexDamaged(1));
+    assert_eq!(
+        names(&started.told()),
+        ["said"],
+        "damage in the new index is said, and it is not set aside again"
+    );
 }
 
 #[test]
