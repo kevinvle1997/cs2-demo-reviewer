@@ -159,9 +159,9 @@ pub fn fetch_radar_images(download: &dyn DownloadDriver) -> Result<Vec<RadarImag
     let request = ArchiveRequest {
         url: RADAR_ARCHIVE_URL,
         limit: RADAR_ARCHIVE_LIMIT,
-        // The archive is a few megabytes: a minute covers a slow
-        // connection and ends one that hangs.
-        time_limit: Duration::from_secs(60),
+        // The archive is a few megabytes: ten minutes is 5 KB/s. A
+        // download that hangs ends at its first quiet minute.
+        time_limit: Duration::from_secs(10 * 60),
     };
     let files = download.archive(request).map_err(|error| Failed {
         problem: Problem::RadarImagesNotFetched,

@@ -20,8 +20,10 @@ use csmango_engine::{
 /// Larger than any 5v5 demo packed with bzip2, which runs to a few
 /// hundred megabytes for a long overtime match.
 const DEMO_LIMIT: Bytes = Bytes(1024 * Bytes::MEGABYTE);
-/// Long enough for a large demo on a slow line.
-const DEMO_TIME: Duration = Duration::from_secs(20 * 60);
+/// A 250 MB overtime demo at 35 KB/s. A line that drops or stalls is
+/// tried again for the rest well inside it, so it only ends a server that
+/// keeps trickling.
+const DEMO_TIME: Duration = Duration::from_secs(2 * 60 * 60);
 const ANSWER_LIMIT: Bytes = Bytes(Bytes::MEGABYTE);
 const ANSWER_TIME: Duration = Duration::from_secs(30);
 /// The package is about ten megabytes, and holds every system's build.

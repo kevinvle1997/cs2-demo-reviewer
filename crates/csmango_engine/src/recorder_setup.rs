@@ -17,9 +17,9 @@ const RELEASE_LIMIT: Bytes = Bytes(Bytes::MEGABYTE);
 const HLAE_LIMIT: Bytes = Bytes(400 * Bytes::MEGABYTE);
 const FFMPEG_LIMIT: Bytes = Bytes(800 * Bytes::MEGABYTE);
 const RELEASE_TIME: Duration = Duration::from_secs(30);
-/// Long enough for FFmpeg's archive on a slow line, short enough to end a
-/// download that hangs.
-const ARCHIVE_TIME: Duration = Duration::from_secs(30 * 60);
+/// Long enough for FFmpeg's archive on a slow line: a download that hangs
+/// ends at its first quiet minute, not at this.
+const ARCHIVE_TIME: Duration = Duration::from_secs(2 * 60 * 60);
 
 #[derive(Deserialize)]
 struct Release {
