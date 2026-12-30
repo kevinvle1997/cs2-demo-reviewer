@@ -106,18 +106,19 @@ fn a_pc_with_two_threads_or_room_for_one_worker_catches_up_one_match_at_a_time()
         1,
         "one of two threads is in use"
     );
-    let room_for_one = MachineFacts {
-        memory_free: gigabytes(2),
+    let room_for_one_decode = MachineFacts {
+        threads: 4,
+        memory_free: Bytes(7 * Bytes::GIGABYTE / 2),
         ..two_threads
     };
-    let four_threads = MachineFacts {
-        threads: 4,
-        ..room_for_one
-    };
+    let plan = plan_resources(&room_for_one_decode);
     assert_eq!(
-        plan_resources(&four_threads).catch_up_workers,
-        1,
-        "2 GB free holds one worker that may decode a demo again"
+        plan.in_use.workers, 2,
+        "3.5 GB free holds two 1.5 GB workers"
+    );
+    assert_eq!(
+        plan.catch_up_workers, 1,
+        "but not two catch-ups that each decode a FACEIT demo again, at 2 GB"
     );
 }
 

@@ -23,6 +23,12 @@ pub(crate) const CORE_SHARE_IN_USE: u16 = 2;
 /// answers would wait on it more than the catch-up gains.
 pub(crate) const CATCH_UP_WORKERS_MAX: u16 = 2;
 
+/// What one catch-up may take at its peak. One that decodes a FACEIT demo
+/// again, as every stored match does after an update changes how demos are
+/// read, peaked at 1.95 GB: more than `WORKER_MEMORY_CAP`. A second
+/// catch-up runs only where free memory holds two of these.
+pub(crate) const CATCH_UP_WORKER_PEAK: Bytes = Bytes(2 * Bytes::GIGABYTE);
+
 pub(crate) const CORES_KEPT_FREE_WHEN_IDLE: u16 = 1;
 
 pub(crate) const FRAME_BUDGET_SHARE_OF_REFRESH: u32 = 2;
