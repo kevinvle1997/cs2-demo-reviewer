@@ -771,15 +771,17 @@ pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
         .child(div().text_color(second).child(lost.to_string()))
 }
 
+/// A measure as the fact a card is about: the number at heading size, its
+/// unit beside it in caption.
 pub(crate) fn measure(value: &str, cx: &App) -> Div {
     let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
     h_flex()
         .gap(space::S4)
-        .items_center()
+        .items_baseline()
         .child(
             digits(number.to_owned(), cx)
-                .font_weight(FontWeight::MEDIUM)
-                .small_text(),
+                .font_weight(FontWeight::SEMIBOLD)
+                .heading_text(),
         )
         .child(
             div()

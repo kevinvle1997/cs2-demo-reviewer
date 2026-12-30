@@ -200,11 +200,11 @@ impl FocusPanel {
             })
     }
 
-    fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Div {
+    /// With no focus there is no card: the suggestion and the form under
+    /// it are the page.
+    fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Option<Div> {
         let card = card(cx).child(style::fact_name("Your focus", cx));
-        let Some(focus) = self.user.read(cx).habits().current() else {
-            return card.child(style::note("No focus yet.", cx));
-        };
+        let focus = self.user.read(cx).habits().current()?;
         let looks_done = progress.is_some_and(|progress| progress.looks_done);
         let end = if looks_done {
             style::main_button("end-focus", "End focus")
@@ -214,12 +214,12 @@ impl FocusPanel {
         .on_click(
             cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::Habit(HabitChange::End))),
         );
-        card.child(lines_of(
-            focus_lines(focus, &self.words, &utc_offset_at),
-            cx,
-        ))
-        .children(progress.map(|progress| progress_block(progress, cx)))
-        .child(style::row().pt(space::S8).child(end))
+        let lines = lines_of(focus_lines(focus, &self.words, &utc_offset_at), cx);
+        Some(
+            card.child(lines)
+                .children(progress.map(|progress| progress_block(progress, cx)))
+                .child(style::row().pt(space::S8).child(end)),
+        )
     }
 
     fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
@@ -458,7 +458,7 @@ impl Render for FocusPanel {
         let form = self.form(window, cx);
         let page = style::column()
             .child(style::title("Focus", cx))
-            .child(self.current(reading.progress.as_ref(), cx))
+            .children(self.current(reading.progress.as_ref(), cx))
             .children(self.suggestion(reading.suggestion.as_ref(), cx))
             .children(self.habit_list(&reading.habits, cx))
             .child(form)

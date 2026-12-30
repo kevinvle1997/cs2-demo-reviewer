@@ -599,10 +599,15 @@ impl ClipsPanel {
         shown: &ClipsShown,
         cx: &Context<Self>,
     ) -> Stateful<Div> {
-        let film_color = if is_recorded(line.own, shown) {
-            style::text_color(cx)
+        // A greyed film on every row with no clip was noise on a list
+        // that has none yet: the mark shows only what is there.
+        let film = if is_recorded(line.own, shown) {
+            style::icon(Ic::Film, style::text_color(cx)).into_any_element()
         } else {
-            style::line_color(cx)
+            div()
+                .size(gpui_kit::px(f32::from(crate::icons::ICON_BOX)))
+                .flex_none()
+                .into_any_element()
         };
         let trash = if has_recorded(&line, shown) && !shown.recording {
             self.trash_button(("delete-clip-row", place), &line, cx)
@@ -618,7 +623,7 @@ impl ClipsPanel {
             .child(line.title.clone());
         style::list_row(("clip", place), cx)
             .child(title)
-            .child(style::icon(Ic::Film, film_color))
+            .child(film)
             .child(trash)
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &line, cx)))
     }

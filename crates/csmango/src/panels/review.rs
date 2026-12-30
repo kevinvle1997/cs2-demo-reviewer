@@ -82,6 +82,8 @@ struct ShownFlag {
     said: Option<Verdict>,
     detail: FlagDetail,
     topic: Option<FlagTopic>,
+    /// The user's own flag, whose byline needs no name.
+    mine: bool,
 }
 
 /// What a control of the Flags list does, with its key on Review.
@@ -513,7 +515,9 @@ impl ReviewPanel {
 
     fn shown_flag(&self, index: usize, open: &OpenMatch, cx: &App) -> Option<ShownFlag> {
         let finding = open.findings.get(index)?;
+        let player = open.players.get(usize::from(finding.player.0));
         Some(ShownFlag {
+            mine: player.is_some_and(|player| self.is_me(player, cx)),
             index,
             line: queue_line(finding, open, &self.words),
             said: verdict_of(self.user.read(cx).judgments(), open, index),
@@ -688,7 +692,7 @@ impl ReviewPanel {
                 &flag.detail,
                 cx,
             ))
-            .child(style::note(byline(&flag.line), cx))
+            .child(style::note(byline(flag), cx))
             .child(detail(&flag.detail, cx))
             .child(actions);
         style::raised(cx)
@@ -946,7 +950,7 @@ impl ReviewPanel {
                 &flag.detail,
                 cx,
             ))
-            .child(style::note(byline(&flag.line), cx))
+            .child(style::note(byline(flag), cx))
             .child(detail(&flag.detail, cx).pt(space::S8))
             .child(actions)
     }
@@ -1112,7 +1116,11 @@ fn flag_card(cx: &App) -> Div {
     style::surface(cx).w_full().flex_none().flex().flex_col()
 }
 
-fn byline(line: &QueueLine) -> String {
+fn byline(flag: &ShownFlag) -> String {
+    let line = &flag.line;
+    if flag.mine {
+        return format!("Round {} · {}", line.round, line.clock);
+    }
     format!("{} · Round {} · {}", line.who, line.round, line.clock)
 }
 
@@ -1165,8 +1173,7 @@ fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
     style::column()
         .flex_1()
         .min_w_0()
-        .px(space::S8)
-        .py(space::S8)
+        .p(space::S8)
         .rounded(style::RADIUS_MD)
         .bg(style::tint_color(cx))
         .child(style::measure(&tile.value, cx))
@@ -1179,7 +1186,7 @@ fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
         .children(tile.limit.clone().map(|limit| {
             div()
                 .caption_text()
-                .text_color(style::quiet_color(cx).opacity(0.75))
+                .text_color(style::quiet_color(cx))
                 .child(limit)
         }))
 }
