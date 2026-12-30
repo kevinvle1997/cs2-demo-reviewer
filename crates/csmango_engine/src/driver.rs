@@ -224,6 +224,14 @@ pub trait SettingsDriver {
     /// Moves the file out of the way, kept whole beside where it was, so
     /// that the next read finds none.
     fn set_aside(&self) -> Result<(), DriverError>;
+    /// Adds text to the end of the file, on the disk before it returns. A
+    /// file that keeps one change per line grows by that line alone, where
+    /// `write` would put down the whole file again.
+    fn append(&self, text: &str) -> Result<(), DriverError> {
+        let mut whole = self.read()?.unwrap_or_default();
+        whole.push_str(text);
+        self.write(&whole)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

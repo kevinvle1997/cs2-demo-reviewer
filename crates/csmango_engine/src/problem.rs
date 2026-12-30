@@ -64,6 +64,7 @@ pub enum Problem {
     UserFileSetAside {
         file: UserFile,
     },
+    JudgmentChangesSetAside,
     StoredMatchBeingRemade,
     DemoInArchive {
         archive: Archive,
@@ -152,7 +153,7 @@ pub(crate) fn failure_class(problem: &Problem) -> FailureClass {
         Problem::WorkerOfAnotherBuild | Problem::DownloadNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryFull | Problem::LibraryNotAllowed => FailureClass::NeedsUser,
         Problem::LibraryNotAFolder | Problem::DemoInArchive { .. } => FailureClass::NeedsUser,
-        Problem::FileNotOpened => FailureClass::NeedsUser,
+        Problem::FileNotOpened | Problem::JudgmentChangesSetAside => FailureClass::NeedsUser,
         Problem::DownloadGone | Problem::StoredDemoMissing => FailureClass::Expired,
         Problem::DemoTooShort { .. } | Problem::DemoOnSkippedMap { .. } => FailureClass::Expired,
         Problem::DemoWithoutMe => FailureClass::Expired,

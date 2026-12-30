@@ -279,6 +279,7 @@ impl Workspace {
             StoreEvent::Recorder(shown) => library.show_recorder(shown, cx),
             StoreEvent::Premier(shown) => library.show_premier(shown, cx),
             StoreEvent::Judgments(judgments) => library.show_judgments(judgments, cx),
+            StoreEvent::Judged(request) => library.show_judged(&request, cx),
             StoreEvent::Marks(marks) => library
                 .list
                 .update(cx, |list, cx| list.show_marks(marks, cx)),

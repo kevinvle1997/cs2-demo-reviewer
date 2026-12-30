@@ -481,6 +481,7 @@ glossary, and a `_` hidden in a tuple, a nested pattern or `matches!`.
 | metric | the numbers over the queue | One count a rule makes for one player over a match, kept as a part of a whole |
 | aim view | Aim view | One fight seen from one of its players, tick by tick: crosshair error, speed, keys, spray, time to the first bullet. Built from one round, never stored |
 | judgment | right, wrong | The user's word on one flag, kept with the evidence it was made on, outside the library. It names its flag as a finding is named, with the Steam ID for the player, so it finds the flag again after another decode |
+| judgment changes | | The verdicts given since `judgments.json` was last written whole, one line each in `judgments.changes.jsonl` beside it, each naming the whole write it follows. The store holds the judgments in memory, adds a line for a verdict, and writes the file whole again a moment after the last one and at quit |
 | weapon table | | Each gun's class and top speeds as a data file, keyed by game build |
 | clip | clip | A recording of some ticks of a demo through one player's eyes, kept as one video file named by match, player, round, kill and view |
 | trigger | | A kind of moment that gets clips without being asked: every death, or one flag |

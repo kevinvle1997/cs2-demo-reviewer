@@ -1,4 +1,4 @@
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::thread;
@@ -8,6 +8,10 @@ use csmango_engine::{BackupDays, BackupPlan, DriverError, Reason, SettingsDriver
 
 const SETTINGS_FILE: &str = "settings.json";
 const JUDGMENTS_FILE: &str = "judgments.json";
+/// The judgment changes: the verdicts given since the judgments file was
+/// last written whole, one line each, so that a verdict writes one line
+/// and not every judgment.
+const JUDGMENT_CHANGES_FILE: &str = "judgments.changes.jsonl";
 /// The judgments as they were before each was rewritten to name its flag
 /// by a tick. Written once and left alone.
 const JUDGMENTS_BEFORE_TICKS_FILE: &str = "judgments.before-ticks.json";
@@ -16,6 +20,9 @@ const HABITS_FILE: &str = "habits.json";
 const CLIP_QUEUE_FILE: &str = "clip_queue.json";
 /// What the looks for Premier matches have done: which demos were taken.
 const PREMIER_FILE: &str = "premier.json";
+/// The judgment changes are not copied: a copy of them read with another
+/// day's judgments would give verdicts over a file they do not follow, and
+/// the store writes them into the judgments file within seconds.
 const USER_FILES: [&str; 4] = [SETTINGS_FILE, JUDGMENTS_FILE, NOTES_FILE, HABITS_FILE];
 const BACKUPS_FOLDER: &str = "backups";
 /// A file is written under its name with this added and renamed over the
@@ -43,6 +50,10 @@ pub fn settings_file(data_folder: &Path) -> PathBuf {
 
 pub fn open_judgments_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
     open_kept_file(&data_folder.join(JUDGMENTS_FILE))
+}
+
+pub fn open_judgment_changes_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
+    open_kept_file(&data_folder.join(JUDGMENT_CHANGES_FILE))
 }
 
 pub fn open_judgments_before_ticks_driver(data_folder: &Path) -> Box<dyn SettingsDriver> {
@@ -185,6 +196,25 @@ impl SettingsDriver for KeptFile {
         fs::create_dir_all(folder)
             .and_then(|()| write_to_disk(&being_written, settings))
             .and_then(|()| rename_patiently(&being_written, &self.file))
+            .map_err(|error| failed(&error))
+    }
+
+    /// The text is on the disk before it returns, as a whole write is. A
+    /// crash leaves at most its end cut short or filled with zeros.
+    fn append(&self, text: &str) -> Result<(), DriverError> {
+        let folder = self
+            .file
+            .parent()
+            .expect("a kept file is named inside a folder");
+        fs::create_dir_all(folder)
+            .and_then(|()| {
+                let mut out = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&self.file)?;
+                out.write_all(text.as_bytes())?;
+                out.sync_data()
+            })
             .map_err(|error| failed(&error))
     }
 

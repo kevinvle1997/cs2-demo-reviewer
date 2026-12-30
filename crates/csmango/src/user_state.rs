@@ -1,4 +1,5 @@
 use csmango_engine::{Habits, Judgments, Notes, Settings, SettingsChange};
+use csmango_feature_review::{JudgeRequest, judge};
 use gpui_kit::{Context, EventEmitter};
 
 use crate::store_thread::{StoreHandle, StoreRequest};
@@ -99,6 +100,13 @@ impl UserState {
 
     pub(crate) fn show_judgments(&mut self, judgments: Judgments, cx: &mut Context<Self>) {
         self.judgments = judgments;
+        cx.emit(JudgmentsChanged);
+        cx.notify();
+    }
+
+    /// The verdict the store kept, given here as the store gave it.
+    pub(crate) fn show_judged(&mut self, request: &JudgeRequest, cx: &mut Context<Self>) {
+        judge(&mut self.judgments, request);
         cx.emit(JudgmentsChanged);
         cx.notify();
     }

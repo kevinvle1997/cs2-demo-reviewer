@@ -9,14 +9,14 @@ use std::time::{Duration, Instant};
 
 use csmango_driver_os::settings_file;
 use csmango_engine::{
-    ClipOutcome, ClipQueue, DriverError, ImportDrivers, ImportFilter, JobRow, JobState, Judgments,
-    MatchId, Problem, RULES, Reason, RecordingPlan, Reply, Settings, SettingsChange, SteamId,
-    ThresholdOf, Tick, UNTUNED, Verdict, catch_up_job, demo_record, import_demo, radar_file_name,
-    read_kept, threshold_rows, tries_of,
+    ClipOutcome, ClipQueue, DriverError, Finding, ImportDrivers, ImportFilter, JobRow, JobState,
+    Judgments, MatchId, NotOnMe, Problem, RULES, Reason, RecordingPlan, Reply, Settings,
+    SettingsChange, SteamId, ThresholdOf, Tick, UNTUNED, Verdict, catch_up_job, demo_record,
+    import_demo, radar_file_name, read_kept, save_kept, threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
 use csmango_feature_import::CaughtUp;
-use csmango_feature_review::JudgeRequest;
+use csmango_feature_review::{JudgeRequest, judge, read_judgments};
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 
 use super::index_check::IndexChecked;
@@ -49,6 +49,8 @@ struct Started {
     told: UnboundedReceiver<StoreEvent>,
     /// What the store said before it was asked anything.
     at_start: Vec<&'static str>,
+    /// The sentences among them.
+    said_at_start: Vec<String>,
     folder: OwnFolder,
 }
 
@@ -120,9 +122,20 @@ fn started_in(folder: OwnFolder) -> Started {
         from_jobs,
         told,
         at_start: Vec::new(),
+        said_at_start: Vec::new(),
         folder,
     };
-    started.at_start = names(&started.told());
+    let told = started.told();
+    started.at_start = names(&told);
+    started.said_at_start = told
+        .into_iter()
+        .filter_map(|told| {
+            let StoreEvent::Said(said) = told else {
+                return None;
+            };
+            Some(said)
+        })
+        .collect();
     started
 }
 
@@ -148,6 +161,7 @@ fn name_of(event: &StoreEvent) -> &'static str {
         StoreEvent::Settings(_) => "settings",
         StoreEvent::Premier(_) => "premier",
         StoreEvent::Judgments(_) => "judgments",
+        StoreEvent::Judged(_) => "judged",
         StoreEvent::Marks(_) => "marks",
         StoreEvent::Clips(_) => "clips",
         StoreEvent::ClipsSaid(_) => "clips said",
@@ -718,31 +732,322 @@ fn a_demo_stored_with_no_record_gets_one_at_the_first_list_of_a_run() {
     );
 }
 
+fn verdict_on(flag: usize, verdict: Option<Verdict>, reason: Option<NotOnMe>) -> JudgeRequest {
+    let flagged = opened();
+    let first = flagged.findings[0].clone();
+    // A second flag of the same kind, a round on.
+    let offset = u16::try_from(flag).expect("a test judges a few flags");
+    let finding = Finding {
+        round: first.round + offset,
+        tick: Tick(first.tick.0 + i32::from(offset) * 10_000),
+        ..first
+    };
+    JudgeRequest {
+        match_id: flagged.match_id,
+        player: SteamId(1),
+        finding,
+        verdict,
+        reason,
+    }
+}
+
+/// The judgments the next start reads, lines and all.
+fn read_at_the_next_start(started: &Started) -> Judgments {
+    let files = &started.store.files;
+    let read = read_judgments(files.judgments.as_ref(), files.judgment_changes.as_ref());
+    read.expect("the judgments read").judgments
+}
+
+/// The judgments a build that reads no lines finds.
+fn read_by_an_older_build(started: &Started) -> Judgments {
+    read_kept::<Judgments>(started.store.files.judgments.as_ref()).expect("the file reads")
+}
+
+fn changes_file(folder: &std::path::Path) -> PathBuf {
+    folder.join("judgments.changes.jsonl")
+}
+
+/// The whole write the store makes on a thread when it has a moment,
+/// handed back as its loop does.
+fn write_whole_beside(started: &mut Started) {
+    started.store.write_judgments_whole_beside();
+    let written = started.from_jobs.recv_timeout(SOON);
+    let written = written.expect("the whole write ends");
+    assert!(
+        matches!(written, StoreMessage::JudgmentsWritten(Ok(()))),
+        "the whole write ends well"
+    );
+    started.store.handle(written);
+}
+
+/// Gives each verdict as the window would ask, and gives the window's own
+/// copy what the store told it.
+fn judge_all(started: &mut Started, window: &mut Judgments, verdicts: &[JudgeRequest]) {
+    for request in verdicts {
+        started.ask(StoreRequest::Judge(Box::new(request.clone())));
+        for told in started.told() {
+            if let StoreEvent::Judgments(judgments) = &told {
+                window.clone_from(judgments);
+                continue;
+            }
+            let StoreEvent::Judged(request) = &told else {
+                panic!(
+                    "a verdict is answered with it alone, not {}",
+                    name_of(&told)
+                );
+            };
+            judge(window, request);
+        }
+    }
+}
+
 #[test]
 fn a_verdict_is_told_back_and_is_in_its_file() {
     let mut started = a_store("verdict");
-    let flagged = opened();
-    let request = JudgeRequest {
-        match_id: flagged.match_id,
-        player: SteamId(1),
-        finding: flagged.findings[0].clone(),
-        verdict: Some(Verdict::Right),
-        reason: None,
-    };
-    started.ask(StoreRequest::Judge(Box::new(request)));
+    let request = verdict_on(0, Some(Verdict::Right), None);
+    started.ask(StoreRequest::Judge(Box::new(request.clone())));
     let told = started.told();
-    let [StoreEvent::Judgments(told_back)] = told.as_slice() else {
+    let [StoreEvent::Judged(told_back)] = told.as_slice() else {
         panic!(
-            "a verdict is answered with the judgments, and it was: {:?}",
+            "a verdict is answered with the verdict, and it was: {:?}",
             names(&told)
         );
     };
-    assert_eq!(told_back.judged.len(), 1, "the one verdict is told back");
-    let kept = read_kept::<Judgments>(started.store.files.judgments.as_ref());
+    assert_eq!(**told_back, request, "the verdict is told back as asked");
+    let kept = read_at_the_next_start(&started);
+    assert_eq!(kept.judged.len(), 1, "the next start reads the one verdict");
+    assert_eq!(kept.judged[0].verdict, Verdict::Right, "as it was given");
+}
+
+/// Verdicts as the review gives them: changed, given a reason, undone.
+fn verdicts_changed_and_undone() -> [JudgeRequest; 7] {
+    let wrong = verdict_on(0, Some(Verdict::Wrong), None);
+    [
+        wrong.clone(),
+        verdict_on(0, Some(Verdict::Wrong), Some(NotOnMe::TeammatesJob)),
+        verdict_on(1, Some(Verdict::Right), None),
+        verdict_on(2, Some(Verdict::Wrong), None),
+        // Undo of "not on me" on the third flag, and a word changed on
+        // the second.
+        verdict_on(2, None, None),
+        verdict_on(1, Some(Verdict::Wrong), Some(NotOnMe::SaveRound)),
+        // Undo of the reason on the first, which gives the verdict back
+        // without it.
+        wrong,
+    ]
+}
+
+#[test]
+fn verdicts_undone_and_given_reasons_read_back_after_a_crash_as_the_window_holds_them() {
+    let mut started = a_store("verdict-crash");
+    let mut window = Judgments::default();
+    judge_all(&mut started, &mut window, &verdicts_changed_and_undone());
+    assert_eq!(window.judged.len(), 2, "two flags hold a verdict");
+    assert!(
+        window
+            .judged
+            .iter()
+            .all(|judgment| judgment.verdict == Verdict::Wrong),
+        "both not on me"
+    );
+    let mut again = started_again(started);
+    let read = read_at_the_next_start(&again);
     assert_eq!(
-        kept.as_ref(),
-        Ok(told_back),
-        "what is told back is what the file holds"
+        read.judged, window.judged,
+        "the start gives every line again, in order"
+    );
+    assert!(
+        again.store.judgments.whole_write_in().is_some(),
+        "and writes them whole into the file once it has a moment"
+    );
+    write_whole_beside(&mut again);
+    assert_eq!(
+        read_by_an_older_build(&again).judged,
+        window.judged,
+        "where an older build reads them"
+    );
+    let mut window_again = read.clone();
+    judge_all(
+        &mut again,
+        &mut window_again,
+        &[verdict_on(3, Some(Verdict::Right), None)],
+    );
+    let again = started_again(again);
+    assert_eq!(
+        read_at_the_next_start(&again).judged,
+        window_again.judged,
+        "a verdict after that start reads back at the next"
+    );
+}
+
+#[test]
+fn a_last_line_a_crash_cut_short_is_passed_over_and_the_next_verdict_still_reads() {
+    let mut started = a_store("verdict-torn");
+    let mut window = Judgments::default();
+    judge_all(
+        &mut started,
+        &mut window,
+        &[verdict_on(0, Some(Verdict::Right), None)],
+    );
+    let changes = changes_file(&started.folder.0);
+    let mut text = std::fs::read_to_string(&changes).expect("the line was written");
+    let torn = text.clone();
+    // Half of a second line, then zeros, as a power cut can leave.
+    text.push_str(&torn[..torn.len() / 2]);
+    text.push_str("\0\0\0\0");
+    std::fs::write(&changes, text).expect("the temp folder is writable");
+    let mut again = started_again(started);
+    assert!(
+        !again.at_start.contains(&"said"),
+        "a line cut short is nothing to say: {:?}",
+        again.at_start
+    );
+    assert_eq!(
+        read_at_the_next_start(&again).judged,
+        window.judged,
+        "the whole line reads, and the cut one is passed over"
+    );
+    // The start wrote the file whole: put the cut line back after it, as
+    // when that write failed, and give one more verdict after it.
+    let line_and_tail = std::fs::read_to_string(&changes).unwrap_or_default() + &torn[..9];
+    std::fs::write(&changes, line_and_tail).expect("the temp folder is writable");
+    judge_all(
+        &mut again,
+        &mut window,
+        &[verdict_on(1, Some(Verdict::Wrong), None)],
+    );
+    let again = started_again(again);
+    assert_eq!(
+        read_at_the_next_start(&again).judged,
+        window.judged,
+        "a verdict kept after a cut line is a line of its own"
+    );
+}
+
+#[test]
+fn lines_left_from_before_a_whole_write_give_nothing_again() {
+    let mut started = a_store("verdict-between");
+    let mut window = Judgments::default();
+    judge_all(
+        &mut started,
+        &mut window,
+        &[verdict_on(0, Some(Verdict::Right), None)],
+    );
+    let changes = changes_file(&started.folder.0);
+    let before = std::fs::read_to_string(&changes).expect("the line was written");
+    // A later word on the flag, then a whole write that the app did not
+    // live to empty the lines after: the old line is still there.
+    judge_all(
+        &mut started,
+        &mut window,
+        &[verdict_on(0, Some(Verdict::Wrong), None)],
+    );
+    started.ask(StoreRequest::SumTimes);
+    std::fs::write(&changes, before).expect("the temp folder is writable");
+    let again = started_again(started);
+    let read = read_at_the_next_start(&again);
+    assert_eq!(
+        read.judged, window.judged,
+        "the old line does not undo the later word"
+    );
+    assert_eq!(
+        read.judged[0].verdict,
+        Verdict::Wrong,
+        "which was not on me"
+    );
+}
+
+#[test]
+fn lines_after_a_file_an_older_build_wrote_are_set_aside_and_said() {
+    let mut started = a_store("verdict-older");
+    let mut window = Judgments::default();
+    judge_all(
+        &mut started,
+        &mut window,
+        &[verdict_on(0, Some(Verdict::Right), None)],
+    );
+    // An older build writes the file whole, with no number, and with a
+    // word of its own on another flag.
+    let mut older_word = Judgments::default();
+    judge(&mut older_word, &verdict_on(1, Some(Verdict::Wrong), None));
+    save_kept(&older_word, started.store.files.judgments.as_ref()).expect("the file is written");
+    let folder = started.folder.0.clone();
+    let again = started_again(started);
+    assert_eq!(
+        again.said_at_start,
+        [sentence(&Problem::JudgmentChangesSetAside)],
+        "the start says the lines were set aside"
+    );
+    assert_eq!(
+        read_at_the_next_start(&again).judged,
+        older_word.judged,
+        "the judgments are what the older build left"
+    );
+    let mut aside = changes_file(&folder).into_os_string();
+    aside.push(".damaged");
+    assert!(
+        std::fs::read_to_string(aside).is_ok_and(|text| text.contains("\"follows\"")),
+        "the lines are kept beside, whole"
+    );
+}
+
+#[test]
+fn the_whole_file_is_written_beside_the_store_and_a_verdict_meanwhile_is_kept() {
+    let mut started = a_store("verdict-beside");
+    let mut window = Judgments::default();
+    let [first, meanwhile] = [0, 1].map(|flag| verdict_on(flag, Some(Verdict::Right), None));
+    judge_all(&mut started, &mut window, &[first]);
+    let is_due = |started: &Started| started.store.judgments.whole_write_in().is_some();
+    assert!(
+        is_due(&started),
+        "the whole file is due once verdicts have come"
+    );
+    started.store.write_judgments_whole_beside();
+    assert!(!is_due(&started), "and not again while it is written");
+    judge_all(&mut started, &mut window, &[meanwhile]);
+    let written = started.from_jobs.recv_timeout(SOON);
+    started.store.handle(written.expect("the write ends"));
+    let lines = std::fs::read_to_string(changes_file(&started.folder.0)).unwrap_or_default();
+    assert!(
+        !lines.is_empty(),
+        "the line given meanwhile is still after the file"
+    );
+    assert_eq!(
+        read_by_an_older_build(&started).judged.len(),
+        1,
+        "the file holds the verdict given before the copy"
+    );
+    assert!(
+        is_due(&started),
+        "the one given while it was written is due"
+    );
+    let again = started_again(started);
+    assert_eq!(
+        read_at_the_next_start(&again).judged,
+        window.judged,
+        "and reads back with the other"
+    );
+}
+
+#[test]
+fn quitting_leaves_the_whole_file_holding_every_verdict_for_an_older_build() {
+    let mut started = a_store("verdict-quit");
+    let mut window = Judgments::default();
+    let verdicts: Vec<JudgeRequest> = (0..5)
+        .map(|flag| verdict_on(flag, Some(Verdict::Right), None))
+        .collect();
+    judge_all(&mut started, &mut window, &verdicts);
+    started.ask(StoreRequest::SumTimes);
+    assert_eq!(
+        read_by_an_older_build(&started).judged,
+        window.judged,
+        "the file holds them all"
+    );
+    let lines = std::fs::read_to_string(changes_file(&started.folder.0));
+    assert_eq!(
+        lines.ok().as_deref(),
+        Some(""),
+        "and no line is left after it"
     );
 }
 

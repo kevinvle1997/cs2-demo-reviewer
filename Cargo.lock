@@ -1611,6 +1611,8 @@ name = "csmango_feature_review"
 version = "0.1.0"
 dependencies = [
  "csmango_engine",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

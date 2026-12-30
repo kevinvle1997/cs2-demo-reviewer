@@ -36,8 +36,9 @@ pub use recorder::{
 };
 pub use settings::{
     BackupAsk, back_up_user_data, backups_folder, open_clip_queue_driver, open_habits_driver,
-    open_judgments_before_ticks_driver, open_judgments_driver, open_kept_file, open_notes_driver,
-    open_premier_record_driver, open_settings_driver, settings_file,
+    open_judgment_changes_driver, open_judgments_before_ticks_driver, open_judgments_driver,
+    open_kept_file, open_notes_driver, open_premier_record_driver, open_settings_driver,
+    settings_file,
 };
 pub use steam_matches::{HelperEnd, HelperSaid, helper_end, open_steam_match_driver, steam_id_in};
 pub use updater::start_updater;
