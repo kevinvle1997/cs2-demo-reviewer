@@ -1,5 +1,6 @@
 use crate::constants::{
-    CACHE_SHARE_OF_FREE_MEMORY, CORE_SHARE_IN_USE, CORES_KEPT_FREE_WHEN_IDLE, WORKER_MEMORY_CAP,
+    CACHE_SHARE_OF_FREE_MEMORY, CATCH_UP_WORKERS_MAX, CORE_SHARE_IN_USE, CORES_KEPT_FREE_WHEN_IDLE,
+    WORKER_MEMORY_CAP,
 };
 use crate::machine::MachineFacts;
 use crate::types::Bytes;
@@ -9,6 +10,10 @@ pub struct ResourcePlan {
     pub in_use: WorkerPlan,
     pub idle: WorkerPlan,
     pub cache: Bytes,
+    /// Workers that bring stored matches up to date at once. A catch-up
+    /// may have to decode its demo again, so each is planned as a whole
+    /// worker; there is always one, as before there was a plan.
+    pub catch_up_workers: u16,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -24,10 +29,13 @@ pub fn plan_resources(facts: &MachineFacts) -> ResourcePlan {
         .saturating_sub(CORES_KEPT_FREE_WHEN_IDLE)
         .max(1);
     let workers_memory_holds = workers_memory_holds(facts.memory_free);
+    let in_use = worker_plan(cores_in_use, workers_memory_holds);
+    let catch_up_workers = in_use.workers.clamp(1, CATCH_UP_WORKERS_MAX);
     ResourcePlan {
-        in_use: worker_plan(cores_in_use, workers_memory_holds),
+        in_use,
         idle: worker_plan(cores_idle, workers_memory_holds),
         cache: Bytes(facts.memory_free.0 / CACHE_SHARE_OF_FREE_MEMORY),
+        catch_up_workers,
     }
 }
 

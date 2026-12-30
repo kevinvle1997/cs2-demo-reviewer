@@ -49,6 +49,11 @@ fn machine_facts(body: Div, machine: &Machine, cx: &Context<MachinePanel>) -> Di
     ))
     .child(style::fact("When idle", workers(&machine.plan.idle), cx))
     .child(style::fact(
+        "Catching up matches",
+        catch_ups(machine.plan.catch_up_workers),
+        cx,
+    ))
+    .child(style::fact(
         "Open-match cache",
         gigabytes(machine.plan.cache),
         cx,
@@ -67,6 +72,13 @@ fn workers(plan: &WorkerPlan) -> String {
         format!("{} threads each", plan.threads_per_worker)
     };
     format!("{workers}, {threads}")
+}
+
+fn catch_ups(workers: u16) -> String {
+    if workers == 1 {
+        return "1 at a time".to_owned();
+    }
+    format!("{workers} at a time")
 }
 
 fn gigabytes(bytes: Bytes) -> String {

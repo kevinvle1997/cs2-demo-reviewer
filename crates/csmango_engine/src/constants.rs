@@ -17,6 +17,12 @@ pub(crate) const CACHE_SHARE_OF_FREE_MEMORY: u64 = 4;
 
 pub(crate) const CORE_SHARE_IN_USE: u16 = 2;
 
+/// Catch-ups at once, at most. One catch-up of moved limits keeps one core
+/// busy for about 120 ms a match, and the store writes each match's row of
+/// the index on its one thread: past two, that thread and the window's
+/// answers would wait on it more than the catch-up gains.
+pub(crate) const CATCH_UP_WORKERS_MAX: u16 = 2;
+
 pub(crate) const CORES_KEPT_FREE_WHEN_IDLE: u16 = 1;
 
 pub(crate) const FRAME_BUDGET_SHARE_OF_REFRESH: u32 = 2;

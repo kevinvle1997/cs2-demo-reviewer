@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use common::{Ran, VALVE_FIXTURE, run_worker, scratch_folder};
+use csmango_engine::{WorkerLine, worker_line_from};
 
 fn match_id_in(out: &str) -> String {
     out.lines()
@@ -125,5 +126,45 @@ fn assert_rules_ran_again(ran: &Ran) {
         ran.err.contains(r#""event":"match_analyzed_again""#),
         "got: {}",
         ran.err
+    );
+}
+
+#[test]
+fn a_worker_given_many_matches_says_how_each_ended_in_order_and_one_failure_stops_none() {
+    let folder = scratch_folder("catch_up_many");
+    let library = folder.join("library");
+    let library = library.to_string_lossy();
+    let not_stored = "ab".repeat(32);
+    let catch_up = [
+        "catch-up",
+        "--lines",
+        "--library",
+        &library,
+        "not-a-match-id",
+        &not_stored,
+        &not_stored,
+    ];
+    let ran = run_worker(&catch_up);
+    let verdicts: Vec<WorkerLine> = ran
+        .out
+        .lines()
+        .filter_map(worker_line_from)
+        .filter(|line| {
+            matches!(
+                line,
+                WorkerLine::Imported { .. } | WorkerLine::Failed { .. }
+            )
+        })
+        .collect();
+    assert_eq!(
+        verdicts.len(),
+        3,
+        "one verdict for each match, after a first that failed:\n{}",
+        ran.out
+    );
+    assert_eq!(
+        ran.exit,
+        ExitCode::FAILURE,
+        "a run where a match failed ends as failed"
     );
 }

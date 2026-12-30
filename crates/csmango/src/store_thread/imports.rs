@@ -108,7 +108,7 @@ impl Store {
 
     pub(super) fn start_a_job_if_none_runs(&mut self) {
         if self.job.running {
-            return;
+            return self.stop_catch_ups_if_waited_on();
         }
         let started = match start_next_job(self.index.as_ref(), &self.run_conditions()) {
             Ok(Some(started)) => started,
@@ -143,7 +143,7 @@ impl Store {
 
 pub(super) struct PlacesForWorker {
     pub(super) program: PathBuf,
-    library: PathBuf,
+    pub(super) library: PathBuf,
     settings: PathBuf,
     pub(super) kept: KeptOutput,
 }

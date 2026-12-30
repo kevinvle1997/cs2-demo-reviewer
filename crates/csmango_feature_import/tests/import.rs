@@ -17,8 +17,9 @@ use csmango_engine::{
     WorkerPlaces, worker_line_text,
 };
 use csmango_feature_import::{
-    ClearFailedImportsController, ImportDemosController, JobRun, StartedJob, TryAgainController,
-    WatchController, WatchScan, jobs_at_start, record_job, run_import_job, start_next_job,
+    CatchUpCalls, CaughtUp, ClearFailedImportsController, ImportDemosController, JobRun,
+    StartedJob, TryAgainController, WatchController, WatchScan, jobs_at_start, record_job,
+    run_catch_ups, run_import_job, start_next_job,
 };
 
 struct ScriptedWorker {
@@ -436,5 +437,151 @@ fn an_import_tried_again_is_queued_and_one_that_did_not_fail_is_left_alone() {
             ],
         )),
         "the failed job waits its turn again, and the running one runs on"
+    );
+}
+
+fn catch_up_run(worker: &dyn WorkerDriver) -> JobRun<'_> {
+    JobRun {
+        worker,
+        places: WorkerPlaces {
+            library: "the-library".as_ref(),
+            settings: "settings.json".as_ref(),
+            app_build: "this build",
+        },
+        now: &|| Duration::ZERO,
+    }
+}
+
+fn caught_up(id: u8) -> WorkerLine {
+    WorkerLine::Imported {
+        match_id: MatchId([id; 32]),
+        already_there: false,
+    }
+}
+
+/// What a worker given matches 1 to 4 ended with, and those it left.
+fn catch_up_four(
+    lines: Vec<WorkerLine>,
+    stop_after: usize,
+) -> (Vec<(MatchId, JobState)>, Vec<MatchId>) {
+    let worker = ScriptedWorker {
+        lines,
+        started_with: RefCell::default(),
+    };
+    let match_ids = [1, 2, 3, 4].map(|id| MatchId([id; 32]));
+    let ended = RefCell::new(Vec::new());
+    let left = run_catch_ups(
+        &match_ids,
+        &catch_up_run(&worker),
+        &mut CatchUpCalls {
+            progressed: &mut |_| {},
+            ended: &mut |caught_up| {
+                let CaughtUp { match_id, job, .. } = caught_up;
+                ended.borrow_mut().push((match_id, job.state));
+            },
+            stop: &|| ended.borrow().len() >= stop_after,
+        },
+    );
+    let started_with = worker.started_with.borrow();
+    let named: Vec<&OsString> = started_with.iter().rev().take(4).collect();
+    assert_eq!(named.len(), 4, "the worker is started once, for all four");
+    (ended.into_inner(), left)
+}
+
+#[test]
+fn one_worker_catches_up_many_matches_and_a_failed_one_stops_none_of_the_rest() {
+    let lines = vec![
+        WorkerLine::Ready,
+        caught_up(1),
+        WorkerLine::Stage {
+            stage: ImportStage::Analyze,
+        },
+        WorkerLine::Failed {
+            problem: Problem::StoredMatchDamaged,
+        },
+        caught_up(3),
+        caught_up(4),
+    ];
+    let (ended, left) = catch_up_four(lines, usize::MAX);
+    let states: Vec<JobState> = ended.iter().map(|(_, state)| state.clone()).collect();
+    let done = |id| JobState::Done {
+        match_id: MatchId([id; 32]),
+        already_there: false,
+    };
+    let damaged = JobState::Failed {
+        problem: Problem::StoredMatchDamaged,
+    };
+    assert_eq!(
+        states,
+        [done(1), damaged, done(3), done(4)],
+        "each match ends as the worker said, in its order"
+    );
+    assert_eq!(
+        ended[1].0,
+        MatchId([2; 32]),
+        "the failure is the second match's"
+    );
+    assert!(left.is_empty(), "no match is left");
+}
+
+#[test]
+fn a_worker_that_stops_midway_fails_its_match_and_leaves_the_rest_for_another() {
+    let lines = vec![WorkerLine::Ready, caught_up(1)];
+    let (ended, left) = catch_up_four(lines, usize::MAX);
+    let stopped = JobState::Failed {
+        problem: Problem::WorkerStopped,
+    };
+    assert_eq!(
+        ended.last(),
+        Some(&(MatchId([2; 32]), stopped)),
+        "the match it was on failed, as in a worker of its own"
+    );
+    assert_eq!(
+        left,
+        [MatchId([3; 32]), MatchId([4; 32])],
+        "the two it never began wait"
+    );
+}
+
+#[test]
+fn a_worker_asked_to_stop_ends_after_a_match_and_what_it_began_waits() {
+    let lines = vec![WorkerLine::Ready, caught_up(1), caught_up(2), caught_up(3)];
+    let (ended, left) = catch_up_four(lines, 1);
+    assert_eq!(ended.len(), 1, "only the first match ended");
+    assert_eq!(
+        left,
+        [2, 3, 4].map(|id| MatchId([id; 32])),
+        "the second, which it had begun, waits with the others"
+    );
+}
+
+#[test]
+fn a_catch_up_worker_that_cannot_start_fails_the_first_match_and_leaves_the_rest() {
+    let match_ids = [1, 2].map(|id| MatchId([id; 32]));
+    let mut ended = Vec::new();
+    let left = run_catch_ups(
+        &match_ids,
+        &catch_up_run(&NoWorker),
+        &mut CatchUpCalls {
+            progressed: &mut |_| {},
+            ended: &mut |caught_up| ended.push(caught_up),
+            stop: &|| false,
+        },
+    );
+    let failed = JobState::Failed {
+        problem: Problem::WorkerNotStarted,
+    };
+    assert_eq!(
+        ended
+            .iter()
+            .map(|caught_up| (caught_up.match_id, caught_up.job.state.clone()))
+            .collect::<Vec<_>>(),
+        [(MatchId([1; 32]), failed)],
+        "the first says why, as one match in a worker of its own would"
+    );
+    assert_eq!(
+        left,
+        [MatchId([2; 32])],
+        "the second waits for the next try"
     );
 }

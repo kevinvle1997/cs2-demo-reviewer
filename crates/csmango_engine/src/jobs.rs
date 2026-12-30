@@ -287,15 +287,22 @@ pub struct WorkerPlaces<'a> {
 pub const FOR_BUILD: &str = "for-build";
 
 pub fn import_arguments(job: &JobRow, places: WorkerPlaces<'_>) -> Vec<OsString> {
-    worker_arguments("import", job.demo.clone().into(), places)
+    worker_arguments("import", vec![job.demo.clone().into()], places)
 }
 
-pub fn catch_up_arguments(match_id: MatchId, places: WorkerPlaces<'_>) -> Vec<OsString> {
-    worker_arguments("catch-up", match_id.hex().into(), places)
+/// One worker for many matches: it opens the library and reads the
+/// settings once, and says how each match ended in the order given.
+pub fn catch_up_arguments(match_ids: &[MatchId], places: WorkerPlaces<'_>) -> Vec<OsString> {
+    let targets = match_ids.iter().map(|id| id.hex().into()).collect();
+    worker_arguments("catch-up", targets, places)
 }
 
-fn worker_arguments(command: &str, target: OsString, places: WorkerPlaces<'_>) -> Vec<OsString> {
-    vec![
+fn worker_arguments(
+    command: &str,
+    targets: Vec<OsString>,
+    places: WorkerPlaces<'_>,
+) -> Vec<OsString> {
+    let mut arguments: Vec<OsString> = vec![
         FOR_BUILD.into(),
         places.app_build.into(),
         command.into(),
@@ -304,8 +311,9 @@ fn worker_arguments(command: &str, target: OsString, places: WorkerPlaces<'_>) -
         places.library.into(),
         "--settings".into(),
         places.settings.into(),
-        target,
-    ]
+    ];
+    arguments.extend(targets);
+    arguments
 }
 
 pub fn catch_up_job(match_id: MatchId) -> JobRow {
@@ -356,6 +364,9 @@ pub struct Supervised {
 pub enum Supervision {
     Wait,
     Progressed,
+    /// The worker said how its demo or match ended. The job is over once
+    /// the worker is gone, or, for a worker given many, once it moves on.
+    Verdict,
     Kill,
     Finished,
 }
@@ -413,12 +424,24 @@ fn heard(watch: &mut Supervised, line: Option<WorkerLine>, now: Duration) -> Sup
                 match_id,
                 already_there,
             });
-            Supervision::Wait
+            Supervision::Verdict
         }
         WorkerLine::Failed { problem } => {
             watch.verdict = Some(JobState::Failed { problem });
-            Supervision::Wait
+            Supervision::Verdict
         }
+    }
+}
+
+/// The job the worker just gave its verdict on, as it ended. The watch
+/// goes on to the next job the same worker was given.
+pub fn next_in_the_worker(watch: &mut Supervised, next: JobRow) -> JobRow {
+    let verdict = watch.verdict.take().expect("a verdict was just heard");
+    let running = supervised(next, watch.last_heard).job;
+    let ended = std::mem::replace(&mut watch.job, running);
+    JobRow {
+        state: verdict,
+        ..ended
     }
 }
 

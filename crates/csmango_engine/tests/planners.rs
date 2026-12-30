@@ -29,8 +29,9 @@ fn the_cs2_minimum_pc_gets_two_workers_in_use_and_three_when_idle() {
                 threads_per_worker: 1
             },
             cache: Bytes(5 * Bytes::GIGABYTE / 4),
+            catch_up_workers: 2,
         },
-        "half the threads in use, all but one when idle, a quarter of free memory cached"
+        "half the threads in use, all but one when idle, a quarter of free memory cached, two catch-ups"
     );
 }
 
@@ -45,6 +46,10 @@ fn a_large_pc_gets_more_workers_from_the_same_rule() {
     let plan = plan_resources(&large);
     assert_eq!(plan.in_use.workers, 16, "half of 32 threads while in use");
     assert_eq!(plan.idle.workers, 31, "all but one of 32 threads when idle");
+    assert_eq!(
+        plan.catch_up_workers, 2,
+        "catch-ups stay at two, for the store's one thread"
+    );
 }
 
 #[test]
@@ -80,6 +85,39 @@ fn no_worker_is_planned_when_free_memory_has_no_room_for_one() {
             threads_per_worker: 0
         },
         "1 GB free is below one worker's 1.5 GB cap"
+    );
+    assert_eq!(
+        plan_resources(&nearly_full).catch_up_workers,
+        1,
+        "the stored matches still catch up, one at a time, as before there was a plan"
+    );
+}
+
+#[test]
+fn a_pc_with_two_threads_or_room_for_one_worker_catches_up_one_match_at_a_time() {
+    let two_threads = MachineFacts {
+        threads: 2,
+        memory_total: gigabytes(8),
+        memory_free: gigabytes(6),
+        disk_free: gigabytes(100),
+    };
+    assert_eq!(
+        plan_resources(&two_threads).catch_up_workers,
+        1,
+        "one of two threads is in use"
+    );
+    let room_for_one = MachineFacts {
+        memory_free: gigabytes(2),
+        ..two_threads
+    };
+    let four_threads = MachineFacts {
+        threads: 4,
+        ..room_for_one
+    };
+    assert_eq!(
+        plan_resources(&four_threads).catch_up_workers,
+        1,
+        "2 GB free holds one worker that may decode a demo again"
     );
 }
 

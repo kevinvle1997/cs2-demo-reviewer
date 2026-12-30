@@ -15,6 +15,7 @@ use csmango_engine::{
     threshold_rows, tries_of,
 };
 use csmango_feature_clips::MatchClips;
+use csmango_feature_import::CaughtUp;
 use csmango_feature_review::JudgeRequest;
 use futures_channel::mpsc::{UnboundedReceiver, unbounded};
 
@@ -73,7 +74,9 @@ impl Started {
             let sent = sent.expect("a job the store started ends");
             let ended = matches!(
                 sent,
-                StoreMessage::JobFinished(_) | StoreMessage::CatchUpFinished(_)
+                StoreMessage::JobFinished(_)
+                    | StoreMessage::CatchUpsEnded
+                    | StoreMessage::CatchUpsPanicked
             );
             self.store.handle(sent);
             if ended {
@@ -154,6 +157,11 @@ fn name_of(event: &StoreEvent) -> &'static str {
 /// Stores the hand-written match of the engine's tests as the worker
 /// stores an import, with the limits the store has, and lists it.
 fn store_a_match(started: &mut Started) -> MatchId {
+    store_a_match_of(started, b"a demo")
+}
+
+/// The same, under the match ID of other demo bytes.
+fn store_a_match_of(started: &mut Started, bytes: &[u8]) -> MatchId {
     let demo = Scripted(eventful_demo(), "1");
     let drivers = ImportDrivers {
         demo: &demo,
@@ -164,7 +172,7 @@ fn store_a_match(started: &mut Started) -> MatchId {
         filter: ImportFilter::default(),
         record: None,
     };
-    let imported = import_demo(b"a demo", &drivers).expect("the demo is sound");
+    let imported = import_demo(bytes, &drivers).expect("the demo is sound");
     // A match opened with no picture of its map has one fetched from the
     // internet. A test fetches nothing, so the picture is there already:
     // one that ends as a PNG does is taken for whole.
@@ -410,7 +418,7 @@ impl Started {
         loop {
             let sent = self.from_jobs.recv_timeout(SOON);
             let sent = sent.expect("a job the store started ends");
-            if matches!(sent, StoreMessage::CatchUpFinished(_)) {
+            if matches!(sent, StoreMessage::CatchUpsEnded) {
                 break;
             }
         }
@@ -421,7 +429,14 @@ impl Started {
             },
             ..catch_up_job(match_id)
         };
-        self.store.handle(StoreMessage::CatchUpFinished(done));
+        let caught_up = CaughtUp {
+            match_id,
+            job: done,
+            ran: Duration::ZERO,
+        };
+        self.store
+            .handle(StoreMessage::CatchUpFinished(Box::new(caught_up)));
+        self.store.handle(StoreMessage::CatchUpsEnded);
     }
 }
 
@@ -469,6 +484,98 @@ fn a_limit_moved_while_a_match_caught_up_has_it_wait_its_turn_again() {
     assert!(
         started.store.job.running && !started.store.catch_up.is_left(match_id),
         "the match is behind limits that moved after its catch-up began: that is no failure"
+    );
+    started.let_the_job_end();
+}
+
+impl Started {
+    /// Two stored matches behind moved limits, with their catch-up begun.
+    /// No worker is here, so what its thread sends back is dropped, and
+    /// the store is told by hand.
+    fn two_matches_catching_up(&mut self) -> [MatchId; 2] {
+        let matches = [b"one demo", b"two demo"].map(|bytes| store_a_match_of(self, bytes));
+        self.ask(StoreRequest::ChangeSettings(a_moved_limit()));
+        self.ask(StoreRequest::CatchUpNow);
+        assert!(self.store.job.running, "the stored matches catch up");
+        loop {
+            let sent = self.from_jobs.recv_timeout(SOON);
+            if matches!(sent, Ok(StoreMessage::CatchUpsEnded)) {
+                break;
+            }
+            assert!(sent.is_ok(), "the catch-up's thread ends");
+        }
+        let _so_far = self.told();
+        matches
+    }
+
+    fn caught_up_well(&mut self, match_id: MatchId) {
+        let job = JobRow {
+            state: JobState::Done {
+                match_id,
+                already_there: false,
+            },
+            ..catch_up_job(match_id)
+        };
+        let caught_up = CaughtUp {
+            match_id,
+            job,
+            ran: Duration::ZERO,
+        };
+        self.store
+            .handle(StoreMessage::CatchUpFinished(Box::new(caught_up)));
+    }
+}
+
+#[test]
+fn one_catch_up_takes_many_matches_and_lists_them_once_at_first_and_once_at_the_end() {
+    let mut started = a_store("catch-up-listed");
+    let [first, second] = started.two_matches_catching_up();
+    started.caught_up_well(first);
+    assert_eq!(
+        names(&started.told()),
+        ["matches", "marks"],
+        "the first match to end is listed at once"
+    );
+    started.caught_up_well(second);
+    assert!(
+        started.told().is_empty(),
+        "the next, within two seconds, waits for the list after it"
+    );
+    started.store.handle(StoreMessage::CatchUpsEnded);
+    assert_eq!(
+        names(&started.told()),
+        ["matches", "marks", "catch-up"],
+        "the list is told once more when nothing is left to catch up"
+    );
+}
+
+#[test]
+fn an_import_during_a_catch_up_stops_it_after_the_match_on_hand_and_runs_first() {
+    let mut started = a_store("catch-up-import");
+    let [first, second] = started.two_matches_catching_up();
+    let demo = started.folder.0.join("handed.dem");
+    started.ask(StoreRequest::ImportDemos(vec![demo]));
+    assert!(
+        started.store.catch_up.is_stopping(),
+        "the catch-up's workers are told to stop after the match each is on"
+    );
+    started.caught_up_well(first);
+    started.store.handle(StoreMessage::CatchUpsEnded);
+    let jobs = jobs_told(&started.told());
+    assert_eq!(
+        jobs.iter().map(is_running).collect::<Vec<bool>>(),
+        [true],
+        "the import runs before the match the catch-up did not reach"
+    );
+    assert_eq!(
+        started.store.catch_up.waiting(),
+        [second],
+        "which waits its turn, and has not failed"
+    );
+    started.let_the_job_end();
+    assert!(
+        started.store.job.running && started.store.catch_up.running() == [second],
+        "once the import has ended, the match catches up"
     );
     started.let_the_job_end();
 }
