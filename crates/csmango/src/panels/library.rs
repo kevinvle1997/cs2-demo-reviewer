@@ -6,7 +6,7 @@ mod filters;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, JudgedCounts, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId, UpNext,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId,
     map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::input::InputState;
@@ -42,7 +42,6 @@ const PROGRESS_BAR_WIDTH: f32 = 56.0;
 const END_CHIP_SIZE: f32 = 20.0;
 const ENDS_SHOWN: usize = 10;
 const THUMB_SIZE: f32 = 36.0;
-const UP_NEXT_THUMB_SIZE: f32 = 72.0;
 const ARRIVAL_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 const THUMB_ZOOM: f32 = 1.5;
 
@@ -280,44 +279,6 @@ impl LibraryPanel {
                 .child(div().small_text().child(text))
                 .child(review)
                 .child(close),
-        )
-    }
-
-    fn up_next_card(&self, cx: &Context<Self>) -> Option<Div> {
-        let matches = self.matches.as_deref().filter(|rows| !rows.is_empty())?;
-        let Some(next) = up_next(matches, self.me(cx), &self.judged) else {
-            return Some(caught_up_card(cx));
-        };
-        let row = &matches[next.row];
-        let (store, match_id) = (self.store.clone(), row.match_id);
-        let (label, left) = up_next_words(next, row);
-        let result = match row.line_of(self.me(cx)) {
-            Some(line) => result(row, line, cx),
-            None => match_score(row, cx),
-        };
-        let start = style::main_button("up-next-open", "Start review")
-            .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
-        let thumb = map_thumb(self.map_art(&row.map), UP_NEXT_THUMB_SIZE).rounded(style::RADIUS_MD);
-        let about = style::column()
-            .flex_1()
-            .min_w_0()
-            .gap(space::S4)
-            .child(style::group_label(label, cx))
-            .child(
-                style::row()
-                    .gap(space::S12)
-                    .items_center()
-                    .child(style::subtitle(map_title(&row.map), cx))
-                    .child(result),
-            )
-            .child(style::note(format!("{} · {left}", played_on(row)), cx));
-        let card = style::surface(cx).w_full().p(space::S16).flex().flex_row();
-        Some(
-            card.items_center()
-                .gap(space::S24)
-                .child(thumb)
-                .child(about)
-                .child(start),
         )
     }
 
@@ -623,26 +584,6 @@ pub(crate) struct AddDemosAsked;
 
 impl EventEmitter<AddDemosAsked> for LibraryPanel {}
 
-fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
-    match next.flags_left {
-        Some(left) => ("Up next", style::plural(left, "flag", "flags")),
-        None => ("Newest match", format!("{} rounds", row.rounds)),
-    }
-}
-
-fn caught_up_card(cx: &App) -> Div {
-    style::surface(cx)
-        .w_full()
-        .px(space::INSET)
-        .py(space::S16)
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(space::S12)
-        .child(style::icon(Ic::Check, style::good_color(cx)))
-        .child(style::note("All caught up.", cx))
-}
-
 /// The open imports by what they wait for. One that waits for a newer
 /// build is not being imported, and nothing happens to it until then.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -716,7 +657,6 @@ impl Render for LibraryPanel {
             .h_full()
             .child(self.head(cx))
             .children(self.who_line(cx))
-            .children(self.up_next_card(cx))
             .children(self.record(cx))
             .children(self.catch_up_note(cx))
             .children(said)
