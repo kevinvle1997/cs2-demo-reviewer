@@ -576,10 +576,10 @@ impl ClipsPanel {
         } else {
             format!("{}, not recorded", line.length)
         };
-        style::surface(cx)
+        style::raised(cx)
             .w_full()
             .flex_none()
-            .px(space::RAISED_ROW_PAD)
+            .px(space::ROW_BLEED)
             .py(space::S12)
             .flex()
             .flex_col()
@@ -618,7 +618,7 @@ impl ClipsPanel {
             .child(line.title.clone());
         style::list_row(("clip", place), cx)
             .child(title)
-            .child(style::small_icon(Ic::Film, film_color))
+            .child(style::icon(Ic::Film, film_color))
             .child(trash)
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(place, &line, cx)))
     }
@@ -698,7 +698,7 @@ fn second_view(line: &ClipLine) -> &'static str {
 /// Where a row's trash button goes, kept when it has none, so the film
 /// marks stay in one column.
 pub(crate) fn trash_room() -> Div {
-    div().size_6().flex_none()
+    div().size(space::SMALL_CONTROL).flex_none()
 }
 
 /// The line's views that are on disk, with their sizes.

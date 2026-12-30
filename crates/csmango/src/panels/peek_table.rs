@@ -6,10 +6,11 @@ use gpui_kit::{App, Div, ParentElement as _, Styled as _, div, px};
 
 use crate::space;
 use crate::style;
+use crate::style::TypeScale as _;
 
 /// Wide enough for "Shot at" in caption type and for "12/14", narrow
 /// enough for five beside a kind's name on the review card.
-const CELL_WIDTH: f32 = 42.0;
+const CELL_WIDTH: f32 = 44.0;
 
 /// Nothing when the player made no peek.
 pub(crate) fn peek_table(lines: &[PeekLine], cx: &App) -> Option<Div> {
@@ -20,7 +21,7 @@ pub(crate) fn peek_table(lines: &[PeekLine], cx: &App) -> Option<Div> {
     let headings = PEEK_HEADINGS.map(|heading| {
         cell().child(
             div()
-                .text_size(style::CAPTION)
+                .caption_text()
                 .text_color(style::quiet_color(cx))
                 .child(heading),
         )
@@ -34,7 +35,7 @@ pub(crate) fn peek_table(lines: &[PeekLine], cx: &App) -> Option<Div> {
         let cells = line
             .cells
             .iter()
-            .map(|value| cell().child(style::digits(value.clone(), cx).text_sm()));
+            .map(|value| cell().child(style::digits(value.clone(), cx).small_text()));
         style::row()
             .w_full()
             .child(
@@ -48,7 +49,7 @@ pub(crate) fn peek_table(lines: &[PeekLine], cx: &App) -> Option<Div> {
     Some(
         style::column()
             .w_full()
-            .gap(space::S6)
+            .gap(space::S8)
             .pt(space::S12)
             .child(head)
             .children(rows),

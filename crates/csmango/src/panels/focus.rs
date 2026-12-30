@@ -20,6 +20,7 @@ use crate::panels::LibraryPanel;
 use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
+use crate::style::TypeScale as _;
 use crate::user_state::UserState;
 
 /// The goal and cue boxes: wide enough for a habit in a sentence, narrow
@@ -352,11 +353,11 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
             style::column()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_sm().child(flag_title(habit.flag, words)))
-                .child(style::note(spot_title(&habit.spot), cx).text_size(style::CAPTION)),
+                .child(div().small_text().child(flag_title(habit.flag, words)))
+                .child(style::note(spot_title(&habit.spot), cx).caption_text()),
         )
-        .child(style::digits(format!("{}×", habit.times), cx).text_sm())
-        .child(style::note(format!("in {} matches", habit.matches), cx).text_size(style::CAPTION))
+        .child(style::digits(format!("{}×", habit.times), cx).small_text())
+        .child(style::note(format!("in {} matches", habit.matches), cx).caption_text())
 }
 
 /// The watched flag per 10 rounds before the focus and since, in words.
@@ -403,7 +404,7 @@ fn progress_block(progress: &FocusProgress, cx: &App) -> Div {
                     div()
                         .w(px(SINCE_BAR_WIDTH))
                         .h(relative((rate / top).max(0.04)))
-                        .rounded(px(2.))
+                        .rounded(style::RADIUS_SM)
                         .bg(style::this_color(cx)),
                 )
             },

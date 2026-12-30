@@ -35,17 +35,16 @@ use crate::panels::scoreboard::scoreboard_table;
 use crate::radar_image::{decode_png_then, placeholder_radar};
 use crate::space;
 use crate::store_thread::{OpenedMatch, RetunedFindings, StoreHandle, StoreRequest};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
 
 const SCRUB_STEP: f32 = 0.001;
-const ROUND_BOX_HEIGHT: f32 = 22.0;
+const ROUND_BOX_HEIGHT: f32 = 24.0;
 const ROUND_BOX_MAX_WIDTH: f32 = 56.0;
-const ROUND_CORNER: f32 = 4.0;
 const ROUND_FLAG_SIZE: f32 = 6.0;
-const ROUND_GAP: f32 = 3.0;
-const HALF_TIME_GAP: f32 = 10.0;
-const OTHER_ROUND_TINT: f32 = 0.10;
+const ROUND_GAP: f32 = 4.0;
+const HALF_TIME_GAP: f32 = 12.0;
 /// The speeds as the menu lists them, slowest first.
 pub(crate) const SPEEDS: [Speed; 5] = [
     Speed::Quarter,
@@ -582,14 +581,14 @@ impl ReplayPanel {
     fn round_square(&self, round: RoundSquare, cx: &Context<Self>) -> Stateful<Div> {
         let color = style::side_color(round.winner, cx);
         let number = round.number;
-        let label = style::digits(number.to_string(), cx).text_size(style::CAPTION);
+        let label = style::digits(number.to_string(), cx).caption_text();
         let square = div()
             .id(("round", usize::from(number)))
             .relative()
             .flex_1()
             .max_w(px(ROUND_BOX_MAX_WIDTH))
             .h(px(ROUND_BOX_HEIGHT))
-            .rounded(px(ROUND_CORNER))
+            .rounded(style::RADIUS_SM)
             .flex()
             .items_center()
             .justify_center()
@@ -600,8 +599,8 @@ impl ReplayPanel {
                 .child(label.text_color(style::stage_text_color()))
         } else {
             square
-                .bg(color.opacity(OTHER_ROUND_TINT))
-                .hover(move |square| square.bg(color.opacity(OTHER_ROUND_TINT * 2.0)))
+                .bg(color.opacity(style::TINT))
+                .hover(move |square| square.bg(color.opacity(style::TINT * 2.0)))
                 .child(label.text_color(color))
         };
         let flag = round.is_flagged.then(|| {
@@ -658,7 +657,7 @@ impl ReplayPanel {
             (Ic::Play, "Play")
         };
         let toggle = AppCommand::Playback(PlaybackCommand::TogglePlaying);
-        Button::new("play-pause")
+        style::icon_control(Button::new("play-pause"))
             .secondary()
             .icon(style::button_icon(icon))
             .tooltip(with_key(does, key_in(Scope::Match, toggle)))
@@ -762,7 +761,7 @@ impl ReplayPanel {
         let rosters = self.shows_players.then(|| {
             [Side::T, Side::Ct].map(|side| roster_overlay(replay, &self.roster, side, cx))
         });
-        style::stage(cx)
+        style::stage()
             .relative()
             .flex_1()
             .min_h_0()

@@ -9,6 +9,7 @@ use crate::keys::{
 };
 use crate::space;
 use crate::style;
+use crate::style::TypeScale as _;
 
 const SHEET_WIDTH: f32 = 760.0;
 const LEFT_SCOPES: usize = 3;
@@ -33,7 +34,7 @@ fn scope_keys(scope: Scope, cx: &App) -> Div {
         .gap(space::S8)
         .child(
             div()
-                .text_size(style::CAPTION)
+                .caption_text()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(style::quiet_color(cx))
                 .child(scope_name(scope)),
@@ -46,7 +47,7 @@ fn column(scopes: &[Scope], cx: &App) -> Div {
     style::column()
         .flex_1()
         .min_w_0()
-        .gap(space::S20)
+        .gap(space::S24)
         .children(groups)
 }
 
@@ -54,15 +55,15 @@ fn column(scopes: &[Scope], cx: &App) -> Div {
 /// top of the overlay: past that its keys scroll.
 pub(crate) fn key_sheet(cx: &App) -> Div {
     let (left, right) = SHEET_SCOPES.split_at(LEFT_SCOPES);
-    style::surface(cx)
+    style::floating(cx)
         .w(px(SHEET_WIDTH))
         .max_h_full()
         .min_h_0()
         .p(space::S24)
         .flex()
         .flex_col()
-        .gap(space::S20)
-        .text_sm()
+        .gap(space::S24)
+        .small_text()
         .child(
             style::row()
                 .w_full()

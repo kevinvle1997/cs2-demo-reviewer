@@ -9,7 +9,6 @@ use csmango_engine::{
     FaceitChange, FaceitLookEvery, FaceitMatch, FaceitMatchId, FaceitResult, ListDays, MatchEnd,
     SettingsChange, UnixMillis, WatchChange, short_day,
 };
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement, ParentElement as _,
@@ -21,6 +20,7 @@ use crate::log_file::now;
 use crate::setting_inputs::{Setting, choice, paste_button, pick_menu, segmented, setting};
 use crate::space;
 use crate::store_thread::{FaceitShown, StoreHandle, StoreRequest};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
 
@@ -100,7 +100,7 @@ impl FaceitPanel {
             .shown
             .looked_at
             .filter(|_| !self.shown.looking)
-            .map(|at| style::note(checked_words(at), cx).text_size(style::CAPTION));
+            .map(|at| style::note(checked_words(at), cx).caption_text());
         style::row()
             .w_full()
             .gap(space::S12)
@@ -147,9 +147,9 @@ impl FaceitPanel {
                 style::column()
                     .flex_1()
                     .min_w_0()
-                    .gap(space::S2)
+                    .gap(space::S4)
                     .child(style::fact_name(opponents, cx).truncate())
-                    .child(style::note(about, cx).text_size(style::CAPTION)),
+                    .child(style::note(about, cx).caption_text()),
             )
             .children(waiting)
             .child(get)
@@ -162,7 +162,7 @@ impl FaceitPanel {
             "{} more.",
             style::plural(left, "older match", "older matches")
         );
-        Some(style::group_row(cx).child(style::note(words, cx).text_size(style::CAPTION)))
+        Some(style::group_row(cx).child(style::note(words, cx).caption_text()))
     }
 
     fn all_imported(&self, cx: &Context<Self>) -> Div {
@@ -175,7 +175,7 @@ impl FaceitPanel {
         };
         style::group_row(cx)
             .gap(space::S8)
-            .child(style::small_icon(Ic::Check, style::good_color(cx)))
+            .child(style::icon(Ic::Check, style::good_color(cx)))
             .child(style::note(words, cx))
     }
 
@@ -185,7 +185,7 @@ impl FaceitPanel {
             lines.push(
                 style::group_row(cx)
                     .gap(space::S8)
-                    .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
+                    .child(style::icon(Ic::TriangleAlert, style::warn_color(cx)))
                     .child(style::note(said.clone(), cx)),
             );
         }
@@ -323,7 +323,7 @@ impl FaceitKeyPanel {
             panel.update(cx, |panel, cx| panel.keep_key(&pasted, cx));
         });
         let key = Input::new(state)
-            .small()
+            .h(space::CONTROL)
             .mask_toggle()
             .w(gpui_kit::px(340.))
             .flex_none();

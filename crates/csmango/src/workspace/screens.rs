@@ -13,6 +13,7 @@ use super::{Library, Overlay, Screen, Workspace};
 use crate::key_sheet::key_sheet;
 use crate::panels::ScenePanel;
 use crate::space;
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 
 /// Wide enough for a flag's evidence to wrap as sentences; the rest of the
@@ -28,6 +29,9 @@ const PALETTE_WIDTH: Pixels = px(560.);
 const OVERLAY_TOP: Pixels = px(96.);
 const SAID_WIDTH: Pixels = px(520.);
 const STOPPED_WIDTH: Pixels = px(480.);
+/// A note shown while the Undo toast is up sits over it: the toast's 24 px
+/// from the bottom, its 48 px height, then 8 px between.
+const TOAST_ABOVE_TOAST: Pixels = px(80.);
 
 #[derive(Clone, Copy)]
 pub(super) enum SideList {
@@ -131,7 +135,14 @@ impl Workspace {
     pub(super) fn arrival_layer(&self, cx: &Context<Self>) -> Option<Div> {
         let list = self.library()?.list.clone();
         let note = list.read(cx).arrival_note(list.clone(), cx)?;
-        Some(div().absolute().bottom_6().right_6().occlude().child(note))
+        Some(
+            div()
+                .absolute()
+                .bottom(space::S24)
+                .right(space::S24)
+                .occlude()
+                .child(note),
+        )
     }
 
     /// The Matches page lists the store's sentences itself.
@@ -142,7 +153,7 @@ impl Workspace {
         }
         let close = style::small_icon_button("said-close", Ic::X, "Dismiss")
             .on_click(cx.listener(|workspace, _, _, cx| workspace.dismiss_said(cx)));
-        let note = style::surface(cx)
+        let note = style::floating(cx)
             .flex()
             .flex_row()
             .items_center()
@@ -151,15 +162,14 @@ impl Workspace {
             .pr(space::S8)
             .py(space::S8)
             .max_w(SAID_WIDTH)
-            .shadow_lg()
             .occlude()
-            .child(div().text_sm().child(said.clone()))
+            .child(div().small_text().child(said.clone()))
             .child(close);
         let place = style::row().absolute().left_0().w_full().justify_center();
         let place = if self.undo.is_some() {
-            place.bottom_20()
+            place.bottom(TOAST_ABOVE_TOAST)
         } else {
-            place.bottom_6()
+            place.bottom(space::S24)
         };
         Some(place.child(note))
     }
@@ -169,7 +179,7 @@ impl Workspace {
         let offer = self.undo.as_ref()?;
         let undo = style::small(style::quiet_button("undo-setting", "Undo"))
             .on_click(cx.listener(|workspace, _, _, cx| workspace.take_back(cx)));
-        let note = style::surface(cx)
+        let note = style::floating(cx)
             .flex()
             .flex_row()
             .items_center()
@@ -178,14 +188,13 @@ impl Workspace {
             .pr(space::S8)
             .py(space::S8)
             .max_w(SAID_WIDTH)
-            .shadow_lg()
             .occlude()
-            .child(div().text_sm().child(offer.said.clone()))
+            .child(div().small_text().child(offer.said.clone()))
             .child(undo);
         Some(
             style::row()
                 .absolute()
-                .bottom_6()
+                .bottom(space::S24)
                 .left_0()
                 .w_full()
                 .justify_center()
@@ -215,13 +224,12 @@ impl Workspace {
         } else {
             "CsMango has stopped"
         };
-        let card = style::surface(cx)
+        let card = style::floating(cx)
             .flex()
             .flex_col()
             .gap(space::S12)
             .p(space::S24)
             .w(STOPPED_WIDTH)
-            .shadow_lg()
             .child(style::title(title, cx))
             .child(div().child(stopped.said.clone()))
             .children(where_written)
@@ -260,6 +268,7 @@ impl Workspace {
             // closes only on a second press; the sheet of keys says it closes.
             Overlay::Palette(palette) => div()
                 .w(PALETTE_WIDTH)
+                .shadow_lg()
                 .capture_action(cx.listener(|_, _: &Cancel, window, cx| {
                     cx.stop_propagation();
                     cx.defer_in(window, |workspace, window, cx| {
@@ -283,12 +292,7 @@ impl Workspace {
                 MouseButton::Left,
                 cx.listener(|workspace, _, window, cx| workspace.close_overlay(window, cx)),
             );
-        Some(
-            veil.child(
-                card.shadow_lg()
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-            ),
-        )
+        Some(veil.child(card.on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())))
     }
 
     pub(super) fn library_screens(&self, library: &Library, cx: &Context<Self>) -> Div {

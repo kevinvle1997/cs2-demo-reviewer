@@ -226,7 +226,7 @@ fn name_label<'a>(
     let name = job.names.get(usize::from(dot.slot.0))?;
     let mut font = window.text_style().font();
     font.weight = if job.me == Some(dot.slot) {
-        FontWeight::BOLD
+        FontWeight::SEMIBOLD
     } else {
         FontWeight::MEDIUM
     };

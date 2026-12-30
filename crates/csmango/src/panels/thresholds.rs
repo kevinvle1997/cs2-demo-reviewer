@@ -10,10 +10,10 @@ use csmango_feature_review::{
     RuleThresholds, ThresholdLine, ThresholdsAsked, box_step, box_text, raises_flags,
     rule_thresholds, threshold_step, typed_limit, unit_word,
 };
+use gpui_kit::component::Disableable as _;
 use gpui_kit::component::input::{InputEvent, InputState, MaskPattern, NumberInput};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState};
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{Disableable as _, Sizable as _};
 use gpui_kit::{
     App, AppContext as _, Context, Div, Entity, Focusable as _, IntoElement, ParentElement as _,
     Render, Stateful, Styled as _, Subscription, Window, div, px,
@@ -25,15 +25,16 @@ use crate::setting_inputs::{Choice, choice, reset_button, segmented};
 use crate::space;
 use crate::store_thread::StoreHandle;
 use crate::style;
+use crate::style::TypeScale as _;
 use crate::user_state::UserState;
 
 /// Wide enough to drag a slider in fine steps, narrow enough to keep the
 /// value beside it in view.
 const SLIDER_WIDTH: f32 = 200.0;
 /// Room for "1500 units" typed, with its unit after it.
-const VALUE_WIDTH: f32 = 118.0;
+const VALUE_WIDTH: f32 = 120.0;
 /// Room for "default 750 units" under a moved limit's box, and its reset.
-const DEFAULT_WIDTH: f32 = 150.0;
+const DEFAULT_WIDTH: f32 = 152.0;
 
 pub(crate) struct ThresholdsPanel {
     store: StoreHandle,
@@ -192,8 +193,8 @@ impl ThresholdsPanel {
             style::row()
                 .gap(space::LINE_GAP)
                 .items_center()
-                .child(style::count(flags, cx).text_sm())
-                .child(style::note("this match", cx).text_size(style::CAPTION))
+                .child(style::count(flags, cx).small_text())
+                .child(style::note("this match", cx).caption_text())
         });
         let flags = raises_flags(rule.rule);
         let head = style::row()
@@ -281,7 +282,7 @@ impl ThresholdsPanel {
         let spec = line.spec;
         let value = typed.map(|state| {
             NumberInput::new(state)
-                .small()
+                .h(space::CONTROL)
                 .suffix(style::note(unit_word(spec.unit, self.boxes_in), cx))
                 .accessibility_label(line.meaning.clone())
                 .w(px(VALUE_WIDTH))
@@ -328,9 +329,9 @@ impl ThresholdsPanel {
                 },
             )
         });
-        let default = line.moved.then(|| {
-            style::note(format!("default {}", line.default_text), cx).text_size(style::CAPTION)
-        });
+        let default = line
+            .moved
+            .then(|| style::note(format!("default {}", line.default_text), cx).caption_text());
         style::row()
             .w(px(DEFAULT_WIDTH))
             .flex_none()

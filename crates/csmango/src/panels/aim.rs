@@ -16,6 +16,7 @@ use crate::panels::aim_canvas::{
     speed_top,
 };
 use crate::space;
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 
 /// Wide enough for the longest strip label.
@@ -84,7 +85,7 @@ impl AimPanel {
             .gap(space::S12)
             .items_center()
             .child(style::fact_name(title, cx))
-            .child(end.text_sm())
+            .child(end.small_text())
             .child(
                 div()
                     .flex_1()
@@ -132,9 +133,9 @@ fn strip_labels(view: &AimView, cx: &App) -> Div {
     let label = |name: &'static str, scale: String, share: f32| {
         style::column()
             .h(relative(share))
-            .gap(space::S2)
+            .gap(space::S4)
             .child(style::group_label(name, cx))
-            .child(style::mono(scale, cx).text_size(style::CAPTION))
+            .child(style::mono(scale, cx).caption_text())
     };
     let error = format!("0 to {:.0}\u{b0}", error_top(view));
     let speed = format!("0 to {:.0} u/s", speed_top(view));

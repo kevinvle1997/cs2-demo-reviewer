@@ -8,7 +8,6 @@ use csmango_engine::{
 };
 use csmango_feature_review::rule_title;
 use gpui_kit::component::ActiveTheme as _;
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
@@ -29,16 +28,14 @@ use crate::panels::{
 use crate::setting_inputs;
 use crate::space;
 use crate::store_thread::StoreRequest;
+use crate::style::TypeScale as _;
 use crate::style::{self, FONT_CHOICES, Ic, ThemeChoice};
 
-const NAV_ITEM_HEIGHT: Pixels = px(34.);
+const NAV_ITEM_HEIGHT: Pixels = space::CONTROL;
 /// Settings reads top to bottom like the other pages, at their width.
 const SECTION_WIDTH: Pixels = space::PAGE_WIDTH;
-const SWATCH_HEIGHT: Pixels = px(84.);
+const SWATCH_HEIGHT: Pixels = px(88.);
 const SWATCH_SIDE: Pixels = px(20.);
-/// The sample of a font choice: big enough to see the letters' shapes.
-const FONT_SAMPLE_SIZE: Pixels = px(28.);
-const FONT_DIGITS_SIZE: Pixels = px(18.);
 
 pub(crate) struct SettingsPage {
     pub(super) part: SettingsPart,
@@ -175,7 +172,7 @@ impl Workspace {
             .unwrap_or(self.settings.part);
         let search = self.settings.search.as_ref().map(|search| {
             Input::new(search)
-                .small()
+                .h(space::CONTROL)
                 .prefix(style::icon(Ic::Search, style::quiet_color(cx)))
         });
         let items = SETTINGS_PARTS
@@ -192,7 +189,7 @@ impl Workspace {
             });
         let head = style::column()
             .gap(space::LINE_GAP)
-            .pb(space::S20)
+            .pb(space::S24)
             .child(style::title("Settings", cx))
             .children(self.saved_note(cx).map(|note| style::note(note, cx)));
         style::column()
@@ -201,7 +198,7 @@ impl Workspace {
             .flex_none()
             .px(space::S12)
             .pt(space::PAGE_TOP)
-            .gap(space::S2)
+            .gap(space::S4)
             .bg(style::background_color(cx))
             .border_r_1()
             .border_color(cx.theme().sidebar_border)
@@ -244,10 +241,10 @@ impl Workspace {
             .expect("every part shown is one of SETTINGS_PARTS");
         let body = self.section_body(library, part, cx);
         let head = style::row()
-            .gap(space::S10)
+            .gap(space::S12)
             .items_center()
             .child(style::icon(named.icon, style::text_color(cx)))
-            .child(style::heading(named.label, cx).pt_0().text_lg());
+            .child(style::heading(named.label, cx).pt_0().heading_text());
         style::column()
             .w_full()
             .max_w(SECTION_WIDTH)
@@ -491,7 +488,7 @@ fn account_badge(cx: &App) -> Div {
     div()
         .size(px(40.))
         .flex_none()
-        .rounded(cx.theme().radius_lg)
+        .rounded(style::RADIUS_LG)
         .bg(style::tint_color(cx))
         .flex()
         .items_center()
@@ -511,10 +508,10 @@ fn nav_item(
         .id(id)
         .w_full()
         .h(NAV_ITEM_HEIGHT)
-        .px(space::S10)
-        .gap(space::S10)
+        .px(space::S12)
+        .gap(space::S8)
         .items_center()
-        .rounded(cx.theme().radius)
+        .rounded(style::RADIUS_MD)
         .cursor_pointer()
         .hover(move |item| item.bg(under_pointer))
         .child(style::icon(icon, style::quiet_color(cx)))
@@ -551,7 +548,7 @@ fn overview_tile(
         .hover(move |tile| tile.bg(under_pointer))
         .child(style::group_label(label, cx))
         .child(style::subtitle(value, cx).truncate())
-        .children(said.map(|said| style::note(said, cx).text_size(style::CAPTION).truncate()))
+        .children(said.map(|said| style::note(said, cx).caption_text().truncate()))
 }
 
 fn facts_card(cx: &App) -> Div {
@@ -569,7 +566,7 @@ fn theme_card(theme: ThemeChoice, chosen: bool, cx: &App) -> Stateful<Div> {
         ThemeChoice::System => style::row()
             .w_full()
             .h(SWATCH_HEIGHT)
-            .rounded(cx.theme().radius)
+            .rounded(style::RADIUS_MD)
             .overflow_hidden()
             .border_1()
             .border_color(cx.theme().border)
@@ -591,7 +588,7 @@ fn swatch(dark: bool) -> Div {
     style::row()
         .w_full()
         .h(SWATCH_HEIGHT)
-        .rounded(px(6.))
+        .rounded(style::RADIUS_MD)
         .overflow_hidden()
         .border_1()
         .border_color(colors.line)
@@ -601,11 +598,11 @@ fn swatch(dark: bool) -> Div {
 }
 
 fn swatch_page(colors: &style::ThemeSwatch) -> Div {
-    let block = |color| div().h_full().rounded(px(3.)).bg(color);
+    let block = |color| div().h_full().rounded(style::RADIUS_SM).bg(color);
     let raised = || {
         div()
             .h_full()
-            .rounded(px(3.))
+            .rounded(style::RADIUS_SM)
             .bg(colors.card)
             .border_1()
             .border_color(colors.line)
@@ -614,25 +611,26 @@ fn swatch_page(colors: &style::ThemeSwatch) -> Div {
         .flex_1()
         .h_full()
         .p(space::S8)
-        .gap(space::S6)
+        .gap(space::S4)
         .child(
             style::row()
                 .flex_1()
-                .gap(space::S6)
+                .gap(space::S4)
                 .child(block(style::stage_color()).flex_1())
                 .child(raised().w(px(56.))),
         )
         .child(
             style::row()
                 .flex_1()
-                .gap(space::S6)
+                .gap(space::S4)
                 .child(
-                    raised()
-                        .flex_1()
-                        .flex()
-                        .items_end()
-                        .p(space::S4)
-                        .child(div().w(px(48.)).h(px(4.)).rounded(px(2.)).bg(colors.mark)),
+                    raised().flex_1().flex().items_end().p(space::S4).child(
+                        div()
+                            .w(px(48.))
+                            .h(px(4.))
+                            .rounded(style::RADIUS_SM)
+                            .bg(colors.mark),
+                    ),
                 )
                 .child(block(colors.button).w(px(56.))),
         )
@@ -644,11 +642,10 @@ fn font_card(fonts: style::FontChoice, chosen: bool, cx: &App) -> Stateful<Div> 
         .items_end()
         .font_family(style::font_choice_heading(fonts))
         .font_weight(FontWeight::SEMIBOLD)
-        .child(div().text_size(FONT_SAMPLE_SIZE).child("Aa"))
+        .child(div().title_text().child("Aa"))
         .child(
             div()
-                .pb(space::S2)
-                .text_size(FONT_DIGITS_SIZE)
+                .heading_text()
                 .text_color(style::quiet_color(cx))
                 .child("13:10"),
         );
@@ -668,11 +665,11 @@ fn choice_card(id: (&'static str, usize), chosen: bool, cx: &App) -> Stateful<Di
         .id(id)
         .flex_1()
         .min_w_0()
-        .p(space::S10)
+        .p(space::S12)
         .flex()
         .flex_col()
         .gap(space::ITEM_GAP)
-        .rounded(cx.theme().radius_lg)
+        .rounded(style::RADIUS_LG)
         .bg(cx.theme().group_box)
         .border_2()
         .border_color(ring)
@@ -712,7 +709,7 @@ fn settings_not_read_banner(library: &Library, cx: &Context<Workspace>) -> Div {
             style::row()
                 .gap(space::ITEM_GAP)
                 .items_center()
-                .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
+                .child(style::icon(Ic::TriangleAlert, style::warn_color(cx)))
                 .child(style::fact_name("Your settings file can't be read", cx)),
         )
         .child(style::note(

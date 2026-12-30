@@ -802,7 +802,7 @@ impl ClipPlayer {
             } else {
                 view.label.to_owned()
             };
-            Button::new(id)
+            style::control(Button::new(id))
                 .ghost()
                 .label(label)
                 .selected(self.shown == place)
@@ -826,7 +826,7 @@ impl ClipPlayer {
         };
         let step =
             |does, frames| self.tip(does, AppCommand::Playback(PlaybackCommand::Step(frames)));
-        let play = Button::new("clip-play")
+        let play = style::icon_control(Button::new("clip-play"))
             .outline()
             .icon(style::button_icon(icon))
             .tooltip(self.tip(does, AppCommand::Playback(PlaybackCommand::TogglePlaying)))
