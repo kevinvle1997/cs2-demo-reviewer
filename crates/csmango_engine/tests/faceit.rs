@@ -323,3 +323,67 @@ fn a_match_is_listed_while_it_is_within_the_days_asked_for() {
         "only asked looks come when the user asks"
     );
 }
+
+#[test]
+fn the_stored_demo_with_the_most_of_a_match_s_players_stands_for_it() {
+    let players = steam_ids(1, 10);
+    let matches = [
+        faceit("1-first", 1_000, players.clone()),
+        faceit("1-second", 3_000, players.clone()),
+    ];
+    let all_ten = stored(1, 9_000, &players);
+    let nine_before_the_second = stored(2, 2_000, &players[1..]);
+    let new = faceit_not_imported(&matches, &[all_ten, nine_before_the_second]);
+    let ids: Vec<&str> = new
+        .iter()
+        .map(|faceit| faceit.match_id.0.as_str())
+        .collect();
+    assert_eq!(
+        ids,
+        ["1-second"],
+        "the first match takes the demo with all ten, and the other was stored before the second began"
+    );
+}
+
+/// The match-up runs on the store thread each time the list of matches
+/// changes, as after every import. The worst case: 5,000 stored matches,
+/// each added after every FACEIT match started (a library imported whole
+/// at install), none of them one of those, and the user in every one.
+const MATCH_UP_BUDGET: std::time::Duration = std::time::Duration::from_millis(50);
+/// The best of several: one slow run on a busy PC is the PC, not the code.
+const MATCH_UP_RUNS: usize = 5;
+
+#[test]
+#[ignore = "a timing check over 5,000 stored matches: held to its budget only in release"]
+fn a_hundred_faceit_matches_are_matched_up_with_five_thousand_stored_inside_the_budget() {
+    let faceit: Vec<FaceitMatch> = (0..100_u64)
+        .map(|at| FaceitMatch {
+            players: std::iter::once(ME)
+                .chain((0..9).map(|player| SteamId(1_000_000 + at * 10 + player)))
+                .collect(),
+            ..faceit(&format!("1-{at}"), at, Vec::new())
+        })
+        .collect();
+    let rows: Vec<MatchRow> = (0..5_000_u64)
+        .map(|at| {
+            let players: Vec<SteamId> = std::iter::once(ME)
+                .chain((0..9).map(|player| SteamId(9_000_000 + at * 10 + player)))
+                .collect();
+            stored(u8::try_from(at % 250).expect("small"), 1_000, &players)
+        })
+        .collect();
+    let mut fastest = std::time::Duration::MAX;
+    for _ in 0..MATCH_UP_RUNS {
+        let started = std::time::Instant::now();
+        let new = faceit_not_imported(&faceit, &rows);
+        fastest = fastest.min(started.elapsed());
+        assert_eq!(new.len(), 100, "no stored match is a FACEIT one");
+    }
+    if cfg!(debug_assertions) {
+        return;
+    }
+    assert!(
+        fastest < MATCH_UP_BUDGET,
+        "matched up in {fastest:?} at best"
+    );
+}

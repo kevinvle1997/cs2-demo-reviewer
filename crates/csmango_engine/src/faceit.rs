@@ -4,7 +4,7 @@
 //! fetches it from the match room and a watched folder imports it.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -178,36 +178,91 @@ pub fn faceit_matches(
 /// match stands for one FACEIT match at most, and only for one that had
 /// started by the time the demo arrived.
 pub fn faceit_not_imported(matches: &[FaceitMatch], rows: &[MatchRow]) -> Vec<FaceitMatch> {
-    let mut claimed: HashSet<usize> = HashSet::new();
-    let mut new = Vec::new();
-    for faceit in matches {
-        match stored_as(faceit, rows, &claimed) {
-            Some(place) => {
-                claimed.insert(place);
+    let mut library = Library::of(rows);
+    matches
+        .iter()
+        .filter(|faceit| !library.claims(faceit))
+        .cloned()
+        .collect()
+}
+
+/// The stored matches as the FACEIT ones are matched up with them, found
+/// by player: a FACEIT match looks only at the rows its players are in,
+/// not at every row of a library of thousands.
+struct Library<'a> {
+    rows: &'a [MatchRow],
+    /// Each player's rows, by place in `rows`, each place once.
+    places_of: HashMap<SteamId, Vec<usize>>,
+    /// Rows that already stand for a FACEIT match.
+    claimed: Vec<bool>,
+    /// How many players each row shares with the FACEIT match being
+    /// matched up, back to 0 after it.
+    shared: Vec<usize>,
+    /// The rows `shared` counted for that match.
+    counted: Vec<usize>,
+}
+
+impl<'a> Library<'a> {
+    fn of(rows: &'a [MatchRow]) -> Self {
+        let mut places_of: HashMap<SteamId, Vec<usize>> = HashMap::new();
+        for (place, row) in rows.iter().enumerate() {
+            for line in &row.lines {
+                let places = places_of.entry(line.steam_id).or_default();
+                if places.last() != Some(&place) {
+                    places.push(place);
+                }
             }
-            None => new.push(faceit.clone()),
+        }
+        Self {
+            rows,
+            places_of,
+            claimed: vec![false; rows.len()],
+            shared: vec![0; rows.len()],
+            counted: Vec::new(),
         }
     }
-    new
-}
 
-fn stored_as(faceit: &FaceitMatch, rows: &[MatchRow], claimed: &HashSet<usize>) -> Option<usize> {
-    let players: HashSet<SteamId> = faceit.players.iter().copied().collect();
-    let needed = (players.len() * SAME_MATCH_PLAYER_PERCENT)
-        .div_ceil(100)
-        .max(1);
-    rows.iter()
-        .enumerate()
-        .filter(|(place, row)| !claimed.contains(place) && row.added >= faceit.started)
-        .map(|(place, row)| (place, shared_players(row, &players)))
-        .filter(|(_, shared)| *shared >= needed)
-        .max_by_key(|(_, shared)| *shared)
-        .map(|(place, _)| place)
-}
+    /// Whether a stored match stands for this one, which it then claims.
+    fn claims(&mut self, faceit: &FaceitMatch) -> bool {
+        let Some(place) = self.stored_as(faceit) else {
+            return false;
+        };
+        self.claimed[place] = true;
+        true
+    }
 
-fn shared_players(row: &MatchRow, players: &HashSet<SteamId>) -> usize {
-    let in_demo: HashSet<SteamId> = row.lines.iter().map(|line| line.steam_id).collect();
-    in_demo.intersection(players).count()
+    /// The unclaimed row stored after the match started that holds the
+    /// most of its players, enough of them; the last such row on a tie.
+    fn stored_as(&mut self, faceit: &FaceitMatch) -> Option<usize> {
+        let players: HashSet<SteamId> = faceit.players.iter().copied().collect();
+        let needed = (players.len() * SAME_MATCH_PLAYER_PERCENT)
+            .div_ceil(100)
+            .max(1);
+        self.count_shared(&players);
+        let mut best: Option<(usize, usize)> = None;
+        for place in self.counted.drain(..) {
+            let shared = std::mem::take(&mut self.shared[place]);
+            let fits = shared >= needed
+                && !self.claimed[place]
+                && self.rows[place].added >= faceit.started;
+            let beats = best.is_none_or(|best| (shared, place) > best);
+            if fits && beats {
+                best = Some((shared, place));
+            }
+        }
+        best.map(|(_, place)| place)
+    }
+
+    fn count_shared(&mut self, players: &HashSet<SteamId>) {
+        for player in players {
+            for &place in self.places_of.get(player).into_iter().flatten() {
+                if self.shared[place] == 0 {
+                    self.counted.push(place);
+                }
+                self.shared[place] += 1;
+            }
+        }
+    }
 }
 
 /// The user's FACEIT player id, found from their Steam account.
