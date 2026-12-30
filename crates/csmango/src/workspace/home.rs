@@ -3,9 +3,8 @@ use std::sync::Arc;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     Flag, FlagRate, FocusProgress, Habit, JudgedCounts, Language, MatchId, MatchRow, MistakeCount,
-    SteamId, UpNext, Words, flag_rates, flag_title, focus_plan_for, focus_progress,
-    last_matches_text, map_title, mistakes_by_kind, my_record, recurring_habits, same_week,
-    up_next, usual_rate, words_in,
+    SteamId, UpNext, Words, flag_rates, flag_title, focus_plan_for, last_matches_text, map_title,
+    mistakes_by_kind, my_record, same_week, up_next, usual_rate, words_in,
 };
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
@@ -49,8 +48,8 @@ struct Board<'a> {
     me: Option<SteamId>,
     rates: Vec<FlagRate>,
     mistakes: Vec<MistakeCount>,
-    habits: Vec<Habit>,
-    progress: Option<FocusProgress>,
+    habits: &'a [Habit],
+    progress: Option<&'a FocusProgress>,
     /// Read once a draw: reading the words parses the whole file.
     words: Words,
 }
@@ -58,13 +57,8 @@ struct Board<'a> {
 impl<'a> Board<'a> {
     fn of(library: &'a Library, cx: &'a App) -> Self {
         let list = library.list.read(cx);
-        let flags = list.my_flags(cx);
-        let habits = flags.as_ref().map(recurring_habits).unwrap_or_default();
-        let focus = library.user.read(cx).habits().current();
-        let progress = flags
-            .as_ref()
-            .zip(focus)
-            .and_then(|(flags, focus)| focus_progress(flags, focus));
+        let habits = list.my_habits(cx);
+        let progress = list.focus_progress(cx);
         let rows = list.matches();
         let me = library.me(cx);
         let rates = flag_rates(rows, me, RECENT_MATCHES);
@@ -188,7 +182,7 @@ impl Workspace {
                     ),
                 );
         };
-        let watched = match &board.progress {
+        let watched = match board.progress {
             Some(progress) => Some(
                 progress_words(progress)
                     .into_iter()

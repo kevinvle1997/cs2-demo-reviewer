@@ -30,6 +30,10 @@ pub(crate) struct PaletteGroup {
 pub(crate) struct Palette {
     state: Entity<CommandState>,
     groups: Rc<Vec<PaletteGroup>>,
+    /// The groups' lines, made once when the palette opens: the Kit takes
+    /// them anew at every draw, and with every match listed that is
+    /// thousands of lines.
+    lines: Vec<CommandGroup>,
 }
 
 impl Palette {
@@ -40,20 +44,24 @@ impl Palette {
     ) -> Self {
         let state = cx.new(|cx| CommandState::new(window, cx));
         state.update(cx, |state, cx| state.focus(window, cx));
+        let lines = groups
+            .iter()
+            .map(|group| {
+                CommandGroup::new()
+                    .label(group.name)
+                    .items(group.entries.iter().map(line))
+            })
+            .collect();
         Self {
             state,
             groups: Rc::new(groups),
+            lines,
         }
     }
 
     pub(crate) fn element(&self, cx: &Context<Workspace>) -> Command {
         let (chosen_in, closed_in) = (cx.weak_entity(), cx.weak_entity());
         let chosen_from = self.groups.clone();
-        let groups = self.groups.iter().map(|group| {
-            CommandGroup::new()
-                .label(group.name)
-                .items(group.entries.iter().map(line))
-        });
         let palette = Command::new(&self.state)
             .placeholder("Search")
             .max_h(px(PALETTE_LIST_HEIGHT))
@@ -78,7 +86,7 @@ impl Palette {
                     });
                 });
             });
-        groups.fold(palette, Command::group)
+        self.lines.iter().cloned().fold(palette, Command::group)
     }
 }
 

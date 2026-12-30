@@ -1,3 +1,4 @@
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
@@ -5,9 +6,10 @@ mod filters;
 
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
-    FlagMark, ImportStage, JobRow, JobState, JudgedCounts, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId,
-    map_title, matches_shown, my_record, place_after, short_day, up_next,
+    FlagMark, FocusProgress, FocusSuggestion, Habit, ImportStage, JobRow, JobState, JudgedCounts,
+    Language, ListStep, MatchEnd, MatchId, MatchQuery, MatchRow, MeFound, MyFlags, MyRecord,
+    PlayerLine, RetryWhen, SettingsChange, SteamId, focus_progress, map_title, matches_shown,
+    my_record, place_after, recurring_habits, short_day, suggest_focus, up_next, words_in,
 };
 use gpui_kit::component::input::InputState;
 use gpui_kit::{
@@ -69,12 +71,43 @@ pub(crate) struct LibraryPanel {
     arrived: Option<(MatchId, u32)>,
     arrivals: u32,
     faceit: Entity<FaceitPanel>,
+    reading: LibraryReading,
+}
+
+/// What the user's flags across the library say, worked out at the first
+/// draw that asks for it after a change and not at every draw: Home and
+/// Focus draw at each hover, key and cursor blink, and at 5,000 matches a
+/// reading walks 100,000 marks. One reading is kept, and it is forgotten
+/// at every change of what it is worked out from: the matches, the marks,
+/// and the user's settings, judgments and habits.
+#[derive(Debug, Default, PartialEq)]
+struct LibraryReading {
+    habits: OnceCell<Vec<Habit>>,
+    suggestion: OnceCell<Option<FocusSuggestion>>,
+    progress: OnceCell<Option<FocusProgress>>,
+}
+
+impl LibraryReading {
+    fn forget(&mut self) {
+        let Self {
+            habits,
+            suggestion,
+            progress,
+        } = self;
+        drop(habits.take());
+        drop(suggestion.take());
+        drop(progress.take());
+    }
 }
 
 impl LibraryPanel {
     pub(crate) fn new(user: Entity<UserState>, store: StoreHandle, cx: &mut Context<Self>) -> Self {
         store.ask(StoreRequest::ListMatches);
-        cx.observe(&user, |_, _, cx| cx.notify()).detach();
+        cx.observe(&user, |list, _, cx| {
+            list.reading.forget();
+            cx.notify();
+        })
+        .detach();
         cx.subscribe(&user, |list, _, _: &JudgmentsChanged, cx| {
             list.count_judged(cx)
         })
@@ -105,7 +138,39 @@ impl LibraryPanel {
             judged: JudgedCounts::default(),
             arrived: None,
             arrivals: 0,
+            reading: LibraryReading::default(),
         }
+    }
+
+    /// The user's habits across the library, most often first.
+    pub(crate) fn my_habits(&self, cx: &App) -> &[Habit] {
+        self.reading.habits.get_or_init(|| {
+            self.my_flags(cx)
+                .map(|flags| recurring_habits(&flags))
+                .unwrap_or_default()
+        })
+    }
+
+    pub(crate) fn focus_suggestion(&self, cx: &App) -> Option<&FocusSuggestion> {
+        self.reading
+            .suggestion
+            .get_or_init(|| {
+                let flags = self.my_flags(cx)?;
+                suggest_focus(&flags, &words_in(Language::English))
+            })
+            .as_ref()
+    }
+
+    /// How the current focus goes, if there is one.
+    pub(crate) fn focus_progress(&self, cx: &App) -> Option<&FocusProgress> {
+        self.reading
+            .progress
+            .get_or_init(|| {
+                let flags = self.my_flags(cx)?;
+                let focus = self.user.read(cx).habits().current()?;
+                focus_progress(&flags, focus)
+            })
+            .as_ref()
     }
 
     pub(crate) fn show_marks(&mut self, marks: Vec<FlagMark>, cx: &mut Context<Self>) {
@@ -116,6 +181,7 @@ impl LibraryPanel {
 
     fn count_judged(&mut self, cx: &App) {
         self.judged = JudgedCounts::of(&self.marks, self.user.read(cx).judgments());
+        self.reading.forget();
     }
 
     /// How many of the user's flags in each match have a verdict.
@@ -219,6 +285,7 @@ impl LibraryPanel {
             Some(newest.match_id)
         });
         self.matches = Some(matches);
+        self.reading.forget();
         self.refresh_shown(cx);
         if let Some(match_id) = new {
             self.say_arrived(match_id, cx);
@@ -911,7 +978,7 @@ mod tests {
         Score, UnixMillis,
     };
 
-    use super::{ImportCounts, match_note};
+    use super::{ImportCounts, LibraryReading, match_note};
 
     fn job(state: JobState) -> JobRow {
         JobRow {
@@ -984,6 +1051,20 @@ mod tests {
             match_note(&a_row(None, None)),
             "Added Dec 10 · de_mirage",
             "a demo with no file time says its day is the day it was added"
+        );
+    }
+
+    #[test]
+    fn a_forgotten_reading_is_a_fresh_one() {
+        let mut reading = LibraryReading::default();
+        let _habits = reading.habits.set(Vec::new());
+        let _suggestion = reading.suggestion.set(None);
+        let _progress = reading.progress.set(None);
+        reading.forget();
+        assert_eq!(
+            reading,
+            LibraryReading::default(),
+            "nothing worked out before is kept"
         );
     }
 }
