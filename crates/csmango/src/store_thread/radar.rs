@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -18,8 +19,12 @@ impl Store {
 
     pub(super) fn new_map_art(&mut self, matches: &[MatchRow]) -> Vec<(String, Vec<u8>)> {
         let mut art = Vec::new();
+        // A map with no picture on disk is looked for once a list, not
+        // once a match: 5,000 failed opens at 5,000 matches.
+        let mut looked_for = HashSet::new();
         for row in matches {
-            if self.radar.maps_told.contains(&row.map) {
+            let is_first_of_its_map = looked_for.insert(row.map.as_str());
+            if !is_first_of_its_map || self.radar.maps_told.contains(&row.map) {
                 continue;
             }
             if let Some(png) = self.radar_png(&row.map) {

@@ -171,6 +171,12 @@ pub enum LogEvent {
     DemoRecordsKept {
         kept: u32,
     },
+    /// Every page of the index read once, beside the store. A problem when
+    /// SQLite found one damaged, or the check could not read through.
+    IndexChecked {
+        ran_ms: u32,
+        problem: Option<Problem>,
+    },
     /// One look for new Premier and Competitive matches. A problem that
     /// ended the look early, or kept part of it from being done.
     PremierLooked {
@@ -266,6 +272,7 @@ pub fn outcome(event: &LogEvent) -> Outcome {
         LogEvent::ClipsRecorded { problem, .. } => outcome_of(problem.as_ref()),
         LogEvent::JudgmentsNamed { .. } => Outcome::Noted,
         LogEvent::DemoRecordsKept { .. } => Outcome::Noted,
+        LogEvent::IndexChecked { problem, .. } => outcome_of(problem.as_ref()),
         LogEvent::PremierLooked { problem, .. } => outcome_of(problem.as_ref()),
     }
 }
@@ -298,6 +305,7 @@ pub fn level(event: &LogEvent) -> Level {
         LogEvent::ClipsRecorded { problem, .. } => level_of(problem.as_ref()),
         LogEvent::JudgmentsNamed { .. } => Level::Info,
         LogEvent::DemoRecordsKept { .. } => Level::Info,
+        LogEvent::IndexChecked { problem, .. } => level_of(problem.as_ref()),
         LogEvent::PremierLooked { problem, .. } => level_of(problem.as_ref()),
     }
 }
