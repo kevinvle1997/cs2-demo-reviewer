@@ -42,6 +42,9 @@ const PROGRESS_BAR_WIDTH: f32 = 56.0;
 const END_CHIP_SIZE: f32 = 20.0;
 const ENDS_SHOWN: usize = 10;
 const THUMB_SIZE: f32 = 36.0;
+/// The map art and its 12 px above and below, then the rule under it; every
+/// row is this tall, so the list knows its height before drawing it.
+const MATCH_ROW_HEIGHT: f32 = 64.0;
 const ARRIVAL_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 const THUMB_ZOOM: f32 = 1.5;
 
@@ -449,13 +452,25 @@ impl LibraryPanel {
             let row = |place| {
                 let row = panel.shown_row(place)?;
                 let drawn = panel.match_row(place, row, cx);
-                Some(drawn.border_b_1().border_color(line))
+                // The card's own edge closes the last row.
+                let last = place + 1 == panel.shown.len();
+                Some(if last {
+                    drawn
+                } else {
+                    drawn.border_b_1().border_color(line)
+                })
             };
             range.filter_map(row).collect::<Vec<_>>()
         });
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a library holds thousands of matches, far under f32's exact range"
+        )]
+        let all_rows = MATCH_ROW_HEIGHT * self.shown.len() as f32;
         uniform_list("match-rows", self.shown.len(), draw)
             .track_scroll(&self.scroll)
-            .flex_1()
+            .h(px(all_rows))
+            .flex_shrink(1.)
             .min_h_0()
             .w_full()
     }
@@ -469,10 +484,12 @@ impl LibraryPanel {
         } else {
             self.rows_in_sight(cx).into_any_element()
         };
+        // The card is as tall as its rows, up to the page's bottom, where
+        // they scroll: a frame round an empty half page was a box of nothing.
         style::surface(cx)
             .id("match-list")
             .w_full()
-            .flex_1()
+            .flex_shrink(1.)
             .min_h_0()
             .flex()
             .flex_col()
@@ -649,6 +666,14 @@ fn import_kind(state: &JobState) -> ImportKind {
     }
 }
 
+impl LibraryPanel {
+    /// Only with a FACEIT key: an empty view would still take a gap.
+    fn faceit_list(&self, cx: &App) -> Option<Entity<FaceitPanel>> {
+        let has_key = self.user.read(cx).settings().faceit.api_key.is_some();
+        has_key.then(|| self.faceit.clone())
+    }
+}
+
 impl Render for LibraryPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filters = self.filters(window, cx);
@@ -661,7 +686,7 @@ impl Render for LibraryPanel {
             .children(self.catch_up_note(cx))
             .children(said)
             .children(self.imports_note(cx))
-            .child(self.faceit.clone())
+            .children(self.faceit_list(cx))
             .children(filters)
             .child(self.body(cx));
         style::page_frame(page, space::PAGE_WIDTH)
@@ -861,8 +886,9 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
         .w_full()
+        .h(px(MATCH_ROW_HEIGHT))
+        .flex_none()
         .px(space::S16)
-        .py(space::S12)
         .gap(space::S12)
         .items_center()
         .text_color(style::text_color(cx))
