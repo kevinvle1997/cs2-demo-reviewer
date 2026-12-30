@@ -5,15 +5,15 @@ mod common;
 
 use common::store::{MemoryFile, opened};
 use csmango_engine::{
-    Distances, FindingFilter, Flag, FlagTopic, Judgments, Language, ListStep, MatchId, Metric,
-    MetricKind, OpenMatch, PeekKind, PeekMeasure, PlayerSlot, RULES, ReviewOrder, ReviewSettings,
-    SessionSize, Settings, SteamId, TICKS_PER_SECOND, Tick, Unit, Verdict, change_kept, read_kept,
-    words_in,
+    Distances, Finding, FindingFilter, Flag, FlagTopic, Judged, Judgment, Judgments, Language,
+    ListStep, MatchId, Metric, MetricKind, NotOnMe, OpenMatch, PeekKind, PeekMeasure, PlayerSlot,
+    RULES, ReviewOrder, ReviewSettings, SAME_MOMENT_TICKS, SessionSize, Settings, SteamId,
+    TICKS_PER_SECOND, Tick, Unit, Verdict, change_kept, read_kept, words_in,
 };
 use csmango_feature_review::{
     EvidenceTile, MetricLine, ReviewQueue, box_text, flag_after, flag_detail, flagged_rounds,
-    judge, judge_request, judged_line, metric_lines, peek_counts, peek_lines, player_after,
-    queue_line, set_aside_findings, typed_limit, unit_word, verdict_of,
+    judge, judge_request, match_verdicts, metric_lines, peek_counts, peek_lines, player_after,
+    queue_line, typed_limit, unit_word,
 };
 
 fn i_am(steam_id: u64) -> Settings {
@@ -183,21 +183,21 @@ fn a_verdict_on_a_flag_is_kept_for_the_next_run_and_can_be_taken_back() {
         .expect("kept")
         .value;
     assert_eq!(
-        verdict_of(&judged, &open, 0),
+        match_verdicts(&judged, &open).verdict(0),
         Some(Verdict::Right),
         "the change holds the new word"
     );
     let next_run = read_kept::<Judgments>(&kept).expect("the judgments read");
     assert_eq!(next_run, judged, "the next run reads the same");
     assert_eq!(
-        judged_line(&next_run, &open, &[0]),
+        match_verdicts(&next_run, &open).judged_line(&[0]),
         "1 my mistake, 0 not on me",
         "the count for under the queue"
     );
     let mut another_match = open.clone();
     another_match.match_id = MatchId([9; 32]);
     assert_eq!(
-        judged_line(&next_run, &another_match, &[0]),
+        match_verdicts(&next_run, &another_match).judged_line(&[0]),
         "0 my mistake, 0 not on me",
         "a verdict given in another match is not counted in this one"
     );
@@ -430,6 +430,109 @@ fn the_count_on_a_topic_follows_the_player_shown_and_not_the_kind_picked() {
     );
 }
 
+/// The demo's one flag six times over, three in a round, 100 ticks apart.
+fn six_flags() -> OpenMatch {
+    let mut open = opened();
+    let flag = open.findings[0].clone();
+    open.findings = (0..6u16)
+        .map(|at| Finding {
+            round: flag.round + at / 3,
+            event: at,
+            tick: Tick(flag.tick.0 + i32::from(at) * 100),
+            ..flag.clone()
+        })
+        .collect();
+    open
+}
+
+fn flagged_player(open: &OpenMatch) -> SteamId {
+    open.players[usize::from(open.findings[0].player.0)].steam_id
+}
+
+/// "My mistake" on flag `finding` of the match, given `off` ticks from it.
+fn judgment_near(open: &OpenMatch, finding: usize, off: i32) -> Judgment {
+    let finding = &open.findings[finding];
+    Judgment {
+        match_id: open.match_id,
+        flag: finding.flag,
+        player: flagged_player(open),
+        round: finding.round,
+        event: finding.event,
+        tick: Some(Tick(finding.tick.0 + off)),
+        verdict: Verdict::Right,
+        evidence: Vec::new(),
+        reason: None,
+    }
+}
+
+/// On the six flags: one exact with a reason, one near enough, one too
+/// far, two near one flag, one by its place in the list, one in another
+/// match.
+fn judgments_of_each_kind(open: &OpenMatch) -> Judgments {
+    let same_moment = i32::try_from(SAME_MOMENT_TICKS).expect("a few ticks");
+    let near = |finding, off| judgment_near(open, finding, off);
+    Judgments::from(vec![
+        Judgment {
+            verdict: Verdict::Wrong,
+            reason: Some(NotOnMe::InfoPlay),
+            ..near(0, 0)
+        },
+        near(1, same_moment),
+        near(2, same_moment + 1),
+        near(3, 5),
+        Judgment {
+            verdict: Verdict::Wrong,
+            ..near(3, 2)
+        },
+        Judgment {
+            tick: None,
+            ..near(4, 0)
+        },
+        Judgment {
+            match_id: MatchId([9; 32]),
+            ..near(5, 0)
+        },
+    ])
+}
+
+#[test]
+fn the_verdicts_looked_up_for_a_match_are_those_each_flag_finds_alone() {
+    let open = six_flags();
+    let judgments = judgments_of_each_kind(&open);
+    let verdicts = match_verdicts(&judgments, &open);
+    let alone: Vec<_> = (0..open.findings.len())
+        .map(|finding| {
+            let judged = Judged {
+                match_id: open.match_id,
+                player: flagged_player(&open),
+                finding: &open.findings[finding],
+            };
+            (judgments.verdict(&judged), judgments.reason(&judged))
+        })
+        .collect();
+    let together: Vec<_> = (0..open.findings.len())
+        .map(|finding| (verdicts.verdict(finding), verdicts.reason(finding)))
+        .collect();
+    assert_eq!(together, alone, "the same word on every flag either way");
+    assert_eq!(
+        together,
+        [
+            (Some(Verdict::Wrong), Some(NotOnMe::InfoPlay)),
+            (Some(Verdict::Right), None),
+            (None, None),
+            (Some(Verdict::Wrong), None),
+            (Some(Verdict::Right), None),
+            (None, None),
+        ],
+        "exact, near enough, too far, the nearer of two, by place, another match's"
+    );
+    assert_eq!(
+        verdicts.verdict(6),
+        None,
+        "no word on a flag the match lacks"
+    );
+}
+
 #[test]
 fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
     let open = opened();
@@ -439,7 +542,7 @@ fn a_flag_set_aside_as_not_a_mistake_leaves_the_queue_until_asked_for() {
     let mut judgments = Judgments::default();
     let wrong = judge_request(&open, 0, Some(Verdict::Wrong)).expect("the demo has a finding");
     judge(&mut judgments, &wrong);
-    let set_aside = set_aside_findings(&judgments, &open);
+    let set_aside = match_verdicts(&judgments, &open).set_aside();
     assert_eq!(set_aside, [0]);
     queue.set_aside(set_aside, &open);
     assert_eq!(

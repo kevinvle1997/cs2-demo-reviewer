@@ -2,6 +2,7 @@ mod clips;
 mod faceit;
 mod handed;
 mod imports;
+mod index_check;
 mod judgments;
 mod me;
 mod premier;
@@ -44,7 +45,7 @@ use csmango_engine::{
     VideoDriver, problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
-use csmango_feature_import::jobs_at_start;
+use csmango_feature_import::{CaughtUp, jobs_at_start};
 use csmango_feature_library::ListMatchesController;
 use csmango_feature_replay::{OpenMatchController, Opened};
 use csmango_feature_review::JudgeRequest;
@@ -54,6 +55,7 @@ use crate::build_identity::APP_VERSION;
 use crate::log_file::{append_log, failures_file_of, log_folder_of, now};
 use crate::panics::{JOB_THREADS, STORE_THREAD};
 use crate::perf_watch::TIMES_SUMMED_EVERY;
+use index_check::{IndexChecked, IndexDamage, IndexOpened};
 use judgments::HeldJudgments;
 use tuning::CatchUp;
 
@@ -208,13 +210,20 @@ enum StoreMessage {
     ClipsRecorded(Box<Recorded>),
     RecordingNotStarted(Box<(MatchClips, Problem)>),
     CatchUpProgressed(JobRow),
-    CatchUpFinished(JobRow),
+    CatchUpFinished(Box<CaughtUp>),
+    /// Every worker of a catch-up has ended.
+    CatchUpsEnded,
+    /// The thread that followed a catch-up's workers panicked.
+    CatchUpsPanicked,
     RecorderSetUp(Result<(), Problem>),
     RecordingTick(Option<Box<recording::Looked>>),
     PremierSetUp(Result<(), Failed>),
     PremierLooked(Box<premier::PremierLookEnded>),
     FaceitLooked(Box<faceit::FaceitLook>),
     JudgmentsWritten(Result<(), Problem>),
+    IndexChecked(IndexChecked),
+    /// A query of the index that SQLite found damaged.
+    IndexDamaged(IndexOpened),
 }
 
 struct Recorded {
@@ -432,13 +441,16 @@ struct Store {
     /// The settings did not read and the user was told: the clock's ticks
     /// skip their work without saying it every 30 seconds.
     settings_unread_said: bool,
-    /// What SQLite said of an index set aside at the start, until said.
-    index_set_aside: Option<Failed>,
+    index_damage: IndexDamage,
     /// A judgment read at the start names its flag by a place in a list,
     /// as builds before ticks wrote it.
     judgments_to_name: bool,
     /// Whether this run has yet to look for stored demos with no record.
     demo_records_to_keep: bool,
+    /// The rows told at the start, until the first list or another tell:
+    /// a list that finds the same rows is not told again, nor are the
+    /// user's marks read again.
+    told_at_start: Option<Vec<MatchRow>>,
     catch_up: CatchUp,
     faceit: faceit::Faceit,
     times: StoreTimes,
@@ -478,6 +490,17 @@ struct RunningJob {
     running: bool,
     started: Instant,
     tries: u32,
+}
+
+impl RunningJob {
+    /// No job running yet, as at the store's start.
+    fn none() -> Self {
+        Self {
+            running: false,
+            started: Instant::now(),
+            tries: 0,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -540,12 +563,16 @@ impl StoreMessage {
             Self::RecordingNotStarted(_) => "recording_not_started",
             Self::CatchUpProgressed(_) => "catch_up_progressed",
             Self::CatchUpFinished(_) => "catch_up_finished",
+            Self::CatchUpsEnded => "catch_ups_ended",
+            Self::CatchUpsPanicked => "catch_ups_panicked",
             Self::RecorderSetUp(_) => "recorder_set_up",
             Self::RecordingTick(_) => "recording_tick",
             Self::PremierSetUp(_) => "premier_set_up",
             Self::PremierLooked(_) => "premier_looked",
             Self::FaceitLooked(_) => "faceit_looked",
             Self::JudgmentsWritten(_) => "judgments_written",
+            Self::IndexChecked(_) => "index_checked",
+            Self::IndexDamaged(_) => "index_damaged",
         }
     }
 }
@@ -610,11 +637,7 @@ impl Store {
             library,
             tables: open_table_driver(),
             index,
-            job: RunningJob {
-                running: false,
-                started: Instant::now(),
-                tries: 0,
-            },
+            job: RunningJob::none(),
             activity: Activity::default(),
             recorder: Recorder::default(),
             radar: Radar::default(),
@@ -623,9 +646,10 @@ impl Store {
             tuning: Tuning::default(),
             me: None,
             settings_unread_said: false,
-            index_set_aside,
+            index_damage: IndexDamage::found_at_open(index_set_aside),
             judgments_to_name: false,
             demo_records_to_keep: true,
+            told_at_start: None,
             catch_up: CatchUp::default(),
             faceit: faceit::Faceit::default(),
             times: StoreTimes::from_now(),
@@ -637,6 +661,7 @@ impl Store {
 
     fn run(&mut self, work: &Receiver<StoreMessage>) {
         self.start();
+        self.check_the_index_soon();
         // The clock's first tick is the first look in the watched
         // folders; what settled is taken on the next, 30 seconds later.
         recording::start_the_clock(self.work.clone(), self.data_folder.clone());
@@ -680,14 +705,17 @@ impl Store {
         if !self.instance.is_held() {
             self.say(&Problem::InstanceNotLocked);
         }
-        if let Some(damage) = self.index_set_aside.take() {
-            self.say_failed(damage);
+        if let Some(damage) = self.index_damage.at_open.take() {
+            keep_its_words(&damage, &self.data_folder);
+            self.tell_said(&damage.problem);
         }
         // The list shows what the index holds at once; the window's ask
         // to list the matches then brings the index in line with the
         // library, which lists every bundle folder.
         if let Ok(rows) = self.index.matches() {
+            let told = rows.clone();
             self.tell_matches(rows);
+            self.told_at_start = Some(told);
         }
         match jobs_at_start(self.index.as_ref()) {
             Ok(_) => self.tell_imports(),
@@ -712,12 +740,16 @@ impl Store {
             StoreMessage::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
             StoreMessage::RecordingNotStarted(not) => self.recording_not_started(*not),
             StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
-            StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
+            StoreMessage::CatchUpFinished(caught_up) => self.catch_up_finished(*caught_up),
+            StoreMessage::CatchUpsEnded => self.catch_ups_ended(false),
+            StoreMessage::CatchUpsPanicked => self.catch_ups_ended(true),
             StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
             StoreMessage::PremierSetUp(done) => self.premier_set_up(done),
             StoreMessage::PremierLooked(ended) => self.premier_looked(*ended),
             StoreMessage::FaceitLooked(look) => self.faceit_looked(*look),
             StoreMessage::JudgmentsWritten(written) => self.judgments_written(written),
+            StoreMessage::IndexChecked(check) => self.index_checked(check),
+            StoreMessage::IndexDamaged(of_index) => self.index_found_damaged(of_index),
             StoreMessage::RecordingTick(looked) => {
                 self.looked_at_the_pc(looked);
                 self.recording_tick();
@@ -814,6 +846,18 @@ impl Store {
     }
 
     fn say(&self, problem: &Problem) {
+        if *problem == Problem::IndexDamaged {
+            // Said once the index is set aside, after what the store does
+            // now, which may still read it.
+            let _ = self
+                .work
+                .send(StoreMessage::IndexDamaged(self.index_damage.remade));
+            return;
+        }
+        self.tell_said(problem);
+    }
+
+    fn tell_said(&self, problem: &Problem) {
         self.log_said(problem);
         self.tell(StoreEvent::Said(sentence(problem)));
     }
@@ -841,13 +885,18 @@ impl Store {
     }
 
     fn list_matches(&mut self) {
+        let told_at_start = self.told_at_start.take();
         let controller = ListMatchesController {
             drivers: self.index_drivers(),
         };
         match controller.list(now()) {
             Ok(reply) => {
                 self.keep_missing_demo_records(&reply.value);
-                self.tell_matches(reply.value);
+                // The usual first list of a run: the index was in line
+                // with the library, and the window has its rows already.
+                if told_at_start.as_ref() != Some(&reply.value) {
+                    self.tell_matches(reply.value);
+                }
                 for said in reply.sentences {
                     self.tell(StoreEvent::Said(said));
                 }
@@ -888,6 +937,7 @@ impl Store {
     }
 
     fn tell_matches(&mut self, matches: Vec<MatchRow>) {
+        self.told_at_start = None;
         self.guess_me(&matches);
         let art = self.new_map_art(&matches);
         self.tell_faceit_when_listed(&matches);

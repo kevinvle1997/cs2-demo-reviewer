@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use csmango_driver_sqlite::{open_index, set_aside_index};
+use csmango_driver_sqlite::{check_index, open_index, set_aside_index};
 use csmango_engine::{
     FileSeen, Flag, FlagMark, GameBuild, ImportStage, IndexDriver, JobId, JobOrigin, JobRow,
     JobState, MatchId, MatchRow, MatchStats, MetricKind, PlayerLine, PlayerStat, Problem, Reason,
@@ -213,7 +213,7 @@ fn a_file_that_is_not_an_index_is_reported_with_sqlites_own_text() {
 }
 
 #[test]
-fn a_damaged_index_is_found_at_the_start_and_set_aside_for_an_empty_one() {
+fn a_damaged_index_is_found_by_the_check_and_set_aside_for_an_empty_one() {
     let file = index_file("damaged_pages");
     let index = open(&file);
     for id in 1..=40 {
@@ -227,12 +227,12 @@ fn a_damaged_index_is_found_at_the_start_and_set_aside_for_an_empty_one() {
     assert!(bytes.len() > 3 * page, "the index has pages past its first");
     bytes[page..3 * page].fill(0xA5);
     std::fs::write(&file, &bytes).expect("the damage is written");
-    let Err(error) = open_index(&file) else {
-        panic!("an index with damaged pages opened as if whole");
+    let Err(error) = check_index(&file) else {
+        panic!("an index with damaged pages was checked as if whole");
     };
     assert!(
         matches!(error.reason, Reason::IndexDamaged(_)),
-        "damage in the middle is found when the index opens, got {error:?}"
+        "damage in the middle is found when every page is read, got {error:?}"
     );
     set_aside_index(&file).expect("the damaged index is moved aside");
     assert!(
@@ -244,6 +244,54 @@ fn a_damaged_index_is_found_at_the_start_and_set_aside_for_an_empty_one() {
         fresh.matches().expect("the new index lists").len(),
         0,
         "the index starts empty, to be filled again from the library"
+    );
+}
+
+/// Enough marks a match that the matches written below fill the log
+/// past the 1,000 pages at which SQLite copies it back into the file.
+const MARKS_A_MATCH: u16 = 300;
+const MATCHES_WRITTEN: u8 = 200;
+
+#[test]
+fn the_check_finds_no_damage_in_an_index_written_while_it_reads() {
+    let file = index_file("checked_while_written");
+    open(&file)
+        .put_match(&row(0, 0))
+        .expect("the first match is indexed");
+    let written = file.clone();
+    let writer = std::thread::spawn(move || {
+        let index = open(&written);
+        for id in 1..=MATCHES_WRITTEN {
+            index
+                .put_match(&row(id, u64::from(id)))
+                .expect("the match is indexed");
+            let marks: Vec<FlagMark> = (0..MARKS_A_MATCH)
+                .map(|round| mark((id, u64::from(round)), Flag::WhiffedDuel, round))
+                .collect();
+            index
+                .put_marks(MatchId([id; 32]), &marks)
+                .expect("the marks are written");
+        }
+    });
+    let mut checked_while_written = 0;
+    while !writer.is_finished() {
+        assert_eq!(
+            check_index(&file),
+            Ok(()),
+            "a check beside the writes sees the index as of a commit"
+        );
+        checked_while_written += 1;
+    }
+    writer.join().expect("the writes end");
+    assert!(
+        checked_while_written > 1,
+        "the index was checked while it was written, {checked_while_written} times"
+    );
+    assert_eq!(check_index(&file), Ok(()), "and once the writes ended");
+    assert_eq!(
+        open(&file).matches().map(|rows| rows.len()),
+        Ok(usize::from(MATCHES_WRITTEN) + 1),
+        "every match written is listed"
     );
 }
 

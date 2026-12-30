@@ -58,7 +58,7 @@ fn run_job(job: JobRow, library: &Path, run: &Run<'_>) -> JobState {
             Supervision::Finished => return watch.job.state,
             Supervision::Kill => worker.kill(),
             Supervision::Progressed if at_the_stage => worker.kill(),
-            Supervision::Progressed | Supervision::Wait => {}
+            Supervision::Progressed | Supervision::Wait | Supervision::Verdict => {}
         }
     }
 }

@@ -129,6 +129,8 @@ pub struct ArchiveFile {
 pub struct ArchiveRequest<'a> {
     pub url: &'a str,
     pub limit: Bytes,
+    /// The most the whole download may take, every try after a break
+    /// included. A line that goes quiet ends a try long before it.
     pub time_limit: Duration,
 }
 

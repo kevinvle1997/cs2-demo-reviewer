@@ -2,6 +2,8 @@ use std::fmt::Display;
 
 use csmango_engine::{DriverError, Reason};
 
+use crate::resume::Broken;
+
 /// An archive that would not unpack, with the archive library's words:
 /// they are about the bytes it was handed and hold no address.
 pub(crate) fn failed(doing: &str, error: &dyn Display) -> DriverError {
@@ -18,6 +20,17 @@ pub(crate) fn not_downloaded(error: &ureq::Error) -> DriverError {
     DriverError {
         reason: reason_of(error),
     }
+}
+
+/// Why a download that may have taken several tries did not finish.
+pub(crate) fn not_finished(broken: &Broken) -> DriverError {
+    let reason = match broken {
+        Broken::Http(error) => reason_of(error),
+        Broken::PieceDoesNotFit => said("the server sent a piece that does not fit the file"),
+        Broken::CutShort => said("the file came cut short"),
+        Broken::TooSlow => said("the line was too slow to bring the file"),
+    };
+    DriverError { reason }
 }
 
 #[expect(

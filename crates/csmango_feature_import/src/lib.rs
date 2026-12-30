@@ -11,5 +11,5 @@ pub use premier::{
     PremierDrivers, PremierLook, PremierLookController, PremierLookRequest, PremierSetupDrivers,
     queue_downloaded_demos, set_up_premier,
 };
-pub use run_job::{JobRun, run_catch_up, run_import_job};
+pub use run_job::{CatchUpCalls, CaughtUp, JobRun, run_catch_ups, run_import_job};
 pub use watch::{WatchController, WatchScan};

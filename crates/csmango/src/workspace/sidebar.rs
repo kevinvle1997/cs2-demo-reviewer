@@ -267,7 +267,7 @@ impl Workspace {
         let row = list.matches().iter().find(|row| Some(row.match_id) == open);
         let art = row.and_then(|row| list.map_art(&row.map));
         let day = row.map(played_on);
-        let judged = library.review.read(cx).judged_count(cx);
+        let judged = library.review.read(cx).judged_count();
         style::surface(cx)
             .w_full()
             .p(space::S8)

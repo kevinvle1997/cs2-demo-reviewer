@@ -10,9 +10,8 @@ use csmango_engine::{
 use csmango_feature_habits::{focus_lines, slips_in};
 use csmango_feature_replay::Replay;
 use csmango_feature_review::{
-    FlagDetail, QueueLine, ReviewQueue, flag_after, flag_detail, flagged_rounds, judge_request,
-    judged_line, metric_lines, peek_lines, player_after, queue_line, reason_of, set_aside_findings,
-    verdict_of,
+    FlagDetail, MatchVerdicts, QueueLine, ReviewQueue, flag_after, flag_detail, flagged_rounds,
+    judge_request, match_verdicts, metric_lines, peek_lines, player_after, queue_line,
 };
 use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
@@ -38,6 +37,7 @@ pub(crate) struct ReviewPanel {
     replay_panel: Entity<ReplayPanel>,
     replay: Rc<RefCell<Option<Replay>>>,
     queue: Option<ReviewQueue>,
+    verdicts: MatchVerdicts,
     user: Entity<UserState>,
     words: Words,
     lists_all: bool,
@@ -126,6 +126,7 @@ impl ReviewPanel {
             replay_panel,
             replay,
             queue: None,
+            verdicts: MatchVerdicts::default(),
             user,
             words: words_in(Language::English),
             lists_all: false,
@@ -190,17 +191,26 @@ impl ReviewPanel {
         }
     }
 
+    /// Looked up again whenever the match, its flags or the judgments
+    /// change, which each come here; every draw reads them.
+    fn look_up_verdicts(&mut self, cx: &App) {
+        let replay = self.replay.borrow();
+        self.verdicts = replay
+            .as_ref()
+            .map_or_else(MatchVerdicts::default, |replay| {
+                match_verdicts(self.user.read(cx).judgments(), replay.open())
+            });
+    }
+
     fn refresh_set_aside(&mut self, cx: &mut Context<Self>) {
+        self.look_up_verdicts(cx);
         let moved_to = {
             let replay = self.replay.borrow();
             let (Some(replay), Some(queue)) = (replay.as_ref(), self.queue.as_mut()) else {
                 return;
             };
             let before = queue.selected();
-            queue.set_aside(
-                set_aside_findings(self.user.read(cx).judgments(), replay.open()),
-                replay.open(),
-            );
+            queue.set_aside(self.verdicts.set_aside(), replay.open());
             queue.selected().filter(|_| queue.selected() != before)
         };
         self.mark_flags(cx);
@@ -221,13 +231,13 @@ impl ReviewPanel {
         Some(self.queue.as_ref()?.count_on(topic, open))
     }
 
-    pub(crate) fn judged_count(&self, cx: &App) -> Option<(usize, usize)> {
+    pub(crate) fn judged_count(&self) -> Option<(usize, usize)> {
         let replay = self.replay.borrow();
         let open = replay.as_ref()?.open();
         let on_show = findings_on_show(self.queue.as_ref()?, open);
         let judged = on_show
             .iter()
-            .filter(|finding| verdict_of(self.user.read(cx).judgments(), open, **finding).is_some())
+            .filter(|finding| self.verdicts.verdict(**finding).is_some())
             .count();
         Some((judged, on_show.len()))
     }
@@ -255,14 +265,11 @@ impl ReviewPanel {
     }
 
     fn press_verdict(&mut self, verdict: Verdict, cx: &mut Context<Self>) {
-        let said = self.queue.as_ref().and_then(|queue| {
-            let replay = self.replay.borrow();
-            verdict_of(
-                self.user.read(cx).judgments(),
-                replay.as_ref()?.open(),
-                queue.selected()?,
-            )
-        });
+        let said = self
+            .queue
+            .as_ref()
+            .and_then(ReviewQueue::selected)
+            .and_then(|selected| self.verdicts.verdict(selected));
         self.judge((said != Some(verdict)).then_some(verdict), cx);
     }
 
@@ -272,7 +279,7 @@ impl ReviewPanel {
             cx.notify();
             return;
         };
-        let before = self.said_before(&[selected], cx);
+        let before = self.said_before(&[selected]);
         self.give_word(&[selected], verdict);
         self.last_word = Some(LastWord {
             findings: vec![selected],
@@ -282,17 +289,12 @@ impl ReviewPanel {
         cx.notify();
     }
 
-    fn said_before(&self, findings: &[usize], cx: &App) -> Vec<SaidBefore> {
-        let replay = self.replay.borrow();
-        let Some(open) = replay.as_ref().map(Replay::open) else {
-            return Vec::new();
-        };
-        let judgments = self.user.read(cx).judgments();
+    fn said_before(&self, findings: &[usize]) -> Vec<SaidBefore> {
         findings
             .iter()
             .map(|finding| SaidBefore {
-                verdict: verdict_of(judgments, open, *finding),
-                reason: reason_of(judgments, open, *finding),
+                verdict: self.verdicts.verdict(*finding),
+                reason: self.verdicts.reason(*finding),
             })
             .collect()
     }
@@ -332,15 +334,13 @@ impl ReviewPanel {
             queue
                 .of_kind(kind, open)
                 .into_iter()
-                .filter(|finding| {
-                    verdict_of(self.user.read(cx).judgments(), open, *finding).is_none()
-                })
+                .filter(|finding| self.verdicts.verdict(*finding).is_none())
                 .collect()
         };
         if findings.is_empty() {
             return;
         }
-        let before = self.said_before(&findings, cx);
+        let before = self.said_before(&findings);
         self.give_word(&findings, Some(verdict));
         self.last_word = Some(LastWord {
             findings,
@@ -377,7 +377,7 @@ impl ReviewPanel {
             let replay = self.replay.borrow();
             replay.as_ref().and_then(|replay| {
                 let open = replay.open();
-                let said = reason_of(self.user.read(cx).judgments(), open, *finding);
+                let said = self.verdicts.reason(*finding);
                 let mut request = judge_request(open, *finding, Some(Verdict::Wrong))?;
                 request.reason = (said != Some(reason)).then_some(reason);
                 Some(request)
@@ -520,7 +520,7 @@ impl ReviewPanel {
             mine: player.is_some_and(|player| self.is_me(player, cx)),
             index,
             line: queue_line(finding, open, &self.words),
-            said: verdict_of(self.user.read(cx).judgments(), open, index),
+            said: self.verdicts.verdict(index),
             detail: flag_detail(finding, open, &self.words),
             topic: flag_topic(finding.flag),
         })
@@ -869,7 +869,7 @@ impl ReviewPanel {
             .child(style::note(what, cx).flex_1().min_w_0().truncate())
             .child(undo);
         let single = word.findings.len() == 1 && word.verdict == Some(Verdict::Wrong);
-        let reasons = single.then(|| self.reasons_row(open, word.findings[0], cx));
+        let reasons = single.then(|| self.reasons_row(word.findings[0], cx));
         let tune = single.then(|| self.tune_offer(first.flag, cx)).flatten();
         Some(
             style::surface(cx)
@@ -917,7 +917,7 @@ impl ReviewPanel {
             .child(style::note("Biggest mistakes first.", cx))
             .child(facts)
             .children(peek_table(&peeks, cx))
-            .child(style::note(self.judged_line(queue, open, cx), cx).pt(space::S8))
+            .child(style::note(self.judged_line(queue, open), cx).pt(space::S8))
             .child(
                 div()
                     .pt(space::S8)
@@ -925,9 +925,8 @@ impl ReviewPanel {
             )
     }
 
-    fn judged_line(&self, queue: &ReviewQueue, open: &OpenMatch, cx: &App) -> String {
-        let on_show = findings_on_show(queue, open);
-        judged_line(self.user.read(cx).judgments(), open, &on_show)
+    fn judged_line(&self, queue: &ReviewQueue, open: &OpenMatch) -> String {
+        self.verdicts.judged_line(&findings_on_show(queue, open))
     }
 
     fn lone_card(&self, flag: &ShownFlag, cx: &Context<Self>) -> Div {
@@ -1004,10 +1003,9 @@ impl ReviewPanel {
     /// the match, or not known.
     fn my_counted_flags(&self, open: &OpenMatch, cx: &App) -> Option<Vec<usize>> {
         let me = open.players.iter().find(|player| self.is_me(player, cx))?;
-        let judgments = self.user.read(cx).judgments();
         let mine = (0..open.findings.len()).filter(|finding| {
             open.findings[*finding].player == me.slot
-                && verdict_of(judgments, open, *finding) != Some(Verdict::Wrong)
+                && self.verdicts.verdict(*finding) != Some(Verdict::Wrong)
         });
         Some(mine.collect())
     }
@@ -1043,8 +1041,8 @@ impl ReviewPanel {
 }
 
 impl ReviewPanel {
-    fn reasons_row(&self, open: &OpenMatch, finding: usize, cx: &Context<Self>) -> Div {
-        let said = reason_of(self.user.read(cx).judgments(), open, finding);
+    fn reasons_row(&self, finding: usize, cx: &Context<Self>) -> Div {
+        let said = self.verdicts.reason(finding);
         let lead = style::row()
             .gap(space::S4)
             .items_center()

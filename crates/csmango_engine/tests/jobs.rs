@@ -123,8 +123,8 @@ fn a_stage_line_shows_as_progress_and_the_last_word_decides_the_job() {
     });
     assert_eq!(
         supervise(&mut watch, &imported, SECOND * 2),
-        Supervision::Wait,
-        "the job is not over until the worker is gone"
+        Supervision::Verdict,
+        "the verdict is heard, and the job is not over until the worker is gone"
     );
     assert_eq!(
         supervise(&mut watch, &WorkerEvent::Exited, SECOND * 2),

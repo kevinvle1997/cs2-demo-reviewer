@@ -177,10 +177,10 @@ impl From<Vec<Judgment>> for Judgments {
 /// flags up: a library holds thousands of marks and judgments, and
 /// testing each mark against every judgment grows with the product of the
 /// two.
-pub(crate) struct JudgedFlags<'a>(HashMap<(MatchId, Flag, SteamId, u16), Vec<&'a Judgment>>);
+pub struct JudgedFlags<'a>(HashMap<(MatchId, Flag, SteamId, u16), Vec<&'a Judgment>>);
 
 impl<'a> JudgedFlags<'a> {
-    pub(crate) fn of(judgments: &'a Judgments) -> Self {
+    pub fn of(judgments: &'a Judgments) -> Self {
         let mut gathered: HashMap<_, Vec<&Judgment>> = HashMap::new();
         for judgment in &judgments.judged {
             let could_name = (
@@ -202,6 +202,12 @@ impl<'a> JudgedFlags<'a> {
         near.filter_map(|judgment| Some((judgment.ticks_from(name)?, *judgment)))
             .min_by_key(|(apart, _)| *apart)
             .map(|(_, judgment)| judgment)
+    }
+
+    /// The judgment of a flag, as `Judgments::verdict` and `reason` find
+    /// it.
+    pub fn judgment_of(&self, of: &Judged<'_>) -> Option<&'a Judgment> {
+        self.about(&of.name())
     }
 
     pub(crate) fn set_aside(&self, mark: &FlagMark) -> bool {
