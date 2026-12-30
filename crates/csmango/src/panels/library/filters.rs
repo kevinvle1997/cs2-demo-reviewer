@@ -1,6 +1,5 @@
 use csmango_engine::{MatchColumn, MatchEnd, MatchQuery, SortOrder, map_title, maps_in};
 use gpui_kit::component::Disableable as _;
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::tooltip::Tooltip;
@@ -90,7 +89,7 @@ impl LibraryPanel {
                 SortOrder::Descending => Ic::ArrowDown,
                 SortOrder::Ascending => Ic::ArrowUp,
             };
-            style::small_icon(icon, style::quiet_color(cx))
+            style::icon(icon, style::quiet_color(cx))
         });
         let head = style::row()
             .id(sort.id)
@@ -154,7 +153,11 @@ impl LibraryPanel {
                 .w_full()
                 .gap(space::S8)
                 .items_center()
-                .child(div().w(px(SEARCH_WIDTH)).child(Input::new(&search).small()))
+                .child(
+                    div()
+                        .w(px(SEARCH_WIDTH))
+                        .child(Input::new(&search).h(space::CONTROL)),
+                )
                 .child(self.map_menu(cx))
                 .child(self.end_menu(cx))
                 .child(self.flagged_switch(cx))

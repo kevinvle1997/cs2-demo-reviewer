@@ -1,5 +1,4 @@
 use csmango_engine::{History, LookEvery, PremierChange, PremierSettings, SettingsChange};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
@@ -411,7 +410,10 @@ impl KeyRow {
     /// The box and Paste, then the button that opens the page to get the
     /// key, in a slot of its own width so the boxes line up.
     fn control(self, page: Option<(&'static str, &'static str, &'static str)>) -> Div {
-        let input = Input::new(&self.state).small().w(KEY_BOX_WIDTH).flex_none();
+        let input = Input::new(&self.state)
+            .h(space::CONTROL)
+            .w(KEY_BOX_WIDTH)
+            .flex_none();
         let input = if self.which.is_secret() {
             input.mask_toggle()
         } else {

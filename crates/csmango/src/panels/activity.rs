@@ -7,6 +7,7 @@ use gpui_kit::{
 use super::library::stage_name;
 use crate::space;
 use crate::store_thread::{ActivityShown, Ended, LOOK_EVERY, StoreHandle, StoreRequest, sentence};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 
 const IN_LINE_SHOWN: usize = 20;
@@ -68,7 +69,7 @@ impl ActivityPanel {
             style::row()
                 .gap(space::S8)
                 .items_center()
-                .child(style::small_icon(Ic::Gamepad2, style::flag_color(cx)))
+                .child(style::icon(Ic::Gamepad2, style::flag_color(cx)))
                 .child(style::note("CS2 is open. Found demos wait.", cx))
         });
         style::column()
@@ -78,8 +79,8 @@ impl ActivityPanel {
                 style::row()
                     .gap(space::S8)
                     .items_center()
-                    .child(style::small_icon(Ic::Folder, style::quiet_color(cx)))
-                    .child(style::mono(folder.display().to_string(), cx).text_size(style::CAPTION))
+                    .child(style::icon(Ic::Folder, style::quiet_color(cx)))
+                    .child(style::mono(folder.display().to_string(), cx).caption_text())
             }))
             .children(game)
     }
@@ -116,7 +117,7 @@ impl ActivityPanel {
         )
         .on_click(move |_, _, _| store.ask(StoreRequest::TryAgain(id)));
         activity_row(("activity-failed", place), cx)
-            .child(style::small_icon(Ic::TriangleAlert, style::warn_color(cx)))
+            .child(style::icon(Ic::TriangleAlert, style::warn_color(cx)))
             .child(name_and_note(job_file_name(job), why, cx))
             .child(again)
     }
@@ -154,9 +155,7 @@ impl ActivityPanel {
             | JobWait::ForTime { .. }
             | JobWait::ForUpdate
             | JobWait::ForYou
-            | JobWait::Done => {
-                style::small_icon(Ic::Clock, style::quiet_color(cx)).into_any_element()
-            }
+            | JobWait::Done => style::icon(Ic::Clock, style::quiet_color(cx)).into_any_element(),
         };
         let note = wait_text(job, wait, self.shown.now_ms);
         activity_row(("activity-waiting", place), cx)
@@ -229,7 +228,7 @@ fn activity_row(id: impl Into<gpui_kit::ElementId>, cx: &App) -> Stateful<Div> {
         .id(id)
         .w_full()
         .px(space::S16)
-        .py(space::S10)
+        .py(space::S12)
         .gap(space::S12)
         .items_center()
         .text_color(style::text_color(cx))
@@ -240,7 +239,7 @@ fn name_and_note(name: String, note: String, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .child(style::fact_name(name, cx))
-        .children((!note.is_empty()).then(|| style::note(note, cx).text_size(style::CAPTION)))
+        .children((!note.is_empty()).then(|| style::note(note, cx).caption_text()))
 }
 
 fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div> {
@@ -249,7 +248,7 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             already_there: true,
             ..
         } => (
-            style::small_icon(Ic::Check, style::quiet_color(cx)).into_any_element(),
+            style::icon(Ic::Check, style::quiet_color(cx)).into_any_element(),
             ALREADY_THERE.to_owned(),
         ),
         JobState::Done {
@@ -257,15 +256,15 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
             ..
         } => (
             // The check says it worked.
-            style::small_icon(Ic::Check, style::good_color(cx)).into_any_element(),
+            style::icon(Ic::Check, style::good_color(cx)).into_any_element(),
             String::new(),
         ),
         JobState::Failed { problem } => (
-            style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element(),
+            style::icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element(),
             sentence(problem),
         ),
         JobState::Waiting { problem, until, .. } => (
-            style::small_icon(Ic::RotateCw, style::quiet_color(cx)).into_any_element(),
+            style::icon(Ic::RotateCw, style::quiet_color(cx)).into_any_element(),
             waiting_note(problem, until),
         ),
         JobState::Queued | JobState::Running { .. } => {
@@ -275,7 +274,7 @@ fn ended_row(place: usize, ended: &Ended, now_ms: u64, cx: &App) -> Stateful<Div
     activity_row(("activity-ended", place), cx)
         .child(lead)
         .child(name_and_note(job_file_name(&ended.job), note, cx))
-        .child(style::note(ago(now_ms, ended.at.0), cx).text_size(style::CAPTION))
+        .child(style::note(ago(now_ms, ended.at.0), cx).caption_text())
 }
 
 /// A sentence for a wait on an update already says when it's tried again.

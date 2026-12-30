@@ -23,10 +23,10 @@ const PHOSPHOR_VIEW: &str = "viewBox=\"0 0 256 256\"";
 const UNITS_PER_PIXEL: i32 = 16;
 const PHOSPHOR_SIDE: i32 = 256;
 
-/// The box, in layout pixels, of an icon the app places itself.
+/// The box, in layout pixels, of an icon the app places itself: one size
+/// beside every size of text, so an icon never reads as more or less
+/// important than its neighbour.
 pub(crate) const ICON_BOX: u16 = 16;
-/// Beside small type, and in the rail where the label sits under the icon.
-pub(crate) const SMALL_ICON_BOX: u16 = 13;
 pub(crate) const RAIL_ICON_BOX: u16 = 20;
 /// Twice the drawing's own size, where every Phosphor edge is on a pixel.
 pub(crate) const LARGE_ICON_BOX: u16 = 32;

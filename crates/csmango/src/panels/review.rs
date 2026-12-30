@@ -29,6 +29,7 @@ use crate::panels::peek_table::peek_table;
 use crate::panels::{FindingsChanged, MatchOpened, ReplayPanel};
 use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
 
@@ -81,6 +82,8 @@ struct ShownFlag {
     said: Option<Verdict>,
     detail: FlagDetail,
     topic: Option<FlagTopic>,
+    /// The user's own flag, whose byline needs no name.
+    mine: bool,
 }
 
 /// What a control of the Flags list does, with its key on Review.
@@ -91,7 +94,7 @@ fn said_with_key(does: &str, run: ReviewCommand) -> String {
 const TILES_A_ROW: usize = 3;
 /// The width of "R12" in the rows' round column.
 const ROUND_COLUMN: f32 = 32.0;
-const FLAG_BAR: f32 = 3.0;
+const FLAG_BAR: f32 = 4.0;
 
 impl ReviewPanel {
     pub(crate) fn new(
@@ -512,7 +515,9 @@ impl ReviewPanel {
 
     fn shown_flag(&self, index: usize, open: &OpenMatch, cx: &App) -> Option<ShownFlag> {
         let finding = open.findings.get(index)?;
+        let player = open.players.get(usize::from(finding.player.0));
         Some(ShownFlag {
+            mine: player.is_some_and(|player| self.is_me(player, cx)),
             index,
             line: queue_line(finding, open, &self.words),
             said: verdict_of(self.user.read(cx).judgments(), open, index),
@@ -676,8 +681,8 @@ impl ReviewPanel {
         let body = style::column()
             .flex_1()
             .min_w_0()
-            .pl(space::ROW_BLEED - px(FLAG_BAR) - px(1.))
-            .pr(space::RAISED_ROW_PAD)
+            .pl(space::ROW_BLEED - px(FLAG_BAR))
+            .pr(space::ROW_BLEED)
             .py(space::S12)
             .gap(space::S4)
             .child(titled(
@@ -687,10 +692,14 @@ impl ReviewPanel {
                 &flag.detail,
                 cx,
             ))
-            .child(style::note(byline(&flag.line), cx))
+            .child(style::note(byline(flag), cx))
             .child(detail(&flag.detail, cx))
             .child(actions);
-        flag_card(cx)
+        style::raised(cx)
+            .w_full()
+            .flex_none()
+            .flex()
+            .flex_col()
             .flex_row()
             .overflow_hidden()
             .child(
@@ -717,12 +726,12 @@ impl ReviewPanel {
     fn closed_row(&self, flag: &ShownFlag, cx: &Context<Self>) -> Stateful<Div> {
         let index = flag.index;
         style::list_row(("flag", index), cx)
-            .text_sm()
+            .small_text()
             .child(
                 style::digits(format!("R{}", flag.line.round), cx)
                     .w(px(ROUND_COLUMN))
                     .flex_none()
-                    .text_size(style::CAPTION)
+                    .caption_text()
                     .text_color(style::quiet_color(cx)),
             )
             .child(
@@ -737,7 +746,7 @@ impl ReviewPanel {
             .child(
                 style::digits(flag.line.clock.clone(), cx)
                     .flex_none()
-                    .text_size(style::CAPTION)
+                    .caption_text()
                     .text_color(style::quiet_color(cx)),
             )
             .on_click(cx.listener(move |panel, _, _, cx| panel.select(index, cx)))
@@ -765,7 +774,7 @@ impl ReviewPanel {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
-            .gap(space::S2);
+            .gap(space::S4);
         if queue.order().is_empty() {
             return list.child(style::note("Nothing flagged.", cx).px(space::ROW_BLEED));
         }
@@ -799,9 +808,9 @@ impl ReviewPanel {
         cx: &Context<Self>,
     ) -> AnyElement {
         let pattern = queue.pattern(kind, open);
-        let where_most = pattern.place.map(|(place, count)| {
-            style::note(format!("{count} at {place}"), cx).text_size(style::CAPTION)
-        });
+        let where_most = pattern
+            .place
+            .map(|(place, count)| style::note(format!("{count} at {place}"), cx).caption_text());
         let mark_all = (pattern.count >= 2).then(|| self.mark_all_menu(kind, cx));
         style::row()
             .w_full()
@@ -812,9 +821,9 @@ impl ReviewPanel {
             .items_center()
             .child(
                 div()
-                    .size_2()
+                    .size(px(8.))
                     .flex_none()
-                    .rounded_sm()
+                    .rounded(style::RADIUS_SM)
                     .bg(topic_color(flag_topic(kind), cx)),
             )
             .child(style::group_label(flag_title(kind, &self.words), cx))
@@ -856,7 +865,7 @@ impl ReviewPanel {
             .w_full()
             .gap(space::S8)
             .items_center()
-            .child(style::small_icon(Ic::Undo2, style::quiet_color(cx)))
+            .child(style::icon(Ic::Undo2, style::quiet_color(cx)))
             .child(style::note(what, cx).flex_1().min_w_0().truncate())
             .child(undo);
         let single = word.findings.len() == 1 && word.verdict == Some(Verdict::Wrong);
@@ -870,7 +879,7 @@ impl ReviewPanel {
                 .py(space::S8)
                 .flex()
                 .flex_col()
-                .gap(space::S6)
+                .gap(space::S8)
                 .child(head)
                 .children(reasons)
                 .children(tune),
@@ -941,7 +950,7 @@ impl ReviewPanel {
                 &flag.detail,
                 cx,
             ))
-            .child(style::note(byline(&flag.line), cx))
+            .child(style::note(byline(flag), cx))
             .child(detail(&flag.detail, cx).pt(space::S8))
             .child(actions)
     }
@@ -984,7 +993,7 @@ impl ReviewPanel {
                 .flex()
                 .flex_col()
                 .child(style::fact_name("Your focus", cx))
-                .child(div().text_sm().child(lines.habit))
+                .child(div().small_text().child(lines.habit))
                 .children(cue.map(|cue| style::note(cue, cx)))
                 .children(slips.map(|slips| style::note(slips, cx))),
         )
@@ -1107,7 +1116,11 @@ fn flag_card(cx: &App) -> Div {
     style::surface(cx).w_full().flex_none().flex().flex_col()
 }
 
-fn byline(line: &QueueLine) -> String {
+fn byline(flag: &ShownFlag) -> String {
+    let line = &flag.line;
+    if flag.mine {
+        return format!("Round {} · {}", line.round, line.clock);
+    }
     format!("{} · Round {} · {}", line.who, line.round, line.clock)
 }
 
@@ -1125,7 +1138,7 @@ fn topic_color(topic: Option<FlagTopic>, cx: &App) -> Hsla {
 /// already show what happened.
 fn titled(title: Div, detail: &FlagDetail, cx: &App) -> Div {
     style::row()
-        .gap(space::S6)
+        .gap(space::S4)
         .items_center()
         .child(title)
         .child(style::info_mark("flag-why", detail.why.clone(), cx))
@@ -1133,10 +1146,10 @@ fn titled(title: Div, detail: &FlagDetail, cx: &App) -> Div {
 
 fn detail(detail: &FlagDetail, cx: &App) -> Div {
     let rows = detail.tiles.chunks(TILES_A_ROW).fold(
-        style::column().w_full().gap(space::S6),
+        style::column().w_full().gap(space::S8),
         |rows, chunk| {
             let row = chunk.iter().fold(
-                style::row().w_full().items_stretch().gap(space::S6),
+                style::row().w_full().items_stretch().gap(space::S8),
                 |row, tile| row.child(evidence_tile(tile, cx)),
             );
             rows.child(row)
@@ -1160,21 +1173,20 @@ fn evidence_tile(tile: &csmango_feature_review::EvidenceTile, cx: &App) -> Div {
     style::column()
         .flex_1()
         .min_w_0()
-        .px(space::S8)
-        .py(space::S6)
-        .rounded(px(6.0))
+        .p(space::S8)
+        .rounded(style::RADIUS_MD)
         .bg(style::tint_color(cx))
         .child(style::measure(&tile.value, cx))
         .child(
             div()
-                .text_size(style::CAPTION)
+                .caption_text()
                 .text_color(style::quiet_color(cx))
                 .child(tile.label.clone()),
         )
         .children(tile.limit.clone().map(|limit| {
             div()
-                .text_size(style::CAPTION)
-                .text_color(style::quiet_color(cx).opacity(0.75))
+                .caption_text()
+                .text_color(style::quiet_color(cx))
                 .child(limit)
         }))
 }
@@ -1184,7 +1196,7 @@ fn said_mark(said: Option<Verdict>, cx: &App) -> Option<gpui_kit::component::Ico
         Verdict::Right => style::icon(Ic::ThumbsUp, style::good_color(cx)),
         Verdict::Wrong => style::icon(Ic::ThumbsDown, style::quiet_color(cx)),
     };
-    Some(mark.small())
+    Some(mark)
 }
 
 fn moments_to_review(total: usize) -> String {

@@ -6,7 +6,7 @@ mod filters;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     FlagMark, ImportStage, JobRow, JobState, JudgedCounts, ListStep, MatchEnd, MatchId, MatchQuery,
-    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId, UpNext,
+    MatchRow, MeFound, MyFlags, MyRecord, PlayerLine, RetryWhen, SettingsChange, SteamId,
     map_title, matches_shown, my_record, place_after, short_day, up_next,
 };
 use gpui_kit::component::input::InputState;
@@ -22,6 +22,7 @@ use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::radar_image::decode_small_then;
 use crate::space;
 use crate::store_thread::{CatchUpShown, FaceitShown, StoreHandle, StoreRequest};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 use crate::user_state::{JudgmentsChanged, SettingsChanged, UserState};
 use filters::{SORT_ADDED, SORT_ADR, SORT_FLAGS, SORT_KD, SORT_MAP, SORT_RESULT, SortColumn};
@@ -41,7 +42,9 @@ const PROGRESS_BAR_WIDTH: f32 = 56.0;
 const END_CHIP_SIZE: f32 = 20.0;
 const ENDS_SHOWN: usize = 10;
 const THUMB_SIZE: f32 = 36.0;
-const UP_NEXT_THUMB_SIZE: f32 = 72.0;
+/// The map art and its 12 px above and below, then the rule under it; every
+/// row is this tall, so the list knows its height before drawing it.
+const MATCH_ROW_HEIGHT: f32 = 64.0;
 const ARRIVAL_SHOWN_FOR: std::time::Duration = std::time::Duration::from_secs(20);
 const THUMB_ZOOM: f32 = 1.5;
 
@@ -267,7 +270,7 @@ impl LibraryPanel {
         let close = style::small_icon_button("arrival-close", Ic::X, "Dismiss")
             .on_click(move |_, _, cx| closer.update(cx, |panel, cx| panel.dismiss_arrival(cx)));
         Some(
-            style::surface(cx)
+            style::floating(cx)
                 .flex()
                 .flex_row()
                 .items_center()
@@ -275,49 +278,10 @@ impl LibraryPanel {
                 .pl(space::S16)
                 .pr(space::S8)
                 .py(space::S8)
-                .shadow_lg()
-                .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
-                .child(div().text_sm().child(text))
+                .child(map_thumb(self.map_art(&row.map), THUMB_SIZE))
+                .child(div().small_text().child(text))
                 .child(review)
                 .child(close),
-        )
-    }
-
-    fn up_next_card(&self, cx: &Context<Self>) -> Option<Div> {
-        let matches = self.matches.as_deref().filter(|rows| !rows.is_empty())?;
-        let Some(next) = up_next(matches, self.me(cx), &self.judged) else {
-            return Some(caught_up_card(cx));
-        };
-        let row = &matches[next.row];
-        let (store, match_id) = (self.store.clone(), row.match_id);
-        let (label, left) = up_next_words(next, row);
-        let result = match row.line_of(self.me(cx)) {
-            Some(line) => result(row, line, cx),
-            None => match_score(row, cx),
-        };
-        let start = style::main_button("up-next-open", "Start review")
-            .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
-        let thumb = map_thumb(self.map_art(&row.map), UP_NEXT_THUMB_SIZE, cx).rounded(px(6.0));
-        let about = style::column()
-            .flex_1()
-            .min_w_0()
-            .gap(space::S4)
-            .child(style::group_label(label, cx))
-            .child(
-                style::row()
-                    .gap(space::S12)
-                    .items_center()
-                    .child(style::subtitle(map_title(&row.map), cx))
-                    .child(result),
-            )
-            .child(style::note(format!("{} · {left}", played_on(row)), cx));
-        let card = style::surface(cx).w_full().p(space::S16).flex().flex_row();
-        Some(
-            card.items_center()
-                .gap(space::S20)
-                .child(thumb)
-                .child(about)
-                .child(start),
         )
     }
 
@@ -419,17 +383,13 @@ impl LibraryPanel {
             .flex_1()
             .min_w(px(MAP_COLUMN_LEAST_WIDTH))
             .child(style::fact_name(map_title(&row.map), cx).truncate())
-            .child(
-                style::note(match_note(row), cx)
-                    .text_size(style::CAPTION)
-                    .truncate(),
-            );
+            .child(style::note(match_note(row), cx).caption_text().truncate());
         line.cursor_pointer()
             .hover(move |row| row.bg(under_pointer))
-            .child(map_thumb(self.map_art(&row.map), THUMB_SIZE, cx))
+            .child(map_thumb(self.map_art(&row.map), THUMB_SIZE))
             .child(name)
             .children(self.result_cells(row, cx))
-            .child(style::small_icon(Ic::ChevronRight, style::quiet_color(cx)))
+            .child(style::icon(Ic::ChevronRight, style::quiet_color(cx)))
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)))
     }
 
@@ -444,7 +404,7 @@ impl LibraryPanel {
                 cell(REVIEWED_COLUMN_WIDTH).child(dash(cx)),
             ];
         };
-        let flags = style::digits(line.flags.to_string(), cx).text_sm();
+        let flags = style::digits(line.flags.to_string(), cx).small_text();
         let flags = if line.flags > 0 {
             flags.text_color(style::flag_color(cx))
         } else {
@@ -454,7 +414,7 @@ impl LibraryPanel {
         vec![
             cell(RESULT_COLUMN_WIDTH).child(result(row, line, cx)),
             cell(KD_COLUMN_WIDTH).child(kills_deaths(line.kills.into(), line.deaths.into(), cx)),
-            cell(ADR_COLUMN_WIDTH).child(style::digits(adr_text(line.adr()), cx).text_sm()),
+            cell(ADR_COLUMN_WIDTH).child(style::digits(adr_text(line.adr()), cx).small_text()),
             cell(FLAGS_COLUMN_WIDTH).child(flags),
             cell(REVIEWED_COLUMN_WIDTH).child(reviewed(judged, line.flags, cx)),
         ]
@@ -483,7 +443,7 @@ impl LibraryPanel {
             .child(head(SORT_ADR, ADR_COLUMN_WIDTH))
             .child(head(SORT_FLAGS, FLAGS_COLUMN_WIDTH))
             .child(head(SORT_ADDED, REVIEWED_COLUMN_WIDTH))
-            .child(div().w_4().flex_none())
+            .child(div().w(space::S16).flex_none())
     }
 
     fn rows_in_sight(&self, cx: &Context<Self>) -> gpui_kit::UniformList {
@@ -492,13 +452,25 @@ impl LibraryPanel {
             let row = |place| {
                 let row = panel.shown_row(place)?;
                 let drawn = panel.match_row(place, row, cx);
-                Some(drawn.border_b_1().border_color(line))
+                // The card's own edge closes the last row.
+                let last = place + 1 == panel.shown.len();
+                Some(if last {
+                    drawn
+                } else {
+                    drawn.border_b_1().border_color(line)
+                })
             };
             range.filter_map(row).collect::<Vec<_>>()
         });
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "a library holds thousands of matches, far under f32's exact range"
+        )]
+        let all_rows = MATCH_ROW_HEIGHT * self.shown.len() as f32;
         uniform_list("match-rows", self.shown.len(), draw)
             .track_scroll(&self.scroll)
-            .flex_1()
+            .h(px(all_rows))
+            .flex_shrink(1.)
             .min_h_0()
             .w_full()
     }
@@ -512,10 +484,12 @@ impl LibraryPanel {
         } else {
             self.rows_in_sight(cx).into_any_element()
         };
+        // The card is as tall as its rows, up to the page's bottom, where
+        // they scroll: a frame round an empty half page was a box of nothing.
         style::surface(cx)
             .id("match-list")
             .w_full()
-            .flex_1()
+            .flex_shrink(1.)
             .min_h_0()
             .flex()
             .flex_col()
@@ -531,7 +505,7 @@ impl LibraryPanel {
             .items_center()
             .gap(space::S12)
             .child(style::title("Matches", cx))
-            .children((count > 0).then(|| style::count(count, cx).text_sm()))
+            .children((count > 0).then(|| style::count(count, cx).small_text()))
             .child(div().flex_1())
             .child(
                 style::small(style::quiet_button("matches-add-demos", "Add demos"))
@@ -561,17 +535,17 @@ impl LibraryPanel {
                 .gap(space::S12)
                 .child(ends_tile(&record, cx))
                 .child(tile(
-                    kills_deaths(record.kills, record.deaths, cx).text_2xl(),
+                    kills_deaths(record.kills, record.deaths, cx).title_text(),
                     "Kills – deaths".to_owned(),
                     cx,
                 ))
                 .child(tile(
-                    style::digits(adr_text(record.adr()), cx).text_2xl(),
+                    style::digits(adr_text(record.adr()), cx).title_text(),
                     "ADR".to_owned(),
                     cx,
                 ))
                 .child(tile(
-                    style::digits(record.to_review.to_string(), cx).text_2xl(),
+                    style::digits(record.to_review.to_string(), cx).title_text(),
                     "Flags to review".to_owned(),
                     cx,
                 )),
@@ -587,11 +561,11 @@ impl LibraryPanel {
         let counts = ImportCounts::of(open);
         let text = counts.text();
         let lead = if counts.failed > 0 {
-            style::small_icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element()
+            style::icon(Ic::TriangleAlert, style::warn_color(cx)).into_any_element()
         } else if counts.going > 0 {
             style::spinner().into_any_element()
         } else {
-            style::small_icon(Ic::Clock, style::quiet_color(cx)).into_any_element()
+            style::icon(Ic::Clock, style::quiet_color(cx)).into_any_element()
         };
         let open_activity = style::small(style::ghost_button("open-activity", "Open Activity"))
             .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowActivity)));
@@ -626,26 +600,6 @@ impl EventEmitter<ShowActivity> for LibraryPanel {}
 pub(crate) struct AddDemosAsked;
 
 impl EventEmitter<AddDemosAsked> for LibraryPanel {}
-
-fn up_next_words(next: UpNext, row: &MatchRow) -> (&'static str, String) {
-    match next.flags_left {
-        Some(left) => ("Up next", style::plural(left, "flag", "flags")),
-        None => ("Newest match", format!("{} rounds", row.rounds)),
-    }
-}
-
-fn caught_up_card(cx: &App) -> Div {
-    style::surface(cx)
-        .w_full()
-        .px(space::INSET)
-        .py(space::S16)
-        .flex()
-        .flex_row()
-        .items_center()
-        .gap(space::S12)
-        .child(style::icon(Ic::Check, style::good_color(cx)))
-        .child(style::note("All caught up.", cx))
-}
 
 /// The open imports by what they wait for. One that waits for a newer
 /// build is not being imported, and nothing happens to it until then.
@@ -712,6 +666,14 @@ fn import_kind(state: &JobState) -> ImportKind {
     }
 }
 
+impl LibraryPanel {
+    /// Only with a FACEIT key: an empty view would still take a gap.
+    fn faceit_list(&self, cx: &App) -> Option<Entity<FaceitPanel>> {
+        let has_key = self.user.read(cx).settings().faceit.api_key.is_some();
+        has_key.then(|| self.faceit.clone())
+    }
+}
+
 impl Render for LibraryPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let filters = self.filters(window, cx);
@@ -720,12 +682,11 @@ impl Render for LibraryPanel {
             .h_full()
             .child(self.head(cx))
             .children(self.who_line(cx))
-            .children(self.up_next_card(cx))
             .children(self.record(cx))
             .children(self.catch_up_note(cx))
             .children(said)
             .children(self.imports_note(cx))
-            .child(self.faceit.clone())
+            .children(self.faceit_list(cx))
             .children(filters)
             .child(self.body(cx));
         style::page_frame(page, space::PAGE_WIDTH)
@@ -742,34 +703,30 @@ fn tile(value: Div, label: String, cx: &App) -> Div {
         .flex_col()
         .gap(space::S4)
         .child(value.font_weight(gpui_kit::FontWeight::SEMIBOLD))
-        .child(style::note(label, cx).text_size(style::CAPTION))
+        .child(style::note(label, cx).caption_text())
 }
 
 fn ends_tile(record: &MyRecord, cx: &App) -> Div {
     let mut value = style::row()
         .gap(space::S4)
         .items_center()
-        .child(style::digits(record.won.to_string(), cx).text_2xl())
+        .child(style::digits(record.won.to_string(), cx).title_text())
         .child(
             style::digits("–".to_owned(), cx)
-                .text_2xl()
+                .title_text()
                 .text_color(style::quiet_color(cx)),
         )
-        .child(style::digits(record.lost.to_string(), cx).text_2xl());
+        .child(style::digits(record.lost.to_string(), cx).title_text());
     if record.tied > 0 {
         let tied = format!("{} tied", record.tied);
-        value = value.child(
-            style::note(tied, cx)
-                .text_size(style::CAPTION)
-                .ml(space::S4),
-        );
+        value = value.child(style::note(tied, cx).caption_text().ml(space::S4));
     }
     let ends = record.ends.iter().take(ENDS_SHOWN).rev();
     let chips = style::row().gap(space::S4).children(ends.map(|end| {
         div()
             .size(px(8.0))
             .flex_none()
-            .rounded(px(2.0))
+            .rounded(style::RADIUS_SM)
             .bg(end_colour(*end, cx))
     }));
     let head = style::row()
@@ -806,7 +763,7 @@ fn cell(width: f32) -> Div {
 
 fn dash(cx: &App) -> Div {
     style::digits("–".to_owned(), cx)
-        .text_sm()
+        .small_text()
         .text_color(style::quiet_color(cx))
 }
 
@@ -817,7 +774,7 @@ fn adr_text(adr: f32) -> String {
 fn kills_deaths(kills: u32, deaths: u32, cx: &App) -> Div {
     style::row()
         .gap(space::S4)
-        .text_sm()
+        .small_text()
         .child(style::digits(kills.to_string(), cx))
         .child(style::digits("–".to_owned(), cx).text_color(style::quiet_color(cx)))
         .child(style::digits(deaths.to_string(), cx).text_color(style::quiet_color(cx)))
@@ -844,10 +801,10 @@ pub(crate) fn end_chip(end: MatchEnd, cx: &App) -> Div {
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.0))
-        .bg(colour.opacity(0.14))
+        .rounded(style::RADIUS_SM)
+        .bg(colour.opacity(style::TINT))
         .text_color(colour)
-        .text_size(style::CAPTION)
+        .caption_text()
         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .child(letter)
 }
@@ -865,7 +822,7 @@ pub(crate) fn result(row: &MatchRow, line: &PlayerLine, cx: &App) -> Div {
         .gap(space::S8)
         .items_center()
         .child(end_chip(row.end_for(line.team), cx))
-        .child(style::score(ours, theirs, cx).text_sm())
+        .child(style::score(ours, theirs, cx).small_text())
 }
 
 pub(crate) fn reviewed(judged: u16, flags: u16, cx: &App) -> Div {
@@ -882,12 +839,12 @@ pub(crate) fn reviewed(judged: u16, flags: u16, cx: &App) -> Div {
     let bar = div()
         .w(px(PROGRESS_BAR_WIDTH))
         .h(px(4.0))
-        .rounded(px(2.0))
+        .rounded(style::RADIUS_SM)
         .bg(style::line_color(cx))
         .child(
             div()
                 .h_full()
-                .rounded(px(2.0))
+                .rounded(style::RADIUS_SM)
                 .w(px(PROGRESS_BAR_WIDTH * part))
                 .bg(fill),
         );
@@ -898,13 +855,13 @@ pub(crate) fn reviewed(judged: u16, flags: u16, cx: &App) -> Div {
     };
     style::row().gap(space::S8).items_center().child(bar).child(
         style::digits(text, cx)
-            .text_size(style::CAPTION)
+            .caption_text()
             .text_color(style::quiet_color(cx)),
     )
 }
 
-pub(crate) fn map_thumb(art: Option<Arc<RenderImage>>, size: f32, cx: &App) -> Div {
-    let tile = style::stage(cx)
+pub(crate) fn map_thumb(art: Option<Arc<RenderImage>>, size: f32) -> Div {
+    let tile = style::stage()
         .relative()
         .size(px(size))
         .flex_none()
@@ -929,8 +886,9 @@ fn match_list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
     style::row()
         .id(id)
         .w_full()
+        .h(px(MATCH_ROW_HEIGHT))
+        .flex_none()
         .px(space::S16)
-        .py(space::S10)
         .gap(space::S12)
         .items_center()
         .text_color(style::text_color(cx))

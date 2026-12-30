@@ -251,10 +251,10 @@ impl PeeksPanel {
             Some(line) => format!("{}, not recorded", line.length),
             None => "No clip: no fight".to_owned(),
         };
-        style::surface(cx)
+        style::raised(cx)
             .w_full()
             .flex_none()
-            .px(space::RAISED_ROW_PAD)
+            .px(space::ROW_BLEED)
             .py(space::S12)
             .flex()
             .flex_col()
@@ -284,7 +284,7 @@ impl PeeksPanel {
             } else {
                 style::line_color(cx)
             };
-            style::small_icon(Ic::Film, color)
+            style::icon(Ic::Film, color)
         });
         // Only a peek with a planned clip has the film mark, and its trash.
         let trash = match &row.clip {

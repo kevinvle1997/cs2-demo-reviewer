@@ -1,9 +1,12 @@
 use csmango_engine::{KillFact, MarkerKind, PlayerSlot, RosterLine, RoundMarker, Side};
 use csmango_feature_replay::Replay;
-use gpui_kit::{App, Div, FontWeight, Hsla, ParentElement as _, Styled as _, div, px, relative};
+use gpui_kit::{
+    App, Div, FontWeight, Hsla, ParentElement as _, Pixels, Styled as _, div, px, relative,
+};
 
 use crate::space;
 use crate::style;
+use crate::style::TypeScale as _;
 
 /// The marks lie across the scrub bar itself, centred on its track: a flag
 /// is a tall violet bar, what the game did a short tick. The Kit's slider
@@ -16,7 +19,6 @@ const MARK_HEIGHT: f32 = 8.0;
 const MARK_WIDTH: f32 = 1.0;
 const MARK_OPACITY: f32 = 0.7;
 const PIP_SIZE: f32 = 8.0;
-const PIP_CORNER: f32 = 2.0;
 const HEALTH_BAR_HEIGHT: f32 = 3.0;
 const DEAD_LINE_OPACITY: f32 = 0.45;
 /// A name longer than this is cut short, so a long one cannot push the
@@ -27,7 +29,9 @@ const HEALTH_WIDTH: f32 = 30.0;
 /// A roster over a corner of the map: room for a name, a weapon and the
 /// numbers, and no more of the map covered than that.
 const ROSTER_WIDTH: f32 = 340.0;
-const OVER_MAP_CORNER: f32 = 4.0;
+/// What is drawn over the map keeps this far from its edges, as a card
+/// keeps its text from its own.
+const OVER_MAP_INSET: Pixels = space::INSET;
 
 pub(crate) fn timeline_strip(replay: &Replay, cx: &App) -> Div {
     let strip = div().absolute().top_0().left_0().size_full();
@@ -78,19 +82,19 @@ pub(crate) fn hud(line: HudLine, roster: &[RosterLine], cx: &App) -> Div {
         .items_center()
         .child(side_tag(Side::T, cx))
         .child(pips_of(Side::T, roster))
-        .child(div().w_3())
+        .child(div().w(space::S12))
         .child(pips_of(Side::Ct, roster))
         .child(side_tag(Side::Ct, cx));
     let floors = line.two_floors.then(|| {
         div()
-            .text_size(style::CAPTION)
+            .caption_text()
             .text_color(style::stage_quiet_color())
             .child("Rings are on the lower floor")
     });
     style::column()
         .absolute()
-        .top_3()
-        .left_4()
+        .top(OVER_MAP_INSET)
+        .left(OVER_MAP_INSET)
         .gap(space::S8)
         .child(round_and_clock(line.round, line.clock, cx))
         .child(pips)
@@ -103,7 +107,7 @@ fn round_and_clock(round: u16, clock: String, cx: &App) -> Div {
         .items_center()
         .child(
             div()
-                .text_size(style::CAPTION)
+                .caption_text()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(style::stage_quiet_color())
                 .child("Round"),
@@ -115,7 +119,7 @@ fn round_and_clock(round: u16, clock: String, cx: &App) -> Div {
         )
         .child(
             style::digits(clock, cx)
-                .text_sm()
+                .small_text()
                 .text_color(style::stage_quiet_color()),
         )
 }
@@ -126,7 +130,7 @@ fn side_tag(side: Side, cx: &App) -> Div {
         Side::Ct => "CT",
     };
     style::digits(name, cx)
-        .text_size(style::CAPTION)
+        .caption_text()
         .text_color(style::stage_side_color(side))
 }
 
@@ -142,22 +146,22 @@ fn pips_of(side: Side, roster: &[RosterLine]) -> Div {
             } else {
                 style::stage_line_color()
             };
-            pips.child(div().size(px(PIP_SIZE)).rounded(px(PIP_CORNER)).bg(lit))
+            pips.child(div().size(px(PIP_SIZE)).rounded(style::RADIUS_SM).bg(lit))
         })
 }
 
 pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side, cx: &App) -> Div {
     let card = style::column()
         .absolute()
-        .bottom_3()
+        .bottom(OVER_MAP_INSET)
         .w(px(ROSTER_WIDTH))
         .p(space::S12)
         .gap(space::S4)
-        .rounded(px(OVER_MAP_CORNER))
+        .rounded(style::RADIUS_SM)
         .bg(style::stage_overlay_color());
     let card = match side {
-        Side::T => card.left_3(),
-        Side::Ct => card.right_3(),
+        Side::T => card.left(OVER_MAP_INSET),
+        Side::Ct => card.right(OVER_MAP_INSET),
     };
     roster
         .iter()
@@ -167,7 +171,7 @@ pub(crate) fn roster_overlay(replay: &Replay, roster: &[RosterLine], side: Side,
 
 fn stage_note(text: impl Into<gpui_kit::SharedString>) -> Div {
     div()
-        .text_sm()
+        .small_text()
         .text_color(style::stage_quiet_color())
         .child(text.into())
 }
@@ -213,7 +217,7 @@ fn roster_line(line: &RosterLine, replay: &Replay, cx: &App) -> Div {
     let top = style::row()
         .w_full()
         .gap(space::S8)
-        .text_sm()
+        .small_text()
         .child(name)
         .child(stage_note(carries).flex_none())
         .child(weapon)
@@ -238,13 +242,13 @@ fn numbers(line: &RosterLine, cx: &App) -> Div {
         .child(stage_note(armor))
         .child(
             style::digits(format!("${}", line.money), cx)
-                .text_sm()
+                .small_text()
                 .text_color(style::stage_quiet_color()),
         )
         .child(
             style::digits(line.health.to_string(), cx)
                 .w(px(HEALTH_WIDTH))
-                .text_sm()
+                .small_text()
                 .text_right()
                 .text_color(style::stage_text_color()),
         )
@@ -262,11 +266,11 @@ fn health_bar(line: &RosterLine, color: Hsla) -> Div {
 pub(crate) fn kill_feed(replay: &Replay) -> Div {
     let feed = style::column()
         .absolute()
-        .top_3()
-        .right_3()
+        .top(OVER_MAP_INSET)
+        .right(OVER_MAP_INSET)
         .items_end()
         .gap(space::S4)
-        .text_sm();
+        .small_text();
     replay
         .kill_feed()
         .iter()
@@ -293,14 +297,14 @@ fn feed_line(kill: &KillFact, replay: &Replay) -> Div {
     style::row()
         .gap(space::S8)
         .px(space::S8)
-        .py(space::S2)
+        .h(space::SMALL_CONTROL)
         .items_center()
-        .rounded(px(OVER_MAP_CORNER))
+        .rounded(style::RADIUS_SM)
         .bg(style::stage_overlay_color())
         .children(killer.map(named))
         .child(
             div()
-                .text_size(style::CAPTION)
+                .caption_text()
                 .text_color(style::stage_quiet_color())
                 .child(how),
         )
@@ -314,17 +318,7 @@ pub(crate) fn round_story(replay: &Replay, cx: &App) -> Option<Div> {
         .tags
         .iter()
         .fold(style::row().gap(space::S4).flex_wrap(), |row, tag| {
-            row.child(
-                div()
-                    .px(space::S6)
-                    .py(space::S2)
-                    .rounded(px(OVER_MAP_CORNER))
-                    .bg(style::tint_color(cx))
-                    .text_size(style::CAPTION)
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(style::text_color(cx))
-                    .child(tag.clone()),
-            )
+            row.child(style::pill(tag.clone(), style::text_color(cx)))
         });
     Some(
         style::row()

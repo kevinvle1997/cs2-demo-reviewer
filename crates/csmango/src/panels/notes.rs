@@ -17,6 +17,7 @@ use crate::keys::{AppCommand, Scope, key_in, with_key};
 use crate::panels::{MatchOpened, ReplayPanel};
 use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 use crate::user_state::{NotesChanged, UserState};
 
@@ -203,7 +204,7 @@ impl NotesPanel {
             .flex_1()
             .min_w_0()
             .child(style::mono(line.when.clone(), cx))
-            .child(div().text_sm().child(line.note.clone()));
+            .child(div().small_text().child(line.note.clone()));
         style::list_row(("note", index), cx)
             .child(text)
             .child(edit)

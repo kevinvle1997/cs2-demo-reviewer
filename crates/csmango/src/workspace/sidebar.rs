@@ -15,15 +15,16 @@ use crate::keys::AppCommand;
 use crate::panels::library::{map_thumb, played_on};
 use crate::space;
 use crate::store_thread::StoreRequest;
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 
 /// The icon rail on the far left; wide enough for the "Settings" label.
 const RAIL_WIDTH: Pixels = px(64.);
-const RAIL_ITEM_WIDTH: Pixels = px(52.);
-const RAIL_LABEL_SIZE: Pixels = px(11.);
+const RAIL_ITEM_WIDTH: Pixels = px(48.);
 pub(super) const PANEL_WIDTH: Pixels = px(208.);
-const MATCH_CARD_THUMB: f32 = 34.;
+const MATCH_CARD_THUMB: f32 = 32.;
 const RECENT_MATCHES: usize = 5;
+const HOVER_SHARE: f32 = 0.5;
 
 /// The rail and the match panel as a view of their own. A playing replay
 /// draws the window every frame, and building these two again each time
@@ -77,7 +78,7 @@ impl Render for SidebarView {
             style::row()
                 .size_full()
                 .child(workspace.rail(library, scale, cx))
-                .when(workspace.shows_panel(), |row| {
+                .when(workspace.shows_panel(cx), |row| {
                     row.child(workspace.panel(library, cx))
                 })
         })
@@ -221,7 +222,7 @@ impl Workspace {
         let Some(count) = review.flag_count(None) else {
             return item;
         };
-        item.suffix(move |_, cx| style::count_badge(count, cx))
+        item.suffix(move |_, cx| style::count(count, cx))
     }
 
     fn recent_group(
@@ -247,8 +248,8 @@ impl Workspace {
                         style::row()
                             .gap(space::S8)
                             .items_center()
-                            .child(style::score(ours, theirs, cx).text_size(style::CAPTION))
-                            .child(style::note(day.clone(), cx).text_size(style::CAPTION))
+                            .child(style::score(ours, theirs, cx).caption_text())
+                            .child(style::note(day.clone(), cx).caption_text())
                     })
             })
             .collect();
@@ -360,30 +361,32 @@ fn rail_item(entry: &RailEntry, on_show: bool, cx: &App) -> Stateful<Div> {
     } else {
         (gpui_kit::transparent_black(), style::quiet_color(cx))
     };
-    let under_pointer = style::tint_color(cx);
+    // Half the shown screen's tint, so pointing at an entry never looks
+    // like having opened it.
+    let under_pointer = style::tint_color(cx).opacity(HOVER_SHARE);
     style::column()
         .id(entry.id)
         .relative()
         .w(RAIL_ITEM_WIDTH)
         .pt(space::S8)
-        .pb(space::S6)
+        .pb(space::S8)
         .gap(space::S4)
         .items_center()
-        .rounded(cx.theme().radius_lg)
+        .rounded(style::RADIUS_LG)
         .bg(tint)
         .text_color(text)
         .cursor_pointer()
         .hover(move |item| item.bg(under_pointer))
         .child(style::rail_icon(entry.icon, text))
-        .child(div().text_size(RAIL_LABEL_SIZE).child(entry.label))
+        .child(div().caption_text().child(entry.label))
 }
 
 fn busy_dot(cx: &App) -> Div {
     div()
         .absolute()
-        .top_1()
-        .right(px(12.))
-        .size(px(7.))
+        .top(space::S4)
+        .right(space::S12)
+        .size(px(8.))
         .rounded_full()
         .bg(cx.theme().primary)
 }
@@ -402,18 +405,18 @@ fn card_head(
         .w_full()
         .justify_between()
         .child(style::fact_name(name.map.clone(), cx))
-        .child(style::score(name.won, name.lost, cx).text_sm());
+        .child(style::score(name.won, name.lost, cx).small_text());
     style::row()
         .w_full()
         .gap(space::S8)
         .items_center()
-        .child(map_thumb(art, MATCH_CARD_THUMB, cx).rounded(cx.theme().radius))
+        .child(map_thumb(art, MATCH_CARD_THUMB).rounded(style::RADIUS_MD))
         .child(
             style::column()
                 .flex_1()
                 .min_w_0()
                 .child(title)
-                .child(style::note(meta, cx).text_size(style::CAPTION)),
+                .child(style::note(meta, cx).caption_text()),
         )
 }
 
@@ -435,14 +438,20 @@ fn judged_bar(judged: usize, all: usize, cx: &App) -> Div {
     let bar = div()
         .w_full()
         .h(px(4.))
-        .rounded(px(2.))
+        .rounded(style::RADIUS_SM)
         .bg(style::line_color(cx))
-        .child(div().h_full().rounded(px(2.)).w(relative(part)).bg(fill));
+        .child(
+            div()
+                .h_full()
+                .rounded(style::RADIUS_SM)
+                .w(relative(part))
+                .bg(fill),
+        );
     // The bar and the Review count say how far along it is; words only when
     // there is nothing to fill it.
     style::column()
         .w_full()
         .gap(space::S4)
         .child(bar)
-        .children((all == 0).then(|| style::note("Nothing flagged", cx).text_size(style::CAPTION)))
+        .children((all == 0).then(|| style::note("Nothing flagged", cx).caption_text()))
 }

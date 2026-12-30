@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use csmango_engine::{
-    JobRow, Judgments, ListStep, MatchId, MatchRow, Settings, SteamId, map_title, score,
+    JobRow, Judgments, ListStep, MatchId, MatchRow, Settings, SteamId, Team, map_title, score,
 };
 use csmango_feature_clips::ClipSpace;
 use futures_channel::mpsc::UnboundedReceiver;
@@ -160,10 +160,25 @@ impl Library {
         let shared = shared.borrow();
         let open = shared.as_ref()?.open();
         let total = score(&open.rounds);
+        // Your side first, as every list says it; the winner's when you did
+        // not play.
+        let me = self.me(cx);
+        let mine = open
+            .players
+            .iter()
+            .find(|player| Some(player.steam_id) == me);
+        let (won, lost) = match mine.map(|player| player.team) {
+            Some(Team::A) => (total.team_a, total.team_b),
+            Some(Team::B) => (total.team_b, total.team_a),
+            None => (
+                total.team_a.max(total.team_b),
+                total.team_a.min(total.team_b),
+            ),
+        };
         Some(MatchName {
             map: map_title(&open.header.map),
-            won: total.team_a,
-            lost: total.team_b,
+            won,
+            lost,
             rounds: open.rounds.len(),
         })
     }

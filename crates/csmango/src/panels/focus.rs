@@ -20,6 +20,7 @@ use crate::panels::LibraryPanel;
 use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
 use crate::style;
+use crate::style::TypeScale as _;
 use crate::user_state::UserState;
 
 /// The goal and cue boxes: wide enough for a habit in a sentence, narrow
@@ -199,11 +200,11 @@ impl FocusPanel {
             })
     }
 
-    fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Div {
+    /// With no focus there is no card: the suggestion and the form under
+    /// it are the page.
+    fn current(&self, progress: Option<&FocusProgress>, cx: &Context<Self>) -> Option<Div> {
         let card = card(cx).child(style::fact_name("Your focus", cx));
-        let Some(focus) = self.user.read(cx).habits().current() else {
-            return card.child(style::note("No focus yet.", cx));
-        };
+        let focus = self.user.read(cx).habits().current()?;
         let looks_done = progress.is_some_and(|progress| progress.looks_done);
         let end = if looks_done {
             style::main_button("end-focus", "End focus")
@@ -213,12 +214,12 @@ impl FocusPanel {
         .on_click(
             cx.listener(|panel, _, _, _| panel.store.ask(StoreRequest::Habit(HabitChange::End))),
         );
-        card.child(lines_of(
-            focus_lines(focus, &self.words, &utc_offset_at),
-            cx,
-        ))
-        .children(progress.map(|progress| progress_block(progress, cx)))
-        .child(style::row().pt(space::S8).child(end))
+        let lines = lines_of(focus_lines(focus, &self.words, &utc_offset_at), cx);
+        Some(
+            card.child(lines)
+                .children(progress.map(|progress| progress_block(progress, cx)))
+                .child(style::row().pt(space::S8).child(end)),
+        )
     }
 
     fn suggestion(&self, suggestion: Option<&FocusSuggestion>, cx: &Context<Self>) -> Option<Div> {
@@ -352,11 +353,11 @@ pub(crate) fn habit_line(habit: &Habit, words: &Words, cx: &App) -> Div {
             style::column()
                 .flex_1()
                 .min_w_0()
-                .child(div().text_sm().child(flag_title(habit.flag, words)))
-                .child(style::note(spot_title(&habit.spot), cx).text_size(style::CAPTION)),
+                .child(div().small_text().child(flag_title(habit.flag, words)))
+                .child(style::note(spot_title(&habit.spot), cx).caption_text()),
         )
-        .child(style::digits(format!("{}×", habit.times), cx).text_sm())
-        .child(style::note(format!("in {} matches", habit.matches), cx).text_size(style::CAPTION))
+        .child(style::digits(format!("{}×", habit.times), cx).small_text())
+        .child(style::note(format!("in {} matches", habit.matches), cx).caption_text())
 }
 
 /// The watched flag per 10 rounds before the focus and since, in words.
@@ -403,7 +404,7 @@ fn progress_block(progress: &FocusProgress, cx: &App) -> Div {
                     div()
                         .w(px(SINCE_BAR_WIDTH))
                         .h(relative((rate / top).max(0.04)))
-                        .rounded(px(2.))
+                        .rounded(style::RADIUS_SM)
                         .bg(style::this_color(cx)),
                 )
             },
@@ -457,7 +458,7 @@ impl Render for FocusPanel {
         let form = self.form(window, cx);
         let page = style::column()
             .child(style::title("Focus", cx))
-            .child(self.current(reading.progress.as_ref(), cx))
+            .children(self.current(reading.progress.as_ref(), cx))
             .children(self.suggestion(reading.suggestion.as_ref(), cx))
             .children(self.habit_list(&reading.habits, cx))
             .child(form)

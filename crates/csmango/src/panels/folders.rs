@@ -4,7 +4,6 @@ use csmango_engine::{
     ImportChange, LEAST_ROUNDS_CHOICES, PACK_LEVELS, PackLevel, SKIPPABLE_MAPS, SettingsChange,
     WatchChange, map_title, watched_folders,
 };
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::switch::Switch;
 use gpui_kit::{
@@ -15,6 +14,7 @@ use gpui_kit::{
 use crate::setting_inputs::{Setting, choice, segmented, setting, setting_over};
 use crate::space;
 use crate::store_thread::{StoreHandle, StoreRequest};
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 use crate::user_state::UserState;
 
@@ -135,7 +135,7 @@ impl FoldersPanel {
                 style::mono(folder.display().to_string(), cx)
                     .flex_1()
                     .min_w_0()
-                    .text_size(style::CAPTION),
+                    .caption_text(),
             )
             .child(remove)
     }
@@ -214,7 +214,7 @@ impl FoldersPanel {
         let chips = SKIPPABLE_MAPS.iter().enumerate().map(|(place, map)| {
             let (map, on) = (*map, skipped.skips(map));
             let panel = cx.entity();
-            let chip = Button::new(place).small().label(map_title(map));
+            let chip = style::small(Button::new(place)).label(map_title(map));
             // A skipped map is filled, so the picked few stand out of nine.
             let chip = if on { chip.primary() } else { chip.outline() };
             chip.on_click(move |_, _, cx| {
@@ -232,7 +232,7 @@ impl FoldersPanel {
         let chips = style::row()
             .id("skip-maps")
             .flex_wrap()
-            .gap(space::S6)
+            .gap(space::S8)
             .children(chips);
         setting_over(row, chips, cx)
     }

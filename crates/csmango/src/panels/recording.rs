@@ -4,7 +4,6 @@ use csmango_engine::{
     SettingsChange, TRIGGERS, Words, millis_typed, seconds_shown, trigger_name, words_in,
 };
 use csmango_feature_clips::{ClipSpace, ClipsToDelete, OLD_CLIP_DAYS, clips_counted, size_of};
-use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{InputEvent, InputState, MaskPattern, NumberInput};
 use gpui_kit::component::slider::{Slider, SliderEvent, SliderState, SliderValue};
 use gpui_kit::component::switch::Switch;
@@ -675,7 +674,7 @@ impl RecordingPanel {
         self.put_bar_in_place(window, cx);
         let control = |state: &Entity<InputState>, name: &'static str| {
             NumberInput::new(state)
-                .small()
+                .h(space::CONTROL)
                 .suffix(style::note("s", cx))
                 .accessibility_label(name)
                 .w(LENGTH_BOX_WIDTH)
@@ -889,7 +888,7 @@ fn step(name: &'static str, done: bool, cx: &App) -> Div {
     style::row()
         .gap(space::LINE_GAP)
         .items_center()
-        .child(style::small_icon(mark, color))
+        .child(style::icon(mark, color))
         .child(style::note(name, cx))
 }
 

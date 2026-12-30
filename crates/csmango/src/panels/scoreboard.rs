@@ -5,10 +5,10 @@ use gpui_kit::{App, Div, FontWeight, ParentElement as _, Styled as _, div, px};
 
 use crate::space;
 use crate::style;
+use crate::style::TypeScale as _;
 
 /// Wide enough for "100.0" and for the widest column title.
 const NUMBER_WIDTH: f32 = 64.0;
-const BAND_TINT: f32 = 0.1;
 const BAND_BAR: f32 = 3.0;
 
 /// The last three count the player's peeks of each kind: jiggle peeks,
@@ -46,19 +46,19 @@ fn team_band(side: Side, won: u16, cx: &App) -> Div {
     style::row()
         .w_full()
         .items_stretch()
-        .bg(color.opacity(BAND_TINT))
+        .bg(color.opacity(style::TINT))
         .child(div().w(px(BAND_BAR)).flex_none().bg(color))
         .child(
             style::row()
                 .flex_1()
                 .px(space::S16)
-                .py(space::S10)
+                .py(space::S12)
                 .gap(space::S12)
                 .items_center()
                 .child(style::group_label(started, cx).text_color(color))
                 .child(
                     style::digits(won.to_string(), cx)
-                        .text_lg()
+                        .heading_text()
                         .font_weight(FontWeight::MEDIUM),
                 )
                 .child(style::note("rounds won", cx)),
@@ -79,7 +79,7 @@ fn number(text: String, cx: &App) -> Div {
     style::digits(text, cx)
         .w(px(NUMBER_WIDTH))
         .flex_none()
-        .text_sm()
+        .small_text()
         .text_right()
 }
 
@@ -87,7 +87,7 @@ fn title_row(cx: &App) -> Div {
     let row = style::row()
         .w_full()
         .px(space::S16)
-        .py(space::S6)
+        .py(space::S8)
         .border_b_1()
         .border_color(style::line_color(cx))
         .child(div().flex_1().child(style::group_label("Player", cx)));

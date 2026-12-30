@@ -7,22 +7,20 @@ use std::rc::Rc;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
-use gpui_kit::component::{ActiveTheme as _, Selectable as _, Sizable as _};
+use gpui_kit::component::{ActiveTheme as _, Selectable as _};
 use gpui_kit::{
     App, Div, ElementId, Global, InteractiveElement as _, IntoElement, ParentElement as _, Pixels,
     SharedString, Stateful, Styled as _, div, px,
 };
 
 use crate::space;
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 
 /// The changed mark: small enough to sit beside a name without moving it.
 const CHANGED_DOT: Pixels = px(6.);
-/// A row whose name matches the search is lit this much in the accent, a
-/// different colour from the trays of its controls.
-const FOUND_TINT: f32 = 0.10;
 /// The tray of a segmented choice shows this much around its buttons.
-const SEGMENT_INSET: Pixels = px(2.);
+const SEGMENT_INSET: Pixels = space::S4;
 /// A row under a main switch starts this far in, so it reads as part of it.
 const SUB_SETTING_INDENT: Pixels = px(24.);
 
@@ -116,7 +114,7 @@ fn parts_of(setting: Setting, cx: &App) -> (Div, Div, Option<Button>) {
     } = setting;
     let changed = reset.is_some().then(|| changed_dot(cx));
     let head = style::row()
-        .gap(space::S6)
+        .gap(space::S4)
         .items_center()
         .child(style::fact_name(name, cx))
         .children(tip.map(|tip| style::info_mark(name, tip, cx)))
@@ -129,7 +127,7 @@ fn parts_of(setting: Setting, cx: &App) -> (Div, Div, Option<Button>) {
         .children((!does.is_empty()).then(|| style::note(does, cx)));
     let row = style::group_row(cx);
     let row = if is_found(name, cx) {
-        row.bg(style::this_color(cx).opacity(FOUND_TINT))
+        row.bg(style::this_color(cx).opacity(style::TINT))
     } else {
         row
     };
@@ -179,9 +177,8 @@ pub(crate) fn segmented<T: Copy + PartialEq + 'static>(
     let buttons = choices.into_iter().enumerate().map(|(place, choice)| {
         let (pick, value, on) = (pick.clone(), choice.value, choice.value == picked);
         // Named within the tray, which has the id.
-        let button = Button::new(place)
+        let button = style::small(Button::new(place))
             .ghost()
-            .small()
             .label(choice.label)
             .selected(on)
             .on_click(move |_, _, cx| pick(value, cx));
@@ -196,7 +193,7 @@ pub(crate) fn segmented<T: Copy + PartialEq + 'static>(
         .flex_none()
         .p(SEGMENT_INSET)
         .gap(SEGMENT_INSET)
-        .rounded(cx.theme().radius)
+        .rounded(style::RADIUS_MD)
         .bg(style::tint_color(cx))
         .children(buttons)
 }
@@ -220,9 +217,8 @@ where
             || SharedString::from("Pick one"),
             |choice| choice.label.clone(),
         );
-    Button::new(id)
+    style::control(Button::new(id))
         .outline()
-        .small()
         .label(shown)
         .dropdown_caret(true)
         .dropdown_menu(move |menu, _, _| {
@@ -254,7 +250,7 @@ pub(crate) fn ticks(
         let turn = turn.clone();
         let count = tick
             .count
-            .map(|count| style::note(count.to_string(), cx).text_size(style::CAPTION));
+            .map(|count| style::note(count.to_string(), cx).caption_text());
         style::row()
             .gap(space::ITEM_GAP)
             .items_center()
@@ -278,7 +274,7 @@ pub(crate) fn group_head(text: &'static str, cx: &App) -> Div {
 }
 
 pub(crate) fn caption(text: &'static str, cx: &App) -> Div {
-    style::note(text, cx).text_size(style::CAPTION)
+    style::note(text, cx).caption_text()
 }
 
 /// A Paste button that hands on the text the clipboard holds, for keys

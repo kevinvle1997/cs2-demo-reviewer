@@ -22,7 +22,7 @@ pub(crate) type KeepLook = Rc<dyn Fn(LookChange, &mut App)>;
 
 /// A swatch is a dot the size of a small button, so the row keeps the
 /// height of the rows around it.
-const SWATCH: f32 = 22.0;
+const SWATCH: f32 = 24.0;
 /// The ring around the picked swatch, and the gap inside it.
 const SWATCH_RING: f32 = 2.0;
 

@@ -9,8 +9,8 @@ use csmango_engine::{
 };
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::{
-    AnyElement, App, Context, Div, FontWeight, Hsla, InteractiveElement as _, IntoElement,
-    ObjectFit, ParentElement as _, RenderImage, StatefulInteractiveElement as _, Styled as _,
+    AnyElement, App, Context, Div, Hsla, InteractiveElement as _, IntoElement, ObjectFit,
+    ParentElement as _, RenderImage, StatefulInteractiveElement as _, Styled as _,
     StyledImage as _, div, img, px, relative,
 };
 
@@ -21,6 +21,7 @@ use crate::panels::focus::{habit_line, progress_words};
 use crate::panels::library::{match_score, played_on, result, reviewed};
 use crate::space;
 use crate::store_thread::StoreRequest;
+use crate::style::TypeScale as _;
 use crate::style::{self, Ic};
 
 const RECENT_MATCHES: usize = 20;
@@ -30,7 +31,7 @@ const HABITS_SHOWN: usize = 3;
 const STAGE_HEIGHT: f32 = 300.0;
 const MAP_SIZE: f32 = 280.0;
 const TREND_HEIGHT: f32 = 120.0;
-const BAR_GAP: f32 = 3.0;
+const BAR_GAP: f32 = 4.0;
 /// A bar is never wider than this, so a few matches do not read as blocks.
 const BAR_MAX_WIDTH: f32 = 40.0;
 /// Room over the tallest bar, so the usual's line never sits on the edge.
@@ -157,11 +158,11 @@ impl Workspace {
                     .child(result),
             )
             .child(style::note(up_next_words(next, row), cx))
-            .child(self.up_next_actions(library, row.match_id, cx));
-        tile.child(map_stage(art, row, board.me, cx)).child(about)
+            .child(self.up_next_actions(library, row.match_id));
+        tile.child(map_stage(art, row, cx)).child(about)
     }
 
-    fn up_next_actions(&self, library: &Library, match_id: MatchId, cx: &Context<Self>) -> Div {
+    fn up_next_actions(&self, library: &Library, match_id: MatchId) -> Div {
         let store = library.store.clone();
         let start = style::main_button("home-start-review", "Start review")
             .icon(style::button_icon(Ic::Play))
@@ -170,14 +171,8 @@ impl Workspace {
                 key_on(Screen::Home, AppCommand::OpenRow),
             ))
             .on_click(move |_, _, _| store.ask(StoreRequest::OpenMatch(match_id)));
-        let all = style::quiet_button("home-all-matches", "All matches").on_click(
-            cx.listener(|workspace, _, _, cx| workspace.show_screen(Screen::Matches, cx)),
-        );
-        style::row()
-            .gap(space::ITEM_GAP)
-            .items_center()
-            .child(start)
-            .child(all)
+        // "All matches" is the Newest matches tile's, beside this one.
+        style::row().items_center().child(start)
     }
 
     fn focus_tile(&self, library: &Library, board: &Board<'_>, cx: &Context<Self>) -> Div {
@@ -197,8 +192,8 @@ impl Workspace {
             Some(progress) => Some(
                 progress_words(progress)
                     .into_iter()
-                    .fold(style::column().gap(space::S2), |lines, line| {
-                        lines.child(style::note(line, cx).text_size(style::CAPTION))
+                    .fold(style::column().gap(space::S4), |lines, line| {
+                        lines.child(style::note(line, cx).caption_text())
                     }),
             ),
             None => focus.plan.flag.map(|flag| watched_words(flag, board, cx)),
@@ -212,7 +207,7 @@ impl Workspace {
                     .on_click(to_focus),
             ),
         ))
-        .child(style::fact_name(focus.plan.habit.clone(), cx).text_lg())
+        .child(style::fact_name(focus.plan.habit.clone(), cx).heading_text())
         .children(cue)
         .children(watched)
     }
@@ -331,13 +326,13 @@ fn watched_words(flag: Flag, board: &Board<'_>, cx: &App) -> Div {
         ),
         cx,
     )
-    .text_size(style::CAPTION)
+    .caption_text()
 }
 
 /// How many of the user's matches a tile counts over, once there are any.
 fn over_last_matches(board: &Board<'_>, cx: &App) -> Option<Div> {
     let counted = board.rates.len();
-    (counted > 0).then(|| style::note(last_matches_text(counted), cx).text_size(style::CAPTION))
+    (counted > 0).then(|| style::note(last_matches_text(counted), cx).caption_text())
 }
 
 /// Tiles side by side are one height, so their bottom edges line up too.
@@ -419,11 +414,7 @@ fn how_it_went(row: &MatchRow, board: &Board<'_>, cx: &App) -> Div {
         .gap(space::S12)
         .items_center()
         .child(result)
-        .child(
-            style::note(played_on(row), cx)
-                .text_size(style::CAPTION)
-                .flex_1(),
-        )
+        .child(style::note(played_on(row), cx).caption_text().flex_1())
         .child(progress)
 }
 
@@ -448,14 +439,14 @@ fn tile_head(label: impl IntoElement, aside: Option<impl IntoElement>) -> Div {
         .children(aside)
 }
 
-fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
+fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, cx: &App) -> Div {
     let map = match art {
         Some(art) => img(art)
             .size(px(MAP_SIZE))
             .object_fit(ObjectFit::Contain)
             .into_any_element(),
         None => style::title(map_title(&row.map), cx)
-            .text_size(px(40.))
+            .display_text()
             .text_color(style::stage_line_color())
             .into_any_element(),
     };
@@ -468,42 +459,16 @@ fn map_stage(art: Option<Arc<RenderImage>>, row: &MatchRow, me: Option<SteamId>,
         .justify_center()
         .bg(style::stage_color())
         .child(map)
-        .child(stage_corner(row, me, cx))
+        .child(stage_corner(cx))
 }
 
-fn stage_corner(row: &MatchRow, me: Option<SteamId>, cx: &App) -> Div {
-    let (ours, theirs) = row.score_shown(me);
-    let chip = div()
-        .px(space::S6)
-        .py(space::S2)
-        .rounded(px(4.))
-        .bg(style::this_color(cx).opacity(0.22))
-        .text_size(style::CAPTION)
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(style::stage_text_color())
-        .child("Up next");
+/// Only the label: the map, the score and the day are in the card under it.
+fn stage_corner(cx: &App) -> Div {
     style::row()
         .absolute()
-        .top_4()
-        .left_4()
-        .right_4()
-        .justify_between()
-        .items_center()
-        .child(
-            style::row()
-                .gap(space::S8)
-                .items_center()
-                .child(chip)
-                .child(
-                    div()
-                        .text_size(style::CAPTION)
-                        .text_color(style::stage_quiet_color())
-                        .child(played_on(row)),
-                ),
-        )
-        .child(
-            style::digits(format!("{ours} : {theirs}"), cx).text_color(style::stage_text_color()),
-        )
+        .top(space::INSET)
+        .left(space::INSET)
+        .child(style::pill("Up next", style::this_color(cx)))
 }
 
 fn up_next_words(next: UpNext, row: &MatchRow) -> String {
@@ -551,7 +516,13 @@ fn trend_tile(board: &Board<'_>, cx: &App) -> Div {
         .gap(space::S12)
         .items_end()
         .child(big_number(format!("{now:.1}"), cx))
-        .child(div().pb(space::S4).text_sm().text_color(color).child(words));
+        .child(
+            div()
+                .pb(space::S4)
+                .small_text()
+                .text_color(color)
+                .child(words),
+        );
     let legend = style::row()
         .gap(space::S16)
         .items_center()
@@ -571,8 +542,8 @@ fn trend_ends(matches: usize, cx: &App) -> Div {
     style::row()
         .w_full()
         .justify_between()
-        .child(style::note(format!("{matches} matches ago"), cx).text_size(style::CAPTION))
-        .child(style::note("newest", cx).text_size(style::CAPTION))
+        .child(style::note(format!("{matches} matches ago"), cx).caption_text())
+        .child(style::note("newest", cx).caption_text())
 }
 
 fn trend_words(now: f32, usual: f32, cx: &App) -> (String, Hsla) {
@@ -614,7 +585,7 @@ fn trend_bars(rates: &[FlagRate], usual: f32, cx: &App) -> Div {
             .flex_1()
             .max_w(px(BAR_MAX_WIDTH))
             .h(relative(share))
-            .rounded_t(px(2.))
+            .rounded_t(style::RADIUS_SM)
             .bg(color)
     });
     let usual_line = div()
@@ -637,16 +608,14 @@ fn trend_bars(rates: &[FlagRate], usual: f32, cx: &App) -> Div {
 
 fn legend_key(color: Hsla, text: impl Into<gpui_kit::SharedString>, cx: &App) -> Div {
     style::row()
-        .gap(space::S6)
+        .gap(space::S8)
         .items_center()
         .child(div().w(px(12.)).h(px(LINE_HEIGHT)).bg(color))
-        .child(style::note(text, cx).text_size(style::CAPTION))
+        .child(style::note(text, cx).caption_text())
 }
 
 fn big_number(text: String, cx: &App) -> Div {
-    style::title(text, cx)
-        .text_size(px(34.))
-        .line_height(px(38.))
+    style::title(text, cx).display_text()
 }
 
 fn record_tile(board: &Board<'_>, cx: &App) -> Div {
@@ -720,16 +689,22 @@ fn kind_line(counted: &MistakeCount, words: &Words, share: f32, marked: bool, cx
             div()
                 .w(px(KIND_NAME_WIDTH))
                 .flex_none()
-                .text_sm()
+                .small_text()
                 .child(flag_title(counted.flag, words)),
         )
         .child(
             div()
                 .flex_1()
                 .h(px(KIND_BAR_HEIGHT))
-                .rounded(px(3.))
+                .rounded(style::RADIUS_SM)
                 .bg(cx.theme().muted)
-                .child(div().h_full().w(relative(share)).rounded(px(3.)).bg(color)),
+                .child(
+                    div()
+                        .h_full()
+                        .w(relative(share))
+                        .rounded(style::RADIUS_SM)
+                        .bg(color),
+                ),
         )
-        .child(style::digits(counted.count.to_string(), cx).text_sm())
+        .child(style::digits(counted.count.to_string(), cx).small_text())
 }

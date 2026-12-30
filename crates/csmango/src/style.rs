@@ -19,9 +19,7 @@ use gpui_kit::{
     rems, rgb,
 };
 
-use crate::icons::{
-    BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, SMALL_ICON_BOX, icon_path,
-};
+use crate::icons::{BUTTON_ICON_BOX, ICON_BOX, LARGE_ICON_BOX, RAIL_ICON_BOX, icon_path};
 use crate::setting_inputs::{Setting, setting};
 use crate::space;
 
@@ -98,11 +96,74 @@ const DECOY: u32 = 0x007a_7a7a;
 const BOMB: u32 = 0x00d7_2638;
 
 const OVERLAY_OPACITY: f32 = 0.85;
+/// A border's width: the one length under the 4 px step.
+const HAIRLINE: Pixels = px(1.);
 
-/// The smallest text in the app: captions, units, key hints. GPUI's
-/// `text_xs` is three quarters of the 14 px base (10.5 px), under the
-/// 11 px floor desktop guides give for text people read.
-pub(crate) const CAPTION: Rems = at_usual_size(11.5);
+/// The type scale: every text size in the app, each with its line height,
+/// and nothing between them. Sizes are whole pixels at the usual 14 px
+/// text, line heights sit on the 4 px grid, and both are rems of the text
+/// size so Settings > Appearance > Text size moves them together.
+///
+/// | role    | size | line | weight   | for                                 |
+/// |---------|------|------|----------|-------------------------------------|
+/// | caption | 12   | 16   | 400, 500 | units, key hints, rail labels, meta |
+/// | small   | 13   | 20   | 400, 500 | notes, secondary lines, table heads |
+/// | body    | 14   | 20   | 400, 500 | everything else (the theme's size)  |
+/// | heading | 16   | 24   | 600      | a card's or a section's title       |
+/// | title   | 24   | 32   | 600      | a page's title, a big number        |
+/// | display | 32   | 40   | 600      | one hero number on Home             |
+pub(crate) const CAPTION: Rems = at_usual_size(12.);
+const CAPTION_LINE: Rems = at_usual_size(16.);
+const SMALL: Rems = at_usual_size(13.);
+const BODY_LINE: Rems = at_usual_size(20.);
+const HEADING: Rems = at_usual_size(16.);
+const HEADING_LINE: Rems = at_usual_size(24.);
+const TITLE: Rems = at_usual_size(24.);
+const TITLE_LINE: Rems = at_usual_size(32.);
+const DISPLAY: Rems = at_usual_size(32.);
+const DISPLAY_LINE: Rems = at_usual_size(40.);
+
+/// The type scale on any element, so a size never goes without its line.
+pub(crate) trait TypeScale: gpui_kit::Styled + Sized {
+    fn caption_text(self) -> Self {
+        self.text_size(CAPTION).line_height(CAPTION_LINE)
+    }
+    fn small_text(self) -> Self {
+        self.text_size(SMALL).line_height(BODY_LINE)
+    }
+    fn heading_text(self) -> Self {
+        self.text_size(HEADING).line_height(HEADING_LINE)
+    }
+    fn title_text(self) -> Self {
+        self.text_size(TITLE).line_height(TITLE_LINE)
+    }
+    fn display_text(self) -> Self {
+        self.text_size(DISPLAY).line_height(DISPLAY_LINE)
+    }
+}
+
+impl<E: gpui_kit::Styled> TypeScale for E {}
+
+/// Three corner radii, each for one kind of thing. A shape inside another
+/// takes the outer radius less the space between them, so corners nest:
+/// a 12 px card with an 8 px bleed holds 4 px rows.
+///
+/// | radius | for                                                   |
+/// |--------|-------------------------------------------------------|
+/// | 4      | chips, badges, round cells, rows inside a card, bars  |
+/// | 8      | buttons, inputs, menu items, tiles, thumbnails        |
+/// | 12     | cards, the map stage, menus, dialogs, toasts          |
+///
+/// The theme files carry 8 and 12 as `radius` and `radius.lg`, so the Kit's
+/// own controls match.
+pub(crate) const RADIUS_SM: Pixels = px(4.);
+pub(crate) const RADIUS_MD: Pixels = px(8.);
+pub(crate) const RADIUS_LG: Pixels = px(12.);
+
+/// How strongly a colour is laid under its own text: a chip, a band, a
+/// found setting, a round on the other side. One strength, so a tint reads
+/// as one idea everywhere.
+pub(crate) const TINT: f32 = 0.12;
 
 /// The body text size the app was drawn at. Text set in rems of it grows
 /// and shrinks with Settings > Appearance > Text size.
@@ -460,7 +521,7 @@ pub(crate) fn page_frame(blocks: Div, width: Pixels) -> Div {
 
 pub(crate) fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .pt(space::S8)
+        .heading_text()
         .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(cx.theme().foreground)
@@ -469,7 +530,7 @@ pub(crate) fn heading(text: impl Into<SharedString>, cx: &App) -> Div {
 
 pub(crate) fn note(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_sm()
+        .small_text()
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
 }
@@ -494,10 +555,10 @@ pub(crate) fn list_row(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
         .w_full()
         .flex_none()
         .px(space::ROW_BLEED)
-        .py(space::S6)
+        .py(space::S8)
         .gap(space::S12)
         .items_center()
-        .rounded(cx.theme().radius)
+        .rounded(RADIUS_SM)
         .cursor_pointer()
         .hover(move |row| row.bg(under_pointer))
 }
@@ -506,7 +567,7 @@ pub(crate) fn said_note(said: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .px(space::S12)
         .py(space::S8)
-        .rounded(cx.theme().radius)
+        .rounded(RADIUS_MD)
         .bg(cx.theme().sidebar_accent)
         .child(note(said, cx))
 }
@@ -535,7 +596,7 @@ pub(crate) fn setting_row_tip(
 /// A group label with an info mark that holds its explanation.
 pub(crate) fn group_label_tip(text: &'static str, tip: impl Into<SharedString>, cx: &App) -> Div {
     row()
-        .gap(space::S6)
+        .gap(space::S4)
         .items_center()
         .child(group_label(text, cx))
         .child(info_mark(text, tip, cx))
@@ -551,16 +612,16 @@ pub(crate) fn info_mark(
     div()
         .id(id)
         .flex_none()
-        .child(small_icon(Ic::Info, quiet_color(cx)))
+        .child(icon(Ic::Info, quiet_color(cx)))
         .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
 }
 
 pub(crate) fn group_row(cx: &App) -> Div {
     row()
         .w_full()
-        .min_h(px(52.))
+        .min_h(space::SETTING_ROW)
         .px(space::INSET)
-        .py(space::S10)
+        .py(space::S12)
         .gap(space::S16)
         .items_center()
         .border_t_1()
@@ -573,19 +634,19 @@ pub(crate) fn settings_group(cx: &App) -> Div {
         .overflow_hidden()
         .flex()
         .flex_col()
-        .child(div().mt(px(-1.)))
+        .child(div().mt(-HAIRLINE))
 }
 
 pub(crate) fn pill(text: impl Into<SharedString>, color: Hsla) -> Div {
     h_flex()
         .flex_none()
         .h(px(20.))
-        .px(space::S6)
+        .px(space::S8)
         .gap(space::S4)
         .items_center()
-        .rounded(px(4.))
-        .bg(color.opacity(0.12))
-        .text_size(CAPTION)
+        .rounded(RADIUS_SM)
+        .bg(color.opacity(TINT))
+        .caption_text()
         .font_weight(FontWeight::MEDIUM)
         .text_color(color)
         .child(text.into())
@@ -625,15 +686,31 @@ pub(crate) fn status(text: impl Into<SharedString>, color: Hsla) -> Div {
 pub(crate) fn surface(cx: &App) -> Div {
     div()
         .bg(cx.theme().group_box)
-        .rounded(cx.theme().radius_lg)
+        .rounded(RADIUS_LG)
         .border_1()
         .border_color(cx.theme().border)
 }
 
-pub(crate) fn stage(cx: &App) -> Div {
+/// The one row of a list that is open, lifted off the list: the card's
+/// fill and a soft shadow, no border, so its text stays where the row's was.
+pub(crate) fn raised(cx: &App) -> Div {
+    div().bg(cx.theme().popover).rounded(RADIUS_MD).shadow_sm()
+}
+
+/// Something that floats over the page: a menu, the palette, a toast.
+pub(crate) fn floating(cx: &App) -> Div {
+    div()
+        .bg(cx.theme().popover)
+        .rounded(RADIUS_LG)
+        .border_1()
+        .border_color(cx.theme().border)
+        .shadow_lg()
+}
+
+pub(crate) fn stage() -> Div {
     div()
         .bg(stage_color())
-        .rounded(cx.theme().radius_lg)
+        .rounded(RADIUS_LG)
         .border_1()
         .border_color(stage_line_color())
         .text_color(stage_text_color())
@@ -674,7 +751,7 @@ pub(crate) fn stage_side_color(side: Side) -> Hsla {
 /// space letters out, and capitals without tracking read cramped.
 pub(crate) fn group_label(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_sm()
+        .small_text()
         .font_weight(FontWeight::MEDIUM)
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
@@ -694,19 +771,21 @@ pub(crate) fn score(won: u16, lost: u16, cx: &App) -> Div {
         .child(div().text_color(second).child(lost.to_string()))
 }
 
+/// A measure as the fact a card is about: the number at heading size, its
+/// unit beside it in caption.
 pub(crate) fn measure(value: &str, cx: &App) -> Div {
     let (number, unit) = value.split_once(' ').unwrap_or((value, ""));
     h_flex()
         .gap(space::S4)
-        .items_center()
+        .items_baseline()
         .child(
             digits(number.to_owned(), cx)
-                .font_weight(FontWeight::MEDIUM)
-                .text_sm(),
+                .font_weight(FontWeight::SEMIBOLD)
+                .heading_text(),
         )
         .child(
             div()
-                .text_size(CAPTION)
+                .caption_text()
                 .text_color(cx.theme().muted_foreground)
                 .child(unit.to_owned()),
         )
@@ -730,8 +809,7 @@ pub(crate) fn title(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_size(at_usual_size(22.))
-        .line_height(at_usual_size(28.))
+        .title_text()
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
@@ -740,26 +818,20 @@ pub(crate) fn subtitle(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .font_family(heading_font(cx))
         .font_weight(FontWeight::SEMIBOLD)
-        .text_size(at_usual_size(17.))
-        .line_height(at_usual_size(22.))
+        .heading_text()
         .text_color(cx.theme().foreground)
         .child(text.into())
 }
 
 pub(crate) fn mono(text: impl Into<SharedString>, cx: &App) -> Div {
     numbers_font(div(), cx)
-        .text_sm()
+        .small_text()
         .text_color(cx.theme().muted_foreground)
         .child(text.into())
 }
 
 pub(crate) fn icon(name: Ic, color: Hsla) -> Icon {
     boxed_icon(name, ICON_BOX).text_color(color)
-}
-
-/// Beside small type; the drawing is the same size, its box is smaller.
-pub(crate) fn small_icon(name: Ic, color: Hsla) -> Icon {
-    boxed_icon(name, SMALL_ICON_BOX).text_color(color)
 }
 
 pub(crate) fn large_icon(name: Ic, color: Hsla) -> Icon {
@@ -789,7 +861,7 @@ pub(crate) fn spinner() -> impl IntoElement {
     let turn = Animation::new(SPINNER_TURN)
         .repeat()
         .with_steps(SPINNER_SPOKES);
-    boxed_icon(Ic::Loader, SMALL_ICON_BOX).with_animation("spinner", turn, |icon, turned| {
+    boxed_icon(Ic::Loader, ICON_BOX).with_animation("spinner", turn, |icon, turned| {
         icon.transform(Transformation::rotate(percentage(turned.clamp(0.0, 1.0))))
     })
 }
@@ -814,7 +886,7 @@ impl ButtonKind {
     }
 
     fn button(self, id: impl Into<ElementId>) -> Button {
-        let button = Button::new(id);
+        let button = control(Button::new(id));
         match self {
             Self::Main => button.primary(),
             Self::Quiet => button.secondary(),
@@ -834,15 +906,17 @@ pub(crate) fn small_button_with_icon(
     label: impl Into<SharedString>,
 ) -> Button {
     let label = label.into();
-    kind.button(id)
-        .small()
+    small(kind.button(id))
         .accessibility_label(label.clone())
         .child(row_icon(name))
         .child(div().min_w_0().text_ellipsis().child(label))
 }
 
 pub(crate) fn icon_button(id: &'static str, name: Ic, tip: impl Into<SharedString>) -> Button {
-    Button::new(id).ghost().icon(button_icon(name)).tooltip(tip)
+    icon_control(Button::new(id))
+        .ghost()
+        .icon(button_icon(name))
+        .tooltip(tip)
 }
 
 /// Square like the Kit's small icon button, with the icon as a child for the
@@ -855,8 +929,8 @@ pub(crate) fn small_icon_button(
     Button::new(id)
         .ghost()
         .small()
-        .size_6()
-        .px_0()
+        .size(space::SMALL_CONTROL)
+        .px(px(0.))
         .child(row_icon(name))
         .tooltip(tip)
 }
@@ -865,8 +939,20 @@ pub(crate) fn ghost_button(id: impl Into<ElementId>, label: impl Into<SharedStri
     ButtonKind::Ghost.button(id).label(label)
 }
 
+/// The Kit sizes its controls in rems, which at 14 px text are 21 and 28 px
+/// tall: off the grid, and a pixel off from one another where they round.
+/// These put a control on the app's two heights, 24 and 32.
 pub(crate) fn small(button: Button) -> Button {
-    button.small()
+    button.small().h(space::SMALL_CONTROL).px(space::S8)
+}
+
+pub(crate) fn control(button: Button) -> Button {
+    button.h(space::CONTROL).px(space::S12)
+}
+
+/// A usual control with an icon and no label: square.
+pub(crate) fn icon_control(button: Button) -> Button {
+    button.size(space::CONTROL).px(px(0.))
 }
 
 pub(crate) fn plural(count: impl Into<usize>, one: &str, many: &str) -> String {
@@ -880,18 +966,8 @@ pub(crate) fn plural(count: impl Into<usize>, one: &str, many: &str) -> String {
 
 pub(crate) fn count(count: usize, cx: &App) -> Div {
     numbers_font(div(), cx)
-        .text_size(CAPTION)
+        .caption_text()
         .text_color(cx.theme().muted_foreground)
-        .child(count.to_string())
-}
-
-pub(crate) fn count_badge(count: usize, cx: &App) -> Div {
-    numbers_font(div(), cx)
-        .px(space::S6)
-        .rounded(px(4.))
-        .bg(cx.theme().selection)
-        .text_size(CAPTION)
-        .text_color(cx.theme().primary)
         .child(count.to_string())
 }
 
