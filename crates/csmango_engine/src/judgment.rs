@@ -106,6 +106,11 @@ pub struct Judgments {
     /// The one rewrite from places in a list to ticks has been done on
     /// this file. What it left named by a place stays so.
     named_by_tick: bool,
+    /// Which whole write of the file this is. The verdicts kept as lines
+    /// after the file name the write they follow, so that lines left
+    /// behind a file another build wrote since are never given over it.
+    /// `None` in a file a build that keeps no lines wrote.
+    write_number: Option<u64>,
 }
 
 impl Kept for Judgments {
@@ -119,6 +124,8 @@ struct KeptJudgments {
     judged: Vec<serde_json::Value>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     named_by_tick: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    write_number: Option<u64>,
 }
 
 impl TryFrom<KeptJudgments> for Judgments {
@@ -128,6 +135,7 @@ impl TryFrom<KeptJudgments> for Judgments {
     fn try_from(kept: KeptJudgments) -> Result<Self, Self::Error> {
         let mut judgments = Self {
             named_by_tick: kept.named_by_tick,
+            write_number: kept.write_number,
             ..Self::default()
         };
         for judgment in kept.judged {
@@ -151,6 +159,7 @@ impl From<Judgments> for KeptJudgments {
         Self {
             judged: ours.chain(judgments.of_other_builds).collect(),
             named_by_tick: judgments.named_by_tick,
+            write_number: judgments.write_number,
         }
     }
 }
@@ -222,6 +231,16 @@ impl Judged<'_> {
 }
 
 impl Judgments {
+    pub fn write_number(&self) -> Option<u64> {
+        self.write_number
+    }
+
+    /// Numbers the judgments as the next whole write of their file, before
+    /// they are written.
+    pub fn number_the_next_write(&mut self) {
+        self.write_number = Some(self.write_number.map_or(1, |number| number + 1));
+    }
+
     fn place(&self, of: &Judged<'_>) -> Option<usize> {
         let name = of.name();
         let near = self.judged.iter().enumerate();

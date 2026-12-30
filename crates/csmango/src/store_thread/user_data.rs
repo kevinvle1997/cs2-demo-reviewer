@@ -1,8 +1,8 @@
 use csmango_driver_os::{BackupAsk, back_up_user_data, utc_offset_at};
 use csmango_engine::{
-    HabitChange, HabitChangeAt, Habits, JudgmentFiles, Judgments, KeptRead, LogEvent, NoteChange,
-    Notes, Problem, change_kept, day_name, is_kept_text, name_judgments_by_tick,
-    read_kept_or_set_aside, read_settings,
+    HabitChange, HabitChangeAt, Habits, JudgmentFiles, KeptRead, LogEvent, NoteChange, Notes,
+    Problem, change_kept, day_name, is_kept_text, name_judgments_by_tick, read_kept_or_set_aside,
+    read_settings,
 };
 
 use super::{Store, StoreEvent, UserData, now};
@@ -13,7 +13,7 @@ impl Store {
         // The backup is made first: it carries on the last copy that read in
         // place of a file that does not, which is then set aside.
         self.back_up();
-        let judgments = read_kept_or_set_aside::<Judgments>(self.files.judgments.as_ref());
+        let judgments = self.read_judgments_again();
         if let Ok(read) = &judgments {
             self.judgments_to_name = !read.value.players_to_name().is_empty();
         }
@@ -30,9 +30,15 @@ impl Store {
     /// reads the index's marks, so it runs once the index lists every
     /// stored match.
     pub(super) fn name_judgments_by_tick(&mut self) {
-        if !std::mem::take(&mut self.judgments_to_name) {
+        if !self.judgments_to_name {
             return;
         }
+        // The rewrite reads the whole file, which must hold every verdict
+        // first. When it cannot yet, it is tried again once it does.
+        if !self.judgments_are_whole() {
+            return;
+        }
+        self.judgments_to_name = false;
         let files = JudgmentFiles {
             judgments: self.files.judgments.as_ref(),
             as_they_were: self.files.judgments_before_ticks.as_ref(),
@@ -46,6 +52,7 @@ impl Store {
                     left: count(named.left),
                 };
                 append_log(&self.data_folder, &event);
+                self.judgments.hold(named.judgments.clone());
                 self.tell(StoreEvent::Judgments(named.judgments));
             }
             Ok(None) => {}

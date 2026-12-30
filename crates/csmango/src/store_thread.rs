@@ -2,6 +2,7 @@ mod clips;
 mod faceit;
 mod handed;
 mod imports;
+mod judgments;
 mod me;
 mod premier;
 mod radar;
@@ -21,16 +22,16 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use csmango_driver_library::open_library;
 use csmango_driver_os::{
     InstanceLock, RecorderPlaces, RunNotes, hold_instance_lock, open_clip_queue_driver,
-    open_habits_driver, open_judgments_before_ticks_driver, open_judgments_driver,
-    open_machine_driver, open_notes_driver, open_settings_driver, settings_file, show_file,
-    write_failure_down,
+    open_habits_driver, open_judgment_changes_driver, open_judgments_before_ticks_driver,
+    open_judgments_driver, open_machine_driver, open_notes_driver, open_settings_driver,
+    settings_file, show_file, write_failure_down,
 };
 use csmango_driver_parquet::open_table_driver;
 use csmango_driver_sqlite::{open_index, set_aside_index};
@@ -40,19 +41,20 @@ use csmango_engine::{
     LogEvent, MatchAsk, MatchFacts, MatchId, MatchRow, Message, Metric, NoteChange, Notes, PcNow,
     Problem, RadarImage, Reason, Reply, RoundRequest, RoundTicks, Settings, SettingsChange,
     SettingsDriver, SteamId, StoreDrivers, TableDriver, Tick, TimeTaken, TimeTally, Timed, Tuning,
-    VideoDriver, change_kept, problem_message, stored_round, times_measured, words_in,
+    VideoDriver, problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
 use csmango_feature_import::jobs_at_start;
 use csmango_feature_library::ListMatchesController;
 use csmango_feature_replay::{OpenMatchController, Opened};
-use csmango_feature_review::{JudgeRequest, judge};
+use csmango_feature_review::JudgeRequest;
 use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
 
 use crate::build_identity::APP_VERSION;
 use crate::log_file::{append_log, failures_file_of, log_folder_of, now};
 use crate::panics::{JOB_THREADS, STORE_THREAD};
 use crate::perf_watch::TIMES_SUMMED_EVERY;
+use judgments::HeldJudgments;
 use tuning::CatchUp;
 
 const LIBRARY_FOLDER: &str = "library";
@@ -140,6 +142,9 @@ pub(crate) enum StoreEvent {
     },
     Settings(Box<Settings>),
     Judgments(Judgments),
+    /// One verdict the store kept, for the window to give its own copy of
+    /// the judgments: a copy of them all is megabytes at every verdict.
+    Judged(Box<JudgeRequest>),
     /// Where each of the user's flags happened, in every match.
     Marks(Vec<FlagMark>),
     Clips(Box<ClipsShown>),
@@ -209,6 +214,7 @@ enum StoreMessage {
     PremierSetUp(Result<(), Failed>),
     PremierLooked(Box<premier::PremierLookEnded>),
     FaceitLooked(Box<faceit::FaceitLook>),
+    JudgmentsWritten(Result<(), Problem>),
 }
 
 struct Recorded {
@@ -414,6 +420,7 @@ struct Store {
     tables: Box<dyn TableDriver>,
     index: Box<dyn IndexDriver>,
     files: UserFiles,
+    judgments: HeldJudgments,
     job: RunningJob,
     activity: Activity,
     recorder: Recorder,
@@ -440,10 +447,12 @@ struct Store {
     instance: InstanceLock,
 }
 
-/// The user's own files, each read and written whole.
+/// The user's own files, each read and written whole but the judgment
+/// changes, which a verdict adds a line to.
 struct UserFiles {
     settings: Box<dyn SettingsDriver>,
     judgments: Box<dyn SettingsDriver>,
+    judgment_changes: Box<dyn SettingsDriver>,
     judgments_before_ticks: Box<dyn SettingsDriver>,
     notes: Box<dyn SettingsDriver>,
     habits: Box<dyn SettingsDriver>,
@@ -455,6 +464,7 @@ impl UserFiles {
         Self {
             settings: open_settings_driver(data_folder),
             judgments: open_judgments_driver(data_folder),
+            judgment_changes: open_judgment_changes_driver(data_folder),
             judgments_before_ticks: open_judgments_before_ticks_driver(data_folder),
             notes: open_notes_driver(data_folder),
             habits: open_habits_driver(data_folder),
@@ -535,6 +545,7 @@ impl StoreMessage {
             Self::PremierSetUp(_) => "premier_set_up",
             Self::PremierLooked(_) => "premier_looked",
             Self::FaceitLooked(_) => "faceit_looked",
+            Self::JudgmentsWritten(_) => "judgments_written",
         }
     }
 }
@@ -592,6 +603,7 @@ impl Store {
         let (index, index_set_aside) = open_or_set_aside_index(&data_folder.join(INDEX_FILE))?;
         Ok(Self {
             files: UserFiles::open(&data_folder),
+            judgments: HeldJudgments::default(),
             data_folder,
             library_folder,
             worker,
@@ -629,7 +641,7 @@ impl Store {
         // folders; what settled is taken on the next, 30 seconds later.
         recording::start_the_clock(self.work.clone(), self.data_folder.clone());
         handed::look_for_handed_demos(self.work.clone(), self.data_folder.clone());
-        for work in work {
+        while let Some(work) = self.next_work(work) {
             let (name, started) = (work.log_name(), Instant::now());
             if let StoreMessage::Request(_, asked) = &work {
                 self.times.tally.note(TimeTaken {
@@ -646,6 +658,19 @@ impl Store {
             });
             self.sum_times_when_due();
         }
+    }
+
+    /// What is asked next, with the judgments written whole meanwhile once
+    /// they are due. `None` once nothing can ask anything again.
+    fn next_work(&mut self, work: &Receiver<StoreMessage>) -> Option<StoreMessage> {
+        while let Some(due_in) = self.judgments.whole_write_in() {
+            match work.recv_timeout(due_in) {
+                Ok(asked) => return Some(asked),
+                Err(RecvTimeoutError::Timeout) => self.write_judgments_whole_beside(),
+                Err(RecvTimeoutError::Disconnected) => return None,
+            }
+        }
+        work.recv().ok()
     }
 
     /// What the store says and does before it is asked anything.
@@ -692,6 +717,7 @@ impl Store {
             StoreMessage::PremierSetUp(done) => self.premier_set_up(done),
             StoreMessage::PremierLooked(ended) => self.premier_looked(*ended),
             StoreMessage::FaceitLooked(look) => self.faceit_looked(*look),
+            StoreMessage::JudgmentsWritten(written) => self.judgments_written(written),
             StoreMessage::RecordingTick(looked) => {
                 self.looked_at_the_pc(looked);
                 self.recording_tick();
@@ -735,7 +761,10 @@ impl Store {
             StoreRequest::LookForPremierNow => self.look_for_premier_now(),
             StoreRequest::TryAgain(id) => self.try_again(id),
             StoreRequest::CheckFaceit => self.check_faceit_now(),
-            StoreRequest::SumTimes => self.sum_times(),
+            StoreRequest::SumTimes => {
+                self.write_judgments_before_quitting();
+                self.sum_times();
+            }
             StoreRequest::ShowSettingsFile => self.show(&settings_file(&self.data_folder)),
             StoreRequest::StartSettingsOver => self.start_settings_over(),
             StoreRequest::ShowClip(file) => self.show(&file),
@@ -764,13 +793,6 @@ impl Store {
                 self.say(&failed.problem);
             }
         }
-    }
-
-    fn judge(&self, request: &JudgeRequest) {
-        let judgments = change_kept(self.files.judgments.as_ref(), |judgments| {
-            judge(judgments, request);
-        });
-        self.tell_changed(judgments, StoreEvent::Judgments);
     }
 
     fn store(&self) -> StoreDrivers<'_> {

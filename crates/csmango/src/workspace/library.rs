@@ -4,6 +4,7 @@ use csmango_engine::{
     JobRow, Judgments, ListStep, MatchId, MatchRow, Settings, SteamId, Team, map_title, score,
 };
 use csmango_feature_clips::ClipSpace;
+use csmango_feature_review::JudgeRequest;
 use futures_channel::mpsc::UnboundedReceiver;
 use gpui_kit::{App, AppContext as _, Context, Entity, Window};
 
@@ -149,6 +150,11 @@ impl Library {
     pub(super) fn show_judgments(&self, judgments: Judgments, cx: &mut Context<Workspace>) {
         self.user
             .update(cx, |user, cx| user.show_judgments(judgments, cx));
+    }
+
+    pub(super) fn show_judged(&self, request: &JudgeRequest, cx: &mut Context<Workspace>) {
+        self.user
+            .update(cx, |user, cx| user.show_judged(request, cx));
     }
 
     pub(super) fn me(&self, cx: &App) -> Option<SteamId> {
