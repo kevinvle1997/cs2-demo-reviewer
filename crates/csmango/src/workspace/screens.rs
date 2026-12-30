@@ -19,7 +19,7 @@ use crate::style::{self, Ic};
 /// Wide enough for a flag's evidence to wrap as sentences; the rest of the
 /// window goes to the map.
 const SIDE_COLUMN_WIDTH: Pixels = px(372.);
-const TOP_BAR_HEIGHT: Pixels = px(52.);
+const TOP_BAR_HEIGHT: Pixels = px(48.);
 const AIM_DRAWER_HEIGHT: Pixels = px(232.);
 /// The replay keeps a radar about 170 high under the fight drawer in the
 /// smallest window; the drawer gives way first.
@@ -75,7 +75,7 @@ impl Workspace {
             .child(side_column(library, list, cx));
         style::column()
             .size_full()
-            .child(top_bar(&name, cx))
+            .children(self.match_bar(&name, cx))
             .child(body)
             .into_any_element()
     }
@@ -100,9 +100,16 @@ impl Workspace {
             );
         style::column()
             .size_full()
-            .child(top_bar(&name, cx))
+            .children(self.match_bar(&name, cx))
             .child(table)
             .into_any_element()
+    }
+
+    /// The panel's card names the open match, so a bar over the screen
+    /// saying it again only comes back while the panel is hidden.
+    fn match_bar(&self, name: &MatchName, cx: &App) -> Option<Div> {
+        let panel_names_it = self.shows_panel() && !self.sidebar_collapsed;
+        (!panel_names_it).then(|| top_bar(name, cx))
     }
 
     pub(super) fn check_screen(&self, scene: &Entity<ScenePanel>, cx: &Context<Self>) -> Div {
