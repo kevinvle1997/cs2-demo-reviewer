@@ -275,8 +275,11 @@ More:
   reads is part of its logic.
 - A number in a comparison is always named.
 - Every padding, margin and gap in the app crate comes from `space.rs`, in
-  pixels. GPUI's `p_4()`-style helpers are rems, and at a 14 px rem they
-  land on half pixels.
+  pixels, on the scale 4, 8, 12, 16, 24, 32, 48. GPUI's `p_4()`-style
+  helpers are rems, and at a 14 px rem they land on half pixels. Text sizes
+  come from `style::TypeScale`, corners from `style::RADIUS_SM/MD/LG`, and
+  control heights from `space::SMALL_CONTROL`/`CONTROL`. A test in
+  `space.rs` reads the crate's source and refuses anything else.
 - A table's rows are a small struct named for one row, not bare tuples.
 - A cache is keyed by what its value is worked out from, never by a name
   another value could take. Bound it, and say what it holds and how much.
