@@ -108,7 +108,7 @@ impl Workspace {
     /// The panel's card names the open match, so a bar over the screen
     /// saying it again only comes back while the panel is hidden.
     fn match_bar(&self, name: &MatchName, cx: &App) -> Option<Div> {
-        let panel_names_it = self.shows_panel() && !self.sidebar_collapsed;
+        let panel_names_it = self.shows_panel(cx) && !self.sidebar_collapsed;
         (!panel_names_it).then(|| top_bar(name, cx))
     }
 
@@ -315,7 +315,7 @@ impl Workspace {
             Screen::Focus => library.focus.clone().into_any_element(),
             Screen::Settings => self.settings_screen(library, cx),
         };
-        let laid = SidebarView::laid_out(self.shows_panel(), self.sidebar_collapsed);
+        let laid = SidebarView::laid_out(self.shows_panel(cx), self.sidebar_collapsed);
         let sidebar = self
             .sidebar_view
             .clone()
@@ -328,9 +328,23 @@ impl Workspace {
     }
 
     /// Home is a page of its own and Settings brings its own section list:
-    /// the panel of the open match would only crowd them.
-    pub(super) fn shows_panel(&self) -> bool {
-        !matches!(self.screen, Screen::Home | Screen::Settings)
+    /// the panel of the open match would only crowd them. On Matches with
+    /// no match open the panel would hold only Recent, the table's first
+    /// rows again.
+    pub(super) fn shows_panel(&self, cx: &App) -> bool {
+        match self.screen {
+            Screen::Home | Screen::Settings => false,
+            Screen::Matches => self
+                .library()
+                .is_some_and(|library| library.open_match_id(cx).is_some()),
+            Screen::Activity
+            | Screen::Review
+            | Screen::Deaths
+            | Screen::Peeks
+            | Screen::Scoreboard
+            | Screen::Notes
+            | Screen::Focus => true,
+        }
     }
 }
 

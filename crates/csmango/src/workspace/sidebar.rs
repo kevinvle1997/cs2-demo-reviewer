@@ -78,7 +78,7 @@ impl Render for SidebarView {
             style::row()
                 .size_full()
                 .child(workspace.rail(library, scale, cx))
-                .when(workspace.shows_panel(), |row| {
+                .when(workspace.shows_panel(cx), |row| {
                     row.child(workspace.panel(library, cx))
                 })
         })
