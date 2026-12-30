@@ -9,9 +9,7 @@ mod queue;
 mod thresholds;
 
 pub use detail::{EvidenceTile, FlagDetail, flag_detail};
-pub use judge::{
-    JudgeRequest, judge, judge_request, judged_line, reason_of, set_aside_findings, verdict_of,
-};
+pub use judge::{JudgeRequest, MatchVerdicts, judge, judge_request, match_verdicts};
 pub use measures::{MetricLine, PEEK_HEADINGS, PeekLine, metric_lines, peek_counts, peek_lines};
 pub use queue::{
     Pattern, QueueLine, ReviewQueue, flag_after, flagged_rounds, player_after, queue_line,

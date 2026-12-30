@@ -3,8 +3,7 @@ use std::iter::successors;
 use csmango_driver_os::utc_offset_at;
 use csmango_engine::{
     Flag, Focus, FocusPlan, FocusProgress, FocusSpot, FocusSuggestion, Habit, HabitChange,
-    Language, Words, flag_title, focus_plan_for, focus_progress, recurring_habits, spot_title,
-    suggest_focus, words_in,
+    Language, Words, flag_title, focus_plan_for, spot_title, words_in,
 };
 use csmango_feature_habits::{FocusLines, focus_lines};
 use csmango_feature_review::flag_after;
@@ -49,13 +48,6 @@ struct FocusInputs {
     cue: Entity<InputState>,
 }
 
-/// What the user's flags across matches say, worked out once a draw.
-struct Reading {
-    suggestion: Option<FocusSuggestion>,
-    habits: Vec<Habit>,
-    progress: Option<FocusProgress>,
-}
-
 impl FocusPanel {
     pub(crate) fn new(
         list: Entity<LibraryPanel>,
@@ -84,27 +76,6 @@ impl FocusPanel {
         self.spot.clone_from(&plan.spot);
         self.filling = Some(plan);
         cx.notify();
-    }
-
-    fn reading(&self, cx: &App) -> Reading {
-        let list = self.list.read(cx);
-        let Some(flags) = list.my_flags(cx) else {
-            return Reading {
-                suggestion: None,
-                habits: Vec::new(),
-                progress: None,
-            };
-        };
-        Reading {
-            suggestion: suggest_focus(&flags, &self.words),
-            habits: recurring_habits(&flags),
-            progress: self
-                .user
-                .read(cx)
-                .habits()
-                .current()
-                .and_then(|focus| focus_progress(&flags, focus)),
-        }
     }
 
     fn inputs(
@@ -454,13 +425,13 @@ fn lines_of(lines: FocusLines, cx: &App) -> Div {
 
 impl Render for FocusPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let reading = self.reading(cx);
         let form = self.form(window, cx);
+        let list = self.list.read(cx);
         let page = style::column()
             .child(style::title("Focus", cx))
-            .children(self.current(reading.progress.as_ref(), cx))
-            .children(self.suggestion(reading.suggestion.as_ref(), cx))
-            .children(self.habit_list(&reading.habits, cx))
+            .children(self.current(list.focus_progress(cx), cx))
+            .children(self.suggestion(list.focus_suggestion(cx), cx))
+            .children(self.habit_list(list.my_habits(cx), cx))
             .child(form)
             .children(self.history(cx));
         style::page_frame(page, space::PAGE_WIDTH)

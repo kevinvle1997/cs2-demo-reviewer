@@ -3,11 +3,14 @@
 //! say, and reads what the window asked for.
 
 use csmango_engine::{
-    ClipChange, ClipLength, GameBuild, Judgments, MatchAsk, MatchId, MatchRow, Moment, NoteChange,
-    Notes, Score, Settings, SettingsChange, SteamId, ThemeChoice, UNTUNED, UnixMillis, Verdict,
-    WatchChange,
+    ClipChange, ClipLength, Flag, FlagMark, Focus, FocusPlan, FocusProgress, FocusSuggestion,
+    GameBuild, Habit, Habits, Judgment, Judgments, Language, MatchAsk, MatchId, MatchRow, Moment,
+    NoteChange, Notes, OpenMatch, PlayerLine, Score, Settings, SettingsChange, Side, SteamId, Team,
+    ThemeChoice, Tick, UNTUNED, UnixMillis, Verdict, WatchChange, focus_progress, recurring_habits,
+    suggest_focus, words_in,
 };
 use csmango_feature_replay::OpenMatchController;
+use csmango_feature_review::{judge, judge_request};
 use gpui_kit::base::Root;
 use gpui_kit::test::{ElementSnapshot, TestEventExt as _, TestQueryExt as _, TestWindowExt as _};
 use gpui_kit::{
@@ -935,5 +938,300 @@ fn with_settings_that_do_not_read_a_change_is_asked_but_not_shown(cx: &mut TestA
     assert!(
         banner,
         "Settings offers to start over while the file does not read"
+    );
+}
+
+/// What Home and Focus show of the user's flags across the library.
+#[derive(Debug, PartialEq)]
+struct Reading {
+    habits: Vec<Habit>,
+    suggestion: Option<FocusSuggestion>,
+    progress: Option<FocusProgress>,
+}
+
+/// The reading Home and Focus draw from, once it is checked against one
+/// worked out afresh from the same matches, marks and user state. Reading
+/// it keeps it, so a later change that is not heard leaves it stale.
+fn reading_checked(app: &Opened, cx: &mut TestAppContext) -> Reading {
+    app.draw(cx);
+    cx.update(|cx| {
+        let workspace = app.workspace.read(cx);
+        let library = workspace.library().expect("the window shows the library");
+        let list = library.list.read(cx);
+        let kept = Reading {
+            habits: list.my_habits(cx).to_vec(),
+            suggestion: list.focus_suggestion(cx).cloned(),
+            progress: list.focus_progress(cx).cloned(),
+        };
+        let flags = list.my_flags(cx);
+        let focus = library.user.read(cx).habits().current();
+        let afresh = Reading {
+            habits: flags.as_ref().map(recurring_habits).unwrap_or_default(),
+            suggestion: flags
+                .as_ref()
+                .and_then(|flags| suggest_focus(flags, &words_in(Language::English))),
+            progress: flags
+                .as_ref()
+                .zip(focus)
+                .and_then(|(flags, focus)| focus_progress(flags, focus)),
+        };
+        assert_eq!(kept, afresh, "what is drawn is what the flags say now");
+        kept
+    })
+}
+
+const ME: SteamId = SteamId(7);
+
+/// The user's matches, a day apart, oldest first.
+fn my_matches(count: u8) -> StoreEvent {
+    let row = |id: u8| MatchRow {
+        match_id: MatchId([id; 32]),
+        map: "de_mirage".to_owned(),
+        game_build: GameBuild(1),
+        rounds: 20,
+        score: Score::default(),
+        players: 10,
+        kills: 100,
+        lines: vec![PlayerLine {
+            steam_id: ME,
+            team: Team::A,
+            kills: 10,
+            deaths: 10,
+            damage: 1_600,
+            rounds: 20,
+            flags: 2,
+        }],
+        manifest_digest: "a".to_owned(),
+        analysis: "a".to_owned(),
+        added: UnixMillis(u64::from(id) * DAY_MILLIS),
+        played: None,
+        file_name: None,
+    };
+    StoreEvent::Matches {
+        matches: (1..=count).map(row).collect(),
+        art: Vec::new(),
+    }
+}
+
+const DAY_MILLIS: u64 = 86_400_000;
+
+/// Two of the user's flags at one spot in each of the matches.
+fn my_marks(matches: u8, place: &str) -> Vec<FlagMark> {
+    let mark = |id: u8, round: u16| FlagMark {
+        match_id: MatchId([id; 32]),
+        steam_id: ME,
+        flag: Flag::UntradedDeathIsolated,
+        round,
+        event: 0,
+        tick: Tick(i32::from(round) * 1_000),
+        side: Side::T,
+        place: place.to_owned(),
+    };
+    (1..=matches)
+        .flat_map(|id| [mark(id, 1), mark(id, 2)])
+        .collect()
+}
+
+/// A "Not on me" on each of the marks.
+fn not_on_me(marks: &[FlagMark]) -> Judgments {
+    let judged = marks.iter().map(|mark| Judgment {
+        match_id: mark.match_id,
+        flag: mark.flag,
+        player: mark.steam_id,
+        round: mark.round,
+        event: mark.event,
+        tick: Some(mark.tick),
+        verdict: Verdict::Wrong,
+        evidence: Vec::new(),
+        reason: None,
+    });
+    Judgments::from(judged.collect::<Vec<_>>())
+}
+
+/// The window with four of the user's matches and two flags at A in each,
+/// and the reading it first shows.
+fn my_flags_shown(cx: &mut TestAppContext) -> (Opened, Vec<FlagMark>, Reading) {
+    let app = open_the_window(cx);
+    let settings = Settings {
+        my_steam_id: Some(ME),
+        ..Settings::default()
+    };
+    app.tell(StoreEvent::Settings(Box::new(settings)), cx);
+    app.tell(my_matches(4), cx);
+    let at_a = my_marks(4, "BombsiteA");
+    app.tell(StoreEvent::Marks(at_a.clone()), cx);
+    let first = reading_checked(&app, cx);
+    assert_eq!(first.habits.len(), 1, "eight flags at A in four matches");
+    assert!(first.suggestion.is_some(), "and a focus to suggest");
+    (app, at_a, first)
+}
+
+fn watching_the_flag() -> Habits {
+    let watching = Focus {
+        plan: FocusPlan {
+            flag: Some(Flag::UntradedDeathIsolated),
+            ..FocusPlan::default()
+        },
+        started: UnixMillis(2 * DAY_MILLIS + 1),
+        ended: None,
+    };
+    Habits {
+        focuses: vec![watching],
+    }
+}
+
+#[gpui_kit::test]
+fn home_and_focus_read_the_users_flags_anew_after_each_change_of_the_user(cx: &mut TestAppContext) {
+    let (app, at_a, _) = my_flags_shown(cx);
+    app.tell(
+        StoreEvent::UserData(UserData::Habits(watching_the_flag())),
+        cx,
+    );
+    let focused = reading_checked(&app, cx);
+    assert!(
+        focused.progress.is_some(),
+        "a focus started has its progress"
+    );
+
+    app.tell(StoreEvent::Judgments(not_on_me(&at_a)), cx);
+    let set_aside = reading_checked(&app, cx);
+    assert!(
+        set_aside.habits.is_empty(),
+        "flags marked not on me make no habit"
+    );
+    assert_ne!(set_aside, focused, "the verdicts were heard");
+
+    app.tell(StoreEvent::Judgments(Judgments::default()), cx);
+    assert_eq!(
+        reading_checked(&app, cx),
+        focused,
+        "verdicts taken back count the flags again"
+    );
+
+    let nobody = Settings {
+        my_steam_id: None,
+        ..Settings::default()
+    };
+    app.tell(StoreEvent::Settings(Box::new(nobody)), cx);
+    assert_eq!(
+        reading_checked(&app, cx),
+        Reading {
+            habits: Vec::new(),
+            suggestion: None,
+            progress: None,
+        },
+        "with nobody to read the flags of, there is no reading"
+    );
+}
+
+#[gpui_kit::test]
+fn home_and_focus_read_the_users_flags_anew_after_each_change_of_the_library(
+    cx: &mut TestAppContext,
+) {
+    let (app, at_a, first) = my_flags_shown(cx);
+    let mut more = at_a;
+    more.extend(my_marks(4, "Apartments"));
+    app.tell(StoreEvent::Marks(more), cx);
+    let two_spots = reading_checked(&app, cx);
+    assert_eq!(two_spots.habits.len(), 2, "new marks make a second habit");
+
+    app.tell(my_matches(1), cx);
+    let one_match = reading_checked(&app, cx);
+    assert!(
+        one_match.habits.is_empty(),
+        "with one match left, nothing recurs"
+    );
+
+    app.tell(my_matches(4), cx);
+    assert_eq!(reading_checked(&app, cx), two_spots, "the matches are back");
+    assert_ne!(two_spots, first, "and so are both spots");
+}
+
+/// The flags the sidebar's bar counts as judged, of those on show, as the
+/// app draws it.
+fn judged_shown(app: &Opened, cx: &mut TestAppContext) -> Option<(usize, usize)> {
+    app.draw(cx);
+    cx.update(|cx| {
+        let workspace = app.workspace.read(cx);
+        let library = workspace.library().expect("the window shows the library");
+        library.review.read(cx).judged_count()
+    })
+}
+
+/// The match's flags made anew three times over, a thousand ticks later,
+/// as a change of limits could make them.
+fn retuned_later(open: &OpenMatch) -> OpenMatch {
+    let mut moved = open.findings[0].clone();
+    moved.tick = Tick(moved.tick.0 + 1_000);
+    let mut retuned = open.clone();
+    retuned.findings = vec![moved; 3];
+    retuned
+}
+
+/// The window with a match of seven copies of one flag, and a verdict on
+/// it heard.
+fn one_flag_judged(cx: &mut TestAppContext) -> (Opened, OpenMatch, Judgments) {
+    let app = open_the_window(cx);
+    let flagged = an_opened_match(7, 1);
+    let open = flagged.opened.open.clone();
+    app.tell(StoreEvent::Opened(Box::new(flagged)), cx);
+    assert_eq!(judged_shown(&app, cx), Some((0, 7)), "nothing judged yet");
+    let mut judgments = Judgments::default();
+    let right = judge_request(&open, 0, Some(Verdict::Right)).expect("the match has a flag");
+    judge(&mut judgments, &right);
+    app.tell(StoreEvent::Judgments(judgments.clone()), cx);
+    assert_eq!(
+        judged_shown(&app, cx),
+        Some((7, 7)),
+        "the seven copies of the flag share one name, so one verdict judges them all"
+    );
+    (app, open, judgments)
+}
+
+#[gpui_kit::test]
+fn the_verdicts_shown_follow_the_judgments_and_the_match(cx: &mut TestAppContext) {
+    let (app, _, _) = one_flag_judged(cx);
+    app.tell(a_match(7, 2), cx);
+    assert_eq!(
+        judged_shown(&app, cx),
+        Some((0, 7)),
+        "the same flags in another match hold no verdict"
+    );
+    app.tell(a_match(7, 1), cx);
+    assert_eq!(
+        judged_shown(&app, cx),
+        Some((7, 7)),
+        "the first match opened again holds its verdict"
+    );
+    app.tell(StoreEvent::Judgments(Judgments::default()), cx);
+    assert_eq!(
+        judged_shown(&app, cx),
+        Some((0, 7)),
+        "a verdict taken back is no longer counted"
+    );
+}
+
+#[gpui_kit::test]
+fn the_verdicts_shown_follow_flags_made_anew(cx: &mut TestAppContext) {
+    let (app, open, mut judgments) = one_flag_judged(cx);
+    let retuned = retuned_later(&open);
+    let findings = RetunedFindings {
+        match_id: open.match_id,
+        findings: retuned.findings.clone(),
+        metrics: Vec::new(),
+    };
+    app.tell(StoreEvent::RetunedFindings(Box::new(findings)), cx);
+    assert_eq!(
+        judged_shown(&app, cx),
+        Some((0, 3)),
+        "flags made anew at another moment are not the flag judged"
+    );
+    let wrong = judge_request(&retuned, 0, Some(Verdict::Wrong)).expect("a flag");
+    judge(&mut judgments, &wrong);
+    app.tell(StoreEvent::Judgments(judgments), cx);
+    assert_eq!(
+        judged_shown(&app, cx),
+        Some((3, 3)),
+        "a verdict on the new flags is counted"
     );
 }
