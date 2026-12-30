@@ -44,7 +44,7 @@ use csmango_engine::{
     VideoDriver, change_kept, problem_message, stored_round, times_measured, words_in,
 };
 use csmango_feature_clips::{ClipSpace, MatchClips, PlanRequest};
-use csmango_feature_import::jobs_at_start;
+use csmango_feature_import::{CaughtUp, jobs_at_start};
 use csmango_feature_library::ListMatchesController;
 use csmango_feature_replay::{OpenMatchController, Opened};
 use csmango_feature_review::{JudgeRequest, judge};
@@ -205,7 +205,11 @@ enum StoreMessage {
     ClipsRecorded(Box<Recorded>),
     RecordingNotStarted(Box<(MatchClips, Problem)>),
     CatchUpProgressed(JobRow),
-    CatchUpFinished(JobRow),
+    CatchUpFinished(Box<CaughtUp>),
+    /// Every worker of a catch-up has ended.
+    CatchUpsEnded,
+    /// The thread that followed a catch-up's workers panicked.
+    CatchUpsPanicked,
     RecorderSetUp(Result<(), Problem>),
     RecordingTick(Option<Box<recording::Looked>>),
     PremierSetUp(Result<(), Failed>),
@@ -538,6 +542,8 @@ impl StoreMessage {
             Self::RecordingNotStarted(_) => "recording_not_started",
             Self::CatchUpProgressed(_) => "catch_up_progressed",
             Self::CatchUpFinished(_) => "catch_up_finished",
+            Self::CatchUpsEnded => "catch_ups_ended",
+            Self::CatchUpsPanicked => "catch_ups_panicked",
             Self::RecorderSetUp(_) => "recorder_set_up",
             Self::RecordingTick(_) => "recording_tick",
             Self::PremierSetUp(_) => "premier_set_up",
@@ -702,7 +708,9 @@ impl Store {
             StoreMessage::ClipsRecorded(recorded) => self.clips_recorded(*recorded),
             StoreMessage::RecordingNotStarted(not) => self.recording_not_started(*not),
             StoreMessage::CatchUpProgressed(job) => self.catch_up_progressed(&job),
-            StoreMessage::CatchUpFinished(job) => self.catch_up_finished(&job),
+            StoreMessage::CatchUpFinished(caught_up) => self.catch_up_finished(*caught_up),
+            StoreMessage::CatchUpsEnded => self.catch_ups_ended(false),
+            StoreMessage::CatchUpsPanicked => self.catch_ups_ended(true),
             StoreMessage::RecorderSetUp(done) => self.recorder_set_up(done),
             StoreMessage::PremierSetUp(done) => self.premier_set_up(done),
             StoreMessage::PremierLooked(ended) => self.premier_looked(*ended),
